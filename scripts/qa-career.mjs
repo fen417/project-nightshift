@@ -1,3 +1,4 @@
+import { driveKeyboard } from './keyboard-driver.mjs'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import assert from 'node:assert/strict'
@@ -24,6 +25,8 @@ try {
   for (let i = 0; i < 12; i++) {
     await click('run.' + i)
     await page.waitForSelector('.hud')
+    const duel = i === 11 && process.argv.includes('--duel')
+    if (duel) await driveKeyboard(page, 200000)
     const run = await page.evaluate(async () => {
       const { autopilot } = await import('/shared/race.ts')
       const s = window.nightTest.session

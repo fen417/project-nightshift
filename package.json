@@ -39,7 +39,8 @@
     "qa:replay": "node scripts/qa-replay.mjs",
     "qa:audio": "node scripts/qa-audio.mjs",
     "qa:grid": "tsx scripts/qa-grid.ts",
-    "qa:reconnect": "node --import tsx scripts/qa.mjs --network --reconnect"
+    "qa:reconnect": "node --import tsx scripts/qa.mjs --network --reconnect",
+    "qa:balance": "tsx scripts/duel-balance.ts"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",
