@@ -1,0 +1,293 @@
+.shop {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: clamp(0.9rem, 4vh, 2.3rem) 0 0;
+  background: linear-gradient(108deg, #060e18fc, #0b1928f2);
+  --edge: clamp(1rem, 2.3vw, 2.4rem);
+}
+.shop-top,
+.shop-body,
+.purchase {
+  padding-inline: var(--edge);
+}
+.shop-top {
+  flex: none;
+}
+.shop-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #379084 transparent;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+  padding-bottom: 1.45rem;
+}
+.shop-body .line.modified b {
+  color: var(--a);
+}
+.shop-body .line.modified:before {
+  content: '';
+  display: inline-block;
+  width: 0.35em;
+  height: 0.35em;
+  margin-right: 0.5em;
+  background: var(--a);
+  transform: skew(-14deg);
+}
+.shop-body .line.modified b {
+  margin-left: auto;
+}
+.gmetrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.95rem;
+  border-block: 1px solid var(--line);
+  padding: 1.1rem 0;
+  margin: 0.67rem auto 0.34rem;
+}
+.gmetrics span {
+  font-size: 0.86rem;
+  color: var(--light);
+}
+.gmetrics b {
+  display: block;
+  color: white;
+  font-size: 1.16rem;
+  font-style: italic;
+  margin-top: 0.16em;
+}
+.shop .line.mod {
+  min-height: 3.4rem;
+}
+.mod span:first-of-type {
+  text-align: left;
+  flex: 1;
+}
+.mod small {
+  display: block;
+  font-size: 0.75em;
+  color: var(--light);
+  margin: 0.1rem 0;
+}
+.mod b {
+  min-width: 5.1rem;
+  text-align: right;
+}
+.tiers i {
+  display: inline-block;
+  background: #2d404f;
+  width: 0.64rem;
+  height: 0.32rem;
+  transform: skew(-15deg);
+  margin-left: 0.13rem;
+}
+.tiers .on {
+  background: var(--a);
+}
+.gears {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin: 0.65rem 0;
+}
+.gears div {
+  display: flex;
+  align-items: center;
+  font: 500 0.85rem var(--mono);
+  gap: 0.2rem;
+}
+.gears button {
+  padding: 0.4rem;
+  flex: 1;
+  background: #1b2d3e;
+}
+.gears button:hover {
+  background: #2c5964;
+}
+.gears b {
+  min-width: 2.68rem;
+  text-align: center;
+}
+.gears label {
+  color: var(--a);
+  font-style: italic;
+  padding-right: 0.2rem;
+}
+.paints {
+  margin-top: 0.9rem;
+}
+.paints button {
+  text-transform: none;
+  color: var(--light);
+  font-weight: 700;
+  padding: 0.42rem 0.19rem;
+}
+.paints .chosen {
+  color: var(--a);
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 0.27rem;
+  margin: 0.76rem 0 1rem;
+  padding: 0 0.22rem;
+}
+.swatches button {
+  background: var(--paint);
+  background-image: linear-gradient(130deg, #fff3 0%, transparent 45%, #04182255);
+  height: 1.6rem;
+  transform: skew(-13deg);
+}
+.swatches button:hover,
+.swatches button.on {
+  outline: 2px solid white;
+  outline-offset: 1.4px;
+}
+.purchase {
+  flex: none;
+  display: flex;
+  gap: 0.8rem;
+  padding-block: 1rem 1.37rem;
+  border-top: 1px solid #2c404e;
+  background: #0a1624;
+}
+.purchase button {
+  width: auto;
+  margin: 0;
+  justify-content: center;
+  flex: 1;
+  padding: 0.88rem 0.45rem;
+  font-size: 0.81rem;
+  white-space: nowrap;
+}
+.purchase button.primary {
+  flex: 1.85;
+}
+.purchase .primary em {
+  color: inherit;
+}
+.garage-camera {
+  position: absolute;
+  bottom: max(4.1vh, 13px);
+  right: calc(34% - 0.1rem);
+  transform: translateX(50%);
+  display: flex;
+  align-items: stretch;
+  background: #060f1be6;
+  border-bottom: 2px solid #67ebdc83;
+  white-space: nowrap;
+}
+.garage-camera:first-child {
+  right: 50%;
+}
+.garage-camera button,
+.wallet.snap {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.87rem 1.08rem;
+  font-weight: 750;
+  font-size: 0.77rem;
+  letter-spacing: 0.04em;
+}
+.garage-camera button:last-child {
+  color: var(--a);
+  border-left: 1px solid var(--line);
+}
+.garage-camera button:hover,
+.wallet.snap:hover {
+  background: #255867;
+}
+.shop .fine,
+.damage-summary {
+  margin-top: 1.1rem;
+  font-size: 0.83rem;
+  line-height: 1.5;
+  color: #b5cbd6;
+}
+.damage-summary {
+  color: #ff9977;
+}
+@media (max-width: 920px) {
+  .garage-camera button,
+  .wallet.snap {
+    padding: 0.72rem 0.63rem;
+    font-size: 0.72rem;
+  }
+  .garage-camera {
+    right: calc((100% - 335px) / 2);
+  }
+}
+@media (max-height: 565px) {
+  .shop .shop-title {
+    margin: 1.52vh 0;
+  }
+  .shop .shop-title h2 {
+    font-size: 1.56rem;
+    display: inline-block;
+    margin-right: 0.86rem;
+  }
+  .shop-title em {
+    font-size: 0.7rem;
+    letter-spacing: 0;
+  }
+  .shop .tabs button {
+    padding: 0.46rem 0.31rem;
+    margin: 0;
+  }
+  .purchase {
+    padding-block: 0.46rem;
+  }
+  .purchase button {
+    padding-block: 0.59rem;
+  }
+}
+@media (max-width: 660px) {
+  .shop {
+    padding: 0.88rem 0 0;
+  }
+  .shop .shop-title {
+    margin: 0.7rem 0 0.23rem;
+  }
+  .shop .shop-title h2 {
+    display: inline-block;
+    font-size: 1.62rem;
+    margin-right: 1rem;
+  }
+  .shop-title em {
+    font-size: 0.69rem;
+    letter-spacing: 0;
+  }
+  .shop .tabs button {
+    padding: 0.7rem 0.52rem;
+  }
+  .garage-camera {
+    right: 50%;
+    bottom: 53%;
+  }
+  .garage-camera:first-child {
+    bottom: max(4vh, 18px);
+  }
+  .garage-camera button {
+    padding: 0.7rem 0.41rem;
+    font-size: clamp(9px, 2.65vw, 12px);
+  }
+  .purchase {
+    padding-block: 0.66rem;
+  }
+  .purchase button {
+    padding-block: 0.69rem;
+  }
+  .swatches {
+    gap: 0.36rem;
+  }
+  .swatches button {
+    height: 2rem;
+  }
+  .shop .line {
+    min-height: 2.8rem;
+  }
+  .switch {
+    margin: 0.58rem 0;
+  }
+}

@@ -1,0 +1,101 @@
+import { Mesh } from '@babylonjs/core/Meshes/mesh'
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
+import type { Scene } from '@babylonjs/core/scene'
+import type { Material } from '@babylonjs/core/Materials/material'
+import { RGB } from './geometry'
+import { decodeShell, type VehicleAsset } from './glb'
+import { models, type Build } from '../../shared/catalog'
+const urls = import.meta.glob<string>('../../assets/models/*.glb', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+const cache = new Map<string, Promise<VehicleAsset>>()
+export function loadAsset(id: number) {
+  const shape = models[id].shape
+  if (!cache.has(shape)) {
+    const p = fetch(urls['../../assets/models/' + shape + '.glb']).then(async (response) => {
+      if (!response.ok) throw Error('Missing ' + shape + ' GLB')
+      return decodeShell(await response.arrayBuffer(), shape)
+    })
+    cache.set(shape, p)
+    p.catch(() => cache.delete(shape))
+  }
+  return cache.get(shape)!
+}
+
+function materials(b: Build): Record<string, [number, number]> {
+  const paint = RGB(b.paint),
+    accent = RGB(b.accent)
+  return {
+    paint: [paint, 1],
+    plate: [0xffffff, 21],
+    sticker: [0xffffff, 22],
+    hood: [b.hood ? accent : paint, 1],
+    roof: [b.roof ? accent : paint, 1],
+    accent: [accent, 1],
+    tint: [[0x1c334a, 0x071121, 0x020509][b.tint], 2],
+    mirror: [0xafbbcb, 8],
+    lamp: [0xa3dfff, 3],
+    tail: [0xff0912, 4],
+    reverse: [0xc6ddff, 5],
+    turnL: [0xff7906, 6],
+    turnR: [0xff7906, 7],
+    lens: [0x600514, 0],
+    metal: [0x596471, 13],
+    seam: [0x060912, 0],
+    black: [0x060912, 0],
+    carbon: [0x151c26, 14],
+    rubber: [0x111721, 0],
+    vent: [0x151b2b, 15],
+  }
+}
+
+// Batch the selected parts by visibility, keeping the glass independent for cockpit mode.
+export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: Material) {
+  const palette = materials(b)
+  const enabled = new Set([
+    '',
+    b.sticker ? 'decal' : '',
+    'wing' + b.wing,
+    'hood' + b.hood,
+    'body' + b.body,
+    'front' + b.front,
+    'rear' + b.rear,
+    'skirts' + b.skirts,
+    b.vinyl === 3 ? 'stripe' : b.vinyl ? 'vinyl' : '',
+  ])
+  function group(windows: boolean) {
+    const parts = asset.flatMap((g) => {
+      const [option, name] = g.name.includes('__') ? g.name.split('__') : ['', g.name]
+      if (!enabled.has(option) || (name === 'tint') !== windows) return []
+      const [color, mode] = palette[name]
+      const kind = option === 'vinyl' && b.vinyl === 2 ? 3 : mode
+      return [{ ...g, kind, color }]
+    })
+    const count = parts.reduce((n, p) => n + p.positions.length / 3, 0)
+    const positions = new Float32Array(3 * count),
+      normals = new Float32Array(3 * count),
+      colors = new Float32Array(4 * count)
+    const indices = new Uint16Array(parts.reduce((n, p) => n + p.indices.length, 0))
+    if (count > 65535) throw Error('Too many vertices for a vehicle batch')
+    let start = 0,
+      it = 0
+    for (const p of parts) {
+      positions.set(p.positions, start * 3)
+      normals.set(p.normals, start * 3)
+      const c = [(p.color >> 16) / 255, ((p.color >> 8) & 255) / 255, (p.color & 255) / 255, p.kind]
+      for (let i = 0; i < p.positions.length / 3; i++) colors.set(c, 4 * (i + start))
+      for (const ix of p.indices) indices[it++] = start + ix
+      start += p.positions.length / 3
+    }
+    const data = new VertexData()
+    Object.assign(data, { positions, normals, colors, indices, uvs: new Float32Array(count * 2) })
+    const m = new Mesh(windows ? 'glazing' : 'coachwork', scene)
+    data.applyToMesh(m)
+    m.material = mat
+    m.isPickable = m.hasVertexAlpha = false
+    return m
+  }
+  return { body: group(false), glass: group(true) }
+}

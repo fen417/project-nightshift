@@ -6,7 +6,7 @@ import { settings } from './settings'
 import { Controls } from './input'
 import { Sound } from './audio'
 import { HUD } from './ui/hud'
-import type { Build } from '../shared/catalog'
+import { tune, type Build } from '../shared/catalog'
 import type { Event } from '../shared/race'
 export class Game {
   view: View
@@ -19,6 +19,7 @@ export class Game {
   previous = 0
   acc = 0
   muted = false
+  private previousModel = ''
   constructor(
     public ui: HTMLElement,
     public canvas: HTMLCanvasElement,
@@ -28,23 +29,52 @@ export class Game {
   ) {
     this.view = new View(canvas)
     this.view.engine.runRenderLoop(this.frame)
-    let down = false
+    const fingers = new Map<number, { x: number; y: number }>()
+    const gap = () => {
+      const [a, b] = Array.from(fingers.values())
+      return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
+    }
     canvas.onpointerdown = (e) => {
-      if (this.state === 'garage') {
-        canvas.setPointerCapture(e.pointerId)
-        down = true
+      if (this.state !== 'garage') return
+      canvas.setPointerCapture(e.pointerId)
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      this.view.inspectAngle()
+    }
+    canvas.onpointerup =
+      canvas.onpointercancel =
+      canvas.onlostpointercapture =
+        (e) => {
+          fingers.delete(e.pointerId)
+        }
+    canvas.onpointermove = (e) => {
+      const old = fingers.get(e.pointerId)
+      if (!old || this.state !== 'garage') return
+      const previous = fingers.size >= 2 ? gap() : 0
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (previous) this.view.zoom = Math.max(3.6, Math.min(8.3, (this.view.zoom * previous) / gap()))
+      else {
+        this.view.orbit -= (e.clientX - old.x) * 0.009
+        this.view.elevation = Math.max(0.39, Math.min(4, this.view.elevation + (e.clientY - old.y) * 0.012))
       }
     }
-    canvas.onpointerup = canvas.onpointercancel = () => {
-      down = false
-    }
-    canvas.onpointermove = (e) => {
-      if (down) this.view.orbit -= e.movementX * 0.012
-    }
     canvas.onwheel = (e) => {
-      if (this.state === 'garage')
-        this.view.zoom = Math.max(4.6, Math.min(9, this.view.zoom + e.deltaY * 0.006))
+      if (this.state !== 'garage') return
+      this.view.inspectAngle()
+      this.view.zoom = Math.max(3.6, Math.min(8.3, this.view.zoom + e.deltaY * 0.006))
     }
+  }
+  snapshot() {
+    if (this.state !== 'garage') return
+    this.view.scene.onAfterRenderObservable.addOnce(() => {
+      this.canvas.toBlob((blob) => {
+        if (!blob) return this.toast('Не удалось получить снимок')
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob)
+        a.download = 'nightshift-' + Date.now() + '.png'
+        a.click()
+        window.setTimeout(() => URL.revokeObjectURL(a.href), 1500)
+      })
+    })
   }
   start(build: Build, event?: Event, garage = false) {
     this.stop()
@@ -52,7 +82,9 @@ export class Game {
     this.canvas.hidden = false
     this.view.quality()
     this.view.resize()
-    this.view.use(s.cars)
+    this.view.inspect(false)
+    this.view.use(s.cars, garage)
+    this.previousModel = JSON.stringify(build)
     if (garage) {
       this.state = 'garage'
       return
@@ -66,7 +98,11 @@ export class Game {
   preview(b: Build) {
     if (this.state !== 'garage' || !this.session) return
     this.session.player.build = b
-    this.view.use(this.session.cars)
+    this.session.player.spec = tune(b)
+    const key = JSON.stringify(b)
+    if (key === this.previousModel) return
+    this.previousModel = key
+    this.view.use(this.session.cars, true)
   }
   sound() {
     try {

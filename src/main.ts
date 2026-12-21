@@ -1,4 +1,5 @@
 import './style.css'
+import './ui/garage.css'
 import { network, lobby, podium, local, invite } from './ui/network'
 import type { Link } from './client'
 import type { Game } from './game'
@@ -48,10 +49,12 @@ function config() {
   page = 'config'
   screen(options())
 }
-function showGarage() {
-  const old = ui.querySelector('.shop')?.scrollTop || 0
+function showGarage(reset = false) {
+  const old = ui.querySelector('.shop-body')?.scrollTop || 0
   ui.innerHTML = garage.panel()
-  ui.querySelector('.shop')!.scrollTop = old
+  const body = ui.querySelector('.shop-body')
+  if (body && !reset) body.scrollTop = old
+  game!.view.inspect(garage.inspect)
   game!.preview(garage.draft)
 }
 window.addEventListener('pagehide', save)
@@ -60,7 +63,10 @@ ui.oninput = (e) => {
     k = input.dataset.opt as keyof typeof settings
   if (input.dataset.color) {
     garage.draft[input.dataset.color as 'paint' | 'accent'] = input.value
-    game!.preview(garage.draft)
+    const draft = garage.draft
+    requestAnimationFrame(() => {
+      if (page === 'garage' && garage.draft === draft) game!.preview(draft)
+    })
     return
   }
   if (!k) return
@@ -240,9 +246,20 @@ function action(act: string) {
     return
   }
   if (page === 'garage' && act !== 'home') {
+    if (code === 'angle') {
+      game!.view.inspectAngle(arg)
+      return
+    }
+    if (code === 'snapshot') {
+      game!.snapshot()
+      return
+    }
     if (garage.act(code, arg)) {
-      save()
-      showGarage()
+      if (['apply', 'repair', 'upgrade', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
+      if (code === 'style') game!.view.inspectAngle(arg)
+      if (code === 'apply') toast('Детали установлены')
+      if (code === 'buy') toast('Активная машина — ' + models[career.p.car].name)
+      showGarage(code === 'tab' || code === 'browse')
     } else toast('Не хватает кредитов')
     return
   }
@@ -363,6 +380,21 @@ window.onkeydown = (e) => {
     return
   }
   if (e.repeat || page === 'loading') return
+  if (page === 'garage' && !(e.target instanceof HTMLInputElement)) {
+    if (k === 'Escape' && garage.inspect) {
+      action('inspect')
+      return
+    }
+    if (k === 'KeyF') {
+      action('inspect')
+      return
+    }
+    if (garage.tab === 'shop' && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+      action(k === 'ArrowLeft' ? 'browse.-1' : 'browse.1')
+      e.preventDefault()
+      return
+    }
+  }
   if (k === 'Escape') {
     action(page === 'pause' ? 'resume' : 'home')
     return

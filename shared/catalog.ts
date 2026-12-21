@@ -171,16 +171,24 @@ export interface Build {
   id: number
   service?: 'taxi' | 'maintenance'
   paint: string
+  finish: number
+  sticker: number
   accent: string
   wing: number
   rims: number
+  compound: number
   hood: number
   body: number
+  roof: number
+  front: number
+  rear: number
+  skirts: number
   vinyl: number
   neon: number
   tint: number
   height: number
   ratio: number
+  gearing: number[]
   mods: Record<Upgrade, number>
   wear: Wear
 }
@@ -189,15 +197,23 @@ export function stock(id = 0): Build {
     id,
     paint: models[id].paint,
     accent: '#162139',
+    finish: 0,
+    sticker: 0,
+    compound: 0,
     wing: id === 0 ? 1 : 0,
     rims: [0, 2, 2, 0, 2, 1, 2][id],
     hood: 0,
     body: 0,
+    roof: 0,
+    front: 0,
+    rear: 0,
+    skirts: 0,
     vinyl: 0,
     neon: 0,
     tint: 1,
     height: 0,
     ratio: 1,
+    gearing: models[id].gears.map(() => 1),
     mods: Object.fromEntries(Object.keys(parts).map((k) => [k, 0])) as Build['mods'],
     wear: [0, 0, 0, 0],
   }
@@ -211,9 +227,9 @@ export function tune(b: Build): Model {
     kg: m.kg * (1 - 0.042 * u.weight),
     hp: Math.round(m.hp * power),
     nm: m.nm * power,
-    max: (m.max * (1 + 0.34 * (power - 1) + 0.025 * u.gearbox)) / b.ratio,
-    gears: m.gears.map((g) => g * b.ratio),
-    grip: m.grip + 0.065 * u.tires + 0.016 * u.diff,
+    max: (m.max * (1 + 0.34 * (power - 1) + 0.025 * u.gearbox)) / b.ratio / (b.gearing.at(-1) ?? 1),
+    gears: m.gears.map((g, i) => g * b.ratio * (b.gearing[i] ?? 1)),
+    grip: m.grip + 0.065 * u.tires + 0.016 * u.diff + [0, 0.035, -0.025][b.compound],
     brake: m.brake + 1.8 * u.brakes,
     spring: m.spring + 3 * u.springs,
   }

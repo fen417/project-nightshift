@@ -198,7 +198,7 @@ export class Car implements Pose {
         side = c * vx - s * vz
       const diff = this.build.mods.diff,
         powered = car.drive === 'AWD' ? 0.25 : (car.drive === 'FWD') === front ? 0.5 : 0
-      const mu = car.grip * (1 - 0.245 * wet) * (1 + 0.12 * assist)
+      const mu = car.grip * (1 - [0.245, 0.312, 0.168][this.build.compound] * wet) * (1 + 0.12 * assist)
       const grip = load * mu
       const stopping = brake * car.brake * kg * (front ? 0.31 : 0.19) + (!front && input.hand ? kg * 4 : 0)
       const fx = drive * powered - clamp(along * kg * 12, -stopping, stopping)

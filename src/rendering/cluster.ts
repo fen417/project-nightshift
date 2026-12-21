@@ -11,7 +11,7 @@ export class Instruments {
   private map = document.createElement('canvas')
   private mat
   private next = 0
-  constructor(frame: TransformNode, mat: ShaderMaterial) {
+  constructor(frame: TransformNode, mat: ShaderMaterial, raised = 0) {
     const scene = frame.getScene()
     this.texture = new DynamicTexture('dashboard', { width: 1024, height: 256 }, scene, false)
     this.map.height = this.map.width = 256
@@ -39,7 +39,9 @@ export class Instruments {
       1,
       0.555,
     )
-    displays.mesh('dash', scene, mat).parent = frame
+    const mesh = displays.mesh('dash', scene, mat)
+    mesh.parent = frame
+    mesh.position.y = raised
   }
   update(car: Car, t: number, run?: Run) {
     if (t < this.next) return

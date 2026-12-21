@@ -15,6 +15,7 @@ const packages = [
   'set-cookie-parser',
   'msgpackr',
   'tslib',
+  'meshoptimizer',
   'vite-plugin-wasm',
   'peerjs',
   'peerjs-js-binarypack',

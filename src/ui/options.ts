@@ -11,7 +11,13 @@ export function options() {
   return `<div class="title"><h2>Настройки</h2></div><div class="options">
  <section><h3>Графика</h3>${select('quality', 'Качество', ['Low', 'Medium', 'High', 'Ultra'])}${select('weather', 'Погода', weatherNames)}
  ${toggle('adaptive', 'Авторазрешение')}${toggle('stats', 'Счётчик FPS')}${toggle('guide', 'Подсказки трассы')}
- ${slider('fov', 'Угол обзора', 48, 85, 1)}${slider('offset', 'Дистанция', -1, 2, 0.1)}
+ <details class="camera-settings"><summary>Камеры</summary>
+ ${slider('fov', 'Погоня · угол', 48, 85, 1)}${slider('offset', 'Дистанция', -1, 2, 0.1)}
+ ${slider('chaseHeight', 'Высота', -0.45, 0.8, 0.05)}${slider('follow', 'Слежение', 5, 16, 0.2)}
+ ${slider('cabinFov', 'Салон · угол', 55, 88, 1)}${slider('seatDepth', 'Сиденье', -0.075, 0.1, 0.005)}${slider('seatHeight', 'Высота глаз', -0.045, 0.05, 0.005)}
+ ${slider('hoodFov', 'Капот · угол', 48, 88, 1)}${slider('hoodHeight', 'Высота', -0.07, 0.16, 0.01)}
+ ${slider('bumperFov', 'Бампер · угол', 48, 90, 1)}${slider('bumperHeight', 'Высота', -0.16, 0.34, 0.01)}
+ </details>
  </section>
  <section><h3>Звук</h3>${slider('music', 'Музыка')}${slider('engine', 'Машины')}${slider('world', 'Окружение')}${slider('ui', 'Интерфейс')}
  <h3>Управление</h3>${select('mode', 'Физика', ['Arcade', 'Balanced', 'Simulation'])}

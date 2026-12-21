@@ -14,6 +14,10 @@ import { city, vehicle, vert, sky, asphalt } from './shaders'
 import { buildCity, cityAtlas, addLights, sign } from './city'
 import { CarView } from './car'
 import { Batch } from './geometry'
+import { liveryAtlas } from './livery'
+import { RearView, rearGlass } from './rearView'
+import { Workshop } from './workshop'
+import { Vector2 } from '@babylonjs/core/Maths/math.vector'
 import { dimensions } from '../../shared/catalog'
 import type { Car } from '../../shared/physics'
 import { green } from '../../shared/traffic'
@@ -26,6 +30,7 @@ precision highp float;
 varying vec2 vUV;
 uniform sampler2D textureSampler;
 uniform vec4 options;
+${rearGlass}
 float rnd(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.00583))));}
 float drops(vec2 p,float size,float t){
  p.x+=p.y*.165;
@@ -49,15 +54,18 @@ void main(){
  base=base*(1.18+.16*base)/(1.+.38*base);
  base+=options.y*(drops(p,1.,options.x)*.18+drops(p,1.9,options.x)*.14);
  base.r+=options.w*dot(p,p)*.76;
+ if(rearRatio>.1)base=rearGlass(vUV,base);
  base+=.013*(rnd(gl_FragCoord.xy)-.5);
  gl_FragColor=vec4(base,1.);
 }`
-export const cameraNames = ['Погоня', 'Салон', 'Капот', 'Бампер']
+export { cameraNames } from './cameraRig'
+import { CameraRig } from './cameraRig'
 export class View {
   engine: Engine
   scene: Scene
   camera: FreeCamera
   mirror: MirrorTexture
+  private rear
   vehicles: CarView[] = []
   city
   road
@@ -68,19 +76,24 @@ export class View {
   finish
   cameraIndex = 0
   orbit = -0.83
-  zoom = 6
+  zoom = 7.38
+  elevation = 1.72
+  private garage = false
+  inspectMode = false
+  private focus?: number[]
+  private exterior
+  private workshop?: Workshop
   look = false
   private arrows
   private atlas
+  private markings
   private signals
   private post
   private time = 0
-  private heading = 0
-  private height = 0
+  private rig = new CameraRig()
   private average = 16
   private adapt = 0
   private scale = 1
-  private speedFov = 0
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, {
       antialias: true,
@@ -99,6 +112,7 @@ export class View {
     this.road = this.material(asphalt)
     this.glow = this.material(city, true)
     const atlas = (this.atlas = cityAtlas(scene))
+    this.markings = liveryAtlas(scene)
     this.city.setTexture('atlas', atlas)
     this.glow.setTexture('atlas', atlas)
     addLights(this.glow)
@@ -164,7 +178,26 @@ export class View {
     sign(finish, { x: 0, z: 0, yaw: 0 }, 5.9, 18.9, 15, 2.04)
     this.gate = gate.mesh('checkpoint', scene, this.city)
     this.finish = finish.mesh('finish', scene, this.city)
-    this.post = new PostProcess('Lens', 'night', ['options'], [], 1, this.camera, 2)
+    this.exterior = scene.meshes.slice()
+    this.camera.onProjectionMatrixChangedObservable.add((cam) => {
+      if (!this.garage || this.inspectMode) return
+      // Move the optical centre to the display area left free by the garage controls.
+      const m = cam.getProjectionMatrix()
+      const portrait = innerWidth <= 660
+      m.setRowFromFloats(
+        2,
+        portrait ? 0 : Math.max(0.32, 335 / innerWidth),
+        portrait ? 0.5 : -0.02,
+        m.m[10],
+        m.m[11],
+      )
+    })
+    this.rear = new RearView(scene)
+    this.rear.texture.onBeforeRenderObservable.add(() => this.road.setFloat('mirrors', 0))
+    this.rear.texture.onAfterRenderObservable.add(() =>
+      this.road.setFloat('mirrors', settings.quality ? 1 : 0),
+    )
+    this.post = new PostProcess('Lens', 'night', ['options', 'rearRatio'], ['backView'], 1, this.camera, 2)
     new FxaaPostProcess('AA', 1, this.camera)
     this.quality()
     window.addEventListener('resize', this.resize)
@@ -196,13 +229,42 @@ export class View {
           'mirrors',
           'trim',
           'damage',
+          'finish',
+          'sticker',
+          'tint',
+          'indoor',
         ],
-        samplers: fragment === city ? ['atlas'] : fragment === asphalt ? ['reflection'] : [],
+        samplers:
+          fragment === city
+            ? ['atlas']
+            : fragment === asphalt
+              ? ['reflection']
+              : fragment === vehicle
+                ? ['livery']
+                : [],
         needAlphaBlending: alpha,
       },
     )
     m.backFaceCulling = false
     return m
+  }
+  inspect(enabled: boolean) {
+    if (this.inspectMode === enabled) return
+    this.inspectMode = enabled
+    this.camera.getProjectionMatrix(true)
+  }
+  inspectAngle(key?: string) {
+    if (!key) {
+      this.focus = undefined
+      return
+    }
+    if (['front', 'hood', 'roof'].includes(key))
+      this.focus = [-2.48, key === 'roof' ? 3.46 : key === 'hood' ? 2.41 : 1.37, 7.18]
+    else if (
+      ['side', 'vinyl', 'sticker', 'skirts', 'body', 'height', 'compound', 'rims', 'tint'].includes(key)
+    )
+      this.focus = [-1.53, 1.08, 7.78]
+    else if (['rear', 'wing'].includes(key)) this.focus = [-0.73, 1.54, 7.31]
   }
   resize = () => this.engine.resize()
   quality() {
@@ -213,7 +275,14 @@ export class View {
     this.mirror.resize({ width: [4, 384, 640, 960][q], height: [4, 216, 360, 540][q] })
     this.road.setFloat('mirrors', q ? 1 : 0)
   }
-  use(cars: Car[]) {
+  use(cars: Car[], garage = false) {
+    if (this.garage !== garage) {
+      this.garage = garage
+      if (garage) this.workshop ??= new Workshop(this.scene, this.mirror)
+      this.workshop?.visible(garage)
+      this.exterior.forEach((mesh) => mesh.setEnabled(!garage))
+      this.camera.getProjectionMatrix(true)
+    }
     this.vehicles.forEach((v) => v.dispose())
     this.vehicles = cars.map(
       (c, i) =>
@@ -224,12 +293,33 @@ export class View {
           this.city,
           !i,
           this.flare(),
+          !i || cars.length <= 4
+            ? (body, glass) => {
+                this.mirror.renderList?.push(body, glass)
+                if (i) this.rear.texture.renderList?.push(body, glass)
+              }
+            : undefined,
+          !i || cars.length <= 4 ? this.material(vehicle, true) : undefined,
           !i ? this.material(city) : undefined,
         ),
     )
+    this.vehicles.forEach((car, i) => {
+      for (const m of [car.mat, car.pane])
+        if (m) {
+          m.setFloat('indoor', +garage)
+          m.setFloat('finish', cars[i].build.finish)
+          m.setFloat('sticker', cars[i].build.sticker)
+          m.setFloat('tint', cars[i].build.tint)
+          m.setTexture('livery', this.markings)
+        }
+      if (car.pane) car.pane.forceDepthWrite = true
+    })
     this.mirror.renderList = this.scene.meshes.filter(
       (m) =>
         m.material !== this.road &&
+        m.material !== this.workshop?.floor &&
+        (garage || m.material !== this.workshop?.walls) &&
+        (!garage || !this.exterior.includes(m)) &&
         m.material !== this.glow &&
         !m.name.startsWith('direction') &&
         m.name !== 'route' &&
@@ -239,72 +329,37 @@ export class View {
         m.name !== 'dash' &&
         m.name !== 'steering',
     )
+    this.rear.setCars(this.vehicles[0].root)
     this.snap(cars[0])
   }
   snap(car: Car) {
-    this.heading = car.yaw
-    this.height = car.y
+    this.rig.snap(car)
   }
   render(dt: number, cars: Car[], w: Weather, run?: Run, garage = false, cityTime = 0) {
     const c = cars[0],
       cam = this.camera,
       idx = garage ? 4 : this.cameraIndex
     this.time += dt
-    for (const l of this.signals)
-      l.mesh.setEnabled(l.on === (run || garage ? true : green(l.j, cityTime, l.main)))
-    const vel = Math.abs(c.speed),
-      t = this.time,
-      grade = settings.quality
-    const desired = c.yaw + (this.look ? Math.PI : 0)
-    this.heading += angle(desired - this.heading) * (1 - Math.exp(-dt * (this.look ? 19 : 8.6)))
-    this.height += (c.y - this.height) * (1 - Math.exp(-dt * 16))
-    this.speedFov += (vel * 0.003 - c.accel * 0.001 - this.speedFov) * (1 - Math.exp(-dt * 5))
-    const dir = idx === 4 ? this.orbit : idx === 0 ? this.heading : desired
-    const anchor = { x: c.x, z: c.z, yaw: dir }
+    if (garage && this.focus) {
+      const k = 1 - Math.exp(-7.5 * dt)
+      this.orbit += angle(this.focus[0] - this.orbit) * k
+      this.elevation += (this.focus[1] - this.elevation) * k
+      this.zoom += (this.focus[2] - this.zoom) * k
+    }
+    if (!garage)
+      for (const l of this.signals)
+        l.mesh.setEnabled(l.on === (run || garage ? true : green(l.j, cityTime, l.main)))
+    const t = this.time,
+      grade = settings.quality,
+      aspect = innerWidth / innerHeight
     const [sx, sz] = dimensions[c.spec.shape]
-    const aspect = innerWidth / innerHeight
-    const portrait = aspect < 0.9
-    const pos = offset(
-      anchor,
-      idx === 1 ? -0.405 * sx : 0,
-      [
-        -6.67 - settings.offset - (portrait ? 1.3 : 0),
-        -0.234 * sz,
-        1.03 * sz,
-        2.39 * sz,
-        -this.zoom * (portrait ? Math.max(1, 0.99 / aspect) : aspect < 1.5 ? 1.18 : 1),
-      ][idx],
-    )
-    const high = [
-      2.71 + settings.offset * 0.21,
-      (c.spec.shape === 'suv' ? 1.28 : 1.062) - c.build.height * 0.027,
-      1.19,
-      0.49,
-      1.98,
-    ][idx]
-    const look = offset(
-      anchor,
-      idx === 4 && !portrait ? -1.33 : idx === 1 ? -0.405 * sx : 0,
-      [10, 13, 20, 26, 0][idx],
-    )
-    const target =
-      [0.84, -0.11, 0.47, 1.15, portrait ? 0.64 : 0.7][idx] +
-      (idx === 0 ? ground(look.x, look.z) - ground(c.x, c.z) : idx < 4 ? -c.pitch * 10 : 0)
-
-    cam.position.set(
-      pos.x,
-      (idx === 0 ? this.height : c.y) + high + c.impact * Math.sin(t * 109) * 0.085,
-      pos.z,
-    )
-    cam.setTarget(
-      new Vector3(look.x, c.y + target - (garage && portrait ? (0.25 * this.zoom) / aspect : 0), look.z),
-    )
-    cam.fov = idx === 4 ? 0.88 : (settings.fov * Math.PI) / 180 + this.speedFov + (idx === 1 ? 0.07 : 0)
-    this.stream(c, [163, 213, 277, 348][grade])
+    this.rig.position(cam, c, idx, this.look, dt, t, this)
+    if (!garage) this.stream(c, [163, 213, 277, 348][grade])
     const plane = (this.mirror.mirrorPlane = new Plane(0, 1, 0, -ground(c.x, c.z)))
     plane.normal.x = (ground(c.x - 1, c.z) - ground(c.x + 1, c.z)) * 0.5
     plane.normal.z = (ground(c.x, c.z - 1) - ground(c.x, c.z + 1)) * 0.5
     plane.d -= plane.normal.x * c.x + plane.normal.z * c.z
+    if (garage) plane.normal.set(0, 1, 0)
     plane.normalize()
     const climate = new Vector4(w.wet, w.rain, w.fog, w.cloud),
       driver = new Vector4(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw))
@@ -317,8 +372,8 @@ export class View {
         return
       }
       v.root.setEnabled(d < 152)
-      if (d < 152) v.update(other, !i && idx === 1, t, d, w.wet)
-      if (!i && idx === 1) v.instruments?.update(c, t, run)
+      if (d < 152) v.update(other, !i && idx === 1 && !this.look, t, d, w.wet)
+      if (!i && idx === 1 && !this.look) v.instruments?.update(c, t, run)
       if (d < 75 && shadows.length < 32)
         shadows.push(other.x, other.z, Math.sin(other.yaw), Math.cos(other.yaw))
     })
@@ -328,7 +383,7 @@ export class View {
       this.city,
       this.road,
       this.glow,
-      ...this.vehicles.flatMap((v) => [v.mat, v.fx]),
+      ...this.vehicles.flatMap((v) => (v.pane ? [v.mat, v.fx, v.pane] : [v.mat, v.fx])),
     ]) {
       m.setVector3('eye', cam.position)
       m.setVector4('climate', climate)
@@ -336,13 +391,28 @@ export class View {
       m.setFloat('time', t)
     }
     this.road.setArray4('cars', shadows)
-    this.road.setVector3(
-      'trim',
-      [Vector3.Zero(), new Vector3(0, 0.79, 1), new Vector3(1, 0.04, 0.46), new Vector3(0.43, 1, 0.03)][
-        c.build.neon
-      ],
-    )
-    this.post.onApply = (e) => e.setFloat4('options', t, w.rain, grade ? 0.66 : 0, c.impact)
+    const trim = [
+      Vector3.Zero(),
+      new Vector3(0, 0.79, 1),
+      new Vector3(1, 0.04, 0.46),
+      new Vector3(0.43, 1, 0.03),
+    ][c.build.neon]
+    this.road.setVector3('trim', trim)
+    if (garage && this.workshop) {
+      const { walls, floor } = this.workshop
+      walls.setVector3('eye', cam.position)
+      floor.setVector3('eye', cam.position)
+      floor.setVector3('trim', trim)
+      floor.setFloat('mirrors', grade ? 1 : 0)
+      floor.setVector2('stretch', new Vector2(sx, sz))
+    }
+    const rear = idx === 1 && !this.look && grade > 0 && aspect > 1.13
+    this.rear.update(c, rear)
+    this.post.onApply = (e) => {
+      e.setFloat4('options', t, garage ? 0 : w.rain, grade ? (garage ? 0.42 : 0.66) : 0, c.impact)
+      e.setFloat('rearRatio', rear ? aspect : 0)
+      if (rear) e.setTexture('backView', this.rear.texture)
+    }
     this.arrows.forEach((a, i) => {
       const s = run ? Math.floor(run.progress / 11) * 11 + 11 * (i + 1) : 0
       a.setEnabled(!!run && s < run.event.length && settings.guide)

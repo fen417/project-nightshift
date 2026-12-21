@@ -1,0 +1,162 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { MeshoptEncoder } from 'meshoptimizer/encoder'
+import assert from 'node:assert/strict'
+const shapes = ['coupe', 'hatch', 'fastback', 'sedan', 'suv', 'gt', 'sport']
+const requested = process.argv.slice(2)
+const pick = requested.length ? requested : shapes
+assert.ok(
+  pick.every((s) => shapes.includes(s)),
+  'Use shape keys from shared/catalog.ts',
+)
+const path = 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe'
+const blender = process.env.BLENDER_BIN || (existsSync(path) ? path : 'blender')
+const folder = mkdtempSync(join(tmpdir(), 'nightshift-models-'))
+const target = resolve('assets', 'models')
+mkdirSync(target, { recursive: true })
+const log = execFileSync(
+  blender,
+  [
+    '--background',
+    '--factory-startup',
+    '--python-exit-code',
+    '1',
+    '--python',
+    resolve('tools', 'vehicles', 'export.py'),
+    '--',
+    folder,
+    ...pick,
+  ],
+  { encoding: 'utf8', windowsHide: true },
+)
+console.log(
+  log
+    .split('\n')
+    .filter((x) => x.startsWith('NIGHTSHIFT'))
+    .join('\n'),
+)
+await MeshoptEncoder.ready
+for (const shape of pick) pack(shape)
+
+function pad(n) {
+  return (4 - (n % 4)) % 4
+}
+function header(...numbers) {
+  const b = Buffer.alloc(numbers.length * 4)
+  numbers.forEach((v, i) => b.writeUInt32LE(v, i * 4))
+  return b
+}
+// Each material owns an indexed triangle mesh with position + normal. Keep the
+// GLB self-contained, using the standard quantization and meshopt extensions.
+function pack(shape) {
+  const raw = readFileSync(join(folder, shape + '.glb'))
+  const jsonEnd = 20 + raw.readUInt32LE(12)
+  const gltf = JSON.parse(raw.subarray(20, jsonEnd).toString())
+  const bin = raw.subarray(jsonEnd + 8)
+  const chunks = []
+  let compressed = 0,
+    plain = 0,
+    triangles = 0
+  const meshopt = 'EXT_meshopt_compression'
+  gltf.extensionsRequired = gltf.extensionsUsed = [meshopt, 'KHR_mesh_quantization']
+  gltf.asset.generator = 'NIGHTSHIFT / Blender and meshoptimizer'
+  gltf.asset.extras = { profile: shape, format: 1 }
+  for (const node of gltf.nodes) {
+    assert.deepEqual(Object.keys(node).sort(), ['mesh', 'name'])
+    node.scale = [3, 3, 3]
+  }
+  // Blender can share one index accessor across meshes with identical topology.
+  // Read from the original table while assembling independent packed layouts.
+  const source = gltf.accessors
+  gltf.accessors = []
+  const views = []
+  for (const mesh of gltf.meshes) {
+    assert.equal(mesh.primitives.length, 1)
+    const prim = mesh.primitives[0]
+    const pos = { ...source[prim.attributes.POSITION] }
+    const normal = { ...source[prim.attributes.NORMAL] }
+    const ix = { ...source[prim.indices] }
+    prim.attributes.POSITION = gltf.accessors.push(pos) - 1
+    prim.attributes.NORMAL = gltf.accessors.push(normal) - 1
+    prim.indices = gltf.accessors.push(ix) - 1
+    assert.equal(pos.count, normal.count)
+    assert.equal(ix.componentType, 5123)
+    const data = (a) => gltf.bufferViews[a.bufferView]
+    const offset = (a) => (data(a).byteOffset ?? 0) + (a.byteOffset ?? 0)
+    const indices = new Uint32Array(ix.count)
+    for (let i = 0; i < ix.count; i++) indices[i] = bin.readUInt16LE(offset(ix) + 2 * i)
+    const [map, len] = MeshoptEncoder.reorderMesh(indices, true, true)
+    const packed = Buffer.alloc(len * 12)
+    const max = [-32768, -32768, -32768],
+      min = [32767, 32767, 32767]
+    for (let v = 0; v < pos.count; v++) {
+      if (v >= map.length || map[v] >= len) continue
+      const dst = map[v] * 12
+      for (let j = 0; j < 3; j++) {
+        const src = (3 * v + j) * 4
+        const value = Math.round((bin.readFloatLE(offset(pos) + src) * 32767) / 3)
+        const n = Math.round(bin.readFloatLE(offset(normal) + src) * 127)
+        max[j] = Math.max(max[j], value)
+        min[j] = Math.min(min[j], value)
+        packed.writeInt16LE(value, dst + 2 * j)
+        packed.writeInt8(n, dst + 8 + j)
+      }
+    }
+    const add = (buffer, count, stride, mode) => {
+      const bytes = MeshoptEncoder.encodeGltfBuffer(buffer, count, stride, mode, 0)
+      const ext = {
+        buffer: 0,
+        byteOffset: compressed,
+        byteLength: bytes.length,
+        byteStride: stride,
+        count,
+        mode,
+      }
+      const vertex = mode === 'ATTRIBUTES'
+      const view = {
+        buffer: 1,
+        byteOffset: plain,
+        byteLength: count * stride,
+        target: vertex ? 34962 : 34963,
+        extensions: { [meshopt]: ext },
+      }
+      if (vertex) view.byteStride = stride
+      views.push(view)
+      chunks.push(bytes, Buffer.alloc(pad(bytes.length)))
+      plain += count * stride + pad(count * stride)
+      compressed += bytes.length + pad(bytes.length)
+      return views.length - 1
+    }
+    const bufferView = add(packed, len, 12, 'ATTRIBUTES')
+    Object.assign(pos, {
+      bufferView,
+      count: len,
+      componentType: 5122,
+      normalized: true,
+      min,
+      max,
+      byteOffset: 0,
+    })
+    Object.assign(normal, { bufferView, count: len, componentType: 5120, normalized: true, byteOffset: 8 })
+    ix.bufferView = add(Buffer.from(Uint16Array.from(indices).buffer), ix.count, 2, 'TRIANGLES')
+    ix.byteOffset = 0
+    triangles += ix.count / 3
+  }
+  gltf.bufferViews = views
+  gltf.buffers = [
+    { byteLength: compressed },
+    { byteLength: plain, extensions: { [meshopt]: { fallback: true } } },
+  ]
+  const rawJson = Buffer.from(JSON.stringify(gltf))
+  const json = Buffer.concat([rawJson, Buffer.alloc(pad(rawJson.length), 32)])
+  const glb = Buffer.concat([
+    header(0x46546c67, 2, 28 + json.length + compressed, json.length, 0x4e4f534a),
+    json,
+    header(compressed, 0x004e4942),
+    ...chunks,
+  ])
+  writeFileSync(join(target, shape + '.glb'), glb)
+  console.log(shape, triangles + ' triangles', raw.length + ' -> ' + glb.length + ' bytes')
+}

@@ -2,6 +2,8 @@ import type { Scene } from '@babylonjs/core/scene'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { Vector4 } from '@babylonjs/core/Maths/math.vector'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import { WheelSet } from './wheels'
+import { cabin } from './interior'
 import { Instruments } from './cluster'
 import { Batch, RGB, type Point } from './geometry'
 import type { Car } from '../../shared/physics'
@@ -9,6 +11,8 @@ import { wheelSites } from '../../shared/physics'
 import { dimensions, models, type Build } from '../../shared/catalog'
 import { clamp } from '../../shared/roads'
 import { sign } from './city'
+import { loadAsset, buildExterior } from './modelLibrary'
+import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 const black = 0x080c15,
   metal = 0x566173,
   red = 0xff0919,
@@ -53,8 +57,7 @@ function shell(b: Build) {
     effects = new Batch(),
     glass = new Batch(),
     inside = new Batch(),
-    labels = new Batch(),
-    wheelIn = new Batch()
+    labels = new Batch()
   const paint = RGB(b.paint),
     accent = RGB(b.accent)
   const shape = models[b.id].shape,
@@ -284,8 +287,8 @@ function shell(b: Build) {
     }
     inside.box([s * 0.42, 0.766, -0.54], 0.55, 0.58, 0.181, 0x202535)
     inside.box([s * 0.42, Math.min(1.089, roof - 0.184), -0.54], 0.31, 0.268, 0.159, 0x161c27)
-    inside.box([s * 0.863, 0.59, 0], 0.117, 0.54, 1.73, 0x111825)
-    inside.box([s * 0.797, 0.751, 0.181], 0.03, 0.032, 0.85, accent, 1)
+    inside.box([s * 0.753, 0.565, 0], 0.073, 0.49, 1.6, 0x111825)
+    inside.box([s * 0.721, 0.751, 0.181], 0.03, 0.032, 0.85, accent, 1)
   }
   const arch = (
     z: number,
@@ -336,32 +339,20 @@ function shell(b: Build) {
     for (const s of [-1, 1])
       for (let i = 0; i < 4; i++)
         body.box([s * 0.421, 0.909 - i * 0.008, 1.19 + i * 0.115], 0.32, 0.03, 0.059, black)
-  inside.box([0, 0.69, 0.745], 1.666, 0.384, 0.62, 0x141b27)
-  inside.box([0, 0.859, 0.541], 1.557, 0.027, 0.093, 0x46566c)
-  inside.box([-0.406, 0.837, 0.398], 0.503, 0.195, 0.076, black)
-  inside.box([0.041, 0.786, 0.403], 0.291, 0.19, 0.051, black)
-  for (let i = 0; i < 7; i++) inside.box([0.42, 0.759 + 0.018 * i, 0.421], 0.29, 0.009, 0.044, black)
-  inside.box([0, 0.41, 0.12], 0.244, 0.393, 0.826, black)
-  for (let i = 0; i < 32; i++) {
-    const f = (j: number): Point => [
-      Math.cos((j * Math.PI) / 16) * 0.183,
-      Math.sin((j * Math.PI) / 16) * 0.183,
-      0,
-    ]
-    wheelIn.beam(f(i), f(i + 1), 0.023, i === 8 ? red : 0x12131b, i === 8 ? 3 : 0)
-  }
-  wheelIn.box([0, 0, 0], 0.29, 0.053, 0.04, metal)
-  wheelIn.box([0, -0.038, 0], 0.108, 0.132, 0.063, black)
-  return { body, glass, inside, labels, wheelIn, effects }
+  return { body, glass, inside, labels, effects }
 }
 export class CarView {
   instruments?: Instruments
   root: TransformNode
   frame: TransformNode
   glass
+  private exterior?: { body: Mesh; glass: Mesh }
+  private body
+  private plate
   inside
   steer
   wheels
+  private rolling?: WheelSet
   mat
   detail
   low
@@ -372,6 +363,8 @@ export class CarView {
     signs: ShaderMaterial,
     hero: boolean,
     public fx: ShaderMaterial,
+    onDetail: ((body: Mesh, glass: Mesh) => void) | undefined,
+    public pane?: ShaderMaterial,
     display?: ShaderMaterial,
   ) {
     this.root = new TransformNode('car', scene)
@@ -383,28 +376,32 @@ export class CarView {
     const [w, l] = dimensions[models[b.id].shape]
     this.root.scaling.set(w, 1, l)
     const m = shell(b)
-    if (display) this.instruments = new Instruments(this.detail, display)
+    const room = hero ? cabin(b) : undefined
+    if (display) this.instruments = new Instruments(this.detail, display, room?.raised ?? 0)
     m.effects.mesh('plume', scene, fx).parent = this.detail
     m.body.smoothPanels()
-    const body = m.body.mesh('panels', scene, mat)
+    const body = (this.body = m.body.mesh('panels', scene, mat))
     body.parent = this.detail
     this.glass = m.glass.mesh('windows', scene, mat)
     this.glass.parent = this.detail
-    this.inside = m.inside.mesh('dash', scene, mat)
+    this.inside = (room?.inside ?? m.inside).mesh('dash', scene, mat)
     this.inside.parent = this.detail
-    const plate = m.labels.mesh('plate', scene, signs)
+    const plate = (this.plate = m.labels.mesh('plate', scene, signs))
     plate.parent = this.detail
-    this.steer = m.wheelIn.mesh('steering', scene, mat)
+    this.steer = room ? room.wheelIn.mesh('steering', scene, mat) : new TransformNode('steering', scene)
     this.steer.parent = this.detail
-    this.steer.position.set(-0.405, 0.781, 0.252)
-    this.inside.setEnabled(hero)
+    this.steer.position.set(-0.405, 0.801 + (room?.raised ?? 0), 0.247)
+    this.inside.setEnabled(hero || !!onDetail)
     this.steer.setEnabled(hero)
-    this.wheels = wheelSites.map(([x, z]) => {
-      const tire = wheel(b, Math.sign(x)).mesh('rim', scene, mat)
-      tire.parent = this.root
-      tire.position.set(x, 0.34, z)
-      return tire
-    })
+    if (hero) this.rolling = new WheelSet(scene, this.root, b, mat, l)
+    this.wheels = hero
+      ? []
+      : wheelSites.map(([x, z]) => {
+          const tire = wheel(b, Math.sign(x)).mesh('rim', scene, mat)
+          tire.parent = this.root
+          tire.position.set(x, 0.34, z)
+          return tire
+        })
     const proxy = new Batch()
     proxy.box([0, 0.57, 0], 1.89, 0.76, 4.32, RGB(b.paint), 1)
     proxy.box([0, 1, 0], 1.46, 0.56, 2.23, black, 2)
@@ -414,6 +411,18 @@ export class CarView {
     }
     this.low = proxy.mesh('distant car', scene, mat)
     this.low.parent = this.frame
+    if (onDetail) {
+      const style = structuredClone(b)
+      loadAsset(b.id)
+        .then((asset) => {
+          if (this.root.isDisposed()) return
+          const high = (this.exterior = buildExterior(asset, style, scene, mat))
+          high.body.parent = high.glass.parent = this.detail
+          if (this.pane) high.glass.material = this.pane
+          onDetail(high.body, high.glass)
+        })
+        .catch((e) => console.warn('Using built-in vehicle LOD', e))
+    }
   }
   update(c: Car, interior: boolean, t: number, d: number, wet: number) {
     this.fx.setVector4(
@@ -427,7 +436,15 @@ export class CarView {
     const detailed = d < 63
     this.detail.setEnabled(detailed)
     this.low.setEnabled(!detailed)
-    this.glass.setEnabled(!interior)
+    const high = !!this.exterior && d < 31
+    this.glass.setEnabled(!high && !interior)
+    this.body.setEnabled(!high)
+    if (this.exterior) {
+      this.exterior.body.setEnabled(high)
+      this.exterior.glass.setEnabled(high && !interior)
+    }
+    this.plate.setEnabled(!high)
+    this.rolling?.update(c, detailed)
     this.wheels.forEach((w, i) => {
       w.setEnabled(detailed)
       w.position.y = 0.34 + c.wheels[i]
@@ -446,5 +463,6 @@ export class CarView {
     this.instruments?.dispose()
     this.fx.dispose()
     this.mat.dispose()
+    this.pane?.dispose()
   }
 }

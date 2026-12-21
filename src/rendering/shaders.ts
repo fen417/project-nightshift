@@ -1,3 +1,4 @@
+import { boothLight } from './boothLight'
 export const vert = `
 precision highp float;
 attribute vec3 position,normal;
@@ -9,6 +10,7 @@ attribute vec4 world0,world1,world2,world3;
 #endif
 #ifdef VEHICLE
 uniform vec4 damage;
+varying vec3 localPoint;
 #endif
 varying vec3 P,N;
 varying vec4 C,clip;
@@ -16,7 +18,8 @@ varying vec2 U;
 void main(){
  vec3 p=position;
 #ifdef VEHICLE
- if(color.a<1.5||color.a>8.5){
+ localPoint=p;
+ if(color.a<15.5||color.a>20.5){
   float end=smoothstep(1.86,2.24,abs(p.z));
   float dent=mix(damage.y,damage.x,step(0.,p.z));
   p.z-=sign(p.z)*.075*end*dent*max(0.,1.-abs(p.y-.44)*2.);
@@ -35,7 +38,7 @@ void main(){
  C=color;U=uv;
 
 }`
-const lib = `
+export const lib = `
 precision highp float;
 varying vec3 P,N;
 varying vec4 C,clip;
@@ -179,7 +182,11 @@ void main(){
 }`
 export const vehicle =
   lib +
+  boothLight +
   `
+uniform float indoor,sticker,tint,finish;
+uniform sampler2D livery;
+varying vec3 localPoint;
 uniform vec4 signals;
 uniform vec4 damage;
 void main(){
@@ -197,6 +204,7 @@ void main(){
  env+=vec3(.53,.81,.98)*exp(-abs(r.y-.26+w*.12)*26.)*smoothstep(-.42,.43,w);
  env+=vec3(.98,.44,.12)*exp(-abs(w-.7)*14.)*height;
  env+=vec3(.23,.69,.97)*exp(-abs(r.y-.57)*18.);
+ if(indoor>.5)env=studio(P,r,C.a>1.5?.12:finish<.5?.34:finish<1.5?1.9:.06);
  vec3 lightDir=normalize(vec3(.45,.87,.35));
  float nl=sat(dot(n,lightDir));
  float nh=sat(dot(n,normalize(v+lightDir)));
@@ -207,18 +215,81 @@ void main(){
  if(C.a<.5)c=c*(.48+nl*.46)+env*(.035+fres*.1);
  else if(C.a<1.5){
  c=c*(vec3(.28,.35,.44)*(.67+.33*n.y)+vec3(.23,.205,.18)*nl)+env*(.17+fres*.31)+spec*.61;
- }else if(C.a<2.5)c=c+env*(.39+fres*.6)+spec;
+ if(indoor>.5){
+   float bounce=sat(.1+n.y*.54+.41*smoothstep(.06,.87,P.y));
+   vec3 base=pow(max(C.rgb,vec3(.001)),vec3(1.26));
+   c=base*(vec3(.155,.177,.206)+bounce*vec3(.34,.397,.443)+nl*.08);
+   c+=env*(.15+.43*fres+base*.136)+spec*.198;
+   c*=.51+.49*smoothstep(.08,.45,P.y);
+ }
+ if(finish>.5&&finish<1.5)c=mix(c,C.rgb*(.43+.26*nl),.68);
+ else if(finish>1.5)c=c*.81+env*(.22+.15*fres)+spec*.23;
+ else c+=.037*(hash(floor(localPoint.xz*1103.+localPoint.y*1531.))-.5)*(1.-smoothstep(3.,9.,d));
+ }else if(C.a<2.5)c=c+env*((indoor>.5?.21:.39)+fres*.6)+spec;
  else if(C.a<3.5)c=c*1.75;
  else if(C.a<4.5)c=c*(1.23+signals.x*1.75)+signals.x*vec3(.0,.16,.07);
  else if(C.a<5.5)c=c*(.17+signals.y*1.5);
  else if(C.a<6.5)c=c*(.14+signals.z*1.5);
  else if(C.a<7.5)c=c*(.14+signals.w*1.5);
  else if(C.a<8.5)c=env*.9+spec+c*.23;
+ else if(C.a>22.5){
+    float leather=noise((localPoint.xy+localPoint.z)*466.);
+    c=c*(.776+nl*.41)*(.8+.34*leather)+vec3(.106,.128,.164)*fres+env*.016;
+ }else if(C.a>21.5){
+    vec2 uv=vec2(.5+sign(localPoint.x)*localPoint.z/.814,1.-.25*sticker+.25*(localPoint.y-.66)/.291);
+    vec4 mark=texture2D(livery,uv);
+    if(mark.a<.47)discard;
+    c=mark.rgb*(.61+.21*nl)+env*.088;
+ }else if(C.a>20.5){
+    vec2 uv=vec2(.5+localPoint.x/.517,.875+.25*(localPoint.y-.482)/.146);
+    c=texture2D(livery,uv).rgb*(.61+.32*smoothstep(.41,.56,localPoint.y));
+ }else if(C.a>18.5){
+    float radial=length(localPoint.yz);
+    float a=atan(localPoint.z,localPoint.y);
+    float ribs=smoothstep(.316,.327,radial);
+    float ridges=step(.79,fract(a*17.+abs(localPoint.x)*14.));
+    float groove=1.-smoothstep(.002,.006,abs(mod(localPoint.x+.028,.056)-.028));
+    float tread=1.-ribs*(.28*ridges+.52*groove);
+    float type=step(.6,cos(a*10.))*step(.34,fract(a*94.))*smoothstep(.277,.28,radial)*(1.-smoothstep(.292,.294,radial));
+    c=vec3(.053,.059,.072)*(.65+nl*.46)*tread+env*(.026+fres*.08)*tread+vec3(.037)*type;
+ }else if(C.a>17.5){
+    float radial=length(localPoint.yz);
+    float a=atan(localPoint.z,localPoint.y);
+    vec2 holes=vec2(a*3.81972+radial*6.,radial*61.);
+    float dotMask=1.-smoothstep(.115,.157,length(fract(holes)-.5));
+    float rows=step(.113,radial)*dotMask;
+    c=(vec3(.24,.247,.261)+.036*sin(radial*1297.)+env*.11)*(1.-.82*rows)+vec3(.25,.055,.022)*signals.x*step(.13,radial);
+ }else if(C.a>16.5)c=c*(.74+.29*nl)+.13*env;
+ else if(C.a>15.5)c=c*(.48+.39*nl)+env*(.27+fres*.4)+spec*.22;
+ else if(C.a>14.5){
+    vec2 q=vec2(localPoint.x+localPoint.z,localPoint.y)*72.;
+    q.x+=.5*mod(floor(q.y),2.);
+    c=vec3(.01,.013,.017)+.071*smoothstep(.33,.42,length(fract(q)-.5));
+ }else if(C.a>13.5){
+    float weave=sin(dot(localPoint,vec3(220.,-140.,220.)))*sin(dot(localPoint,vec3(170.,233.,-230.)));
+    c=c*(.58+weave*.12)+env*(.07+.23*fres);
+ }else if(C.a>12.5)c=c*(.18+nl*.51)+env*.44+spec*.46;
  else {
  float amount=C.a<9.5?damage.x:C.a<10.5?damage.y:C.a<11.5?damage.z:damage.w;
  float f=hash(floor(vec2(U.x*6.,U.y*49.+3.*sin(U.x*4.))));
  if(amount<.01||f>amount*.73||length(U-.5)>amount*.44+.12)discard;
  c=vec3(.16,.18,.22)+.62*step(.5,hash(floor(U*81.)));
  }
- gl_FragColor=vec4(mist(c,d),1.);
+ if(C.a<1.5||C.a>12.5&&C.a<15.5){
+   vec3 p=localPoint;
+   bool side=abs(p.x)>.756&&abs(p.z)<1.989;
+   vec2 uv=side?p.zy:p.xy;
+   float wear=side?(p.x<0.?damage.z:damage.w):(p.z>0.?damage.x:damage.y);
+   if(wear>.01&&(side||abs(p.z)>2.01)){
+     vec2 seed=vec2(uv.x*.82,uv.y+sin(uv.x*6.)*.006+uv.x*.092);
+     float chip=noise(seed*vec2(6.,163.));
+     float scar=noise(seed*vec2(1.8,7.))*.56+chip*.44;
+     float mask=smoothstep(.12,.23,p.y)*(1.-smoothstep(.65,.893,p.y));
+     float scratch=smoothstep(.906-wear*.184,.96-wear*.175,scar)*mask*step(.48,noise(seed*vec2(1.1,5.7)));
+     c=mix(c,vec3(.46,.51,.53)*(.64+chip*.65),scratch);
+     c*=1.-.74*scratch*step(.661,chip);
+   }
+ }
+ float alpha=C.a>1.5&&C.a<2.5?sat(.54+tint*.18+fres*.41):1.;
+ gl_FragColor=vec4(mist(c,d),alpha);
 }`

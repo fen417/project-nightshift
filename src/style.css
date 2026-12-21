@@ -1118,3 +1118,22 @@ input[type='checkbox'] {
 .network h3 {
   line-height: 1.48;
 }
+.camera-settings summary {
+  cursor: pointer;
+  color: var(--a);
+  font-style: italic;
+  text-transform: uppercase;
+  font-weight: 750;
+  padding: 0.82rem 0 0.24rem;
+}
+.camera-settings .line {
+  font-size: 0.83rem;
+  gap: 0.24rem;
+}
+.camera-settings input[type='range'] {
+  width: 34%;
+  min-width: 64px;
+}
+.camera-settings output {
+  min-width: 3.28rem;
+}

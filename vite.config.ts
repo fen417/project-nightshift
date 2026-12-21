@@ -5,7 +5,13 @@ export default defineConfig({
   base: './',
   optimizeDeps: {
     exclude: ['@dimforge/rapier3d'],
-    include: ['@babylonjs/core/Meshes/instancedMesh', '@colyseus/sdk', 'peerjs'],
+    include: [
+      '@babylonjs/core/Meshes/instancedMesh',
+      '@babylonjs/core/Materials/Textures/renderTargetTexture',
+      'meshoptimizer/decoder',
+      '@colyseus/sdk',
+      'peerjs',
+    ],
   },
   build: { target: 'es2022', chunkSizeWarningLimit: 2400 },
 })

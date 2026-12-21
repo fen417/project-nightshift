@@ -98,5 +98,6 @@ export function loadCareer() {
     !Number.isFinite(p.credits)
   )
     return new Career()
+  p.cars = p.cars.filter((b) => b && models[b.id]).map((b) => ({ ...stock(b.id), ...b }))
   return new Career(p)
 }
