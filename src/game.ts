@@ -1,0 +1,86 @@
+import R from '@dimforge/rapier3d-compat'
+import { View,cameraNames } from './rendering/view'
+import {Session} from '../shared/session'
+import {step} from '../shared/physics'
+import {settings} from './settings'
+import {Controls} from './input'
+import {Sound} from './audio'
+import {HUD} from './ui/hud'
+import type {Build} from '../shared/catalog'
+import type {Event} from '../shared/race'
+export class Game{
+ view:View;controls=new Controls()
+ session?:Session;audio?:Sound;hud?:HUD
+ state:'driving'|'garage'|'stopped'|'pause'='stopped'
+ previous=0;acc=0;muted=false
+ constructor(public ui:HTMLElement,public canvas:HTMLCanvasElement,public complete:(s:Session)=>void,public pause:()=>void,public toast:(s:string)=>void){
+ this.view=new View(canvas)
+ this.view.engine.runRenderLoop(this.frame)
+ let down=false
+ canvas.onpointerdown=e=>{if(this.state==='garage'){canvas.setPointerCapture(e.pointerId);down=true}}
+ canvas.onpointerup=canvas.onpointercancel=()=>{down=false}
+ canvas.onpointermove=e=>{if(down)this.view.orbit-=e.movementX*.012}
+ canvas.onwheel=e=>{if(this.state==='garage')this.view.zoom=Math.max(4.6,Math.min(9,this.view.zoom+e.deltaY*.006))}
+ }
+ static async init(){await R.init()}
+ start(build:Build,event?:Event,garage=false){
+ this.stop()
+ const s=this.session=new Session(build,settings.mode,settings.weather,event)
+ this.canvas.hidden=false
+ this.view.quality();this.view.resize();this.view.use(s.cars)
+ if(garage){this.state='garage';return}
+ this.hud=new HUD(this.ui,s)
+ this.state='driving'
+ if(!this.muted)this.sound()
+ this.audio?.start()
+ this.previous=performance.now()
+ }
+ sound(){
+ try{this.audio??=new Sound();this.audio.ctx.resume().catch(console.warn)}catch{this.toast('Звук недоступен')}
+ }
+ stop(){
+ this.controls.clear()
+ this.state='stopped';this.session?.dispose();this.session=undefined
+ this.audio?.silence();this.acc=0
+ }
+ suspend(){
+ this.state='pause';this.controls.clear();this.audio?.silence()
+ }
+ resume(){
+ if(!this.session)return
+ this.hud=new HUD(this.ui,this.session);this.state='driving'
+ if(!this.muted)this.sound()
+ this.previous=performance.now()
+ }
+ camera(){
+ this.view.cameraIndex=(this.view.cameraIndex+1)%4
+ this.toast(cameraNames[this.view.cameraIndex])
+ }
+ reset(){this.session?.reset();if(this.session)this.view.snap(this.session.player)}
+ private frame=()=>{
+ const s=this.session
+ if(!s||this.state==='pause'||this.state==='stopped')return
+ const now=performance.now(),dt=Math.min(.12,(now-this.previous)*.001);this.previous=now
+ const garage=this.state==='garage'
+ if(!garage){
+ const pad=this.controls.gamepad()
+ if(pad){
+ const actions=[()=>this.camera(),()=>this.reset(),()=>this.pause()]
+ ;[3,1,9].forEach((j,i)=>{
+ const b=!!pad.buttons[j]?.pressed
+ if(b&&!this.controls.padActions[i])actions[i]()
+ this.controls.padActions[i]=b
+ })
+ }
+ const input=this.controls.sample()
+ this.acc+=dt
+ while(this.acc>=step){s.tick(input);this.acc-=step}
+ this.view.look=this.controls.active('look')
+ this.hud?.update(s,this.view)
+ if(!this.muted)this.audio?.update(s.player,s.cars,s.weather,input.gas,this.view.cameraIndex===1,s.countdown)
+ if(s.run?.done){this.suspend();this.complete(s);return}
+ }
+ this.view.render(dt,s.cars,s.weather,s.run,garage)
+ }
+ dispose(){this.stop();this.audio?.dispose();this.view.dispose()}
+}

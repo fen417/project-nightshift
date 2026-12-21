@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env*
+*.log
+test-results/
+*.blend1
+.DS_Store

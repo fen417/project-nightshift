@@ -1,0 +1,45 @@
+import {Mesh} from '@babylonjs/core/Meshes/mesh'
+import {VertexData} from '@babylonjs/core/Meshes/mesh.vertexData'
+import type {Scene} from '@babylonjs/core/scene'
+import type {Material} from '@babylonjs/core/Materials/material'
+import type {Pose} from '../../shared/roads'
+export type Point=[number,number,number]
+export const RGB=(hex:string|number)=>typeof hex==='number'?hex:parseInt(hex.slice(1),16)
+export const pt=(p:Pose,y:number,x=0,z=0):Point=>[p.x+x*Math.cos(p.yaw)+z*Math.sin(p.yaw),y,p.z-x*Math.sin(p.yaw)+z*Math.cos(p.yaw)]
+export const plus=(a:Point,b:Point):Point=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]]
+export class Batch {
+ pos:number[]=[];col:number[]=[];norm:number[]=[];uv:number[]=[];idx:number[]=[]
+ quad(a:Point,b:Point,c:Point,d:Point,color:number,k=0,w=1,h=1,u=0,v=0){
+ const i=this.pos.length/3
+ const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],l=d[0]-a[0],m=d[1]-a[1],n=d[2]-a[2]
+ const nx=y*n-z*m,ny=z*l-x*n,nz=x*m-y*l,len=Math.hypot(nx,ny,nz)||1
+ for(const p of [a,b,c,d]){
+ this.pos.push(...p);this.norm.push(nx/len,ny/len,nz/len);this.col.push((color>>16&255)/255,(color>>8&255)/255,(color&255)/255,k)}
+ this.idx.push(i,i+1,i+2,i,i+2,i+3)
+ this.uv.push(u,v,u+w,v,u+w,v+h,u,v+h)
+ }
+ box([x,y,z]:Point,w:number,h:number,d:number,color:number,k=0,yaw=0){
+ const pose={x,z,yaw}
+ const low=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>pt(pose,y-h/2,w*a/2,d*b/2)),high=low.map(p=>plus(p,[0,h,0]))
+ for(let i=0;i<4;i++){
+ const j=(i+1)%4
+ this.quad(low[i],low[j],high[j],high[i],color,k,i%2?d:w,h)
+ }
+ this.quad(low[0],low[1],low[2],low[3],color,k===1?0:k)
+ this.quad(high[0],high[1],high[2],high[3],color,k===1?0:k)
+ }
+ beam(a:Point,b:Point,r:number,color:number,k=0){
+ const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],l=Math.hypot(x,y,z)||1,n=Math.hypot(x,z)
+ const p:Point=n>0?[r*z/n,0,-r*x/n]:[r,0,0],q:Point=[y*p[2]/l,(z*p[0]-x*p[2])/l,-y*p[0]/l]
+ const t=[p,q,p.map(v=>-v) as Point,q.map(v=>-v) as Point]
+ for(let i=0;i<4;i++){
+ const u=t[i],v=t[(i+1)%4]
+ this.quad(plus(a,u),plus(b,u),plus(b,v),plus(a,v),color,k)
+ }}
+ mesh(name:string,scene:Scene,mat:Material){
+ const data=new VertexData(),mesh=new Mesh(name,scene)
+ data.positions=this.pos;data.normals=this.norm;data.indices=this.idx;data.colors=this.col;data.uvs=this.uv
+ data.applyToMesh(mesh);mesh.material=mat;mesh.isPickable=false;mesh.hasVertexAlpha=false
+ return mesh
+ }
+}
