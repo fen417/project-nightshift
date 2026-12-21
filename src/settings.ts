@@ -49,9 +49,17 @@ export const defaults = {
 export type Settings = typeof defaults
 export function read<T>(name: string, initial: T): T {
   try {
-    return Object.assign({}, initial, JSON.parse(localStorage.getItem('nightshift.' + name) || '{}'))
+    const data: unknown = JSON.parse(localStorage.getItem('nightshift.' + name) || '{}')
+    const copy = structuredClone(initial)
+    if (data && typeof data === 'object' && !Array.isArray(data) && copy && typeof copy === 'object') {
+      for (const k of Object.keys(copy) as (keyof T)[]) {
+        const value = (data as T)[k]
+        if (typeof value === typeof copy[k] && value !== null) Reflect.set(copy, k, value)
+      }
+    }
+    return copy
   } catch {
-    return initial
+    return structuredClone(initial)
   }
 }
 export function write(name: string, value: unknown) {
@@ -62,4 +70,53 @@ export function write(name: string, value: unknown) {
     return false
   }
 }
-export const settings = read('settings', defaults)
+const range: Record<
+  Exclude<keyof Settings, 'keys' | 'mode' | 'guide' | 'adaptive' | 'stats'>,
+  [number, number]
+> = {
+  quality: [0, 3],
+  weather: [0, 5],
+  sensitivity: [0.3, 1.4],
+  dead: [0, 0.4],
+  fov: [48, 85],
+  cabinFov: [55, 88],
+  hoodFov: [48, 88],
+  bumperFov: [48, 90],
+  follow: [5, 16],
+  chaseHeight: [-0.45, 0.8],
+  seatDepth: [-0.075, 0.1],
+  seatHeight: [-0.045, 0.05],
+  hoodHeight: [-0.07, 0.16],
+  bumperHeight: [-0.16, 0.34],
+  offset: [-1, 2],
+  music: [0, 1],
+  engine: [0, 1],
+  world: [0, 1],
+  ui: [0, 1],
+}
+export function restoreSettings(data: Settings) {
+  const s = structuredClone(defaults)
+  for (const k of Object.keys(range) as (keyof typeof range)[]) {
+    const [lo, hi] = range[k]
+    if (Number.isFinite(data[k]) && data[k] >= lo && data[k] <= hi)
+      s[k] = k === 'quality' || k === 'weather' ? Math.round(data[k]) : data[k]
+  }
+  if (['Arcade', 'Balanced', 'Simulation'].includes(data.mode)) s.mode = data.mode
+  for (const k of ['adaptive', 'stats', 'guide'] as const) if (typeof data[k] === 'boolean') s[k] = data[k]
+  const chosen = new Set<string>()
+  for (const k of Object.keys(bindings) as Key[]) {
+    const value = data.keys?.[k]
+    if (
+      typeof value === 'string' &&
+      /^[a-zA-Z][a-zA-Z0-9]{0,27}$/.test(value) &&
+      value !== 'Escape' &&
+      !chosen.has(value)
+    ) {
+      s.keys[k] = value
+      chosen.add(value)
+    }
+  }
+  if (new Set(Object.values(s.keys)).size !== Object.keys(bindings).length) s.keys = { ...bindings }
+  return s
+}
+export const settings = restoreSettings(read('settings', defaults))

@@ -6,7 +6,9 @@ import type { Game } from './game'
 import type { Session } from '../shared/session'
 import { models } from '../shared/catalog'
 import { events, type Event } from '../shared/race'
-import { loadCareer } from './career'
+import { Career } from './career'
+import { openVault, saveKey } from './profiles/vault'
+import { ProfileScreen, warning } from './ui/profiles'
 import { board, mapFor } from './ui/career'
 import { Garage } from './ui/garage'
 import { options } from './ui/options'
@@ -29,16 +31,29 @@ function toast(s: string) {
   clearTimeout(alarm)
   alarm = window.setTimeout(() => (alert.textContent = ''), 2050)
 }
-const career = loadCareer()
+const vault = openVault()
+const career = new Career(vault.profile)
+const profiles = new ProfileScreen(
+  vault,
+  screen,
+  () => {
+    career.p = vault.profile
+    selected = career.p.selected
+    home()
+  },
+  toast,
+)
 let garage: Garage,
   binding: Key | undefined,
-  selected = career.next
+  selected = career.p.selected
 function save() {
-  if (!career.save()) toast('Браузер не разрешил сохранить прогресс')
+  if (!vault.flush()) toast(warning(vault))
+  return !vault.problem
 }
 function campaign(i: number) {
   page = 'career'
   selected = i
+  if (career.open(i)) career.p.selected = i
   game?.stop()
   back.hidden = false
   canvas.hidden = true
@@ -58,6 +73,18 @@ function showGarage(reset = false) {
   game!.preview(garage.draft)
 }
 window.addEventListener('pagehide', save)
+window.addEventListener('storage', (e) => {
+  if (e.key !== saveKey(vault.slot) || !vault.outdated) return
+  if (page === 'home' && !vault.dirty) {
+    career.p = vault.load(vault.slot)
+    selected = career.p.selected
+    home()
+    toast('Профиль обновлён в другой вкладке')
+  } else {
+    vault.problem = 'conflict'
+    toast(warning(vault))
+  }
+})
 ui.oninput = (e) => {
   const input = e.target as HTMLInputElement,
     k = input.dataset.opt as keyof typeof settings
@@ -89,7 +116,8 @@ function home() {
   attempt++
   link?.leave()
   link = undefined
-  if (page === 'drive' || page === 'pause' || page === 'result') save()
+  if (['drive', 'pause', 'result', 'career'].includes(page)) save()
+  if (page === 'profiles') profiles.close()
   game?.stop()
   page = 'home'
   binding = undefined
@@ -103,11 +131,12 @@ function home() {
     ['net', 'net', 'Сетевая игра'],
     ['config', 'cfg', 'Настройки'],
   ] as const
-  ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><span class="wide">${icon('rain')} 00:42</span></div>${status()}</header>
+  ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><button class="profile-trigger ${warning(vault) ? 'bad' : ''}" data-act="profiles" title="Профили и сохранения">${icon('pilot')}<b>${career.p.name}</b></button></div>${status()}</header>
  <div class="hero"><h1 aria-label="NIGHTSHIFT">NIGHT<span>SHIFT</span></h1>
  <nav class="menu">${menu.map(([k, i, n], j) => `<button class="${j === 0 ? 'sel' : ''}" data-act="${k}">${icon(i)} ${n} ${icon('go')}</button>`).join('')}</nav></div>
  <footer><div class="keys"><kbd>↑</kbd><kbd>↓</kbd><span>Выбор</span><kbd>Enter</kbd><span>Открыть</span></div>
  <div class="tools"><button data-act="sound" title="Звук" aria-label="Звук">${icon(muted ? 'mute' : 'sound')}</button><button data-act="full" title="Во весь экран" aria-label="Во весь экран">${icon('full')}</button></div></footer>`
+  if (warning(vault)) toast(warning(vault))
   ui.querySelectorAll<HTMLButtonElement>('.menu button').forEach((b) => {
     b.onpointerenter = () => select(b as HTMLButtonElement)
   })
@@ -232,11 +261,16 @@ async function connect(create: boolean) {
 }
 function action(act: string) {
   const [code, arg] = act.split('.')
+  if (code === 'profile' && page === 'profiles') {
+    profiles.act(arg)
+    return
+  }
   if (code === 'event') {
     campaign(+arg)
     return
   }
   if (code === 'run') {
+    if(!events[+arg]||!career.open(+arg))return
     void play(events[+arg])
     return
   }
@@ -257,13 +291,18 @@ function action(act: string) {
     if (garage.act(code, arg)) {
       if (['apply', 'repair', 'upgrade', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
       if (code === 'style') game!.view.inspectAngle(arg)
-      if (code === 'apply') toast('Детали установлены')
+      if (code === 'apply' && !vault.problem) toast('Детали установлены')
       if (code === 'buy') toast('Активная машина — ' + models[career.p.car].name)
       showGarage(code === 'tab' || code === 'browse')
     } else toast('Не хватает кредитов')
     return
   }
   switch (act) {
+    case 'profiles':
+      toast('')
+      page = 'profiles'
+      profiles.show()
+      break
     case 'net':
       page = 'net'
       screen(network(career.p.car, direct))
@@ -369,6 +408,11 @@ window.onkeydown = (e) => {
     }
     binding = undefined
     toast('')
+    return
+  }
+  if (page === 'profiles') {
+    if (k === 'Escape') profiles.back()
+    if (k === 'Enter' && e.target instanceof HTMLInputElement) profiles.act('confirm')
     return
   }
   if (page === 'drive' && game) {

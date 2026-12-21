@@ -1,0 +1,138 @@
+.profile-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.41rem;
+  max-width: 13rem;
+  padding: 0.38rem 0.7rem;
+  border-left: 1px solid #97bfce62;
+  background: #1123357a;
+  font-size: 0.88em;
+  font-style: italic;
+}
+.profile-trigger:hover {
+  color: var(--a);
+  background: #142d3f;
+}
+.profile-trigger b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.profile-trigger.bad,
+.save-alert {
+  color: #ffc26c;
+}
+.profile-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.13vw;
+}
+.profile-card {
+  padding: 0.8rem 1.7rem 1.6rem;
+  background: linear-gradient(164deg, #0b2033ef, #050f1cef);
+  border-top: 3px solid #8194ae58;
+  display: flex;
+  flex-direction: column;
+}
+.profile-card.selected {
+  border-color: var(--a);
+}
+.profile-card h2 {
+  font-size: clamp(1.5rem, 2.42vw, 2.46rem);
+  overflow-wrap: anywhere;
+  margin-bottom: 0.35rem;
+}
+.profile-card small {
+  font: 0.72rem var(--mono);
+  color: #adc6d6;
+  margin-bottom: 1.34rem;
+}
+.profile-car {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  color: #e5f4ff;
+  margin-block: 0.5rem;
+}
+.profile-car svg {
+  color: var(--a);
+}
+.empty-save {
+  flex: 1;
+  padding: 1.5rem 0;
+}
+.empty-save svg {
+  width: 3rem;
+  height: 3rem;
+  color: #afc6db;
+}
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.63rem;
+  padding-top: 1.2rem;
+  margin-top: auto;
+}
+.profile-actions button {
+  margin: 0;
+  flex: 1 1 41%;
+  font-size: 0.73rem;
+  padding: 0.72rem 0.33rem;
+  justify-content: center;
+  white-space: nowrap;
+}
+.profile-review {
+  max-width: 30rem;
+  margin: 1.6rem auto;
+  position: static;
+  transform: none;
+}
+.namebox {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin: 1rem 0 1.32rem;
+}
+.namebox input {
+  font-size: 1rem;
+  background: #051422;
+  border: 1px solid #547e8c;
+  color: white;
+  padding: 0.79rem;
+  min-width: 0;
+  flex: 1;
+}
+@media (max-width: 920px) {
+  .profile-card {
+    padding: 0.8rem;
+  }
+  .profile-actions button {
+    flex: 1 1 100%;
+  }
+}
+@media (max-width: 660px) {
+  .profile-list {
+    grid-template-columns: 1fr;
+    gap: 1.26rem;
+  }
+  .profile-actions button {
+    flex: 1 1 45%;
+  }
+  .profile-card {
+    padding: 0.56rem 1.3rem 1.7rem;
+  }
+  .profile-trigger {
+    max-width: 7rem;
+  }
+  .cityname {
+    font-size: 0.81em;
+    letter-spacing: 0.07em;
+  }
+  .bar:has(.profile-trigger) {
+    gap: 0.52rem;
+  }
+}

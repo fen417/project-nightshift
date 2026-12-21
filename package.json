@@ -23,7 +23,9 @@
     "qa:database": "node --import tsx scripts/qa.mjs --network --database",
     "qa:release": "node scripts/release.mjs",
     "models": "node scripts/models.mjs",
-    "qa:garage": "node scripts/qa-garage.mjs"
+    "qa:garage": "node scripts/qa-garage.mjs",
+    "qa:profiles": "node scripts/qa-profiles.mjs",
+    "verify:pages": "node scripts/verify-pages.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",

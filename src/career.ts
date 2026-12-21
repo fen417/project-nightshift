@@ -1,18 +1,8 @@
 import { type Build, models, stock, type Upgrade } from '../shared/catalog'
 import { events, type Run } from '../shared/race'
-import { read, write } from './settings'
-export function initial() {
-  return {
-    credits: 6500,
-    rep: 0,
-    car: 0,
-    cars: [stock()],
-    wins: [] as number[],
-    records: {} as Record<number, number>,
-    badges: [] as string[],
-  }
-}
-export type Profile = ReturnType<typeof initial>
+import { fresh as initial } from './profiles/codec'
+export { initial }
+export type { Profile } from './profiles/codec'
 export const cost = (b: Build, part: Upgrade) => [1050, 2450, 4900][b.mods[part]] ?? 0
 export const repair = (b: Build) => Math.ceil(b.wear.reduce((a, n) => a + n * 340, 0))
 export class Career {
@@ -65,6 +55,8 @@ export class Career {
       i = events.indexOf(run.event),
       win = !run.failed && run.position === 1
     if (!run.done || i < 0 || !this.open(i)) throw Error('Invalid event')
+    p.races++
+    if (run.event.kind === 'drift') p.driftBest = Math.max(p.driftBest, Math.round(run.score))
     const first = win && !p.wins.includes(i)
     let credits = Math.floor(run.event.reward * (first ? 1 : win ? 0.32 : run.failed ? 0 : 0.11))
     const rep = first ? 100 + run.event.area * 20 : 0
@@ -82,22 +74,7 @@ export class Career {
     if (win) p.records[i] = Math.min(p.records[i] ?? Infinity, run.time)
     p.credits += credits
     p.rep += rep
+    p.selected = win ? this.next : i
     return { win, credits, rep, badge, first }
   }
-  save() {
-    return write('career-v1', this.p)
-  }
-}
-export function loadCareer() {
-  const p = read('career-v1', initial())
-  if (
-    !Array.isArray(p.cars) ||
-    !p.cars.some((b) => b?.id === p.car && models[p.car]) ||
-    !Array.isArray(p.wins) ||
-    !p.wins.every((i) => events[i]) ||
-    !Number.isFinite(p.credits)
-  )
-    return new Career()
-  p.cars = p.cars.filter((b) => b && models[b.id]).map((b) => ({ ...stock(b.id), ...b }))
-  return new Career(p)
 }

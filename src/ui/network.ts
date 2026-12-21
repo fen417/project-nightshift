@@ -8,6 +8,8 @@ const safe = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
 export const local = ['localhost', '127.0.0.1'].includes(location.hostname)
 export const invite = () => location.hash.match(/^#join=([A-Z2-9]{8})$/)?.[1] ?? ''
 const points = read('network', { sp: 0, wins: 0, played: 0 })
+for (const k of ['sp', 'wins', 'played'] as const)
+  if (!Number.isSafeInteger(points[k]) || points[k] < 0) points[k] = 0
 export function network(id: number, direct: boolean) {
   return `<div class="title"><h2>Сетевая игра</h2><span>${points.played} ЗАЕЗДОВ　/　<em>${points.sp} SP</em></span></div>
  <div class="districts"><button data-act="direct" class="${direct ? 'chosen' : ''}">С друзьями</button><button data-act="dedicated" class="${direct ? '' : 'chosen'}">Сервер Colyseus</button></div>
