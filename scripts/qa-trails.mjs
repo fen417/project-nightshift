@@ -47,7 +47,10 @@ try {
         for (let k = 0; k < n && !r.done; k++) {
           for (let h = 0; h < 5 && !r.done; h++) {
             const input = autopilot(c, r, 3, 1.065)
-            if (Math.abs(input.steer) > 0.22 && i % 200 < 65 && c.speed > 12) {
+            // Release the rear axle once the car is sliding. On dry asphalt
+            // a locked rear axle with full front grip otherwise spins it out.
+            const sliding = Math.abs(c.lateral) >= 4 + 2 * s.weather.wet
+            if (!sliding && Math.abs(input.steer) > 0.22 && i % 200 < 65 && c.speed > 12) {
               input.hand = true
               input.steer *= 1.4
             }
@@ -112,10 +115,9 @@ try {
     const end = rows.at(-1)
     console.log(mode, JSON.stringify(end))
     assert.ok(end.marks > 0 && end.plumes > 0)
-    assert.ok(end.done && !end.failed && !end.resets)
+    assert.ok(end.done && !end.failed && !end.resets && !end.hits && end.score >= 850)
     assert.ok(rows.every((row) => row.cap <= 1280 * 6))
     assert.deepEqual(await p.evaluate(() => window.fade()), [false, false])
-    if (mode === 5) assert.ok(end.done && !end.failed && !end.resets && end.score >= 850)
   }
   if (capture) await writeFile(join(capture, 'trails.json'), JSON.stringify(results))
   assert.deepEqual(errors, [])

@@ -110,3 +110,24 @@ test('driver can finish, absent car times out after 30 seconds, awards are emitt
   assert.equal(ends, 1)
   h.dispose()
 })
+
+test('a dropped driver coasts immediately and needs a newer command to resume', () => {
+  const h = start(() => {})
+  try {
+    const c = h.game!.player
+    assert.ok(h.drive('a', cmd))
+    for (let i = 0; i < 38; i++) h.advance(0.04)
+    assert.ok(h.drive('a', { ...cmd, seq: 2 }))
+    const before = c.speed
+    h.coast('a')
+    assert.ok(!h.drive('a', { ...cmd, seq: 2 }))
+    for (let i = 0; i < 11; i++) h.advance(0.04)
+    assert.ok(c.speed < before)
+    assert.ok(c.body.isEnabled() && !h.game!.run!.done)
+    assert.ok(h.drive('a', { ...cmd, seq: 3 }))
+    for (let i = 0; i < 11; i++) h.advance(0.04)
+    assert.ok(c.speed > before)
+  } finally {
+    h.dispose()
+  }
+})

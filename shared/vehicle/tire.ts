@@ -28,7 +28,9 @@ export class Tire {
     this.abs = this.tcs = false
   }
   roll(ds: number) {
-    this.rotation = (this.rotation + ds / radius) % (Math.PI * 2)
+    // Keep full turns for slow motion. At speed, a wheel can rotate more
+    // than half a turn between two replay samples.
+    this.rotation += ds / radius
   }
   solve(
     dt: number,

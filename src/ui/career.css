@@ -178,6 +178,9 @@
 .results .actions {
   justify-content: flex-start;
 }
+.results .actions button {
+  padding-inline: 1.05rem;
+}
 .times {
   grid-template-columns: 1.16fr 1fr;
 }

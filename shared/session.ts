@@ -2,7 +2,7 @@ import { Car, idle, step, worldForCity, type Assist, type Input } from './physic
 import { ring, locate, type Pose } from './roads'
 import { styles } from './challenges'
 import { stock, type Build } from './catalog'
-import { Run, events, districts, autopilot, type Event } from './race'
+import { Run, events, districts, autopilot, standings, type Event } from './race'
 import { colors, type Driver } from './network'
 import { Traffic } from './traffic'
 import { Weather } from './weather'
@@ -83,10 +83,7 @@ export class Session {
     const run = this.runs[i]
     if (run?.done || this.countdown > 0) return
     c.reset(run?.respawn ?? locate(c))
-    if (run) {
-      run.stall = 0
-      run.resets++
-    }
+    run?.recover()
   }
   private measure() {
     const c = this.player
@@ -96,10 +93,10 @@ export class Session {
   tick(input: Input, network?: Input[]) {
     if (!network && this.run?.done) return
     if (this.countdown > 0) {
-      this.countdown = Math.max(0, this.countdown - step)
+      this.countdown = Math.max(0, Math.round(this.countdown / step) - 1) * step
       return
     }
-    this.time += step
+    this.time = (Math.round(this.time / step) + 1) * step
     this.weather.update(this.time, step)
     if (this.traffic) {
       this.traffic.tick(this.time, step, this.player)
@@ -110,6 +107,7 @@ export class Session {
       return
     }
     this.cars.forEach((car, i) => {
+      if (!car.body.isEnabled()) return
       const run = this.runs[i]
       if (!network && i && run.stall > 3 && !run.done) this.reset(i)
       const control = network
@@ -129,17 +127,22 @@ export class Session {
     })
     this.world.step()
     this.cars.forEach((c, i) => {
+      if (!c.body.isEnabled()) return
       c.after()
       this.runs[i]?.tick(c, step)
     })
     this.measure()
     if (!this.run) return
-    const order = [...this.runs].sort(
-      (a, b) => Number(a.failed) - Number(b.failed) || b.progress - a.progress || a.time - b.time,
-    )
+    const order = [...this.runs].sort(standings)
     order.forEach((r, i) => (r.position = i + 1))
-    if (this.run.event.kind === 'knockout' && this.eliminated < 3 && this.time - this.lastElimination >= 21) {
-      const last = order[3 - this.eliminated++]
+    if (
+      this.run.event.kind === 'knockout' &&
+      this.eliminated < order.length - 1 &&
+      this.time - this.lastElimination >= 21
+    ) {
+      const last = order[order.length - 1 - this.eliminated]
+      if (last.done) return
+      this.eliminated++
       this.lastElimination = this.time
       last.failed = last.done = true
       const out = this.runs.indexOf(last)

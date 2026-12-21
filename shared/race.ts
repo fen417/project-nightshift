@@ -170,6 +170,10 @@ export class Run {
   private lastLap = 0
   private farthest = 0
   private contact = false
+  private clockError = 0
+  private previousX?: number
+  private previousZ = 0
+  finishFraction = 1
   done = false
   failed = false
   limit: number
@@ -192,14 +196,50 @@ export class Run {
   get respawn() {
     return this.route.at(this.event.start + Math.max(0, this.last - 3))
   }
+  recover() {
+    if (this.done) return
+    this.previousX = undefined
+    this.progress = Math.max(0, this.last - 3)
+    this.stall = 0
+    this.contact = false
+    this.resets++
+  }
+  // The mesh has uprights at ±9.53 m. Test the swept centre of the car
+  // against the line, including lateral motion while the car is sliding.
+  private crossing(car: Car) {
+    const gate = this.route.at(this.event.start + this.next)
+    const sin = Math.sin(gate.yaw),
+      cos = Math.cos(gate.yaw)
+    const x = car.x - gate.x,
+      z = car.z - gate.z
+    const ahead = x * sin + z * cos
+    if (ahead < -1e-7 || car.speed <= 0) return false
+    const dx = this.previousX === undefined ? 0 : car.x - this.previousX
+    const dz = this.previousX === undefined ? 0 : car.z - this.previousZ
+    const travel = dx * sin + dz * cos
+    if (this.previousX !== undefined && (travel <= 0 || ahead - travel > 1e-7)) return false
+    const beyond = travel > 0 ? clamp(ahead / travel) : 0
+    const side = (x - beyond * dx) * cos - (z - beyond * dz) * sin
+    if (Math.abs(side) > 9.53) return false
+    if (this.gate + 1 === this.gates.length) this.finishFraction = 1 - beyond
+    return true
+  }
   tick(car: Car, dt: number) {
     if (this.done) return
-    this.time += dt
+    // Compensated addition keeps centisecond deadlines inclusive (e.g. 20.35 s).
+    const delta = dt - this.clockError
+    const now = this.time + delta
+    this.clockError = now - this.time - delta
+    this.time = now
+    const e = this.event
+    if ((e.kind === 'time' || e.kind === 'checkpoint') && this.time > this.limit + 1e-9) {
+      this.done = this.failed = true
+      return
+    }
     this.peak = Math.max(this.peak, Math.abs(car.speed) * 3.6)
     if (car.impact > 0.15 && !this.contact) this.hits++
     this.contact = car.impact > 0.015
-    const e = this.event,
-      nearest = this.route.nearest(car)
+    const nearest = this.route.nearest(car)
     const local = !this.route.loop
       ? nearest.s - e.start
       : this.last +
@@ -207,12 +247,13 @@ export class Run {
         this.route.length / 2
     const forward = Math.cos(car.yaw - this.route.at(nearest.s).yaw) * car.speed
     if (nearest.d < width + 1) {
-      this.progress = clamp(local, this.last - 20, this.next)
+      const crossed = Math.abs(local - this.next) < 6 && forward > 0 && this.crossing(car)
+      this.progress = crossed ? this.next : clamp(local, this.last - 20, this.next - 0.001)
       // No points for oscillating or repeatedly driving the same stretch after a reset.
       if (e.kind === 'drift' && forward > 6 && Math.abs(car.lateral) > 2.3 && this.progress > this.farthest)
         this.score += Math.abs(car.lateral) * Math.min(forward * dt, this.progress - this.farthest) * 2
       this.farthest = Math.max(this.farthest, this.progress)
-      if (local >= this.next && local < this.next + 6 && forward > 0) {
+      if (crossed) {
         this.last = this.next
         this.gate++
         this.splits.push(this.time)
@@ -224,19 +265,37 @@ export class Run {
           this.lastLap = this.time
         }
         if (e.kind === 'trap') {
-          this.traps.push(Math.max(0, car.speed * 3.6))
-          this.score += (this.traps.at(-1)! - this.score) / this.gate
+          this.traps.push(car.speed * 3.6)
+          // Recompute from the samples so an incremental mean cannot turn
+          // an exact target into 72.99999999999999 km/h.
+          const total = this.traps.reduce((sum, speed) => sum + speed, 0)
+          this.score = Math.round((total / this.gate) * 1e9) / 1e9
         }
-        if (e.kind === 'checkpoint' && this.time <= this.limit && this.gate < this.gates.length)
-          this.limit += 3.35
+        if (e.kind === 'checkpoint' && this.gate < this.gates.length)
+          this.limit = Math.round((this.limit + 3.35) * 100) / 100
         if (this.gate >= this.gates.length) this.done = true
       }
     }
     if (this.done && e.kind === 'highway' && (e.length / this.time) * 3.6 < e.target) this.failed = true
     if (this.done && ['trap', 'drift'].includes(e.kind) && this.score < e.target) this.failed = true
-    if (['time', 'checkpoint'].includes(e.kind) && this.time > this.limit) this.done = this.failed = true
-    this.stall = forward < 2 ? this.stall + dt : 0
+    this.previousX = car.x
+    this.previousZ = car.z
+    this.stall = forward < 2 || local > this.next + 6 ? this.stall + dt : 0
   }
+}
+// Validate gates first. Same-tick finishes are decided by the intersection
+// along that step, independently of which seat was simulated first.
+export function standings(a: Run, b: Run) {
+  if (a.failed !== b.failed) return a.failed ? 1 : -1
+  if (a.failed && a.event.kind === 'knockout') return b.time - a.time
+  return (
+    Number(b.done) - Number(a.done) ||
+    b.gate - a.gate ||
+    b.progress - a.progress ||
+    a.time - b.time ||
+    a.finishFraction - b.finishFraction ||
+    a.position - b.position
+  )
 }
 export function autopilot(
   car: Car,

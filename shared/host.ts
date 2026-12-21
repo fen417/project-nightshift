@@ -79,6 +79,11 @@ export class RaceHost {
     }
     return true
   }
+  coast(id: string) {
+    // Freeze the last sequence number, but never hold throttle or steering
+    // while the transport is waiting for the driver to reconnect.
+    if (this.controls.has(id)) this.lastInput.set(id, -Infinity)
+  }
   leave(id: string) {
     const { racers } = this.lobby
     const i = racers.findIndex((d) => d.id === id)

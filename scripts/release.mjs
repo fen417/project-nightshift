@@ -5,6 +5,7 @@ import { preview } from 'vite'
 
 const live = process.argv.includes('--public')
 const friends = process.argv.includes('--friends')
+const film = process.argv.includes('--film')
 const expected = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[\w-]+\.js/)[0]
 const url = live ? 'https://fen417.github.io/project-nightshift/' : 'http://127.0.0.1:5186/'
 const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome', headless: true })
@@ -53,6 +54,39 @@ try {
     await Promise.all([p, q].map(drive))
     await p.keyboard.press('Escape')
     await q.waitForSelector('[data-act=career]', { timeout: 18000 })
+  } else if (film) {
+    // A fresh player can enter this timed event. Let the clock expire
+    // after driving and recovering. Use only the shipped game controls.
+    await click(p, 'career')
+    await click(p, 'event.1')
+    await click(p, 'run.1')
+    await drive(p)
+    await p.keyboard.press('r')
+    await p.waitForSelector('.results', { timeout: 70000 })
+    assert.match(await p.locator('.results').innerText(), /время вышло/i)
+    const saved = () => p.evaluate(() => localStorage.getItem('nightshift.career-v1'))
+    const before = await saved()
+    assert.equal(JSON.parse(before).races, 1)
+    await click(p, 'watch')
+    await p.waitForSelector('.replay')
+    await p.keyboard.press('Space')
+    await p.keyboard.press('c')
+    await p.keyboard.press('ArrowRight')
+    const [movie] = await Promise.all([
+      p.waitForEvent('download', { timeout: 9500 }),
+      (async () => {
+        await click(p, 'film.video')
+        await p.waitForSelector('button.recording', { timeout: 3000 })
+        await p.waitForTimeout(2100)
+        await p.keyboard.press('Space')
+      })(),
+    ])
+    const bytes = readFileSync(await movie.path()).length
+    assert.ok(bytes > 50000)
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('.results')
+    assert.equal(await saved(), before)
+    console.log('Timed result, reset, replay, video and unchanged career', movie.suggestedFilename(), bytes)
   } else {
     await click(p, 'career')
     await click(p, 'run.0')

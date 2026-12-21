@@ -92,6 +92,21 @@ try {
   console.log(await page.locator('.finish-title').innerText(), profile.credits, profile.topSpeed)
   assert.ok(profile.wins.includes(0))
   assert.ok(turns > 10 && brake > 1)
+  await page.click('[data-act="watch"]', { timeout: 3000 })
+  await page.waitForSelector('.replay')
+  const tape = await page.evaluate(() => {
+    const { tape, session } = window.nightTest
+    return { end: tape.end, time: session.time, frames: tape.size }
+  })
+  assert.equal(tape.end, tape.time)
+  assert.equal(tape.frames, 1 + Math.ceil(tape.end * 25 - 1e-6))
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('.results')
+  assert.deepEqual(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('nightshift.career-v1'))),
+    profile,
+  )
+  console.log('Live replay', tape)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

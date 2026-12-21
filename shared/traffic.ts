@@ -1,13 +1,16 @@
 import R from '#rapier'
 import { Car, rotation } from './physics'
 import { stock } from './catalog'
-import { angle, clamp, distance, ground, mod, roads, type Pose, type Road } from './roads'
-import { exits, upcoming, lanePose, type Lane } from './roadGraph'
+import { angle, clamp, distance, ground, mod, random, roads, type Pose, type Road } from './roads'
+import { upcoming, lanePose, stops } from './roadGraph'
+import { laneCentre, options, stopLine, type Crossing, type Indication } from './traffic/paths'
+import { aheadOf, laneAt, overlap, planDetour, stepLane, stopSpeed, type Detour } from './traffic/spacing'
 
 export const green = (index: number, t: number, main: boolean) => {
   const phase = mod(t + index * 3, 18)
   return main ? phase < 9 : phase >= 10 && phase < 17
 }
+
 interface Driver {
   c: Car
   road: Road
@@ -15,57 +18,53 @@ interface Driver {
   s: number
   dir: number
   turn: number
+  preference: () => number
   cruise: number
   lane: number
-  next?: Lane
+  next?: Crossing
+  crossing?: { path: Crossing; arc: number }
+  pass?: Detour
+  approach?: Crossing
   wait: number
   covered: number
+  indicator: Indication
 }
-const rightLane = (ri: number) => roads[ri].halfWidth * 0.323
-const branches = roads.map((_, ri) => ri)
-const opts = new Map<number, Lane[]>()
+
+const indicators = new WeakMap<Car, Driver>()
+export function trafficIndicator(car: Car) {
+  return indicators.get(car)?.indicator
+}
+
 function pickTurn(a: Driver, node: number) {
-  let choices = opts.get(node)
-  if (!choices) {
-    choices = exits(node)
-    opts.set(node, choices)
+  const choices = options(node, a.ri, a.dir)
+  const other = choices.filter((q) => q.output.ri !== a.ri)
+  const straight = choices.find((q) => q.output.ri === a.ri)
+  if (straight && a.preference() < 0.63) return straight
+  return other[Math.floor(a.preference() * other.length)] ?? straight!
+}
+
+function startAt(ri: number, dir: number, initial: number) {
+  const road = roads[ri]
+  for (const delta of [0, 12, -12, 24, -24, 36, -36]) {
+    const s = road.loop ? mod(initial + delta, road.length) : initial + delta
+    if (s < 0 || s > road.length) continue
+    if (stops[ri].every((q) => Math.abs(aheadOf({ ri, s, dir }, q.s)) > stopLine + 1)) return s
   }
-  const other = choices.filter((q) => q.ri !== a.ri)
-  const straight = choices.find((q) => q.ri === a.ri && q.dir === a.dir)
-  if (straight && a.turn % 3 !== 0) return straight
-  return other[(Math.trunc(a.turn / 2) + node) % other.length] ?? straight!
+  throw new Error('No traffic spawn outside junction on street ' + ri)
 }
-const center = (a: Driver) => lanePose(a, a.lane)
-function advance(a: Driver, step: number) {
-  const road = a.road
-  const pos = a.s + step * a.dir
-  a.s = road.loop ? mod(pos, road.length) : clamp(pos, 0, road.length)
-}
-function follow(a: Driver) {
-  const p = center(a)
-  const next = upcoming(a)
-  if (!next || next.ahead > 14) return p
-  const dest = a.next ?? pickTurn(a, next.node)
-  if (dest.ri === a.ri) return p
-  const q = lanePose(dest, rightLane(dest.ri))
-  const alpha = (1 - next.ahead / 14) ** 2
-  p.x += (q.x - p.x) * alpha * 0.58
-  p.z += (q.z - p.z) * alpha * 0.58
-  p.yaw += angle(q.yaw - p.yaw) * alpha * 0.62
-  return p
-}
+
 export class Traffic {
   drivers: Driver[] = []
-  private permits = new Map<number, { driver: Driver; clearAt: number }>()
+  private parked = 0
   constructor(world: R.World, spawn?: Pose) {
     let i = 0
-    for (const ri of branches) {
+    for (let ri = 0; ri < roads.length; ri++) {
       const road = roads[ri]
       const count = Math.max(2, Math.round(road.length / 173))
       for (let index = 0; index < count; index++, i++) {
         const dir = (index + ri) % 2 ? -1 : 1
-        const s = (road.length * (index + 0.39)) / count
-        const lane = rightLane(ri)
+        const s = startAt(ri, dir, (road.length * (index + 0.39)) / count)
+        const lane = laneCentre(ri)
         const start = lanePose({ s, ri, dir }, lane)
         if (spawn && distance(start, spawn) < 21) continue
         const b = stock([1, 3, 4, 0, 3, 1, 2, 3][i % 8])
@@ -84,95 +83,241 @@ export class Traffic {
         const c = new Car(world, b, start)
         c.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true)
         c.speed = 6
-        this.drivers.push({
+        const d: Driver = {
           c,
           ri,
           road,
           s,
           dir,
           lane,
-          turn: i % 5,
+          turn: 0,
+          preference: random(2190483 + 219439 * i),
           cruise: 0.68 + (i % 6) * 0.061,
           wait: 0,
           covered: 0,
-        })
+          indicator: 0,
+        }
+        indicators.set(c, d)
+        this.drivers.push(d)
       }
     }
   }
-  tick(t: number, dt: number, player: Car) {
-    for (const [id, p] of this.permits) if (p.driver.covered >= p.clearAt) this.permits.delete(id)
-    for (const a of this.drivers) {
-      const { c, road, dir } = a
-      let target = (road.speedLimit / 3.6) * a.cruise
-      const cos = Math.cos(c.yaw),
-        sin = Math.sin(c.yaw)
-      const check = (other: Car) => {
-        if (c === other) return
-        const dx = other.x - c.x,
-          dz = other.z - c.z
-        if (Math.abs(dx) > 47 || Math.abs(dz) > 47) return
-        const along = dx * sin + dz * cos,
-          side = dx * cos - dz * sin
-        if (along <= 0.05 || Math.abs(side) > 2.17) return
-        const lead = Math.max(0, other.speed * Math.cos(other.yaw - c.yaw))
-        const gap = Math.max(0, along - 5.8)
-        target = Math.min(target, gap * 0.93 + lead * 0.93, Math.sqrt(lead ** 2 + 8.4 * gap))
+
+  // Two cars can use the junction at the same time only if they are going
+  // straight in opposite directions. Don't commit to a queue without room
+  // for the whole car on the far side of the box.
+  private free(a: Driver, path: Crossing) {
+    for (const other of this.drivers) {
+      if (other === a) continue
+      if (other.ri === a.ri && other.dir === a.dir && !other.crossing) {
+        const head = aheadOf(a, other.s)
+        if (head > 0 && head < aheadOf(a, path.input.s)) return false
       }
-      check(player)
-      for (const o of this.drivers) check(o.c)
-      const next = upcoming(a)
-      if (next && next.ahead < 76) {
-        a.next ??= pickTurn(a, next.node)
-        const owner = this.permits.get(next.node)?.driver
-        const allowed = green(next.node, t, next.primary)
-        // Reserve the conflict zone until the tail clears the junction. A car
-        // that committed on green keeps moving even after the signal changes.
+      const current = other.crossing?.path ?? other.approach
+      if (current && current.input.node === path.input.node) {
         if (
-          !owner &&
-          ((allowed && next.ahead < 22) || next.ahead < 13) &&
-          !this.drivers.some(
-            (o) =>
-              o !== a &&
-              o.road === road &&
-              o.dir === dir &&
-              (o.s - a.s) * dir > 0 &&
-              (o.s - a.s) * dir < next.ahead,
-          )
+          current.input.ri !== path.input.ri ||
+          current.input.dir === path.input.dir ||
+          current.output.ri !== current.input.ri ||
+          path.output.ri !== path.input.ri
         )
-          this.permits.set(next.node, { driver: a, clearAt: a.covered + next.ahead + 12 })
-        if (owner !== a && ((!allowed && next.ahead >= 13) || owner)) {
-          const gap = Math.max(0, next.ahead - 16)
-          target = Math.min(target, gap, Math.sqrt(8 * gap))
-        }
-        const safe = a.next.ri === a.ri ? 11 : 6.2
-        target = Math.min(target, Math.sqrt(safe ** 2 + 8 * Math.max(0, next.ahead - 14)))
+          return false
       }
-      const bend = angle(road.at(a.s + dir * 25).yaw - road.at(a.s).yaw)
-      if (Math.abs(bend) > 0.17) target = Math.min(target, Math.sqrt(110 / Math.abs(bend)))
-      a.wait = target < 0.5 ? a.wait + dt : 0
-      c.braking = c.speed > target + 0.2 || target < 0.4
+      if (other.ri !== path.output.ri || other.dir !== path.output.dir) continue
+      const gap = aheadOf(path.output, other.s) - stopLine
+      if (gap >= -0.01 && gap < 7.5 + (path.speed * path.speed) / 8.1) return false
+    }
+    return true
+  }
+
+  private choose(a: Driver, node: number, player: Car) {
+    const path = a.next ?? pickTurn(a, node)
+    if (this.parked < 0.65 || distance(a.c, player) > 50) return path
+    // A vehicle at our rear bumper is not an obstacle to pulling away.
+    const line = path.points[0],
+      dx = player.x - line.x,
+      dz = player.z - line.z
+    if (dx * dx + dz * dz < 64 && dx * Math.sin(line.yaw) + dz * Math.cos(line.yaw) < -1) return path
+    // When a parked player blocks the desired exit, take another legal arm.
+    const clear = (q: Crossing) => !q.points.some((p) => overlap(p, player, 0.42))
+    if (clear(path)) return path
+    return options(node, a.ri, a.dir).find((other) => clear(other) && this.free(a, other))
+  }
+
+  private laneTarget(a: Driver, target: number, player: Car, dt: number) {
+    const { c, road, dir } = a
+    for (const other of this.drivers) {
+      if (other === a || other.ri !== a.ri || other.dir !== a.dir || other.crossing) continue
+      const ahead = aheadOf(a, other.s)
+      if (ahead > 0 && ahead < 100) {
+        const gap = ahead - 6.4 - other.c.speed * 0.43
+        target = Math.min(target, stopSpeed(gap, other.c.speed))
+      }
+    }
+    const dx = player.x - c.x,
+      dz = player.z - c.z
+    if (dx * dx + dz * dz < 95 * 95) {
+      const pos = road.nearest(player)
+      const ahead = aheadOf(a, pos.s)
+      if (!a.pass && this.parked > 0.65 && ahead > 0 && pos.d <= road.halfWidth + 1) {
+        a.pass = planDetour(a, player, pos)
+      }
+      if (!a.pass && ahead > 0 && pos.d < road.halfWidth + 1) {
+        const yaw = road.at(pos.s).yaw - player.yaw
+        const width = 1.28 + Math.abs(Math.cos(yaw)) * 1.07 + Math.abs(Math.sin(yaw)) * 2.49
+        if (Math.abs(pos.lane * dir - a.lane) < width) {
+          const lead = Math.max(0, dir * player.speed * Math.cos(yaw))
+          target = Math.min(target, stopSpeed(ahead - (lead < 0.6 ? 11 : 6.5) - lead * 0.34, lead))
+        }
+      }
+      if (a.pass) {
+        const q = a.pass
+        target = Math.min(target, Math.sqrt(6.2 ** 2 + 8.1 * Math.max(0, q.start - q.meters)))
+        const out = q.meters < q.alongside - 4.6,
+          back = q.meters > q.alongside + 1
+        a.indicator = !out && !back ? 0 : q.offset > 0 === out ? 1 : -1
+      }
+    }
+    const bend = angle(road.at(a.s + dir * 25).yaw - road.at(a.s).yaw)
+    if (Math.abs(bend) > 0.17) target = Math.min(target, Math.sqrt(110 / Math.abs(bend)))
+    if (a.pass) target = Math.min(target, 6.8)
+    if (target < 0.06) target = 0
+    a.wait = target < 0.5 ? a.wait + dt : 0
+    return target
+  }
+
+  tick(t: number, dt: number, player: Car) {
+    this.parked = Math.abs(player.speed) < 0.45 && Math.abs(player.lateral) < 0.45 ? this.parked + dt : 0
+    for (const a of this.drivers) {
+      const { c, road } = a
+      let target = (road.speedLimit / 3.6) * a.cruise
+      let entrance = Infinity,
+        enter = false
+      a.indicator = 0
+      if (a.crossing) {
+        target = Math.min(target, a.crossing.path.speed)
+        a.indicator = a.crossing.path.signal
+        a.wait = 0
+      } else {
+        const next = upcoming(a)
+        if (next && next.ahead < 140) {
+          const gap = (entrance = Math.max(0, next.ahead - stopLine))
+          a.next ??= pickTurn(a, next.node)
+          enter = green(next.node, t, next.primary)
+          if (gap < 32 && !a.pass) {
+            const path = this.choose(a, next.node, player)
+            if (path) a.next = path
+            else enter = false
+            a.indicator = a.next.signal
+          }
+          const safe = a.next.speed
+          if (enter) {
+            const left = (next.primary ? 9 : 17) - mod(t + 3 * next.node, 18)
+            const eta = Math.max(
+              (Math.sqrt(c.speed * c.speed + 5.6 * gap) - c.speed) / 2.8,
+              (2 * gap) / (c.speed + safe),
+            )
+            if (eta + 0.06 > left) enter = false
+          }
+          if (enter && gap < 32) enter = this.free(a, a.next)
+          a.approach = enter && gap < 18 ? a.next : undefined
+          target = Math.min(target, Math.sqrt(safe * safe + 8.1 * gap))
+          if (!enter) target = Math.min(target, stopSpeed(gap))
+        }
+        target = this.laneTarget(a, target, player, dt)
+      }
+
+      // Look ahead for a player crossing the lane. Yield to moving vehicles
+      // before the body guard, even when the player approaches on red.
+      const dx = player.x - c.x,
+        dz = player.z - c.z
+      if (Math.abs(dx) < 38 && Math.abs(dz) < 38 && !a.pass) {
+        const cos = Math.cos(c.yaw),
+          sin = Math.sin(c.yaw)
+        const ahead = dx * sin + dz * cos
+        const side = dx * cos - dz * sin
+        const diff = player.yaw - c.yaw
+        const lead = Math.cos(diff) * player.speed - Math.sin(diff) * player.lateral
+        const drift = Math.sin(diff) * player.speed + Math.cos(diff) * player.lateral
+        if (ahead > 0 && Math.abs(drift) > 0.7 && side * drift <= 0) {
+          const when = clamp(ahead / Math.max(0.1, c.speed - lead), 0, 1.46)
+          if (Math.abs(side + when * drift) < 3.9)
+            target = Math.min(target, stopSpeed(ahead - 6.2, Math.max(0, lead)))
+        }
+      }
+      const oldSpeed = c.speed
       c.speed += clamp(target - c.speed, -6.5 * dt, 2.8 * dt)
       const delta = c.speed * dt
-      a.covered += delta
-      if (next && next.ahead <= delta) {
-        const out = a.next ?? pickTurn(a, next.node)
-        a.ri = out.ri
-        a.road = roads[out.ri]
-        a.dir = out.dir
-        a.lane = rightLane(out.ri)
-        a.s = out.s
-        a.turn++
-        a.next = undefined
-        advance(a, Math.max(delta - next.ahead, 0.001))
-      } else advance(a, delta)
-      const p = follow(a)
-      const deltaYaw = angle(p.yaw - c.yaw)
-      c.yaw += deltaYaw * dt * 5
-      const rate = clamp(dt * (4 + c.speed * 0.42))
-      c.x += (p.x - c.x) * rate
-      c.z += (p.z - c.z) * rate
+      let p: Pose = c,
+        s = a.s,
+        ds = 0,
+        travel = a.crossing,
+        finished = false
+      if (delta > 0.000001) {
+        if (travel) {
+          const arc = Math.min(travel.path.length, travel.arc + delta)
+          travel = { path: travel.path, arc }
+          finished = arc >= travel.path.length
+          p = travel.path.at(arc)
+        } else {
+          const proposal = stepLane(a, c, delta, a.pass)
+          if (proposal.step >= entrance) {
+            if (enter && a.next) {
+              travel = { path: a.next, arc: Math.max(0, proposal.step - entrance) }
+              p = travel.path.at(travel.arc)
+            } else {
+              c.speed = 0
+            }
+          } else {
+            s = proposal.s
+            p = proposal.pose
+            ds = proposal.step
+          }
+        }
+      }
+
+      if (p !== c) {
+        // Final geometric guard also covers a player appearing after a reset.
+        const nearPlayer = overlap(p, player)
+        const blocked =
+          (nearPlayer && distance(p, player) < distance(c, player)) ||
+          this.drivers.some((o) => o !== a && overlap(p, o.c))
+        if (blocked) {
+          c.speed = 0
+          p = c
+        } else {
+          a.s = s
+          if (travel) {
+            a.approach = undefined
+            if (!a.crossing) a.s = travel.path.input.s - a.dir * stopLine
+            a.pass = undefined
+            a.crossing = travel
+            if (finished) {
+              const out = travel.path.output
+              a.ri = out.ri
+              a.road = roads[out.ri]
+              a.dir = out.dir
+              const next = out.s + out.dir * stopLine
+              a.s = a.road.loop ? mod(next, a.road.length) : next
+              a.next = a.crossing = undefined
+              a.turn++
+            }
+          } else if (a.pass) {
+            a.pass.meters += ds
+            if (a.pass.meters >= a.pass.end) a.pass = undefined
+          }
+          a.lane = laneAt(a.ri, a.pass)
+        }
+      }
+      const covered = p === c ? 0 : distance(p, c)
+      a.covered += covered
+      c.braking = c.speed < oldSpeed - 0.25 * dt || c.speed < 0.35
+      const steer = covered > 0.0001 ? Math.atan((2.68 * angle(p.yaw - c.yaw)) / covered) : 0
+      c.yaw = p.yaw
+      c.x = p.x
+      c.z = p.z
       c.y = ground(c.x, c.z)
-      c.freeRoll(delta, clamp((deltaYaw * 10) / Math.max(3, c.speed), -0.56, 0.56))
+      c.freeRoll(covered, clamp(steer, -0.63, 0.63))
       c.body.setNextKinematicTranslation({ x: c.x, y: c.y + 0.59, z: c.z })
       c.body.setNextKinematicRotation(rotation(c.yaw))
     }

@@ -68,6 +68,20 @@ export class View {
   private rain
   private lens
   private time = 0
+  get clock() {
+    return this.time
+  }
+  cutTo(car: Car, weather: Weather) {
+    this.trails.reset()
+    this.snap(car)
+    this.vehicles[0].screen?.seek(weather.rain * (1 - shelter(car.x, car.z)), car.speed)
+    this.vehicles[0].instruments?.refresh()
+    this.rear.texture.resetRefreshCounter()
+  }
+  endReplay(timestamp: number) {
+    this.time = timestamp
+    this.trails.reset()
+  }
   private rig = new CameraRig()
   private average = 16
   private adapt = 0
@@ -88,6 +102,9 @@ export class View {
     scene.skipPointerMovePicking = true
     scene.autoClear = false
     this.camera = new FreeCamera('driver', new Vector3(0, 2, -7), scene)
+    // A cockpit bank followed by a high shot must not leave the old up
+    // vector cached when roll returns to zero and yaw keeps changing.
+    this.camera.updateUpVectorFromRotation = true
     this.camera.minZ = 0.045
     this.camera.maxZ = 2300
     this.dome = this.material(sky)
@@ -314,11 +331,20 @@ export class View {
     this.rig.snap(car)
     this.trails.breakStrips()
   }
-  render(dt: number, cars: Car[], w: Weather, run?: Run, garage = false, cityTime = 0, guide?: Guidance) {
+  render(
+    dt: number,
+    cars: Car[],
+    w: Weather,
+    run?: Run,
+    garage = false,
+    cityTime = 0,
+    guide?: Guidance,
+    replay?: { shot: number; timestamp: number },
+  ) {
     const c = cars[0],
       cam = this.camera,
       idx = garage ? 4 : this.cameraIndex
-    this.time += dt
+    this.time = replay?.timestamp ?? this.time + dt
     if (garage && this.focus) {
       const k = 1 - Math.exp(-7.5 * dt)
       this.orbit += angle(this.focus[0] - this.orbit) * k
@@ -338,6 +364,7 @@ export class View {
       aspect = innerWidth / innerHeight
     const [sx, sz] = dimensions[c.spec.shape]
     this.rig.position(cam, c, idx, this.look, dt, t, this)
+    if (replay && run) this.rig.replay(cam, c, run, replay.shot)
     if (!garage) {
       const range = [142, 193, 252, 310][grade]
       this.stream(c, range, t)
@@ -425,7 +452,7 @@ export class View {
       const progress = run?.progress ?? guide?.progress ?? 0
       const len = run?.event.length ?? guide?.path.length ?? 0
       const s = Math.floor(progress / 11) * 11 + 11 * (i + 1)
-      a.setEnabled(!!road && s < len && settings.guide)
+      a.setEnabled(!replay && !!road && s < len && settings.guide)
       if (!road || !a.isEnabled()) return
       const p = road.at(s + (run?.event.start ?? 0))
       const q = offset(p, 0, 1)
@@ -433,9 +460,9 @@ export class View {
       a.rotation.set(ground(p.x, p.z) - ground(q.x, q.z), p.yaw, 0)
     })
     const finish = run && run.gate === run.gates.length - 1
-    this.gate.setEnabled(!!run && !finish)
-    this.finish.setEnabled(!!finish)
-    if (run) {
+    this.gate.setEnabled(!replay && !!run && !finish)
+    this.finish.setEnabled(!!finish && !replay)
+    if (run && !replay) {
       const p = run.route.at(run.event.start + run.next),
         mesh = finish ? this.finish : this.gate
       mesh.position.set(p.x, ground(p.x, p.z), p.z)
@@ -443,6 +470,7 @@ export class View {
     }
     this.engine._drawCalls.fetchNewFrame()
     this.scene.render()
+    if (replay) return
     this.average += (dt * 1000 - this.average) * 0.03
     if (settings.adaptive && t - this.adapt > 2) {
       this.adapt = t

@@ -162,13 +162,15 @@ function select(el: HTMLButtonElement) {
   ui.querySelector('.sel')?.classList.remove('sel')
   el.classList.add('sel')
 }
+let standings = ''
 function finish(s: Session) {
   page = 'result'
   const r = s.run!
   const prize = career.complete(r)
   save()
   selected = career.p.selected
-  screen(finishScreen(s, career, prize), true)
+  standings = finishScreen(s, career, prize, game?.replayable)
+  screen(standings, true)
 }
 function channel(index?: number) {
   page = 'radio'
@@ -287,6 +289,18 @@ async function connect(create: boolean) {
 }
 function action(act: string) {
   const [code, arg] = act.split('.')
+  if (page === 'result' && act === 'watch') {
+    if (game?.startFilm()) page = 'replay'
+    return
+  }
+  if (page === 'replay') {
+    if (act === 'film.exit') {
+      game?.stopFilm()
+      page = 'result'
+      screen(standings, true)
+    } else if (code === 'film') game?.film?.command(arg)
+    return
+  }
   if (game?.roam && street.act(page, game, code, arg)) return
   if (code === 'gps' && page === 'career' && starts[+arg] && career.open(+arg)) {
     void play(undefined, false, undefined, starts[+arg])
@@ -455,6 +469,23 @@ window.onkeydown = (e) => {
     toast('')
     return
   }
+  if (page === 'replay') {
+    const cmd: Record<string, string> = {
+      Escape: 'exit',
+      Space: 'toggle',
+      ArrowLeft: 'back',
+      ArrowRight: 'next',
+      KeyC: 'angle',
+      KeyP: 'photo',
+      KeyV: 'video',
+      KeyX: 'rate',
+    }
+    if (cmd[k] && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault()
+      if (!e.repeat || k.startsWith('Arrow')) action('film.' + cmd[k])
+    }
+    return
+  }
   if (page === 'profiles') {
     if (k === 'Escape') profiles.back()
     if (k === 'Enter' && e.target instanceof HTMLInputElement) profiles.act('confirm')
@@ -514,13 +545,15 @@ window.onkeydown = (e) => {
 window.onkeyup = (e) => game?.controls.keys.delete(e.code)
 window.onblur = () => {
   game?.controls.clear()
+  game?.film?.pause()
   if (!game?.link) pause()
 }
 const closePad = menuPad(
   ui,
   () => (binding ? 'binding' : page),
   () => {
-    if (page === 'profiles') profiles.back()
+    if (page === 'replay') action('film.exit')
+    else if (page === 'profiles') profiles.back()
     else if (page === 'garage' && garage.inspect) action('inspect')
     else
       action(

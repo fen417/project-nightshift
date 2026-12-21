@@ -197,6 +197,11 @@ export class Windscreen {
     this.blades.isPickable = false
     this.blades.setEnabled(false)
   }
+  seek(rain: number, speed: number) {
+    Object.assign(this.motor, new WiperMotor())
+    this.slipstream = 0
+    for (let i = 0; i < 80; i++) this.motor.step(0.04, rain, speed)
+  }
   update(
     dt: number,
     time: number,

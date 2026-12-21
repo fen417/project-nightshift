@@ -1,4 +1,5 @@
 import { Windscreen } from './windscreen'
+import { trafficIndicator } from '../../shared/traffic'
 import type { Scene } from '@babylonjs/core/scene'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { Vector4 } from '@babylonjs/core/Maths/math.vector'
@@ -228,7 +229,9 @@ function shell(b: Build) {
       )
     }
     body.box([s * 0.46, 0.631, rear - 0.049], 0.095, 0.053, 0.012, 0xf3f7fe, 5)
-    body.box([s * 0.855, 0.672, rear - 0.049], 0.085, 0.069, 0.015, 0xff7711, s === -1 ? 6 : 7)
+    const signal = s === -1 ? 6 : 7
+    body.box([s * 0.829, 0.672, rear - 0.049], 0.152, 0.069, 0.015, 0xff7711, signal)
+    body.box([s * 0.705, 0.552, 2.289], 0.123, 0.045, 0.019, 0xff7711, signal)
     if (muscle || shape === 'gt') {
       for (let j = 0; j < 2; j++)
         for (let i = 0; i < 16; i++) {
@@ -462,9 +465,10 @@ export class CarView {
     })
     this.steer.rotation.z = -c.steering * 2.8
     const blink = Math.sin(t * 9) > 0
+    const indication = trafficIndicator(c) ?? (Math.abs(c.steering) > 0.16 ? Math.sign(c.steering) : 0)
     this.mat.setVector4(
       'signals',
-      new Vector4(+c.braking, +(c.gear < 0), +(blink && c.steering < -0.16), +(blink && c.steering > 0.16)),
+      new Vector4(+c.braking, +(c.gear < 0), +(blink && indication < 0), +(blink && indication > 0)),
     )
     this.mat.setVector4('damage', new Vector4(...c.build.wear))
   }

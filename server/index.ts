@@ -2,12 +2,15 @@ import { Server, Room, type Client } from '@colyseus/core'
 import { WebSocketTransport } from '@colyseus/ws-transport'
 import R from '@dimforge/rapier3d-compat'
 import { RaceHost } from '../shared/host'
+import type { Result } from '../shared/network'
 import { record, initStore } from './store'
 
+const reconnectSeconds = 8
 class Street extends Room {
   maxClients = 4
   maxMessagesPerSecond = 80
   private host!: RaceHost
+  private podium?: Result[]
 
   onCreate(options: { event?: number }) {
     this.host = new RaceHost(options.event ?? 0, (notice) => {
@@ -17,10 +20,11 @@ class Street extends Room {
         this.setSimulationInterval((dt) => this.host.advance(dt * 0.001), 1000 / 25)
       }
       if (notice.type === 'end') {
+        this.podium = notice.body
         void record(this.roomId, this.host.lobby.event, notice.body).catch((e) =>
           console.error('Database write failed', e.message),
         )
-        this.clock.setTimeout(() => void this.disconnect(), 5000)
+        this.clock.setTimeout(() => void this.disconnect(), (reconnectSeconds + 1) * 1000)
       }
     })
     this.onMessage('list', (client) => client.send('grid', this.host.lobby))
@@ -31,6 +35,20 @@ class Street extends Room {
   }
   onJoin(client: Client, options: { model?: number }) {
     if (!this.host.join(client.sessionId, options.model ?? 0)) throw Error('Room closed')
+  }
+  async onDrop(client: Client) {
+    if (!this.host.game || this.host.ended) return
+    this.host.coast(client.sessionId)
+    try {
+      await this.allowReconnection(client, reconnectSeconds)
+    } catch {
+      // Colyseus calls onLeave when the reservation expires.
+    }
+  }
+  onReconnect(client: Client) {
+    // A race can end while this seat is reserved. Deliver its existing
+    // standings without triggering a second payout or database write.
+    if (this.podium) client.send('end', this.podium)
   }
   onLeave(client: Client) {
     this.host.leave(client.sessionId)

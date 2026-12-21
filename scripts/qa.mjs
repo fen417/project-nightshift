@@ -6,6 +6,16 @@ const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome'
 const errors = []
 async function tab() {
   const page = await browser.newPage({ viewport: { width: 1380, height: 780 } })
+  if (process.argv.includes('--reconnect'))
+    await page.addInitScript(() => {
+      const NativeSocket = window.WebSocket
+      window.WebSocket = class extends NativeSocket {
+        constructor(url, protocols) {
+          super(url, protocols)
+          if (new URL(url).host === '127.0.0.1:2567') window.raceSocket = this
+        }
+      }
+    })
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text().slice(-280))
@@ -49,7 +59,28 @@ try {
       await both((t) => click(t, 'ready'))
       await both((t) => t.waitForSelector('.hud'))
       await both((t) => drive(t, true))
-      await p.waitForTimeout(8000)
+      if (process.argv.includes('--reconnect')) {
+        await p.waitForFunction(() => window.nightTest.session.time > 1.2)
+        const seat = await p.evaluate(() => {
+          window.raceSocket.close()
+          return window.nightTest.link.self
+        })
+        await p.waitForFunction(
+          () =>
+            window.nightTest.link.reconnecting &&
+            document.querySelector('#signal').textContent.includes('ПОДКЛЮЧЕНИЕ'),
+          undefined,
+          { timeout: 4000 },
+        )
+        await p.waitForFunction(
+          () => !window.nightTest.link.reconnecting && window.nightTest.link.latest.clock > 1.2,
+          undefined,
+          { timeout: 7800 },
+        )
+        assert.equal(await p.evaluate(() => window.nightTest.link.self), seat)
+        console.log('Seat recovered, fresh snapshot received')
+        await p.waitForTimeout(2400)
+      } else await p.waitForTimeout(8000)
       const positions = await both((t) =>
         t.evaluate(() => window.nightTest.session.cars.map((c) => [c.x, c.z])),
       )

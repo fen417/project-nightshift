@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -35,7 +35,11 @@
     "qa:profiles": "node scripts/qa-profiles.mjs",
     "verify:pages": "node scripts/verify-pages.mjs",
     "qa:weather": "node scripts/qa-weather.mjs",
-    "qa:trails": "node scripts/qa-trails.mjs"
+    "qa:trails": "node scripts/qa-trails.mjs",
+    "qa:replay": "node scripts/qa-replay.mjs",
+    "qa:audio": "node scripts/qa-audio.mjs",
+    "qa:grid": "tsx scripts/qa-grid.ts",
+    "qa:reconnect": "node --import tsx scripts/qa.mjs --network --reconnect"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",

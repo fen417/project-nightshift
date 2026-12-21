@@ -1,0 +1,137 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Run, events, standings } from '../shared/race'
+import { Road } from '../shared/roads'
+import type { Car } from '../shared/physics'
+
+// A straight section makes the exact crossing instant and lateral offset known.
+const straight = new Road(
+  [
+    [0, 0],
+    [0, 280],
+  ],
+  false,
+)
+const race = (id: number, length: number, target = events[id].target) =>
+  new Run({ ...events[id], start: 0, route: straight, length, target })
+function sample(r: Run, metres: number, speed = 20, side = 0, dt = 0.01, lateral = 0) {
+  r.tick({ ...straight.at(metres, side), speed, lateral, impact: 0 } as Car, dt)
+}
+
+test('gates require a forward crossing between the uprights, in order', () => {
+  const r = race(2, 150, 90)
+  sample(r, 74.9, 20, 9.7)
+  sample(r, 75.1, 20, 9.6)
+  sample(r, 75.3, 20, 9.4)
+  assert.equal(r.gate, 0, 'pulling in after passing the outside of a post')
+  sample(r, 150)
+  assert.equal(r.gate, 0, 'shortcut to a later gate')
+  sample(r, 75.2, -20)
+  sample(r, 75.3, 20)
+  assert.equal(r.gate, 0, 'turning around on the far side of the gate')
+  sample(r, 74.8, -20)
+  sample(r, 75.1)
+  assert.deepEqual(r.traps, [72])
+  sample(r, 74.9, -20)
+  sample(r, 75.1)
+  sample(r, 149.8, 30)
+  sample(r, 150.1, 30)
+  assert.ok(r.done && !r.failed)
+  assert.equal(r.score, 90)
+  assert.deepEqual(r.traps, [72, 108])
+  const time = r.time
+  sample(r, 150.2, 60)
+  r.recover()
+  assert.equal(r.resets, 0)
+  assert.equal(r.time, time)
+  assert.equal(r.splits.length, 2)
+})
+
+test('radar scores accept an exact average and reject a genuinely slower pass', () => {
+  const route = new Road(
+    [
+      [0, 0],
+      [0, 750],
+    ],
+    false,
+  )
+  for (const difference of [0, 0.01]) {
+    const r = new Run({ ...events[2], route, start: 0 })
+    for (const kmh of [92, 58, 83, 47, 63, 55, 91, 59, 109 - difference]) {
+      r.tick({ ...route.at(r.next), speed: kmh / 3.6, lateral: 0, impact: 0 } as Car, 3)
+    }
+    assert.ok(r.done)
+    assert.equal(r.failed, difference > 0)
+    if (!difference) assert.equal(r.score, 73)
+  }
+})
+
+test('the finish order uses valid gates, then the crossing instant within a simulation step', () => {
+  const early = race(0, 80),
+    late = race(0, 80),
+    miss = race(0, 80)
+  sample(late, 79.82)
+  sample(late, 80.02)
+  sample(early, 79.98)
+  sample(early, 80.18)
+  sample(miss, 79.9, 20, 10)
+  sample(miss, 80.1, 20, 10)
+  assert.equal(late.time, early.time)
+  assert.ok(early.done && late.done && !miss.done)
+  assert.ok(early.finishFraction < late.finishFraction)
+  assert.deepEqual([miss, late, early].sort(standings), [early, late, miss])
+  const validated = race(0, 150),
+    skipped = race(0, 150)
+  sample(validated, 75)
+  sample(validated, 71, -20)
+  sample(skipped, 82)
+  assert.ok(standings(validated, skipped) < 0)
+})
+
+test('checkpoint extensions at 17.00 and 20.35 seconds count, an overdue gate never awards a split', () => {
+  const r = race(3, 240),
+    late = race(3, 240)
+  for (const run of [r, late]) {
+    for (let i = 1; i <= 1700; i++) sample(run, (80 * i) / 1700)
+    assert.equal(run.limit, 20.35)
+    const ticks = run === r ? 335 : 336
+    for (let i = 1; i <= ticks; i++) sample(run, 80 + (80 * i) / ticks)
+  }
+  assert.deepEqual(late.splits, [17])
+  assert.equal(late.limit, 20.35)
+  assert.ok(late.done && late.failed)
+  assert.equal(r.limit, 23.7)
+  for (let i = 1; i <= 335; i++) sample(r, 160 + (80 * i) / 335)
+  assert.ok(r.done && !r.failed)
+  assert.equal(r.limit, 23.7, 'no extension on the finish')
+  assert.deepEqual(r.splits, [17, 20.35, 23.7])
+})
+
+test('time trial and highway limits include the exact target, but no extra tick', () => {
+  for (const [id, limit] of [
+    [1, 56],
+    [6, 9],
+  ]) {
+    for (const extra of [0, 0.01]) {
+      const r = race(id, 230)
+      for (let i = 0; i < r.gates.length; i++) sample(r, r.next, 30, 0, (limit + extra) / r.gates.length)
+      assert.ok(r.done)
+      assert.equal(r.failed, extra > 0)
+      assert.equal(r.gate, r.gates.length - Number(id === 1 && extra > 0))
+    }
+  }
+})
+
+test('a reset cannot farm drift score on already travelled asphalt', () => {
+  const r = race(5, 150)
+  for (let i = 1; i <= 120; i++) sample(r, i, 20, 0, 0.05, 4)
+  const points = r.score
+  assert.ok(points > 0)
+  r.recover()
+  assert.equal(r.progress, 72)
+  for (let i = 72; i <= 120; i++) sample(r, i, 20, 0, 0.05, 7)
+  assert.equal(r.score, points)
+  for (let i = 121; i <= 150; i++) sample(r, i, 20, 0, 0.05, 4)
+  assert.ok(r.done && !r.failed && r.score > points)
+  assert.equal(r.resets, 1)
+})

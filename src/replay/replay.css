@@ -1,0 +1,246 @@
+.replay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #02091291, transparent 18%, transparent 66%, #020b17ec);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(12px, 3.5vh, 42px) 4vw;
+  text-transform: uppercase;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.take,
+.take nav,
+.take > div,
+.film-controls,
+.deck .readout {
+  display: flex;
+  align-items: center;
+  gap: 0.72rem;
+}
+.take {
+  justify-content: space-between;
+}
+.take > div span {
+  color: var(--a);
+  font-size: 0.76rem;
+  letter-spacing: 0.16em;
+}
+.take > div span:before {
+  content: '';
+  display: inline-block;
+  width: 0.48rem;
+  height: 0.48rem;
+  background: var(--a);
+  border-radius: 50%;
+  margin-right: 0.52rem;
+}
+.take strong {
+  font-family: var(--cond);
+  font-size: 1.3rem;
+  letter-spacing: 0.02em;
+}
+.replay button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.65rem;
+  gap: 0.56rem;
+  background: #081523cf;
+  color: #dbeafb;
+  border: 1px solid #92bcda66;
+  font-size: 0.82rem;
+  font-weight: 780;
+  padding: 0.5rem 0.93rem;
+  min-width: 3.45rem;
+}
+.replay button:hover,
+.replay button:focus-visible {
+  background: #234363;
+  color: white;
+}
+.replay [data-act='film.toggle'] {
+  background: var(--a);
+  color: #061726;
+}
+.replay [data-act='film.photo'] {
+  margin-left: auto;
+}
+.replay [data-act='film.angle'] {
+  min-width: 10.25rem;
+}
+.replay [data-act='film.video'][hidden] {
+  display: none;
+}
+.replay .take button.recording {
+  color: white;
+  background: #b32d30;
+  border-color: #ff776b;
+}
+.replay .recording svg {
+  fill: currentColor;
+}
+.deck {
+  width: min(100%, 67rem);
+  align-self: center;
+}
+.deck .readout {
+  font-size: 0.8rem;
+  color: #b7cfe4;
+  gap: 1.24rem;
+  line-height: 1;
+}
+.deck .readout b {
+  font-size: 1.52rem;
+  color: var(--a);
+  font-style: italic;
+  min-width: 8rem;
+}
+.deck output {
+  margin-left: auto;
+  font-size: 1.35rem;
+  font-weight: 850;
+  color: white;
+}
+.record {
+  height: clamp(38px, 7vh, 78px);
+  position: relative;
+  margin: 0.45rem 0 0.94rem;
+  background: #071625ae;
+  border-bottom: 1px solid #91b3c970;
+}
+.record svg,
+.record input,
+.record .markers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+.record svg {
+  fill: #8eaac62e;
+  stroke: #b2d6f4;
+  stroke-width: 1.4;
+}
+.record polygon {
+  stroke: none;
+}
+.record polyline {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.record .played {
+  background: #23fad930;
+  height: 100%;
+  width: var(--at);
+  border-right: 2px solid var(--a);
+}
+.record .markers i {
+  width: 1px;
+  height: 100%;
+  position: absolute;
+  top: 0;
+  border-top: 5px solid #ffc37a;
+  background: #b3d9fe36;
+}
+.record input {
+  appearance: none;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.record input::-webkit-slider-thumb {
+  appearance: none;
+  background: transparent;
+  width: 1px;
+  height: 45px;
+}
+.record input::-moz-range-thumb {
+  opacity: 0;
+  width: 1px;
+  height: 45px;
+}
+.record input::-moz-range-track {
+  background: transparent;
+}
+.record input:focus-visible {
+  outline: 1px solid var(--a);
+}
+@media (max-width: 760px) {
+  .replay {
+    padding: 1rem 3vw;
+  }
+  .take > div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.21rem;
+  }
+  .take strong {
+    font-size: 1.05rem;
+  }
+  .film-controls {
+    gap: 0.3rem;
+  }
+  .replay button,
+  .replay [data-act='film.angle'] {
+    padding: 0.45rem 0.45rem;
+    min-width: 2.8rem;
+    gap: 0.2em;
+  }
+  .deck .readout {
+    gap: 0.55rem;
+  }
+  .deck .readout b {
+    font-size: 1.12rem;
+    min-width: 0;
+  }
+  .deck output {
+    font-size: 1.06rem;
+  }
+  #film-gear,
+  [data-act='film.photo'] span {
+    display: none;
+  }
+}
+@media (max-width: 460px) {
+  .take nav {
+    gap: 0.35rem;
+  }
+  .take strong {
+    max-width: 42vw;
+    overflow-wrap: anywhere;
+  }
+  .take [data-act='film.video']:not(.recording) span,
+  .take .recording svg {
+    display: none;
+  }
+  .replay .film-controls {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr) 1.25fr;
+  }
+  .replay [data-act='film.angle'] {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .replay [data-act='film.photo'] {
+    margin: 0;
+  }
+  #film-gate {
+    display: none;
+  }
+}
+@media (max-height: 490px) {
+  .replay {
+    padding-top: 0.55rem;
+    padding-bottom: 0.55rem;
+  }
+  .record {
+    height: 28px;
+    margin: 0.35rem 0;
+  }
+  .replay button {
+    min-height: 2rem;
+  }
+}

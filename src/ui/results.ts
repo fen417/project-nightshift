@@ -34,7 +34,7 @@ export function metric(r: Run) {
       return ''
   }
 }
-export function finishScreen(s: Session, c: Career, prize: ReturnType<Career['complete']>) {
+export function finishScreen(s: Session, c: Career, prize: ReturnType<Career['complete']>, watch = false) {
   const r = s.run!,
     e = r.event,
     id = events.indexOf(e),
@@ -112,6 +112,7 @@ export function finishScreen(s: Session, c: Career, prize: ReturnType<Career['co
   <div class="actions">
   ${win && c.p.wins.length < events.length ? `<button class="primary" data-act="run.${c.next}">${events[c.next].title} ${icon('go')}</button>` : ''}
   <button class="${win ? 'ghost' : 'primary'}" data-act="retry">Повторить</button>
+  ${watch ? `<button class="ghost" data-act="watch">${icon('play')} Смотреть заезд</button>` : ''}
   <button class="ghost" data-act="career">Карьера</button>
   <button class="ghost" data-act="garage">Гараж</button>
   <button class="ghost" data-act="home">Главное меню</button>

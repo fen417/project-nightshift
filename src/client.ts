@@ -21,6 +21,7 @@ export class Link {
   last = 0
   pending = false
   ping = 0
+  reconnecting = false
   closed = false
   latest?: Snapshot
   previous?: Snapshot
@@ -47,6 +48,12 @@ export class Link {
   }
   ready() {
     this.connection?.ready()
+  }
+  recovering() {
+    if (this.closed || !this.s) return
+    this.reconnecting = true
+    this.pending = false
+    this.previous = this.latest = undefined
   }
   disconnected(reason?: string) {
     if (this.closed) return
@@ -75,6 +82,7 @@ export class Link {
     } else if (notice.type === 'frame') {
       const f = notice.body
       if (!this.s || !validFrame(f, this.order, this.s.run!.gates.length) || f.clock < this.s.time) return
+      this.reconnecting = false
       this.received = performance.now()
       this.previous = this.latest
       this.latest = f
@@ -104,8 +112,14 @@ export class Link {
     const lag = clamp(this.ping * 0.00045, 0, 0.12)
     const x = d.x + lag * d.vx,
       z = d.z + lag * d.vz
-    const snap = Math.hypot(c.x - x, c.z - z) > 3.5 || d.done
-    if (snap) c.reset(d)
+    const snap = !this.previous || Math.hypot(c.x - x, c.z - z) > 3.5 || d.done
+    if (snap) {
+      c.reset(d)
+      c.speed = d.speed
+      c.gear = d.gear
+      c.rpm = d.rpm
+      c.freeRoll(0)
+    }
     const k = snap ? 1 : 0.31
     c.x = mix(c.x, x, k)
     c.z = mix(c.z, z, k)
@@ -116,6 +130,7 @@ export class Link {
     c.body.setLinvel({ x: mix(v.x, d.vx, k), y: v.y, z: mix(v.z, d.vz, k) }, true)
   }
   predict(input: Input) {
+    if (this.reconnecting) return
     const s = this.s!,
       now = performance.now()
     if (now - this.last > 30 || this.pending) {

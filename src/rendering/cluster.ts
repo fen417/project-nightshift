@@ -43,6 +43,9 @@ export class Instruments {
     mesh.parent = frame
     mesh.position.y = raised
   }
+  refresh() {
+    this.next = -Infinity
+  }
   update(car: Car, t: number, run?: Run) {
     if (t < this.next) return
     this.next = t + 0.065

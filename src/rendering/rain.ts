@@ -123,7 +123,9 @@ export class Rain {
     const engine = this.mesh.getEngine(),
       w = engine.getRenderWidth(),
       h = engine.getRenderHeight()
-    const v = c.body.linvel()
+    const sn = Math.sin(c.yaw),
+      cs = Math.cos(c.yaw)
+    const v = { x: sn * c.speed + cs * c.lateral, z: cs * c.speed - sn * c.lateral }
     this.material.setVector3('eye', eye)
     this.material.setVector4('flow', new Vector4(time, rain, v.x, v.z))
     this.material.setVector4('driver', new Vector4(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw)))

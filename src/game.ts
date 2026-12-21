@@ -1,3 +1,5 @@
+import { Tape } from './replay/tape'
+import { Replay } from './replay/replay'
 import type { Link } from './client'
 import { View, cameraNames } from './rendering/view'
 import { Session } from '../shared/session'
@@ -21,6 +23,39 @@ export class Game {
   state: 'driving' | 'garage' | 'stopped' | 'pause' = 'stopped'
   previous = 0
   acc = 0
+  private tape?: Tape
+  film?: Replay
+  get replayable() {
+    return (
+      !!this.tape &&
+      this.tape.end - this.tape.first > 0.4 &&
+      this.session?.run?.done === true &&
+      Math.abs(this.session.time - this.tape.end) < 0.02
+    )
+  }
+  startFilm() {
+    if (!this.replayable || this.film || this.state !== 'pause') return false
+    this.film = new Replay(
+      this.ui,
+      this.view,
+      this.session!,
+      this.tape!,
+      this.muted ? undefined : this.audio,
+      () => this.snapshot(),
+      this.canvas,
+      this.toast,
+    )
+    this.previous = performance.now()
+    return true
+  }
+  stopFilm() {
+    if (!this.film) return
+    this.film.close()
+    this.film = undefined
+    const s = this.session!
+    this.view.cutTo(s.player, s.weather)
+    this.view.render(0, s.cars, s.weather, s.run)
+  }
   muted = false
   roam?: Roam
   private profile?: Profile
@@ -71,7 +106,7 @@ export class Game {
     }
   }
   snapshot() {
-    if (this.state !== 'garage') return
+    if (this.state !== 'garage' && !this.film) return
     this.view.scene.onAfterRenderObservable.addOnce(() => {
       this.canvas.toBlob((blob) => {
         if (!blob) return this.toast('Не удалось получить снимок')
@@ -101,6 +136,7 @@ export class Game {
     this.view.resize()
     this.view.inspect(false)
     this.view.use(s.cars, garage)
+    if (event && !garage) this.tape = new Tape(s)
     this.previousModel = JSON.stringify(build)
     if (garage) {
       this.state = 'garage'
@@ -147,6 +183,9 @@ export class Game {
     }
   }
   stop() {
+    this.film?.close()
+    this.film = undefined
+    this.tape = undefined
     this.link?.leave()
     this.link = undefined
     this.controls.clear()
@@ -190,6 +229,12 @@ export class Game {
   }
   private frame = () => {
     const s = this.session
+    if (this.film) {
+      const now = performance.now()
+      this.film.frame(Math.min(0.1, Math.max(0, (now - this.previous) / 1000)))
+      this.previous = now
+      return
+    }
     if (!s || this.state === 'pause' || this.state === 'stopped') return
     const now = performance.now(),
       dt = Math.min(0.12, (now - this.previous) * 0.001)
@@ -216,7 +261,10 @@ export class Game {
       this.acc += dt
       while (this.acc >= step) {
         if (this.link) this.link.predict(input)
-        else s.tick(input)
+        else {
+          s.tick(input)
+          this.tape?.record(s, input)
+        }
         this.acc -= step
       }
       if (this.profile && !this.link) {
@@ -229,10 +277,27 @@ export class Game {
       if (this.link) {
         const text = this.hud!.el('stats')
         text.textContent = (settings.stats ? text.textContent + ' · ' : '') + this.link.ping + ' MS'
-        if (s.run?.done) this.hud!.el('signal').textContent = 'ФИНИШ'
+        if (this.link.reconnecting) {
+          text.textContent = 'СЕРВЕР · НЕТ СВЯЗИ'
+          this.hud!.el('signal').textContent = 'ПЕРЕПОДКЛЮЧЕНИЕ…'
+          this.hud!.el('signal').classList.add('wrong')
+        } else if (s.run?.done) this.hud!.el('signal').textContent = 'ФИНИШ'
       }
       if (!this.muted)
-        this.audio?.update(s.player, s.cars, s.weather, input.gas, this.view.cameraIndex === 1, s.countdown)
+        this.audio?.update(
+          s.player,
+          s.cars,
+          s.weather,
+          input.gas,
+          this.view.cameraIndex === 1 && !this.view.look,
+          s.countdown,
+          {
+            run: s.run,
+            wiper: settings.windscreen ? this.view.vehicles[0]?.screen?.motor : undefined,
+            clock: this.view.clock,
+            reverse: input.brake,
+          },
+        )
       if (!this.link && s.run?.done) {
         this.suspend()
         this.complete(s)

@@ -1,3 +1,4 @@
+import type { Run } from '../../shared/race'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import { dimensions } from '../../shared/catalog'
@@ -24,6 +25,40 @@ export class CameraRig {
     this.heading = car.yaw
     this.height = car.y
     this.speedFov = this.forward = this.lean = 0
+  }
+  replay(cam: FreeCamera, c: Car, run: Run, shot: number) {
+    if (shot === 1 || shot >= 4) return
+    const route = run.route,
+      at = run.event.start + run.progress
+    const lane = route.nearest(c).lane
+    // Slide towards the inside as the car approaches the kerb.
+    const side = 1 - 2 * clamp((lane - 1) / 5)
+    const zoom = clamp(innerHeight / innerWidth - 0.74, 0, 1)
+    let eye: { x: number; z: number }, h: number, fov: number
+    if (shot === 0) {
+      // Track the car from a roadside vantage point, then cut to the
+      // opposite side. The position is fixed within each shot.
+      const section = Math.floor(Math.max(0, run.progress) / 52)
+      const station = run.event.start + 52 * section + 36
+      const lateral = (section % 2 ? 1 : -1) * Math.min(8.64, route.halfWidth - 0.92)
+      eye = route.at(station, lateral)
+      h = 3.1
+      const d = Math.hypot(c.x - eye.x, c.z - eye.z)
+      fov = clamp(2 * Math.atan((4.35 + zoom * 4) / Math.max(4, d)), 0.34, 1.35)
+      if (d < 6.3) h += (6.3 - d) * 0.38
+    } else if (shot === 2) {
+      eye = offset(c, side * 3.27, 6.14)
+      h = 1.67
+      fov = 0.75 + 0.64 * zoom
+    } else {
+      eye = route.at(at - 4.9, clamp(lane + side * 4.25, -7, 7))
+      h = 5.7
+      fov = 0.91 + 0.54 * zoom
+    }
+    cam.position.set(eye.x, ground(eye.x, eye.z) + h, eye.z)
+    cam.setTarget(this.aim.set(c.x, c.y + 0.66, c.z))
+    cam.rotation.z = 0
+    cam.fov = fov
   }
   position(cam: FreeCamera, c: Car, index: number, back: boolean, dt: number, time: number, orbit: Orbit) {
     const aspect = innerWidth / innerHeight

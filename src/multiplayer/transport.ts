@@ -3,6 +3,7 @@ import type { Notice } from '../../shared/host'
 export interface Receiver {
   receive(id: string, self: string, notice: Notice): void
   disconnected(reason?: string): void
+  recovering(): void
 }
 export interface Transport {
   ready(): void
