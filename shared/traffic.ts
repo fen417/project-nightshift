@@ -67,7 +67,7 @@ export class Traffic {
         const lane = laneCentre(ri)
         const start = lanePose({ s, ri, dir }, lane)
         if (spawn && distance(start, spawn) < 21) continue
-        const b = stock([1, 3, 4, 0, 3, 1, 2, 3][i % 8])
+        const b = stock([1, 3, 4, 7, 8, 9, 2, 3, 7, 3, 4, 0, 9, 1, 8, 3][i % 16])
         b.paint = ['#cfd7de', '#4c5e70', '#e2a844', '#256679', '#702d49', '#51535c', '#4040b4'][i % 7]
         b.wing = 0
         if (i % 8 === 1) {

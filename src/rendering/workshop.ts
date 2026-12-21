@@ -5,6 +5,7 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { Batch, pt, type Point } from './geometry'
 import { vert } from './shaders'
 import { workWalls, workFloor } from './workshopShaders'
+import { nightBay } from './nightBay'
 import { random, type Pose } from '../../shared/roads'
 
 const ink = 0x0c131c,
@@ -278,6 +279,9 @@ function workshopGeometry() {
 export class Workshop {
   walls
   floor
+  district
+  private lit = true
+  private enabled = false
   constructor(scene: Scene, reflection: MirrorTexture) {
     const material = (source: string) =>
       new ShaderMaterial(
@@ -286,23 +290,43 @@ export class Workshop {
         { vertexSource: vert, fragmentSource: source },
         {
           attributes: ['position', 'uv', 'normal', 'color'],
-          uniforms: ['world', 'worldViewProjection', 'eye', 'trim', 'stretch', 'mirrors'],
-          samplers: source === workWalls ? ['atlas'] : ['reflection'],
+          uniforms: ['world', 'worldViewProjection', 'eye', 'trim', 'stretch', 'mirrors', 'night'],
+          samplers: source === workWalls ? ['atlas', 'district'] : ['reflection'],
         },
       )
     this.walls = material(workWalls)
     this.floor = material(workFloor)
     this.walls.backFaceCulling = this.floor.backFaceCulling = false
     this.walls.setTexture('atlas', signAtlas(scene))
+    this.district = nightBay(scene)
+    this.walls.setTexture('district', this.district)
     this.floor.setTexture('reflection', reflection)
     const room = workshopGeometry().mesh('hangar', scene, this.walls)
+    const ring = new Batch()
+    const at = (i: number, y: number): Point => [
+      17 * Math.cos((i * Math.PI) / 64),
+      y,
+      17 * Math.sin((i * Math.PI) / 64),
+    ]
+    for (let i = 0; i < 128; i++)
+      ring.quad(at(i, -0.5), at(i + 1, -0.5), at(i + 1, 29), at(i, 29), 0xffffff, 6)
+    ring.quad([-18, 29, -18], [18, 29, -18], [18, 29, 18], [-18, 29, 18], 0xffffff, 6)
+    const quay = ring.mesh('night quay', scene, this.walls)
     const concrete = new Batch()
-    concrete.quad([-11, 0, -11], [11, 0, -11], [11, 0, 11], [-11, 0, 11], 0xffffff)
+    concrete.quad([-18, 0, -18], [18, 0, -18], [18, 0, 18], [-18, 0, 18], 0xffffff)
     const floor = concrete.mesh('epoxy', scene, this.floor)
     this.visible = (active: boolean) => {
-      room.setEnabled(active)
+      this.enabled = active
+      room.setEnabled(active && !this.lit)
+      quay.setEnabled(active && this.lit)
       floor.setEnabled(active)
+      this.floor.setFloat('night', +this.lit)
     }
   }
   visible
+  setNight(value: boolean) {
+    if (value === this.lit) return
+    this.lit = value
+    this.visible(this.enabled)
+  }
 }

@@ -30,6 +30,9 @@ const palette = [
 const category = {
   coupe: 'Спорткупе',
   hatch: 'Хетчбэк',
+  yarix: 'Городской хетчбэк',
+  volf: 'Высокий хетчбэк',
+  verto: 'Семиместный компактвэн',
   sedan: 'Седан',
   fastback: 'Маслкар',
   sport: 'Суперкар',
@@ -56,6 +59,11 @@ export class Garage {
   tab = 'shop'
   draft: Build
   inspect = false
+  night = true
+  comparing = false
+  get preview() {
+    return this.comparing ? structuredClone(this.c.build) : this.draft
+  }
   paintTarget: 'paint' | 'accent' = 'paint'
   constructor(public c: Career) {
     this.draft = structuredClone(c.build)
@@ -73,6 +81,7 @@ export class Garage {
       )
       .filter(Boolean)
     return `<div class="switch"><button aria-label="Предыдущая машина" data-act="browse.-1">${icon('back')}</button><span>${pad(b.id + 1)} / ${pad(models.length)}</span><button aria-label="Следующая машина" data-act="browse.1">${icon('go')}</button></div>
+    <div class="garage-choices" aria-label="Городская серия">${models.map((car, id) => (['yarix', 'volf', 'verto'].includes(car.shape) ? `<button class="${id === b.id ? 'chosen' : ''}" data-act="model.${id}">${car.name}</button>` : '')).join('')}</div>
     ${summary(b)}
     <div class="line">Двигатель <b>${m.cylinders} цил.</b></div>
     <div class="line">Коробка передач <b>${m.gears.length} ст. · AT</b></div>
@@ -95,7 +104,8 @@ export class Garage {
           `<button data-act="swatch.${i}" aria-label="${v}" style="--paint:${v}" class="${b[this.paintTarget] === v ? 'on' : ''}"></button>`,
       )
       .join('')
-    return `<div class="paints">${colors}</div><div class="swatches">${swatches}</div>
+    return `<div class="garage-choices" aria-label="Обвес"><button data-act="kit.0">Заводской</button><button data-act="kit.1">Street</button><button data-act="kit.2">Circuit</button></div>
+    <div class="paints">${colors}</div><div class="swatches">${swatches}</div>
      ${features.map((k) => `<button class="line ${b[k] !== this.c.build[k] ? 'modified' : ''}" data-act="style.${k}" title="Изменение за ${prices[k]} CR">${options[k][0]}<b>${options[k][b[k] + 1]}　›</b></button>`).join('')}
      <p class="fine">${['Sport для смешанных условий.', 'Низкий профиль лучше держит сухую дорогу. В дождь сцепление снижается сильнее.', 'Touring лучше держит мокрую дорогу, немного уступая на сухой.'][b.compound]}</p>
     `
@@ -122,7 +132,7 @@ export class Garage {
       p = this.c.p
     const title = (key: string, text: string) =>
       `<button class="${this.tab === key ? 'chosen' : ''}" data-act="tab.${key}">${text}</button>`
-    const camera = `<div class="garage-camera"><button data-act="angle.rear">Сзади</button><button data-act="angle.side">Профиль</button><button data-act="angle.front">Спереди</button><button data-act="inspect">${icon('full')}${this.inspect ? 'Гараж' : 'Осмотр'}</button></div>`
+    const camera = `<div class="garage-camera"><button data-act="angle.rear">Сзади</button><button data-act="angle.side">Профиль</button><button data-act="angle.front">Спереди</button><button data-act="angle.cabin">Салон</button><button data-act="light" title="Сменить площадку">${this.night ? 'Цех' : 'Ночь'}</button><button data-act="inspect">${icon('full')}${this.inspect ? 'Гараж' : 'Осмотр'}</button></div>`
     if (this.inspect)
       return camera + `<button data-act="snapshot" class="wallet snap">Сохранить фото</button>`
     const controls =
@@ -134,7 +144,8 @@ export class Garage {
       <div class="tabs">${title('shop', 'Автосалон')}${title('style', 'Стиль')}${title('parts', 'Тюнинг')}</div>
      </div>
      <div class="shop-body">${controls}</div>
-     ${this.tab === 'style' ? `<div class="purchase"><button class="ghost" data-act="revert" ${this.price ? '' : 'disabled'}>Сбросить</button><button class="primary" data-act="apply" ${!this.price || p.credits < this.price ? 'disabled' : ''}>${p.credits < this.price ? 'Нужно' : 'Установить'}　${money(this.price)}</button></div>` : ''}
+     ${this.tab === 'style' && this.price ? `<button class="compare" data-act="compare" aria-pressed="${this.comparing}">${this.comparing ? 'Установленные детали · Вернуться к проекту' : 'Сравнить с установленными деталями'}</button>` : ''}
+     ${this.tab === 'style' ? `<div class="purchase"><button class="ghost" data-act="revert" ${this.price ? '' : 'disabled'}>Сбросить</button><button class="primary" data-act="apply" ${!this.price || this.comparing || p.credits < this.price ? 'disabled' : ''}>${p.credits < this.price ? 'Нужно' : 'Установить'}　${money(this.price)}</button></div>` : ''}
     </div><div class="wallet">${money(p.credits)}　/　${p.rep} RP</div>${camera}`
   }
   act(act: string, arg: string) {
@@ -142,15 +153,39 @@ export class Garage {
       b = this.draft,
       p = c.p
     let ok = true
+    if (act === 'compare' && this.tab === 'style' && this.price) {
+      this.comparing = !this.comparing
+      return true
+    }
+    if (act === 'light') {
+      this.night = !this.night
+      return true
+    }
+    if (this.comparing && act === 'apply') return false
+    if (act !== 'inspect') this.comparing = false
     switch (act) {
+      case 'kit': {
+        if (this.tab !== 'style' || b.id !== c.build.id || !['0', '1', '2'].includes(arg)) return false
+        const factory = stock(b.id)
+        for (const k of ['wing', 'front', 'rear', 'skirts', 'body'] as const)
+          b[k] =
+            arg === '0'
+              ? factory[k]
+              : k === 'body'
+                ? Number(arg === '2')
+                : Math.min(+arg, variants(b.id, k) - 1)
+        return true
+      }
       case 'tab':
         this.tab = arg
         break
       case 'inspect':
         this.inspect = !this.inspect
         return true
+      case 'model':
       case 'browse': {
-        const id = (b.id + Number(arg) + models.length) % models.length
+        const id = act === 'model' ? Number(arg) : (b.id + Number(arg) + models.length) % models.length
+        if (this.tab !== 'shop' || !Number.isInteger(id) || !models[id]) return false
         this.draft = structuredClone(p.cars.find((a) => a.id === id) ?? stock(id))
         return true
       }

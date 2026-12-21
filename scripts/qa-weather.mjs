@@ -181,7 +181,8 @@ try {
   const chase = await grab('avenue', { at: 153, camera: 0 })
   const back = await grab('rear', { back: true })
   const scopes = []
-  for (let i = 0; i < 7; i++)
+  const fleet = await p.evaluate(async () => (await import('/shared/catalog.ts')).models.length)
+  for (let i = 0; i < fleet; i++)
     for (let extreme = 0; extreme < 3; extreme++)
       scopes.push(await grab('model-' + i + '-' + extreme, { car: i, extreme }))
   for (const quality of [0, 1, 3, 0, 2]) await grab('quality-' + quality, { quality })

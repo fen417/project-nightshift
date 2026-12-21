@@ -49,14 +49,17 @@ export class View {
   gate
   finish
   cameraIndex = 0
-  orbit = -0.83
+  orbit = -2.36
   zoom = 7.38
-  elevation = 1.72
+  elevation = 1.32
   private garage = false
   inspectMode = false
+  night = true
+  private showCabin = false
   private focus?: number[]
   private exterior
   private workshop?: Workshop
+  private closeTraffic = new Set<number>()
   look = false
   private arrows
   private atlas
@@ -202,6 +205,8 @@ export class View {
           'sticker',
           'tint',
           'indoor',
+          'sideView',
+          'detailBlend',
           'streetRange',
           'signalMask',
         ],
@@ -211,7 +216,7 @@ export class View {
             : fragment === asphalt
               ? ['reflection', 'groundLight', 'overhangs']
               : fragment === vehicle
-                ? ['livery', 'groundLight']
+                ? ['livery', 'groundLight', 'district', 'backView']
                 : [],
         needAlphaBlending: alpha,
       },
@@ -225,6 +230,8 @@ export class View {
     this.camera.getProjectionMatrix(true)
   }
   inspectAngle(key?: string) {
+    this.showCabin = key === 'cabin'
+    if (this.showCabin) this.focus = undefined
     if (!key) {
       this.focus = undefined
       return
@@ -260,6 +267,8 @@ export class View {
   }
   use(cars: Car[], garage = false) {
     if (this.garage !== garage) {
+      this.showCabin = false
+      this.look = false
       this.garage = garage
       if (garage) this.workshop ??= new Workshop(this.scene, this.mirror)
       this.workshop?.visible(garage)
@@ -267,6 +276,7 @@ export class View {
       this.camera.getProjectionMatrix(true)
     }
     this.trails.reset()
+    this.closeTraffic.clear()
     this.vehicles.forEach((v) => v.dispose())
     this.vehicles = cars.map((c, i) => {
       const display = !i ? this.material(city) : undefined
@@ -291,7 +301,10 @@ export class View {
     this.vehicles.forEach((car, i) => {
       for (const m of [car.mat, car.pane])
         if (m) {
-          m.setFloat('indoor', +garage)
+          m.setFloat('indoor', garage ? 1 + Number(this.night) : 0)
+          m.setTexture('district', garage ? this.workshop!.district : this.atlas)
+          m.setTexture('backView', i || garage ? this.markings : this.rear.texture)
+          m.setFloat('sideView', 0)
           m.setFloat('finish', cars[i].build.finish)
           m.setFloat('sticker', cars[i].build.sticker)
           m.setFloat('tint', cars[i].build.tint)
@@ -314,7 +327,7 @@ export class View {
         m.name !== 'tread' &&
         m.name !== 'tyre mist' &&
         m.name !== 'terrain' &&
-        m.name !== 'rim' &&
+        (garage || m.name !== 'rim') &&
         m.name !== 'dash' &&
         m.name !== 'steering',
     )
@@ -331,6 +344,61 @@ export class View {
     this.rig.snap(car)
     this.trails.breakStrips()
   }
+  private trafficDetail(cars: Car[], grade: number) {
+    // Limit live GPU buffers to the nearest road users. Decoded GLBs are
+    // shared, and an outgoing car cannot attach a late load to a new scene.
+    const limit = grade === 3 ? 4 : grade === 2 ? 2 : 0
+    let pick = 0,
+      range = 37
+    for (const i of this.closeTraffic) {
+      if (
+        grade >= 2 &&
+        cars[i].body.isEnabled() &&
+        distance(cars[0], cars[i]) < 47 &&
+        this.closeTraffic.size <= limit
+      )
+        continue
+      this.vehicles[i].releaseDetail()
+      this.closeTraffic.delete(i)
+    }
+    if (!limit) return
+    for (let i = 1; i < cars.length; i++) {
+      const b = cars[i]
+      if (b.build.service || !b.body.isEnabled() || this.closeTraffic.has(i)) continue
+      const d = distance(cars[0], b)
+      if (d < range) {
+        pick = i
+        range = d
+      }
+    }
+    if (!pick) return
+    if (this.closeTraffic.size >= limit) {
+      let release = 0
+      for (const i of this.closeTraffic) {
+        const d = distance(cars[0], cars[i])
+        if (d > range + 4) {
+          release = i
+          range = d
+        }
+      }
+      if (!release) return
+      this.vehicles[release].releaseDetail()
+      this.closeTraffic.delete(release)
+    }
+    this.closeTraffic.add(pick)
+    this.vehicles[pick].requestDetail(cars[pick].build, (body, glass) => {
+      for (const list of [this.mirror.renderList, this.rear.texture.renderList]) {
+        if (!list) continue
+        for (const mesh of [body, glass]) {
+          list.push(mesh)
+          mesh.onDisposeObservable.addOnce(() => {
+            const at = list.indexOf(mesh)
+            if (at !== -1) list.splice(at, 1)
+          })
+        }
+      }
+    })
+  }
   render(
     dt: number,
     cars: Car[],
@@ -343,7 +411,7 @@ export class View {
   ) {
     const c = cars[0],
       cam = this.camera,
-      idx = garage ? 4 : this.cameraIndex
+      idx = garage ? (this.showCabin ? 1 : 4) : this.cameraIndex
     this.time = replay?.timestamp ?? this.time + dt
     if (garage && this.focus) {
       const k = 1 - Math.exp(-7.5 * dt)
@@ -364,6 +432,11 @@ export class View {
       aspect = innerWidth / innerHeight
     const [sx, sz] = dimensions[c.spec.shape]
     this.rig.position(cam, c, idx, this.look, dt, t, this)
+    if (garage && this.showCabin) {
+      cam.position.z -= 0.129
+      cam.setTarget(new Vector3(0.11, cam.position.y - 0.409, 0.754))
+      cam.fov = 1.17
+    }
     if (replay && run) this.rig.replay(cam, c, run, replay.shot)
     if (!garage) {
       const range = [142, 193, 252, 310][grade]
@@ -380,6 +453,7 @@ export class View {
     const climate = new Vector4(w.wet, w.rain, w.fog, w.cloud),
       driver = new Vector4(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw))
     const shadows: number[] = []
+    if (cars.length > 4) this.trafficDetail(cars, grade)
     this.vehicles.forEach((v, i) => {
       const other = cars[i],
         d = distance(c, other)
@@ -426,6 +500,9 @@ export class View {
     ][c.build.neon]
     this.road.setVector3('trim', trim)
     if (garage && this.workshop) {
+      this.workshop.setNight(this.night)
+      for (const mat of [this.vehicles[0].mat, this.vehicles[0].pane])
+        mat?.setFloat('indoor', 1 + Number(this.night))
       const { walls, floor } = this.workshop
       walls.setVector3('eye', cam.position)
       floor.setVector3('eye', cam.position)
@@ -433,8 +510,9 @@ export class View {
       floor.setFloat('mirrors', grade ? 1 : 0)
       floor.setVector2('stretch', new Vector2(sx, sz))
     }
-    const rear = idx === 1 && !this.look && grade > 0 && aspect > 1.13
+    const rear = !garage && idx === 1 && !this.look && grade > 0 && aspect > 1.13
     this.rear.update(c, rear)
+    this.vehicles[0].mat.setFloat('sideView', Number(rear))
     this.rain.update(c, cam.position, t, garage ? 0 : w.rain, grade)
     const cabin = idx === 1 && !this.look
     const rainfall = garage ? 0 : w.rain * (1 - shelter(c.x, c.z))

@@ -1,3 +1,4 @@
+import { gauges, illumination } from './gauges'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode'
@@ -11,23 +12,35 @@ export class Instruments {
   private map = document.createElement('canvas')
   private mat
   private next = 0
-  constructor(frame: TransformNode, mat: ShaderMaterial, raised = 0) {
+  constructor(frame: TransformNode, mat: ShaderMaterial, raised = 0, centered = false) {
     const scene = frame.getScene()
     this.texture = new DynamicTexture('dashboard', { width: 1024, height: 256 }, scene, false)
     this.map.height = this.map.width = 256
     this.mat = mat
     mat.setTexture('atlas', this.texture)
     const displays = new Batch()
-    displays.quad(
-      [-0.633, 0.777, 0.356],
-      [-0.179, 0.777, 0.356],
-      [-0.179, 0.924, 0.356],
-      [-0.633, 0.924, 0.356],
-      0xffffff,
-      7,
-      0.555,
-      1,
-    )
+    if (centered)
+      displays.quad(
+        [-0.245, 0.887, 0.552],
+        [0.137, 0.887, 0.552],
+        [0.137, 1.012, 0.552],
+        [-0.245, 1.012, 0.552],
+        0xffffff,
+        7,
+        0.555,
+        1,
+      )
+    else
+      displays.quad(
+        [-0.633, 0.777, 0.356],
+        [-0.179, 0.777, 0.356],
+        [-0.179, 0.924, 0.356],
+        [-0.633, 0.924, 0.356],
+        0xffffff,
+        7,
+        0.555,
+        1,
+      )
     displays.quad(
       [-0.092, 0.701, 0.369],
       [0.173, 0.701, 0.369],
@@ -53,19 +66,7 @@ export class Instruments {
     g.fillStyle = '#020812'
     g.fillRect(0, 0, 1024, 256)
     g.textAlign = 'center'
-    g.fillStyle = '#adfbff'
-    g.font = 'italic 900 92px Arial'
-    g.fillText(String(Math.round(Math.abs(car.speed) * 3.6)), 246, 163)
-    g.fillStyle = '#12b8bc'
-    g.fillText(car.gear < 0 ? 'R' : String(car.gear), 392, 163)
-    g.font = 'bold 24px Arial'
-    g.fillText('KM/H', 245, 198)
-    g.fillText('GEAR', 393, 198)
-    g.fillText(Math.round(car.rpm) + ' RPM', 288, 58)
-    for (let i = 0; i < 26; i++) {
-      g.fillStyle = car.rpm / 289 > i ? (i > 20 ? '#ff2e20' : '#1dd8ca') : '#102532'
-      g.fillRect(i * 20 + 30, 178 - Math.sin((Math.PI * i) / 25) * 167, 16, 21)
-    }
+    gauges(g, car)
     g.fillStyle = '#0a1928'
     g.fillRect(571, 0, 453, 256)
     const map = this.map.getContext('2d')!
@@ -75,7 +76,7 @@ export class Instruments {
     map.fillStyle = '#ff7b27'
     map.fill()
     g.drawImage(this.map, 568, 0)
-    g.fillStyle = '#4fcbd4'
+    g.fillStyle = illumination[car.spec.shape]
     g.font = 'italic 900 29px Arial'
     g.fillText('LIORA', 916, 73)
     g.fillStyle = '#e0edf8'
@@ -83,7 +84,7 @@ export class Instruments {
     g.fillText(clock(run?.time ?? t), 916, 121)
     g.fillStyle = '#88b9c6'
     g.font = 'bold 21px Arial'
-    g.fillText(car.spec.name.toUpperCase(), 916, 188)
+    g.fillText(car.spec.name.toUpperCase(), 916, 188, 188)
     this.texture.update()
   }
   dispose() {

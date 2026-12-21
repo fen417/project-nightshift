@@ -6,7 +6,7 @@ import { Transmission } from './vehicle/transmission'
 import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
 import { curbs } from './curbs'
 import { angle, clamp, ground, offset, surface, type Pose } from './roads'
-import { dimensions, tune, type Build, type Model } from './catalog'
+import { dimensions, tune, wheelRadius, type Build, type Model } from './catalog'
 export const step = 1 / 100
 export interface Input {
   gas: number
@@ -96,12 +96,18 @@ export class Car implements Pose {
     public mode: Assist = 'Balanced',
   ) {
     this.spec = tune(build)
+    for (const tire of this.tires) tire.radius = wheelRadius(this.spec.shape)
     this.body = world.createRigidBody(
       R.RigidBodyDesc.dynamic().enabledRotations(false, true, false).setCanSleep(false).setCcdEnabled(true),
     )
     const [widthFactor, lengthFactor] = dimensions[this.spec.shape]
     world.createCollider(
-      R.ColliderDesc.cuboid(0.94 * widthFactor, 0.51, 2.13 * lengthFactor)
+      R.ColliderDesc.cuboid(
+        0.94 * widthFactor,
+        0.51,
+        (this.spec.shape === 'yarix' ? 1.97 : 2.13) * lengthFactor,
+      )
+        .setTranslation(0, 0, this.spec.shape === 'yarix' ? 0.12 : 0)
         .setMass(this.spec.kg)
         .setFriction(0.12)
         .setRestitution(0.15),

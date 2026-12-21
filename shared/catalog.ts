@@ -1,6 +1,6 @@
 export interface Model {
   name: string
-  shape: 'coupe' | 'fastback' | 'hatch' | 'gt' | 'sedan' | 'sport' | 'suv'
+  shape: 'coupe' | 'fastback' | 'hatch' | 'gt' | 'sedan' | 'sport' | 'suv' | 'yarix' | 'volf' | 'verto'
   paint: string
   price: number
   rep: number
@@ -143,6 +143,60 @@ export const models: Model[] = [
     gears: [3.33, 2.15, 1.54, 1.2, 0.98, 0.78, 0.66],
     cylinders: 10,
   },
+  {
+    name: 'Yarix SCP-10',
+    shape: 'yarix',
+    paint: '#e14c42',
+    price: 1850,
+    rep: 0,
+    kg: 880,
+    hp: 70,
+    nm: 90,
+    max: 155,
+    drive: 'FWD',
+    grip: 1.01,
+    brake: 10.4,
+    spring: 26,
+    drag: 0.387,
+    gears: [4.19, 2.47, 1.7, 1.31, 1.064],
+    cylinders: 4,
+  },
+  {
+    name: 'Volf Plus',
+    shape: 'volf',
+    paint: '#3e86bc',
+    price: 3400,
+    rep: 0,
+    kg: 1295,
+    hp: 102,
+    nm: 148,
+    max: 180,
+    drive: 'FWD',
+    grip: 1.08,
+    brake: 11.1,
+    spring: 30,
+    drag: 0.429,
+    gears: [4.02, 2.32, 1.57, 1.2, 0.966],
+    cylinders: 4,
+  },
+  {
+    name: 'Koralla Verto',
+    shape: 'verto',
+    paint: '#b6c5ba',
+    price: 4150,
+    rep: 0,
+    kg: 1415,
+    hp: 129,
+    nm: 170,
+    max: 195,
+    drive: 'FWD',
+    grip: 1.05,
+    brake: 11.4,
+    spring: 31,
+    drag: 0.464,
+    gears: [3.93, 2.43, 1.66, 1.22, 0.972],
+    cylinders: 4,
+  },
 ]
 export const dimensions: Record<Model['shape'], [number, number]> = {
   coupe: [1, 1],
@@ -152,6 +206,16 @@ export const dimensions: Record<Model['shape'], [number, number]> = {
   gt: [1.025, 1.04],
   sport: [1.08, 1.007],
   suv: [1.04, 1.079],
+  yarix: [0.86, 2.37 / 2.68],
+  volf: [0.909, 2.578 / 2.68],
+  verto: [0.915, 2.75 / 2.68],
+}
+
+export function wheelRadius(shape: Model['shape']) {
+  return shape === 'yarix' ? 0.292 : shape === 'volf' ? 0.316 : shape === 'verto' ? 0.32 : 0.34
+}
+export function highRoof(shape: Model['shape']) {
+  return shape === 'suv' || shape === 'hatch' || shape === 'yarix' || shape === 'volf' || shape === 'verto'
 }
 export const parts = {
   engine: 'Мотор',
@@ -201,7 +265,7 @@ export function stock(id = 0): Build {
     sticker: 0,
     compound: 0,
     wing: id === 0 ? 1 : 0,
-    rims: [0, 2, 2, 0, 2, 1, 2][id],
+    rims: [0, 2, 2, 0, 2, 1, 2, 0, 0, 0][id],
     hood: 0,
     body: 0,
     roof: 0,

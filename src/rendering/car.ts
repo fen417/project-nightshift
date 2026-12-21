@@ -10,7 +10,7 @@ import { Instruments } from './cluster'
 import { Batch, RGB, type Point } from './geometry'
 import type { Car } from '../../shared/physics'
 import { wheelSites } from '../../shared/physics'
-import { dimensions, models, type Build } from '../../shared/catalog'
+import { dimensions, models, highRoof, wheelRadius, type Build } from '../../shared/catalog'
 import { clamp } from '../../shared/roads'
 import { sign } from './cityAtlas'
 import { loadAsset, buildExterior } from './modelLibrary'
@@ -19,6 +19,10 @@ const black = 0x080c15,
   metal = 0x566173,
   red = 0xff0919,
   ice = 0xb4eaff
+// Reserve the upper bits of the vehicle material code for screen-door fades.
+function level(batch: Batch, lod: number) {
+  for (let i = 3; i < batch.col.length; i += 4) batch.col[i] += lod * 32
+}
 function wheel(b: Build, side: number) {
   const m = new Batch(),
     rim = [0xb2b6c7, 0xffb465, 0x3b4053][b.rims]
@@ -63,7 +67,7 @@ function shell(b: Build) {
   const paint = RGB(b.paint),
     accent = RGB(b.accent)
   const shape = models[b.id].shape,
-    hatch = shape === 'hatch' || shape === 'suv',
+    hatch = highRoof(shape),
     muscle = shape === 'fastback',
     supercar = shape === 'sport',
     sedan = shape === 'sedan'
@@ -242,7 +246,7 @@ function shell(b: Build) {
           ]
           body.quad(f(i, 0.083), f(i + 1, 0.083), f(i + 1, 0.053), f(i, 0.053), red, 4)
         }
-    } else if (shape === 'hatch' || shape === 'suv') {
+    } else if (hatch) {
       body.box([s * 0.762, 0.711, rear - 0.044], 0.123, 0.316, 0.054, red, 4)
       body.box([s * 0.656, 0.817, rear - 0.047], 0.265, 0.058, 0.051, red, 4)
     } else if (supercar || sedan) {
@@ -352,6 +356,9 @@ export class CarView {
   frame: TransformNode
   glass
   private exterior?: { body: Mesh; glass: Mesh }
+  private detailRequest = 0
+  private requested = false
+  private fade = new Vector4()
   private body
   private plate
   inside
@@ -383,9 +390,17 @@ export class CarView {
     const m = shell(b)
     const room = hero ? cabin(b) : undefined
     if (hero) this.screen = new Windscreen(scene, this.detail, models[b.id].shape)
-    if (display) this.instruments = new Instruments(this.detail, display, room?.raised ?? 0)
+    if (display)
+      this.instruments = new Instruments(
+        this.detail,
+        display,
+        room?.raised ?? 0,
+        models[b.id].shape === 'yarix',
+      )
     m.effects.mesh('plume', scene, fx).parent = this.detail
     m.body.smoothPanels()
+    level(m.body, 2)
+    level(m.glass, 2)
     const body = (this.body = m.body.mesh('panels', scene, mat))
     body.parent = this.detail
     this.glass = m.glass.mesh('windows', scene, mat)
@@ -405,7 +420,9 @@ export class CarView {
       : wheelSites.map(([x, z]) => {
           const tire = wheel(b, Math.sign(x)).mesh('rim', scene, mat)
           tire.parent = this.root
-          tire.position.set(x, 0.34, z)
+          const radius = wheelRadius(models[b.id].shape)
+          tire.position.set(x, radius, z)
+          tire.scaling.set(1, radius / 0.34, radius / 0.34 / l)
           return tire
         })
     const proxy = new Batch()
@@ -415,20 +432,35 @@ export class CarView {
       proxy.box([s * 0.66, 0.66, -2.17], 0.51, 0.161, 0.059, red, 4)
       proxy.box([s * 0.66, 0.671, 2.17], 0.51, 0.138, 0.059, ice, 3)
     }
+    level(proxy, 3)
     this.low = proxy.mesh('distant car', scene, mat)
     this.low.parent = this.frame
-    if (onDetail) {
-      const style = structuredClone(b)
-      loadAsset(b.id)
-        .then((asset) => {
-          if (this.root.isDisposed()) return
-          const high = (this.exterior = buildExterior(asset, style, scene, mat))
-          high.body.parent = high.glass.parent = this.detail
-          if (this.pane) high.glass.material = this.pane
-          onDetail(high.body, high.glass)
-        })
-        .catch((e) => console.warn('Using built-in vehicle LOD', e))
-    }
+    if (onDetail) this.requestDetail(b, onDetail)
+  }
+  requestDetail(b: Build, onDetail: (body: Mesh, glass: Mesh) => void) {
+    if (this.requested) return
+    this.requested = true
+    const ticket = ++this.detailRequest
+    const style = structuredClone(b)
+    loadAsset(b.id)
+      .then((asset) => {
+        if (this.root.isDisposed() || ticket !== this.detailRequest) return
+        const high = (this.exterior = buildExterior(asset, style, this.root.getScene(), this.mat))
+        high.body.parent = high.glass.parent = this.detail
+        high.body.setEnabled(false)
+        high.glass.setEnabled(false)
+        if (this.pane) high.glass.material = this.pane
+        onDetail(high.body, high.glass)
+      })
+      .catch((e) => console.warn('Using built-in vehicle LOD', e))
+  }
+  releaseDetail() {
+    this.requested = false
+    this.detailRequest++
+    if (!this.exterior) return
+    this.exterior.body.dispose()
+    this.exterior.glass.dispose()
+    this.exterior = undefined
   }
   update(c: Car, interior: boolean, t: number, d: number, wet: number, trails: boolean) {
     this.fx.setVector4(
@@ -446,21 +478,24 @@ export class CarView {
     this.root.rotation.y = c.yaw
     this.frame.rotation.set(c.pitch, 0, c.roll)
     this.frame.position.y = -c.build.height * 0.027
-    const detailed = d < 63
+    const detailed = d < 69
     this.detail.setEnabled(detailed)
-    this.low.setEnabled(!detailed)
-    const high = !!this.exterior && d < 31
-    this.glass.setEnabled(!high && !interior)
-    this.body.setEnabled(!high)
+    this.low.setEnabled(d > 57)
+    const near = this.exterior ? clamp((35 - d) / 8) : 0
+    this.fade.set(near, clamp((d - 57) / 12), 0, 0)
+    this.mat.setVector4('detailBlend', this.fade)
+    this.pane?.setVector4('detailBlend', this.fade)
+    this.glass.setEnabled(near < 1 && !interior)
+    this.body.setEnabled(near < 1)
     if (this.exterior) {
-      this.exterior.body.setEnabled(high)
-      this.exterior.glass.setEnabled(high && !interior)
+      this.exterior.body.setEnabled(near > 0)
+      this.exterior.glass.setEnabled(near > 0 && !interior)
     }
-    this.plate.setEnabled(!high)
+    this.plate.setEnabled(near < 0.5 && d < 63)
     this.rolling?.update(c, detailed)
     this.wheels.forEach((w, i) => {
       w.setEnabled(detailed)
-      w.position.y = 0.34 + c.wheels[i]
+      w.position.y = wheelRadius(c.spec.shape) + c.wheels[i]
       w.rotation.set(c.tires[i].rotation, c.tires[i].steer, 0)
     })
     this.steer.rotation.z = -c.steering * 2.8

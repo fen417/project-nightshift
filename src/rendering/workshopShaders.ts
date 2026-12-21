@@ -1,10 +1,23 @@
 import { lib } from './shaders'
+import { bayLight } from './nightBay'
 
 export const workWalls =
   lib +
+  bayLight +
   `
 uniform sampler2D atlas;
 void main(){
+ if(C.a>5.5){
+    // The set is static, so the reflected camera and the main camera see
+    // the same waterfront. Prefilter the distant signage like a fast lens.
+    vec2 uv=vec2(.5-atan(P.z,P.x)*.318309886,clamp(P.y/12.5,.002,.998));
+    vec2 b=vec2(.00038,.00152);
+    vec3 a=texture2D(district,uv).rgb*.25;
+    a+=(texture2D(district,uv+b).rgb+texture2D(district,uv-b).rgb+
+        texture2D(district,uv+vec2(b.x,-b.y)).rgb+texture2D(district,uv+vec2(-b.x,b.y)).rgb)*.1875;
+    gl_FragColor=vec4(a*(.56+a*1.72)*vec3(.86,.94,1.13)+vec3(.008,.012,.026),1.);
+    return;
+ }
  vec3 Nw=normalize(N);
  vec3 v=normalize(eye-P);
  if(dot(Nw,v)<0.)Nw=-Nw;
@@ -54,6 +67,7 @@ uniform sampler2D reflection;
 uniform vec3 trim;
 uniform vec2 stretch;
 uniform float mirrors;
+uniform float night;
 float line(float dx,float width) {
  return 1.-smoothstep(width,width+max(.001,fwidth(dx)),abs(dx));
 }
@@ -77,8 +91,11 @@ void main(){
  base=mix(base,vec3(.84,.45,.105),max(corner,marks)*abrasion);
  float edge=line(q.x-4.8,.09);
  base=mix(base,vec3(.023,.035,.048)+.08*step(.68,fract(f.y*16.)),edge);
- vec2 uv=screen+vec2(drift,dust-.5)*vec2(.006,.014);
- vec2 blur=vec2(.0016,.016)*(.69+satin);
+ float pool=smoothstep(.37,.654,satin+.093*drift+.031*dust);
+ float ripple=noise(f*vec2(7.,19.))*.38+noise(f*vec2(13.,76.))*.22+.4*drift-.3;
+ vec2 uv=screen+mix(vec2(drift,dust-.5)*vec2(.006,.014),
+                   vec2(drift*.004,ripple*.054+(dust-.5)*.011)*(.32+pool*.87),night);
+ vec2 blur=mix(vec2(.0016,.009)*(.69+satin),vec2(.0008,.0029)*(.31+1.76*pool),night);
  vec3 ref=texture2D(reflection,uv).rgb;
  ref+=texture2D(reflection,uv+blur).rgb;
  ref+=texture2D(reflection,uv-blur).rgb;
@@ -88,6 +105,13 @@ void main(){
  float fres=pow(1.-sat(normalize(eye-P).y),3.);
  vec3 color=base*(.87+(dust-.5)*.11)+ref*(.21+.39*fres);
  color+=vec3(.13,.25,.29)*exp(-sq((q.x-1.87)*2.4)-pow(q.y*.195,4.));
+ if(night>.5){
+   vec3 asphalt=vec3(.049,.057,.086)*(.68+drift*.3+dust*.38);
+   color=asphalt+ref*(.88-.54*pool+.16*fres)*vec3(.85,.91,1.);
+   color+=vec3(.21,.081,.36)*exp(-sq((f.x-2.76)*1.31)-sq((f.y+1.4)*.43))*(.41+pool);
+   color+=vec3(.066,.196,.427)*exp(-sq((f.x+2.43)*.71)-sq((f.y-.47)*.46))*(1.-pool*.7);
+   color+=vec3(.2,.216,.293)*max(0.,ripple-.12);
+ }
  color*=1.-hair*.58;
  vec2 s=q/stretch;
  float body=exp(-pow(s.x*.88,4.)-pow(s.y*.42,4.));
@@ -95,7 +119,8 @@ void main(){
  color+=trim*exp(-sq((s.x-1.)*3.3)-sq(s.y*.68))*1.08;
  color+=vec3(.67,.021,.012)*exp(-sq((s.x-.68)*3.5)-sq((f.y/stretch.y+2.24)*1.75));
  color+=vec3(.175,.21,.27)*head(f);
- color*=1.-.98*max(body,rim);
+ color*=1.-(.97-.28*night)*max(body,rim);
+ color*=1.-.93*exp(-sq((s.x-.86)*6.9)-sq((s.y-1.34)*5.9));
  color*=.55+.45*(1.-smoothstep(4.5,11.,length(f)));
  gl_FragColor=vec4(color,1.);
 }`

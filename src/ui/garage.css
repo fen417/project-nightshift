@@ -14,6 +14,33 @@
 .shop-top {
   flex: none;
 }
+.garage-choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin: 0.75rem 0;
+}
+.garage-choices button,
+.shop .compare {
+  color: #dae7f6;
+  font-size: clamp(0.63rem, 0.79vw, 0.8rem);
+  font-weight: 700;
+  padding: 0.77em 0.28em;
+  background: #172937;
+  border-bottom: 2px solid #355161;
+}
+.garage-choices button.chosen,
+.garage-choices button:hover,
+.shop .compare:hover,
+.shop .compare[aria-pressed='true'] {
+  color: var(--a);
+  border-color: var(--a);
+  background: #124047;
+}
+.shop .compare {
+  flex: none;
+  margin-inline: var(--edge);
+}
 .shop-body {
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -269,8 +296,8 @@
     bottom: max(4vh, 18px);
   }
   .garage-camera button {
-    padding: 0.7rem 0.41rem;
-    font-size: clamp(9px, 2.65vw, 12px);
+    padding: 0.7rem 0.36rem;
+    font-size: clamp(9px, 2.5vw, 12px);
   }
   .purchase {
     padding-block: 0.66rem;

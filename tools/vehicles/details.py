@@ -1,7 +1,8 @@
 """Model-specific front masks, rear signatures, diffusers and optional aero parts."""
-from math import sin,cos,pi
+from math import sin,cos,pi,exp
 from mesh import mix,ramp,steps,lerp
 from surfaces import END
+from optics import compact,Optics
 
 
 def trim(body):
@@ -25,7 +26,7 @@ def trim(body):
         def rect(key,x,y,w,b,d=.015,n=8):
             patch(key,[(x-w/2,y-b/2),(x+w/2,y-b/2),(x+w/2,y+b/2),(x-w/2,y+b/2)],d,n)
 
-        m.patch('paint',steps(-1,1,36),steps(sill,h,21),lambda u,y:face(u*body.width(z,y),y))
+        m.patch('paint',steps(-1,1,56 if direction>0 else 40),steps(sill,h,29),lambda u,y:face(u*body.width(z,y),y))
         for s in [-1,1]:
             edge=[body.shoulder_point(s,z,t) for t in steps(0,1,8)]
             edge.extend([body.top(s*body.base(z)*t,z) for t in steps(1,0,16)[1:]])
@@ -37,83 +38,48 @@ def trim(body):
             m.patch(key,steps(-1,1,34),[-1.,0.,1.],at)
             m.tube(key,[at(u,1) for u in steps(-1,1,27)],.02)
         lip('carbon',.047,sill+.017)
-        if direction==1:
-            # Air dam, intake ribs, front blades and projector lenses.
-            level=.075 if p.name=='suv' else 0.
-            box=.416 if p.tall else .453 if p.name!='sport' else .537
-            bottom=sill+.065
-            top=.447+level
-            patch('vent',[(-box-.02,bottom),(box+.02,bottom),(box-.08,top),(-box+.08,top)],.012,22)
-            for y in steps(bottom+.027,top-.017,5):
-                w=box-.11*ramp(bottom,top,y)
-                segment('rubber',(-w,y),(w,y),.009,.023)
-            if p.name in ('fastback','suv','hatch','sedan'):
-                rect('vent',0,top+.084,.84,.134,.013,18)
-                for y in [top+.062,top+.12]:
-                    segment('metal',(-.437,y),(.437,y),.007,.023)
-            light=p.nose-.079
+        if direction>0:
+            # Shaped front shelf with a solid return and an inset plate mount.
+            def chin(u,t):
+                q=abs(u)
+                height=.069+.043*ramp(.53,.839,q)-.031*exp(-((q-.414)/.121)**2)
+                return face(u,sill+.018+height*t,.011+(.078 if not p.tall else .048)*(1-t)**1.3)
+            across=steps(-.864,.864,48)
+            m.patch('paint',across,[0,.1,.32,.63,1],chin)
+            m.tube('carbon',[chin(u,.044) for u in across],.015,7)
+            for side in [-1,1]:
+                pts=[chin(side*.864,t) for t in steps(0,1,7)]
+                m.strip('paint',pts,[body.sill(side,z-.106,y) for x,y,z in pts])
+            m.strip('rubber',[chin(u,0) for u in across],[face(u,sill+.011,-.059) for u in across])
+            mount=.39 if p.name in ('coupe','sport','gt') else .45
+            if p.compact: mount=.466
+            if p.name=='suv': mount=.514
+            rect('rubber',0,mount,.499,.147,.048,18)
+            rect('metal',0,mount,.48,.131,.055,18)
+            rect('frontplate',0,mount,.463,.12,.06,18)
+            if p.name in ('coupe','sport','sedan','gt'):
+                for s in [-1,1]:
+                    segment('carbon',(s*.842,sill+.01),(s*.787,sill+.208),.018,.043)
+                    segment('metal',(s*.829,sill+.014),(s*.757,sill+.017),.009,.065)
+        else:
             for s in [-1,1]:
-                patch('black',[(s*.552,bottom),(s*.827,bottom+.017),(s*.817,top+.024),(s*.626,top)],.015)
-                for j in range(4):
-                    y=bottom+.023+(top-bottom-.022)*j/4
-                    segment('rubber',(s*(.596+j*.014),y),(s*.807,y+.019),.011)
-                segment('metal',(s*.802,bottom+.003),(s*.553,bottom-.009),.008)
-                strip=p.name=='sport' or p.name=='gt'
-                a=light-.064 if not strip else light-.036
-                b=light+.024
-                patch('black',[(s*.344,a),(s*.822,a-.02),(s*.842,b+.047),(s*.432,b+.003)],.016)
-                for j in range(2 if not strip else 3):
-                    x=s*(.567+j*.104)
-                    y=light-.019 if not strip else light-.005
-                    if not strip:
-                        m.ring('metal',face(x,y,.023),[(.039,0),(.037,.012),(.028,.012)],18)
-                        m.ring('lamp',face(x,y,.024),[(.027,0),(.021,.009),(.001,.018)],18)
-                if p.name=='suv':
-                    patch('black',[(s*.48,.504),(s*.823,.48),(s*.84,.82),(s*.496,.816)],.018)
-                    for y in [.551,.625,.699,.773]:
-                        segment('lamp',(s*.61,y),(s*.788,y),.018,.038)
-                    for j in range(6):
-                        x=s*(.065+.067*j)
-                        segment('metal',(x,.519),(x,.813),.018,.035)
-                    rect('vent',0,.66,.91,.331,.024)
-                    rect('rubber',s*.738,.264,.291,.173,.032)
-                    rect('metal',s*.691,.299,.27,.038,.044)
-                elif p.name=='hatch':
-                    m.ring('black',face(s*.652,.632,.023),[(.127,0),(.106,.018),(.002,.021)],28)
-                    m.ring('lamp',face(s*.652,.632,.043),[(.112,0),(.09,.002)],28)
-                    m.ring('mirror',face(s*.652,.632,.039),[(.075,0),(.044,.012),(.002,.024)],28)
-                    segment('lamp',(s*.724,.377),(s*.758,.377),.035,.046)
-                elif mtr:
-                    segment('lamp',(s*.449,b),(s*.82,b+.022),.017,.043)
-                    segment('lamp',(s*.82,b+.022),(s*.814,a-.061),.018,.043)
-                elif p.name=='sport':
-                    patch('black',[(s*.48,.218),(s*.791,.187),(s*.826,.437),(s*.47,.36)],.041)
-                    segment('accent',(s*.449,.256),(s*.776,.329),.018,.064)
-                    for j in range(3):
-                        segment('lamp',(s*(.416+.135*j),a+.03),(s*(.543+.133*j),b+.018),.015,.038)
-                    segment('lamp',(s*.8,b+.06),(s*.74,a-.067),.012,.039)
-                else:
-                    segment('lamp',(s*.384,a+.007),(s*.78,a+.021),.012,.042)
-                    segment('lamp',(s*.779,a+.017),(s*.825,b+.032),.013,.043)
-                    if p.name in ('gt','hatch'):
-                        segment('lamp',(s*.51,b-.005),(s*.754,b+.014),.013,.043)
-                segment('turnL' if s<0 else 'turnR',(s*.814,a-.038),(s*.73,a-.035),.01,.035)
-                segment('black',(s*.831,top-.06),(s*.832,bottom-.025),.018)
-                segment('front1__accent',(s*.85,bottom-.057),(s*.492,top+.034),.035,.056)
-                for j in range(2):
-                    segment('front2__carbon',(s*.86,bottom+.131*j),(s*.657,bottom-.018+.099*j),.025,.102)
-            for j in (-1,1):
-                segment('metal',(j*.059,top+.147),(0,top+.083),.011,.041)
-                segment('accent',(j*.03,top+.153),(0,top+.123),.008,.042)
+                segment('seam',(s*.36,.361),(s*.831,.389),.004,.023)
+        if p.compact:
+            compact(body,direction,face,patch,segment,rect,lip)
+            continue
+        if direction==1:
+            front_mask(body,face,patch,segment,rect)
             lip('front1__accent',.111,sill-.024,.042)
             lip('front2__carbon',.166,sill-.032,.082)
         else:
+            o=Optics(body,face)
             y=p.boot-.177
             # Deep lamp housing and a tail strip with a different signature per car.
             for s in [-1,1]:
                 patch('black',[(0,y-.079),(s*.747,y-.082),(s*.854,y+.119),(0,y+.069)],.011,24)
                 patch('lens',[(0,y-.04),(s*.74,y-.041),(s*.825,y+.086),(0,y+.023)],.016,24)
                 if p.name=='coupe':
+                    o.line('ruby',[(s*.396,y+.036),(s*.697,y+.073),(s*.828,y+.079)],.023,.016)
                     segment('tail',(0,y-.033),(s*.415,y-.031),.011,.027)
                     for j in range(3):
                         x=.37+j*.123
@@ -123,21 +89,37 @@ def trim(body):
                     segment('tail',(s*.764,y+.067),(s*.764,y-.149),.031,.029)
                     segment('tail',(s*.764,y+.065),(s*.442,y+.045),.022,.029)
                     segment('tail',(s*.683,y+.015),(s*.683,y-.106),.012,.032)
+                    if p.name=='hatch':
+                        o.bowl([(.597,y-.131),(.806,y-.164),(.832,y+.102),(.578,y+.11)],s,'ruby',.015,'lens')
+                        o.ruby(s*.711,y-.014,.103)
                     if p.name=='suv':
+                        for i in range(3):
+                            o.line('ruby',[(s*.781,y-.151+i*.05),(s*.835,y-.144+i*.05)],.039,.011)
                         segment('tail',(0,y+.002),(s*.658,y+.002),.009,.021)
                 elif mtr or p.name=='gt':
-                    for x in [.504,.715]:
-                        m.ring('black',face(s*x,y+.003,.021),[(.104,0),(.095,-.014),(.002,-.018)],24)
-                        m.ring('tail',face(s*x,y+.003,.039),[(.085,0),(.079,-.006),(.057,-.006)],28)
-                        m.ring('lens',face(s*x,y+.003,.038),[(.054,0),(.014,-.004)],20)
                     if mtr:
-                        segment('tail',(s*.74,y+.114),(s*.444,y+.114),.009,.034)
+                        for j in range(3):
+                            x=.452+j*.136
+                            o.bowl([(x-.051,y-.063),(x+.033,y-.063),(x+.07,y+.084),(x-.024,y+.081)],s,'ruby',.019,'lens')
+                            o.line('tail',[(s*(x-.021),y+.065),(s*(x+.054),y+.066),(s*(x+.022),y-.046),(s*(x-.037),y-.048)],.054,.011)
+                    else:
+                        o.ruby(s*.498,y+.003,.082)
+                        o.ruby(s*.712,y+.008,.109)
                 else:
                     segment('tail',(0,y+.007),(s*.782,y+.047),.012,.031)
                     segment('tail',(s*.454,y-.033),(s*.734,y-.013),.013,.03)
                     if p.name=='sport':
                         for j in range(4):
                             segment('tail',(s*(.468+.087*j),y-.051),(s*(.532+.087*j),y+.024),.012,.035)
+                if p.name=='sedan':
+                    o.line('ruby',[(s*.377,y-.061),(s*.776,y-.035),(s*.81,y+.052)],.028,.012)
+                    for j in range(4):
+                        a=.501+j*.074
+                        segment('tail',(s*a,y-.017),(s*(a+.044),y+.021),.009,.035)
+                if p.name=='sport':
+                    for j in range(3):
+                        a=.451+j*.118
+                        o.line('ruby',[(s*a,y+.056),(s*(a+.068),y+.017),(s*(a+.113),y+.071)],.047,.011)
                 rect('reverse',s*.372,y-.023,.056,.018,.037)
                 rect('turnL' if s<0 else 'turnR',s*.799,y-.057,.057,.026,.037)
                 segment('lens',(s*.58,.448),(s*.764,.456),.019,.029)
@@ -177,6 +159,141 @@ def trim(body):
             lip('rear1__accent',.106,sill-.01,.052)
             lip('rear2__carbon',.127,sill-.019,.088)
     spoiler(body)
+
+
+def front_mask(body,face,patch,segment,rect):
+    p=body.p
+    key=p.name
+    o=Optics(body,face)
+    base=p.clearance+.051
+    # Each stamping has independent throat, inlet, lamp and running-light curves.
+    w,mid,h,sharp={
+        'coupe':(.451,.332,.141,.36),'hatch':(.459,.331,.104,.62),
+        'fastback':(.526,.309,.091,.43),'sedan':(.418,.393,.175,.42),
+        'suv':(.462,.368,.091,.35),'sport':(.369,.281,.116,.35),'gt':(.545,.348,.145,.53)
+    }[key]
+    o.ellipse('vent',0,mid,w,h,[(1.,.009),(.91,.014),(.72,.015),(.01,.016)],48,sharp)
+    o.ellipse('metal' if key in ('sedan','gt') else 'rubber',0,mid,w,h,
+              [(1.039,.004),(1.,.026),(.949,.019)],48,sharp)
+    if key=='sedan':
+        for x in steps(-.36,.36,15):
+            dy=.147-.023*(x/.36)**4
+            segment('metal',(x,mid-dy),(x*.92,mid+dy),.007,.029)
+    elif key!='sport':
+        for i in range(-2,3):
+            width=w*(.928-.027*i*i)
+            segment('metal' if key=='gt' else 'rubber',(-width,mid+i*h*.31),(width,mid+i*h*.31),.007,.029)
+    if key=='fastback':
+        o.bowl([(-.757,.739),(-.709,.562),(-.489,.496),(0,.489),(.489,.496),(.709,.562),(.757,.739),(0,.74)],1,'vent',.009,'metal')
+        for h in [.562,.659]:
+            segment('rubber',(-.45,h),(.45,h),.012,.034)
+        o.emblem(.612,.056,.074)
+    elif key in ('coupe','sedan','sport','gt'):
+        a={'coupe':.365,'gt':.248,'sedan':.257,'sport':.187}[key]
+        level=p.nose-.102
+        o.bowl([(-a,level+.037),(-a*.69,level-.047),(0,level-.054),(a*.69,level-.047),
+                (a,level+.037),(0,level+.024)],1,'vent',.008,'rubber')
+        for s in [-1,1]:
+            segment('metal',(s*.051,level-.014),(s*a*.926,level+.012),.006,.034)
+        o.emblem(level,.052,.044)
+    elif key=='suv':
+        o.bowl([(-.451,.837),(-.404,.529),(.404,.529),(.451,.837)],1,'vent',.011)
+        for x in steps(-.393,.393,10):
+            segment('metal',(x*.948,.526),(x,.844),.022,.037)
+        o.emblem(.693,.071,.081)
+    elif key=='hatch':
+        o.ellipse('vent',0,.593,.421,.123,[(1,.013),(.81,.024),(.001,.025)],42,.67)
+        o.ellipse('mirror',0,.593,.421,.123,[(1.03,.011),(1,.032),(.962,.024)],42,.67)
+        for y in [.54,.588,.636]:
+            segment('rubber',(-.37,y),(.37,y),.011,.031)
+        o.emblem(.618,.051)
+    else:
+        o.emblem(p.nose-.091,.039,.046)
+    for s in [-1,1]:
+        turn='turnL' if s<0 else 'turnR'
+        def drl(coords,r=.011,d=.049,k='lamp'):
+            o.line(k,[(x*s,y) for x,y in coords],d,r)
+        if key=='coupe':
+            o.bowl([(.303,.539),(.389,.506),(.754,.488),(.832,.587),(.78,.677),(.628,.656)],s,'black')
+            for x,y,r in [(.503,.563,.042),(.652,.578,.059),(.762,.604,.037)]:
+                o.projector(s*x,y,r)
+            drl([(.338,.542),(.482,.517),(.745,.514),(.816,.589)])
+            drl([(.479,.626),(.668,.663),(.767,.678)],.006,.035,'mirror')
+            drl([(.697,.487),(.761,.488)],.009,.044,turn)
+        elif key=='fastback':
+            o.bowl([(.411,.655),(.474,.574),(.785,.563),(.852,.738),(.808,.779),(.566,.744)],s,'black',.029,'rubber')
+            o.projector(s*.662,.659,.075,.054)
+            for j in range(3):
+                a=.448+j*.046
+                drl([(a,.644),(a+.03,.711)],.009,.065)
+            drl([(.444,.72),(.672,.752),(.816,.754),(.807,.581)],.013,.068)
+            drl([(.649,.558),(.786,.562)],.008,.041,turn)
+        elif key=='sedan':
+            o.bowl([(.23,.646),(.458,.567),(.742,.569),(.841,.688),(.762,.741),(.427,.701)],s,'black')
+            for i in range(3):
+                o.projector(s*(.458+.125*i),.641+i*.009,.043+i*.003)
+            drl([(.266,.643),(.461,.581),(.725,.585),(.816,.682)])
+            drl([(.336,.644),(.468,.603),(.66,.606)],.005)
+            drl([(.688,.712),(.798,.715)],.009,.039,turn)
+        elif key=='hatch':
+            o.ellipse('black',s*.641,.62,.173,.155,[(1,.016),(.98,.025),(.001,.026)],40,.91)
+            o.ellipse('mirror',s*.641,.62,.17,.153,[(1,.017),(.958,.035),(.882,.03)],40)
+            o.ellipse('lamp',s*.641,.62,.152,.132,[(1,.031),(.917,.039),(.867,.038)],40)
+            o.projector(s*.645,.647,.083,.045)
+            drl([(.536,.597),(.613,.573),(.742,.592)],.009,.063,'mirror')
+            drl([(.595,.537),(.69,.537)],.012,.041,turn)
+        elif key=='suv':
+            o.bowl([(.492,.594),(.814,.568),(.854,.872),(.791,.927),(.491,.906)],s,'black',.02)
+            for x in (.594,.737):
+                o.projector(s*x,.805,.054,.047)
+            for i in range(2):
+                rect('opal',s*(.592+i*.14),.675,.109,.046,.041)
+            drl([(.513,.89),(.784,.896),(.817,.865),(.793,.614),(.713,.614)],.018)
+            drl([(.52,.612),(.677,.612)],.012,.051,turn)
+        elif key=='gt':
+            o.bowl([(.359,.511),(.441,.475),(.741,.516),(.845,.631),(.784,.687),(.602,.626)],s,'black')
+            o.projector(s*.717,.596,.061)
+            o.projector(s*.574,.554,.034)
+            drl([(.378,.515),(.501,.497),(.718,.531),(.826,.627)])
+            drl([(.448,.53),(.573,.591),(.773,.658)],.007)
+            drl([(.662,.507),(.778,.531)],.008,.043,turn)
+        else:
+            o.bowl([(.24,.502),(.443,.443),(.76,.439),(.841,.602),(.712,.636),(.521,.569)],s,'black',.017)
+            for j in range(3):
+                x=.439+.11*j
+                y=.497+.026*j
+                o.projector(s*x,y,.029,.034)
+                drl([(x-.051,y+.018),(x-.008,y+.051),(x+.048,y+.053)],.009,.056)
+            drl([(.291,.508),(.49,.46),(.743,.454),(.812,.59)],.01)
+            drl([(.577,.435),(.732,.437)],.01,.038,turn)
+        # The outer inlets have metal returns, transverse vanes or ram-air strakes.
+        if key=='hatch':
+            o.ellipse('rubber',s*.688,.327,.115,.109,[(1,.006),(.86,.022),(.001,.024)],26,.73)
+            o.projector(s*.688,.329,.059,.03)
+        elif key=='suv':
+            o.bowl([(.527,.286),(.815,.281),(.82,.506),(.576,.462)],s,'rubber')
+            o.projector(s*.714,.397,.057)
+            drl([(.493,.399),(.551,.304),(.816,.311)],.022,.049,'metal')
+        elif key=='sport':
+            o.bowl([(.414,.195),(.782,.167),(.833,.396),(.468,.353)],s,'vent',.019,'carbon')
+            drl([(.388,.352),(.542,.284),(.799,.212)],.022,.052,'accent')
+            drl([(.552,.282),(.756,.39)],.018,.052,'carbon')
+        elif key=='gt':
+            o.bowl([(.596,.222),(.775,.243),(.816,.482),(.706,.455)],s,'vent')
+            drl([(.633,.244),(.729,.271),(.794,.451)],.013,.041,'metal')
+        else:
+            a=.535 if key=='fastback' else .513
+            o.bowl([(a,base+.023),(.796,base+.032),(.818,.466),(a+.105,.448)],s,'vent')
+            for j in range(4):
+                y=base+.049+.046*j
+                segment('metal' if key=='sedan' else 'rubber',(s*(a+.034+.019*j),y),(s*.79,y+.011),.01,.036)
+            if key=='fastback':
+                drl([(.583,.422),(.798,.432)],.012)
+            else:
+                drl([(.487,base+.019),(.598,.43),(.781,.452)],.012,.039,'metal')
+        segment('front1__accent',(s*.849,base-.046),(s*.511,base+.087),.026,.063)
+        for j in range(2):
+            segment('front2__carbon',(s*.86,base+.127*j),(s*.657,base-.018+.099*j),.025,.102)
 
 
 def spoiler(body):

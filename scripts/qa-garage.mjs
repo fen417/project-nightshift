@@ -12,9 +12,13 @@ page.on('console', (m) => {
 })
 const click = (key) => page.click('[data-act="' + key + '"]', { timeout: 10000 })
 const ready = () =>
-  page.waitForFunction(() => window.nightTest?.view.scene.getMeshByName('coachwork')?.isEnabled(), undefined, {
-    timeout: 7000,
-  })
+  page.waitForFunction(
+    () => window.nightTest?.view.scene.getMeshByName('coachwork')?.isEnabled(),
+    undefined,
+    {
+      timeout: 7000,
+    },
+  )
 try {
   await web.listen()
   await page.goto('http://127.0.0.1:5188/?qa')
@@ -31,13 +35,29 @@ try {
       ]
     })
   const first = await counts()
-  for (let i = 1; i <= 7; i++) {
+  const count = await page.evaluate(async () => (await import('/shared/catalog.ts')).models.length)
+  assert.equal(count, 10)
+  for (let i = 1; i <= count; i++) {
     await click('browse.1')
     await ready()
-    assert.equal(await page.evaluate(() => nightTest.session.player.build.id), i % 7)
+    assert.equal(await page.evaluate(() => nightTest.session.player.build.id), i % count)
   }
   assert.deepEqual(await counts(), first)
+  await click('light')
+  assert.equal(await page.evaluate(() => nightTest.view.night), false)
+  await click('light')
+  for (const id of [7, 8, 9]) {
+    await click('model.' + id)
+    await ready()
+    assert.equal(await page.evaluate(() => nightTest.session.player.build.id), id)
+  }
   await click('tab.style')
+  await click('kit.2')
+  await click('compare')
+  assert.equal(await page.evaluate(() => nightTest.session.player.build.body), 0)
+  await click('compare')
+  assert.equal(await page.evaluate(() => nightTest.session.player.build.body), 1)
+  await click('revert')
   for (const k of ['sticker', 'sticker', 'vinyl', 'rims', 'front', 'wing', 'compound', 'neon'])
     await click('style.' + k)
   await ready()

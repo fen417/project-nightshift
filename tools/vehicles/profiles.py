@@ -1,4 +1,4 @@
-"""Silhouette and section controls for the seven fictional cars.
+"""Silhouette and section controls for the fictional cars.
 
 Horizontal wheelbase and total width are additionally scaled by the per-car
 dimensions in the shared catalogue, just like the physical collider and wheel sites.
@@ -24,12 +24,20 @@ class Profile:
     color: tuple
 
     @property
+    def compact(self):
+        return self.name in ('yarix','volf','verto')
+
+    @property
+    def wheel(self):
+        return {'yarix':.292, 'volf':.316, 'verto':.32}.get(self.name,.34)
+
+    @property
     def tall(self):
-        return self.name in ('hatch','suv')
+        return self.compact or self.name in ('hatch','suv')
 
     @property
     def four(self):
-        return self.name in ('sedan','suv','hatch')
+        return self.tall or self.name=='sedan'
 
     @property
     def exotic(self):
@@ -51,4 +59,10 @@ profiles=[
     Profile('gt',1.324,.839,.654,.877,.93,-1.944,.175,-.616,.616,.091,.259,.081,.129,(.41,.23,1.)),
     # Ion — forward canopy, rear air galleries and flying buttresses.
     Profile('sport',1.219,.802,.611,.86,1.314,-1.375,.428,-.481,.593,.11,.289,.104,.121,(.91,.034,.091)),
+    # Compact five-door with a short tail, sloping bonnet and bubble roof.
+    Profile('yarix',1.499,.862,.709,.995,1.269,-2.086,.348,-1.222,.635,.045,.343,.036,.156,(.79,.084,.054)),
+    # High seating position, distinct A-pillar quarterlight and a nearly upright hatch.
+    Profile('volf',1.584,.917,.801,1.014,1.394,-2.133,.495,-1.629,.694,.053,.235,.021,.158,(.067,.235,.62)),
+    # Three-row wedge, long D-pillar glass and a kicked-up rear shoulder.
+    Profile('verto',1.617,.952,.775,1.113,1.529,-2.131,.318,-1.612,.695,.051,.273,.043,.165,(.486,.559,.49)),
 ]

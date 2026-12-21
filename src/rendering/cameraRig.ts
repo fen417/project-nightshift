@@ -81,6 +81,9 @@ export class CameraRig {
     const [eyeHeight, seatForward, panelHeight] = {
       coupe: [1.081, -0.202, 1.211],
       fastback: [1.12, -0.189, 1.271],
+      yarix: [1.145, -0.19, 1.26],
+      volf: [1.194, -0.188, 1.31],
+      verto: [1.215, -0.173, 1.35],
       hatch: [1.111, -0.19, 1.24],
       sedan: [1.107, -0.184, 1.236],
       gt: [1.064, -0.123, 1.179],

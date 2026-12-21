@@ -86,7 +86,8 @@ function showGarage(reset = false) {
   const body = ui.querySelector('.shop-body')
   if (body && !reset) body.scrollTop = old
   game!.view.inspect(garage.inspect)
-  game!.preview(garage.draft)
+  game!.view.night = garage.night
+  game!.preview(garage.preview)
 }
 window.addEventListener('pagehide', save)
 window.addEventListener('storage', (e) => {
@@ -105,6 +106,7 @@ ui.oninput = (e) => {
   const input = e.target as HTMLInputElement,
     k = input.dataset.opt as keyof typeof settings
   if (input.dataset.color) {
+    garage.comparing = false
     garage.draft[input.dataset.color as 'paint' | 'accent'] = input.value
     const draft = garage.draft
     requestAnimationFrame(() => {
@@ -350,9 +352,10 @@ function action(act: string) {
     if (garage.act(code, arg)) {
       if (['apply', 'repair', 'upgrade', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
       if (code === 'style') game!.view.inspectAngle(arg)
+      if (code === 'kit') game!.view.inspectAngle('front')
       if (code === 'apply' && !vault.problem) toast('Детали установлены')
       if (code === 'buy') toast('Активная машина — ' + models[career.p.car].name)
-      showGarage(code === 'tab' || code === 'browse')
+      showGarage(code === 'tab' || code === 'browse' || code === 'model')
     } else toast('Не хватает кредитов')
     return
   }

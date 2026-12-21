@@ -30,18 +30,23 @@ function materials(b: Build): Record<string, [number, number]> {
   return {
     paint: [paint, 1],
     plate: [0xffffff, 21],
+    frontplate: [0xffffff, 26],
     sticker: [0xffffff, 22],
     hood: [b.hood ? accent : paint, 1],
     roof: [b.roof ? accent : paint, 1],
     accent: [accent, 1],
     tint: [[0x1c334a, 0x071121, 0x020509][b.tint], 2],
     mirror: [0xafbbcb, 8],
+    wingglass: [0x9aadbb, 27],
     lamp: [0xa3dfff, 3],
     tail: [0xff0912, 4],
     reverse: [0xc6ddff, 5],
     turnL: [0xff7906, 6],
     turnR: [0xff7906, 7],
     lens: [0x600514, 0],
+    opal: [0xccdeef, 24],
+    ruby: [0xb60d19, 25],
+    amber: [0xff811b, 25],
     metal: [0x596471, 13],
     seam: [0x060912, 0],
     black: [0x060912, 0],
@@ -75,6 +80,7 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
     })
     const count = parts.reduce((n, p) => n + p.positions.length / 3, 0)
     const positions = new Float32Array(3 * count),
+      uvs = new Float32Array(2 * count),
       normals = new Float32Array(3 * count),
       colors = new Float32Array(4 * count)
     const indices = new Uint16Array(parts.reduce((n, p) => n + p.indices.length, 0))
@@ -83,14 +89,31 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
       it = 0
     for (const p of parts) {
       positions.set(p.positions, start * 3)
+      if (p.kind === 27) {
+        const y0 = Math.min(...p.positions.filter((_, i) => i % 3 === 1))
+        for (let i = 0; i < p.positions.length; i += 3) {
+          const x = p.positions[i]
+          const offset = x - Math.sign(x) * 1.028
+          uvs[2 * (start + i / 3)] = 0.5 - Math.sign(x) * 0.333 - offset * 1.53
+          uvs[2 * (start + i / 3) + 1] = 0.06 + (0.88 * (p.positions[i + 1] - y0)) / 0.092
+        }
+      }
+      // Remap the bevelled front plate onto the same livery as the rear.
+      if (p.kind === 26) {
+        const y0 = Math.min(...p.positions.filter((_, i) => i % 3 === 1))
+        for (let i = 0; i < p.positions.length; i += 3) {
+          uvs[2 * (start + i / 3)] = 0.5 - p.positions[i] / 0.463
+          uvs[2 * (start + i / 3) + 1] = 0.75 + (0.25 * (p.positions[i + 1] - y0)) / 0.12
+        }
+      }
       normals.set(p.normals, start * 3)
-      const c = [(p.color >> 16) / 255, ((p.color >> 8) & 255) / 255, (p.color & 255) / 255, p.kind]
+      const c = [(p.color >> 16) / 255, ((p.color >> 8) & 255) / 255, (p.color & 255) / 255, p.kind + 32]
       for (let i = 0; i < p.positions.length / 3; i++) colors.set(c, 4 * (i + start))
       for (const ix of p.indices) indices[it++] = start + ix
       start += p.positions.length / 3
     }
     const data = new VertexData()
-    Object.assign(data, { positions, normals, colors, indices, uvs: new Float32Array(count * 2) })
+    Object.assign(data, { positions, normals, colors, indices, uvs })
     const m = new Mesh(windows ? 'glazing' : 'coachwork', scene)
     data.applyToMesh(m)
     m.material = mat

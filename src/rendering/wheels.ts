@@ -3,7 +3,7 @@ import type { Material } from '@babylonjs/core/Materials/material'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { Batch, type Point } from './geometry'
-import type { Build } from '../../shared/catalog'
+import { models, wheelRadius, type Build } from '../../shared/catalog'
 import { wheelSites } from '../../shared/physics'
 import type { Car } from '../../shared/physics'
 
@@ -100,11 +100,14 @@ function bolt(m: Batch, x: number, r: number, angle: number) {
   }
 }
 function rolling(b: Build) {
+  const shape = models[b.id].shape
+  const city = wheelRadius(shape) < 0.34
   const m = new Batch(),
-    paint = [0xabb3be, 0xd79948, 0x383d49][b.rims]
+    paint = [city ? 0xb1b9c4 : shape === 'sedan' ? 0x677283 : 0x4a5463, 0xe29d39, 0x252a33][b.rims]
   const t = 0.125 + b.mods.tires * 0.004 + (b.body ? 0.015 : 0)
   const lip = t + 0.021
-  const edge = b.compound === 1 ? 0.249 : b.compound === 2 ? 0.218 : 0.237
+  const edge =
+    b.compound === 1 ? 0.266 : b.compound === 2 ? 0.218 : city ? 0.218 : shape === 'suv' ? 0.231 : 0.253
   // A single revolved casing, including its shoulder, bead seat, lip and inner barrel.
   profile(
     m,
@@ -184,11 +187,54 @@ function rolling(b: Build) {
     13,
     30,
   )
-  const count = [6, 10, 5][b.rims]
-  const hub = 0.112
+  const stockSpokes = {
+    yarix: 8,
+    volf: 5,
+    verto: 7,
+    coupe: 6,
+    sedan: 8,
+    hatch: 5,
+    fastback: 5,
+    gt: 10,
+    sport: 5,
+    suv: 6,
+  }[shape]
+  const count = b.rims === 0 ? stockSpokes : b.rims === 1 ? 10 : shape === 'suv' ? 6 : 5
+  const hub = city ? 0.112 : 0.097
+  profile(
+    m,
+    [
+      [lip + 0.001, edge + 0.007],
+      [lip + 0.006, edge + 0.003],
+      [lip + 0.008, edge],
+    ],
+    b.rims === 1 ? 0xffc472 : 0xb9c4d2,
+    16,
+    64,
+  )
+  profile(
+    m,
+    [
+      [0.072, 0.094],
+      [0.078, 0.091],
+      [0.079, 0.074],
+      [hub, 0.059],
+    ],
+    gunmetal,
+    13,
+    40,
+  )
+  for (let j = 0; j < 24; j++) {
+    const a = (tau * j) / 24
+    m.beam(v(0.08, 0.078, a), v(0.08, 0.084, a), 0.0028, 0xa8adb8, 16)
+  }
   for (let j = 0; j < count; j++) {
     const a = (tau * j) / count
-    if (b.rims === 0) {
+    if (b.rims === 0 && (shape === 'yarix' || shape === 'verto')) {
+      const rake = shape === 'yarix' ? 0 : 0.138
+      spoke(m, a, a + rake, 0.043, edge - 0.006, hub, lip - 0.008, 0.018, 0.027, paint)
+      spoke(m, a, a + rake, 0.083, edge - 0.014, hub + 0.011, lip, 0.006, 0.011, 0xdce2ed)
+    } else if (b.rims === 0) {
       spoke(m, a, a + 0.039, 0.036, 0.123, hub, lip - 0.014, 0.018, 0.022, paint)
       for (const side of [-1, 1])
         spoke(
@@ -207,8 +253,27 @@ function rolling(b: Build) {
       for (const side of [-1, 1])
         spoke(m, a, a + side * 0.224, 0.045, edge - 0.009, hub, lip - 0.014, 0.009, 0.01, paint)
     } else {
-      spoke(m, a, a + 0.21, 0.045, edge - 0.009, hub, lip - 0.009, 0.028, 0.04, paint)
-      spoke(m, a - 0.115, a + 0.102, 0.097, edge - 0.013, hub + 0.019, lip - 0.001, 0.008, 0.009, 0xb7bfc9)
+      const rake = shape === 'sport' ? 0.218 : shape === 'fastback' ? -0.105 : 0.057
+      const split = shape === 'hatch' ? 0.129 : shape === 'suv' ? 0.085 : 0.176
+      const end = shape === 'suv' ? 0.021 : 0.014
+      spoke(m, a, a + rake * 0.54, 0.044, 0.127, hub, lip - 0.021, 0.023, 0.031, paint)
+      for (const s of [-1, 1]) {
+        const a0 = a + rake * 0.45 + s * 0.129,
+          a1 = a + rake + s * split
+        spoke(m, a0, a1, 0.102, edge - 0.005, lip - 0.026, lip - 0.003, 0.016, end, paint)
+        spoke(
+          m,
+          a0 + s * 0.067,
+          a1 + s * 0.035,
+          0.109,
+          edge - 0.009,
+          lip - 0.023,
+          lip + 0.001,
+          0.0045,
+          0.005,
+          0x97a4b6,
+        )
+      }
     }
   }
   profile(
@@ -235,7 +300,12 @@ function rolling(b: Build) {
     13,
     26,
   )
-  for (let i = 0; i < 5; i++) bolt(m, hub + 0.012, 0.045, (i * tau) / 5)
+  const studs = shape === 'yarix' || shape === 'hatch' ? 4 : 5
+  for (let i = 0; i < studs; i++) bolt(m, hub + 0.012, 0.045, (i * tau) / studs)
+  // Tyre valve sits behind the lip, between the first two spokes.
+  const valve = Math.PI / count
+  m.beam(v(lip - 0.025, edge - 0.005, valve), v(lip + 0.002, edge - 0.019, valve), 0.005, bore)
+  m.beam(v(lip, edge - 0.018, valve), v(lip + 0.006, edge - 0.021, valve), 0.005, 0xafbac8, 16)
   for (let s = -1; s <= 1; s++)
     m.beam([hub + 0.017, -0.009, 0.008 * s], [hub + 0.017, 0.009, 0.008 * s + 0.005], 0.0027, 0xdbe2ec, 16)
   return m
@@ -243,7 +313,7 @@ function rolling(b: Build) {
 function caliper(b: Build) {
   const m = new Batch(),
     r = 0.178 + 0.006 * b.mods.brakes
-  const color = b.mods.brakes === 3 ? 0xff9b17 : b.mods.brakes ? 0xff2518 : 0xc22e21
+  const color = b.mods.brakes === 3 ? 0xff9b17 : b.mods.brakes ? 0xff2518 : 0xdf2819
   for (let i = -5; i < 5; i++) {
     const a = Math.PI + i * 0.074,
       t = a + 0.074
@@ -254,7 +324,7 @@ function caliper(b: Build) {
     m.quad(p, q, w, u, color, 17)
     m.quad(p, e, f, q, color, 17)
   }
-  m.box([0.098, 0, -r + 0.016], 0.007, 0.058, 0.012, 0xdecaba)
+  for (let i = 0; i < 4; i++) m.box([0.098, 0.018 - 0.011 * i, -r + 0.016], 0.006, 0.006, 0.018, 0xdecaba)
   return m
 }
 export class WheelSet {
@@ -264,8 +334,9 @@ export class WheelSet {
     for (const [x, z] of wheelSites) {
       const hub = new TransformNode('wheel carrier', scene)
       hub.parent = root
-      hub.position.set(x, 0.34, z)
-      hub.scaling.set(Math.sign(x), 1, 1 / length)
+      const r = wheelRadius(models[b.id].shape)
+      hub.position.set(x, r, z)
+      hub.scaling.set(Math.sign(x), r / 0.34, r / 0.34 / length)
       const wheel = this.wheels[0]?.clone('rim', hub, true) ?? rolling(b).mesh('rim', scene, mat)
       wheel.parent = hub
       const brake = this.hubs.length
@@ -284,7 +355,7 @@ export class WheelSet {
       const hub = this.hubs[i]
       hub.setEnabled(visible)
       if (!visible) continue
-      hub.position.y = 0.34 + c.wheels[i]
+      hub.position.y = wheelRadius(c.spec.shape) + c.wheels[i]
       hub.rotation.y = c.tires[i].steer
       this.wheels[i].rotation.x = c.tires[i].rotation
     }

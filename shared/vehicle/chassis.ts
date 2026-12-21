@@ -12,6 +12,9 @@ interface Chassis {
 // load coefficient in N/(m/s)^2, one wheel's polar inertia, steering gain.
 export const chassis: Record<Model['shape'], Chassis> = {
   coupe: { front: 0.508, height: 0.43, aero: 0.27, inertia: 1.43, steering: 1 },
+  yarix: { front: 0.615, height: 0.48, aero: 0.035, inertia: 1.09, steering: 1.11 },
+  volf: { front: 0.6, height: 0.53, aero: 0.062, inertia: 1.36, steering: 1.01 },
+  verto: { front: 0.573, height: 0.56, aero: 0.045, inertia: 1.57, steering: 0.97 },
   hatch: { front: 0.59, height: 0.47, aero: 0.08, inertia: 1.19, steering: 1.04 },
   sedan: { front: 0.552, height: 0.49, aero: 0.21, inertia: 1.64, steering: 0.97 },
   fastback: { front: 0.527, height: 0.47, aero: 0.19, inertia: 1.83, steering: 0.95 },

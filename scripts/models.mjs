@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { MeshoptEncoder } from 'meshoptimizer/encoder'
 import assert from 'node:assert/strict'
-const shapes = ['coupe', 'hatch', 'fastback', 'sedan', 'suv', 'gt', 'sport']
+const shapes = ['coupe', 'hatch', 'fastback', 'sedan', 'suv', 'gt', 'sport', 'yarix', 'volf', 'verto']
 const requested = process.argv.slice(2)
 const pick = requested.length ? requested : shapes
 assert.ok(

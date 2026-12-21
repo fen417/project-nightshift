@@ -1,3 +1,4 @@
+import { highRoof } from '../../shared/catalog'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { Constants } from '@babylonjs/core/Engines/constants'
 import { Vector4 } from '@babylonjs/core/Maths/math.vector'
@@ -12,6 +13,9 @@ import { WiperMotor, bladeEnd, bladeStart, hinge, parked, pivots, travel } from 
 // Row values are the belt, roof, cowl, roof edge and half-width in model space.
 export const screens: Record<Model['shape'], number[]> = {
   coupe: [0.879, 1.335, 1.044, 0.251, 0.629],
+  yarix: [0.862, 1.499, 1.269, 0.348, 0.635],
+  volf: [0.917, 1.584, 1.394, 0.495, 0.694],
+  verto: [0.952, 1.617, 1.529, 0.318, 0.695],
   hatch: [0.892, 1.527, 1.223, 0.397, 0.693],
   fastback: [0.943, 1.364, 0.871, 0.14, 0.681],
   sedan: [0.899, 1.447, 1.122, 0.334, 0.673],
@@ -60,7 +64,7 @@ void main(){
  vec2 st=axis+mat2(motor.x,motor.y,-motor.y,motor.x)*position.xz;
  float v=max(0.,st.y)/.8;
  float f=bow(st.x,v);
- float y=mix(profile.x,profile.y-.063,v)+shape.z*sin(pi*v)+f*mix(.03,.045,v);
+ float y=mix(profile.x,profile.y-shape.w,v)+shape.z*sin(pi*v)+f*mix(.03,.045,v);
  float z=axisZ(v)+.07*f*sin(pi*v);
  vec3 pos=vec3(st.x,y+position.y*.83+min(0.,st.y)*.16,z+position.y*.57-min(0.,st.y));
  paint=color.rgb;
@@ -177,7 +181,7 @@ export class Windscreen {
       },
     ))
     const [belt, roof, cowl, edge, width] = screens[key],
-      tall = key === 'hatch' || key === 'suv'
+      tall = highRoof(key)
     for (const mat of [glass, arms]) {
       mat.backFaceCulling = false
       mat.setVector4('profile', new Vector4(belt, roof, cowl, edge))
@@ -186,8 +190,20 @@ export class Windscreen {
         new Vector4(
           width,
           tall ? 0.834 : 0.81,
-          tall ? 0.035 : key === 'gt' || key === 'sport' ? 0.087 : 0.076,
-          0,
+          key === 'yarix' ? 0.077 : tall ? 0.035 : key === 'gt' || key === 'sport' ? 0.087 : 0.076,
+          0.036 +
+            {
+              yarix: 0.118,
+              volf: 0.062,
+              verto: 0.074,
+              hatch: 0.064,
+              gt: 0.055,
+              coupe: 0.056,
+              fastback: 0.027,
+              suv: 0.027,
+              sport: 0.027,
+              sedan: 0.027,
+            }[key],
         ),
       )
     }
@@ -216,14 +232,14 @@ export class Windscreen {
     m.step(dt, rain, velocity)
     this.slipstream += velocity * dt
     const visible = on && (m.moving || m.film > 0.035) && !!glass
-    this.blades.setEnabled(visible)
+    this.blades.setEnabled((!!glass && !inside) || visible)
     if (!glass) return false
     const active = visible && inside
     const layer = active ? this.layer : pane
     if (glass.material !== layer) glass.material = layer
     glass.alphaIndex = active ? 4 : 0
     glass.setEnabled(!inside || active)
-    if (visible) {
+    if (this.blades.isEnabled()) {
       this.arms.setVector4('motor', this.rotation.set(Math.cos(m.angle), Math.sin(m.angle), 0, 0))
       if (active) {
         this.layer.setVector4(

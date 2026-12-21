@@ -188,7 +188,7 @@ try {
     cabin = true
     await sample('cabin', 0.73)
     cabin = false
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 10; i++) {
       Object.assign(car, vehicle(i, road.x, road.z))
       await sample(car.spec.name, 0.42)
     }
@@ -271,7 +271,18 @@ try {
   assert.equal(row('silent').rms, 0)
   assert.ok(row('outside').engine > row('cabin').engine * 1.1)
   assert.ok(row('outside').slope > row('cabin').slope * 1.13, 'high frequencies should be muffled inside')
-  for (const label of ['Sora R', 'Pico S', 'Kestrel V8', 'Terra X', 'Oria LX', 'Velis GT', 'Ion Z10'])
+  for (const label of [
+    'Sora R',
+    'Pico S',
+    'Kestrel V8',
+    'Terra X',
+    'Oria LX',
+    'Velis GT',
+    'Ion Z10',
+    'Yarix SCP-10',
+    'Volf Plus',
+    'Koralla Verto',
+  ])
     assert.ok(row(label).engine > 0.02, 'missing engine signal on ' + label)
   assert.ok(row('inside tunnel').echo > 0.49 && row('inside tunnel').rainGain < 0.04)
   assert.ok(row('rail').rainGain < 0.08)

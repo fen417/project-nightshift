@@ -1,7 +1,7 @@
 import { clamp } from '../roads'
 
-const radius = 0.34
 export class Tire {
+  radius = 0.34
   // Contact patch velocity of the tread, in m/s. Positive at forward rotation.
   speed = 0
   rotation = 0
@@ -30,7 +30,7 @@ export class Tire {
   roll(ds: number) {
     // Keep full turns for slow motion. At speed, a wheel can rotate more
     // than half a turn between two replay samples.
-    this.rotation += ds / radius
+    this.rotation += ds / this.radius
   }
   solve(
     dt: number,
@@ -58,7 +58,7 @@ export class Tire {
     const traction = Math.sqrt(Math.max(0, limit * limit - lateral * lateral))
     // Solve longitudinal slip implicitly. The speed difference is evaluated
     // at the end of the step, avoiding sign oscillation at walking speeds.
-    const mass = inertia / (radius * radius)
+    const mass = inertia / (this.radius * this.radius)
     const k = dt / mass
     const stiffness = (load * 13) / v
     const available = 1 + stiffness * k
