@@ -36,7 +36,7 @@ header{top:5.1vh}footer{bottom:4.9vh}
 h1{font-size:min(8.36vw,14.4vh);font-weight:1000;line-height:.78;letter-spacing:-.062em;transform:skew(-13deg);margin:0 0 0 .112em;width:fit-content;font-stretch:expanded}
 h1 span{display:block;color:var(--a);position:relative;margin-left:.012em}
 h1 span:after{content:"";display:inline-block;position:absolute;top:.067em;bottom:.014em;width:.081em;background:var(--a);box-shadow:.121em 0 #43ffe19e,.24em 0 #43ffe149;right:-.046em}
-.menu{display:flex;flex-direction:column;align-items:stretch;width:min(24.2vw,42vh);min-width:268px;gap:.62vh;margin-top:6.1vh}
+.menu{display:flex;flex-direction:column;align-items:stretch;width:min(24.2vw,42vh);min-width:268px;gap:.62vh;margin-top:5.5vh}
 .menu button,.primary,.ghost{height:6.27vh;min-height:35px;position:relative;font-size:clamp(.94rem,2.36vh,1.37rem);font-style:italic;font-weight:800;letter-spacing:.028em;gap:1.07em;text-shadow:0 2px 9px #020810;isolation:isolate}
 .menu button{padding:0 1.34em}
 .menu button svg{width:1.2em;height:1.2em}
@@ -106,7 +106,7 @@ p{line-height:1.46;color:#ccdce8;margin:.75em 0}
  .hud{font-size:.65rem}.hud b,#time b{font-size:1.15rem}#nav{top:14vh}
  .radar{width:30vw;height:30vw}.dial{font-size:.54rem}
 }
-@media(max-height:565px){.menu{gap:0;margin-top:3.8vh}.menu button{min-height:0;height:7.9vh}.hero{top:14%}.bar{font-size:.8rem}.tools button{height:2.1rem}.keys{font-size:.68rem}h1{font-size:12vh}footer{bottom:2.4vh}#keys{font-size:.57rem}.panel.center{margin-top:5vh}}
+@media(max-height:565px){.menu{gap:0;margin-top:3.8vh}.menu button{min-height:0;height:7.1vh}.hero{top:14%}.bar{font-size:.8rem}.tools button{height:2.1rem}.keys{font-size:.68rem}h1{font-size:12vh}footer{bottom:2.4vh}#keys{font-size:.57rem}.panel.center{margin-top:5vh}}
 
 .title,.shop-title,.switch,.line,.districts,.tabs,.medals,.paints,.paints label{display:flex;align-items:center;justify-content:space-between}
 .title{margin:5.8vh 0 3.4vh;align-items:baseline}
@@ -159,4 +159,8 @@ input[type=checkbox]{width:1.24rem;height:1.24rem}
 .districts{display:grid;grid-template-columns:1fr 1fr}.districts button{font-size:.84rem}
 }
 @media(max-width:660px){.board,.options{display:flex;flex-direction:column}.board>*,.options>*{width:100%}.board>.map{width:70%;order:3}.title{display:block}.title h2{margin:.25em 0}.shop{top:auto;width:100%;height:52%;min-width:0;padding:1rem}.shop-title{margin-top:.67rem}.rotate{display:none}.wallet{top:1rem;font-size:.8rem}.brief{order:1}.message{font-size:.9rem}}
+
+.network label{display:block;color:#cee1f0;margin:1.1rem 0;font-size:.9rem}
+.network input,.network select{display:block;width:100%;padding:.67em;background:#06121d;border:1px solid var(--line);margin-top:.4em}
+.network p{font-size:.86rem}
 

@@ -1,4 +1,6 @@
 import './style.css'
+import {network,lobby,podium} from './ui/network'
+import type {Link} from './client'
 import type {Game} from './game'
 import type {Session} from '../shared/session'
 import {models} from '../shared/catalog'
@@ -11,6 +13,7 @@ import {defaults,type Key,settings,write} from './settings'
 import {icon,clock,money} from './ui/icons'
 const ui=document.querySelector<HTMLElement>('#ui')!,canvas=document.querySelector<HTMLCanvasElement>('#game')!,back=document.querySelector<HTMLElement>('#back')!
 const alert=document.querySelector<HTMLElement>('#alert')!
+let link:Link|undefined
 let game:Game|undefined,muted=false,alarm=0,page='',lastEvent:Event|undefined
 function toast(s:string){
  alert.textContent=s;clearTimeout(alarm);alarm=window.setTimeout(()=>alert.textContent='',2050)
@@ -49,11 +52,12 @@ function screen(content:string,overlay=false){
  ui.innerHTML=`<div class="screen">${overlay?'':`<header><button class="icon" data-act="home">${icon('back')} Главное меню</button>${status()}</header>`}${content}</div>`
 }
 function home(){
+ link?.leave();link=undefined
  if(page==='drive'||page==='pause'||page==='result')save()
  game?.stop()
  page='home';binding=undefined
  canvas.hidden=true;back.hidden=false
- const menu=[['career','flag','Карьера'],['free','map','Свободная езда'],['garage','car','Гараж'],['config','cfg','Настройки']] as const
+ const menu=[['career','flag','Карьера'],['free','map','Свободная езда'],['garage','car','Гараж'],['net','net','Сетевая игра'],['config','cfg','Настройки']] as const
  ui.innerHTML=`<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><span class="wide">${icon('rain')} 00:42</span></div>${status()}</header>
  <div class="hero"><h1 aria-label="NIGHTSHIFT">NIGHT<span>SHIFT</span></h1>
  <nav class="menu">${menu.map(([k,i,n],j)=>`<button class="${j===0?'sel':''}" data-act="${k}">${icon(i)} ${n} ${icon('go')}</button>`).join('')}</nav></div>
@@ -73,6 +77,7 @@ function finish(s:Session){
 }
 function pause(){
  if(page!=='drive')return
+ if(game?.link){home();return}
  game!.suspend();page='pause'
  screen(`<div class="panel center"><h3>${lastEvent?.title??'Свободная езда'}</h3><h2>Пауза</h2>
  <div class="actions">${btn('resume','Продолжить',true)}${btn('retry','Сначала')}${btn('home','В меню')}</div>
@@ -98,6 +103,31 @@ async function play(event?:Event,garage=false){
  console.error(error);home();toast('Не удалось запустить 3D. Проверьте поддержку WebGL 2 и перезагрузите страницу.')
  }
 }
+async function connect(create:boolean){
+ const value=(id:string)=>(document.getElementById(id) as HTMLInputElement).value.trim()
+ const address=value('endpoint'),code=value('code'),model=Number(value('model')),event=Number(value('venue'))
+ if(!address||!create&&!code){toast('Укажите адрес сервера и код для входа');return}
+ page='joining'
+ screen('<div class="panel"><h2>Соединение…</h2></div>')
+ try{
+ const [{Link},{Game}]=await Promise.all([import('./client'),import('./game')])
+ if(page!=='joining')return
+ if(!game){await Game.init();game=new Game(ui,canvas,finish,pause,toast)}
+ if(page!=='joining')return
+ if(import.meta.env.DEV&&location.search==='?qa')Object.assign(window,{nightTest:game})
+ game.muted=muted
+ const l=link=new Link()
+ await l.connect(address,create?'':code,model,event,{
+ grid:(id,r,self)=>{page='lobby';screen(lobby(id,r,self))},
+ start:s=>{back.hidden=true;page='drive';game!.online(s,l)},
+ finish:(rows,self)=>{
+ game!.stop();back.hidden=false;canvas.hidden=true;page='podium'
+ screen(podium(rows,self))
+ },
+ disconnected:()=>{home();toast('Соединение потеряно')}
+ })
+ }catch(e){console.warn(e);if(page==='joining'){action('net');toast('Нет подключения. Проверьте адрес сервера и код комнаты.');(document.getElementById('endpoint') as HTMLInputElement).value=address}}
+}
 function action(act:string){
  const [code,arg]=act.split('.')
  if(code==='event'){campaign(+arg);return}
@@ -108,6 +138,9 @@ function action(act:string){
  return
  }
  switch(act){
+ case 'net':page='net';screen(network(career.p.car));break
+ case 'create':case 'join':void connect(act==='create');break
+ case 'ready':link?.room?.send('ready');break
  case 'home':home();break
  case 'career':campaign(selected);break
  case 'free':void play();break
@@ -163,6 +196,6 @@ window.onkeydown=e=>{
  }
 }
 window.onkeyup=e=>game?.controls.keys.delete(e.code)
-window.onblur=()=>{game?.controls.clear();pause()}
+window.onblur=()=>{game?.controls.clear();if(!game?.link)pause()}
 window.onpagehide=e=>{if(!e.persisted)game?.dispose()}
 home()

@@ -1,3 +1,4 @@
+import type {Link} from './client'
 import R from '@dimforge/rapier3d-compat'
 import { View,cameraNames } from './rendering/view'
 import {Session} from '../shared/session'
@@ -10,7 +11,7 @@ import type {Build} from '../shared/catalog'
 import type {Event} from '../shared/race'
 export class Game{
  view:View;controls=new Controls()
- session?:Session;audio?:Sound;hud?:HUD
+ link?:Link;session?:Session;audio?:Sound;hud?:HUD
  state:'driving'|'garage'|'stopped'|'pause'='stopped'
  previous=0;acc=0;muted=false
  constructor(public ui:HTMLElement,public canvas:HTMLCanvasElement,public complete:(s:Session)=>void,public pause:()=>void,public toast:(s:string)=>void){
@@ -42,7 +43,17 @@ export class Game{
  sound(){
  try{this.audio??=new Sound();this.audio.ctx.resume().catch(console.warn)}catch{this.toast('Звук недоступен')}
  }
+ online(s:Session,link:Link){
+ this.stop()
+ this.session=s;this.link=link
+ this.canvas.hidden=false
+ this.view.quality();this.view.resize();this.view.use(s.cars)
+ this.hud=new HUD(this.ui,s)
+ this.state='driving';this.previous=performance.now()
+ if(!this.muted){this.sound();this.audio?.start()}
+ }
  stop(){
+ this.link?.leave();this.link=undefined
  this.controls.clear()
  this.state='stopped';this.session?.dispose();this.session=undefined
  this.audio?.silence();this.acc=0
@@ -60,7 +71,7 @@ export class Game{
  this.view.cameraIndex=(this.view.cameraIndex+1)%4
  this.toast(cameraNames[this.view.cameraIndex])
  }
- reset(){this.session?.reset();if(this.session)this.view.snap(this.session.player)}
+ reset(){if(this.link){this.link.pending=true;return}this.session?.reset();if(this.session)this.view.snap(this.session.player)}
  private frame=()=>{
  const s=this.session
  if(!s||this.state==='pause'||this.state==='stopped')return
@@ -78,11 +89,12 @@ export class Game{
  }
  const input=this.controls.sample()
  this.acc+=dt
- while(this.acc>=step){s.tick(input);this.acc-=step}
+ while(this.acc>=step){if(this.link)this.link.predict(input);else s.tick(input);this.acc-=step}
  this.view.look=this.controls.active('look')
  this.hud?.update(s,this.view)
+ if(this.link){const text=this.hud!.el("stats");text.textContent=(settings.stats?text.textContent+" · ":"")+this.link.ping+" MS";if(s.run?.done)this.hud!.el("signal").textContent="ФИНИШ"}
  if(!this.muted)this.audio?.update(s.player,s.cars,s.weather,input.gas,this.view.cameraIndex===1,s.countdown)
- if(s.run?.done){this.suspend();this.complete(s);return}
+ if(!this.link&&s.run?.done){this.suspend();this.complete(s);return}
  }
  this.view.render(dt,s.cars,s.weather,s.run,garage,s.time)
  }

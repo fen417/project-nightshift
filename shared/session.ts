@@ -1,7 +1,8 @@
 import {Car,idle,step,worldForCity,type Assist,type Input} from './physics'
 import {ring} from './roads'
 import {stock,type Build} from './catalog'
-import {Run,districts,autopilot,type Event} from './race'
+import {Run,events,districts,autopilot,type Event} from './race'
+import {colors,type Driver} from './network'
 import {Traffic} from './traffic'
 import {Weather} from './weather'
 export class Session{
@@ -29,21 +30,35 @@ export class Session{
  }
  this.runs.forEach((r,i)=>{r.position=this.runs.length-i})
  }
+ static grid(id:number,drivers:Driver[]){
+ const event=events[id]
+ const s=new Session(stock(drivers[0].model),'Balanced',2)
+ s.event=event;s.countdown=4
+ drivers.forEach((d,i)=>{
+ const p=ring.at(event.start-6*Math.floor(i/2),i%2?2.63:-2.63)
+ const b=stock(d.model);b.paint=colors[i]
+ if(!i){s.player.reset(p);s.player.build.paint=b.paint}
+ else s.cars.push(new Car(s.world,b,p))
+ const r=new Run(event)
+ r.position=i+1;s.runs.push(r)
+ })
+ return s
+ }
  reset(i=0){
  const c=this.cars[i]
  c.reset(this.runs[i]?.respawn??ring.at(ring.nearest(c).s))
  if(this.runs[i])this.runs[i].stall=0
  }
- tick(input:Input){
- if(this.run?.done)return
+ tick(input:Input,network?:Input[]){
+ if(!network&&this.run?.done)return
  if(this.countdown>0){this.countdown=Math.max(0,this.countdown-step);return}
  this.time+=step
  this.weather.update(this.time,step)
  if(this.traffic){this.traffic.tick(this.time,step,this.player);this.player.before(input,this.weather.wet);this.world.step();this.player.after();return}
  this.cars.forEach((car,i)=>{
  const run=this.runs[i]
- if(i&&run.stall>3&&!run.done)this.reset(i)
- const control=i===0?input:run.done?idle:autopilot(car,run,i-1,run.event.kind==='duel'?.98:[.67,.69,.71][i-1]+.057*run.event.area)
+ if(!network&&i&&run.stall>3&&!run.done)this.reset(i)
+ const control=network?network[i]:i===0?input:run.done?idle:autopilot(car,run,i-1,run.event.kind==='duel'?.98:[.67,.69,.71][i-1]+.057*run.event.area)
  car.before(control,this.weather.wet)
  })
  this.world.step()
