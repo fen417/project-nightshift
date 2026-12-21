@@ -1,0 +1,36 @@
+NIGHTSHIFT · Sound effects
+
+The source recordings listed below were released under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Audio excerpts from Freesound were trimmed, filtered, layered, level-matched
+and encoded for game playback. The engine applies the loop crossfades.
+The CC0 dedication applies to these source recordings only. The four music
+tracks are separate assets supplied for NIGHTSHIFT.
+
+rain-street.mp3 | Summer rain on quiet city street | tarasyoung
+https://freesound.org/people/tarasyoung/sounds/399685/
+
+rain-street.mp3 | Rain Loop with Low-Cut Filter | hargissssound
+https://freesound.org/people/hargissssound/sounds/321648/
+
+rain-roof.mp3 | Rain From Inside a Car Loop (2) | OwlStorm
+https://freesound.org/people/OwlStorm/sounds/541290/
+
+thunder.mp3 | Thunder Clap And Rumble #1 | Kinoton
+https://freesound.org/people/Kinoton/sounds/397952/
+
+tread.mp3 / skid.mp3 | Tires car without an engine. | petruchio_ru
+https://freesound.org/people/petruchio_ru/sounds/188507/
+
+spray.mp3 | abrupt stopping car on wet ground.aif | Ermens
+https://freesound.org/people/Ermens/sounds/199525/
+
+spray.mp3 | car driving on wet road | tymur_hryhorian
+https://freesound.org/people/tymur_hryhorian/sounds/768514/
+
+skid.mp3 | Tires Squeaking.aif | RutgerMuller
+https://freesound.org/people/RutgerMuller/sounds/104026/
+
+skid.mp3 | Car peels off | therisingorder
+https://freesound.org/people/therisingorder/sounds/271337/

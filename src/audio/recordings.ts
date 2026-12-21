@@ -1,0 +1,86 @@
+import { gain, smooth, type Mixer } from './mixer'
+
+export const recordings = {
+  street: new URL('../../assets/sounds/rain-street.mp3', import.meta.url).href,
+  roof: new URL('../../assets/sounds/rain-roof.mp3', import.meta.url).href,
+  thunder: new URL('../../assets/sounds/thunder.mp3', import.meta.url).href,
+  spray: new URL('../../assets/sounds/spray.mp3', import.meta.url).href,
+  tread: new URL('../../assets/sounds/tread.mp3', import.meta.url).href,
+  skid: new URL('../../assets/sounds/skid.mp3', import.meta.url).href,
+}
+
+export async function decode(mixer: Mixer, file: keyof typeof recordings) {
+  try {
+    const response = await fetch(recordings[file], { signal: mixer.requests.signal })
+    if (!response.ok) return
+    const data = await response.arrayBuffer()
+    if (!mixer.requests.signal.aborted) return await mixer.ctx.decodeAudioData(data)
+  } catch {
+    // The filtered backup can still follow the car on a broken connection.
+  }
+}
+
+// Crossfade in decoded samples instead of trusting encoder padding metadata.
+// Tail -> first window, then wrap to the first untouched sample after it.
+export function joinLoop(data: Float32Array, pad: number, length: number) {
+  const end = data.length - pad
+  const start = pad + length
+  if (pad < 0 || length < 2 || end - length <= start) throw RangeError('Short audio loop')
+  for (let i = 0; i < length; i++) {
+    const a = (i * Math.PI * 0.5) / (length - 1)
+    data[end - length + i] = data[end - length + i] * Math.cos(a) + data[pad + i] * Math.sin(a)
+  }
+  return { start, end }
+}
+
+export class RoadLoop {
+  readonly volume: GainNode
+  private backup: GainNode
+  private loop?: AudioBufferSourceNode
+  private loading = false
+  private rate = 1
+  constructor(
+    private mixer: Mixer,
+    to: AudioNode,
+    private file: Exclude<keyof typeof recordings, 'thunder'>,
+    hz: number,
+    private fade: number,
+  ) {
+    this.volume = gain(to)
+    this.backup = mixer.noise(this.volume, hz, 0.9).volume
+    this.backup.gain.value = 0.37
+  }
+  prepare() {
+    if (this.loading) return
+    this.loading = true
+    void decode(this.mixer, this.file).then((buffer) => {
+      const { ctx, requests } = this.mixer
+      if (!buffer || requests.signal.aborted || buffer.duration < 2 * this.fade + 0.15) return
+      const sr = buffer.sampleRate,
+        pad = Math.round(0.054 * sr),
+        length = Math.round(this.fade * sr)
+      const loop = ctx.createBufferSource()
+      for (let i = 0; i < buffer.numberOfChannels; i++) {
+        const { start, end } = joinLoop(buffer.getChannelData(i), pad, length)
+        loop.loopStart = start / sr
+        loop.loopEnd = end / sr
+      }
+      loop.buffer = buffer
+      loop.loop = true
+      loop.playbackRate.value = this.rate
+      const entry = gain(this.volume)
+      loop.connect(entry)
+      loop.start(ctx.currentTime, loop.loopStart)
+      smooth(entry.gain, 1, ctx.currentTime, 0.08)
+      smooth(this.backup.gain, 0, ctx.currentTime, 0.08)
+      this.loop = loop
+    })
+  }
+  set(level: number, rate: number, time: number, ease = 0.043) {
+    if (level > 0.0005) this.prepare()
+    smooth(this.volume.gain, level, time, ease)
+    if (Math.abs(rate - this.rate) < 0.001) return
+    this.rate = rate
+    if (this.loop) smooth(this.loop.playbackRate, rate, time, 0.057)
+  }
+}

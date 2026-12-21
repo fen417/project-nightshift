@@ -177,6 +177,7 @@ export class Replay {
         wiper: settings.windscreen ? v.vehicles[0]?.screen?.motor : undefined,
         clock: timestamp,
         reverse: input.brake,
+        hand: input.hand,
       })
     if (this.position >= this.tape.end) this.pause()
     this.scrub.value = String(this.position)

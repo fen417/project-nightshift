@@ -1,4 +1,5 @@
 import type { Car } from '../../shared/physics'
+import { RainAudio } from './rain'
 import type { Weather } from '../../shared/weather'
 import { clamp, areaOf, ring, roads } from '../../shared/roads'
 import { localWet, shelter, tunnelDepth } from '../../shared/shelter'
@@ -84,9 +85,8 @@ export class CityAudio {
   private sweep: OscillatorNode
   private square: GainNode
   private industrial: GainNode
-  private drops: GainNode
+  readonly rainfall: RainAudio
   private nextHorn = 0
-  private nextThunder = 0
   private nextTrain = 0
   private nextClap = 0
   private previousPhase = 1
@@ -100,7 +100,8 @@ export class CityAudio {
     this.glass = filter(studio.buses.world, 13800)
     const out = (this.outside = gain(this.glass))
     this.wind = studio.noise(out, 412, 0.72).volume
-    this.rain = studio.noise(out, 4530, 0.63).volume
+    this.rainfall = new RainAudio(studio, out)
+    this.rain = this.rainfall.street.volume
     this.street = studio.noise(out, 162, 0.93).volume
     this.industrial = studio.noise(out, 86, 3).volume
     this.traffic = gain(out, 0.69)
@@ -118,12 +119,10 @@ export class CityAudio {
     this.rail = gain(this.metro)
     this.tram = oscillator(this.rail, 'triangle', 371)
     this.wiper = studio.noise(studio.buses.world, 475, 0.84).volume
-    this.drops = studio.noise(studio.buses.world, 1258, 0.93).volume
   }
   reset() {
-    const t = this.mixer.ctx.currentTime
+    this.rainfall.reset()
     this.nextHorn = this.nextZone = this.nextClap = this.nextTrain = 0
-    this.nextThunder = t + 3.6
     this.previousPhase = 1
   }
   private passers(c: Car, others: Car[], wet: number, t: number) {
@@ -237,21 +236,13 @@ export class CityAudio {
       t,
       0.16,
     )
-    smooth(this.rain.gain, rain * 0.218 + wet * speed * 0.002, t, 0.082)
-    smooth(this.drops.gain, cabin ? rain * 0.126 : 0, t, 0.076)
+    this.rainfall.update(c, rain, wet, cabin, enclosed)
     smooth(
       this.street.gain,
       (industrial ? 0.248 : this.area === 2 ? 0.039 : 0.127) + 0.082 * enclosed,
       t,
       0.297,
     )
-    if (t > this.nextThunder && rain > 0.83) {
-      mix.note(this.outside, t, 76, 0.263, 3.21, 23, 'triangle', 0.027)
-      mix.note(this.outside, t + 0.114, 49, 0.208, 2.9, 27, 'sine', 0.097)
-      mix.hit(this.outside, t + 0.064, 112, 0.77, 3.15, 0.74, 0.154, 0.08)
-      mix.hit(this.outside, t + 0.642, 169, 0.62, 2.3, 0.71, 0.19, 0.12)
-      this.nextThunder = t + 22 + 5 * Math.sin(t)
-    }
     const phase = wiper?.phase ?? 1
     const moving = cabin && !!wiper
     smooth(this.wiper.gain, moving ? wiper.speed * 0.144 : 0, t, 0.024)

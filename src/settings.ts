@@ -10,6 +10,7 @@ export const bindings = {
   look: 'KeyQ',
   map: 'KeyM',
   use: 'KeyE',
+  track: 'KeyN',
 }
 export type Key = keyof typeof bindings
 export const names: Record<Key, string> = {
@@ -23,6 +24,7 @@ export const names: Record<Key, string> = {
   look: 'Оглянуться',
   map: 'Карта города',
   use: 'Действие в городе',
+  track: 'Следующий трек',
 }
 export const defaults = {
   quality: 2,
@@ -41,7 +43,8 @@ export const defaults = {
   hoodHeight: 0,
   bumperHeight: 0,
   offset: 0,
-  music: 0.23,
+  music: 0.35,
+  districtMusic: false,
   engine: 0.46,
   world: 0.4,
   ui: 0.4,
@@ -76,7 +79,7 @@ export function write(name: string, value: unknown) {
   }
 }
 const range: Record<
-  Exclude<keyof Settings, 'keys' | 'mode' | 'guide' | 'adaptive' | 'stats' | 'windscreen'>,
+  Exclude<keyof Settings, 'keys' | 'mode' | 'guide' | 'adaptive' | 'stats' | 'windscreen' | 'districtMusic'>,
   [number, number]
 > = {
   quality: [0, 3],
@@ -107,7 +110,7 @@ export function restoreSettings(data: Settings) {
       s[k] = k === 'quality' || k === 'weather' ? Math.round(data[k]) : data[k]
   }
   if (['Arcade', 'Balanced', 'Simulation'].includes(data.mode)) s.mode = data.mode
-  for (const k of ['adaptive', 'stats', 'guide', 'windscreen'] as const)
+  for (const k of ['adaptive', 'stats', 'guide', 'windscreen', 'districtMusic'] as const)
     if (typeof data[k] === 'boolean') s[k] = data[k]
   const chosen = new Set<string>()
   for (const k of Object.keys(bindings) as Key[]) {
@@ -121,6 +124,15 @@ export function restoreSettings(data: Settings) {
       s.keys[k] = value
       chosen.add(value)
     }
+  }
+  // Pre-playlist profiles may already use N for driving. Keep those bindings.
+  const existing = Object.entries(s.keys)
+    .filter(([key]) => key !== 'track')
+    .map(([, value]) => value)
+  if (existing.includes(s.keys.track)) {
+    s.keys.track = ['KeyN', 'KeyB', 'KeyT', ...Object.values(bindings)].find(
+      (code) => !existing.includes(code),
+    )!
   }
   if (new Set(Object.values(s.keys)).size !== Object.keys(bindings).length) s.keys = { ...bindings }
   return s

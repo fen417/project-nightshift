@@ -1,0 +1,187 @@
+.now-playing {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.86rem;
+  min-width: 13.7rem;
+  padding: 0.58rem 1.16rem 0.65rem 0.88rem;
+  border-left: 3px solid var(--a);
+  background: linear-gradient(110deg, #071822f7, #050f21df);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.6rem) 100%, 0 100%);
+  color: var(--a);
+  font:
+    750 0.62rem/1.15 'Exo 2 Variable',
+    Arial,
+    sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  pointer-events: none;
+  animation: track-title 5s both;
+}
+.now-playing strong {
+  color: #fff;
+  font:
+    italic 800 1.15rem/1.18 'Exo 2 Variable',
+    Arial,
+    sans-serif;
+  letter-spacing: -0.015em;
+  text-transform: none;
+  display: block;
+  margin-top: 0.13rem;
+  white-space: nowrap;
+}
+.now-playing span {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  height: 1.65rem;
+}
+.now-playing i {
+  width: 3px;
+  height: 100%;
+  background: var(--a);
+  animation: track-beat 0.63s ease-in-out infinite alternate;
+}
+.now-playing i:nth-child(2) {
+  animation-delay: -0.55s;
+  animation-duration: 0.47s;
+}
+.now-playing i:nth-child(3) {
+  animation-delay: -0.9s;
+  animation-duration: 0.35s;
+}
+.now-playing i:nth-child(4) {
+  animation-delay: -0.3s;
+  animation-duration: 0.58s;
+}
+.now-playing i:nth-child(5) {
+  animation-delay: -0.68s;
+  animation-duration: 0.4s;
+}
+@keyframes track-beat {
+  from {
+    transform: scaleY(0.19);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes track-title {
+  0% {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+  5%,
+  90% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+.hud .now-playing {
+  left: calc(var(--edge) + min(24vh, 18vw) + 1.2rem);
+  bottom: 8.25vh;
+}
+.replay .deck {
+  position: relative;
+}
+.replay .now-playing {
+  bottom: calc(100% + 0.7rem);
+  left: 0;
+}
+@media (max-width: 1150px), (max-height: 630px), (pointer: coarse) {
+  .hud .now-playing {
+    left: 50%;
+    translate: -50% 0;
+    min-width: 0;
+    bottom: 3.8vh;
+    gap: 0.55rem;
+    padding: 0.43rem 1.04rem 0.48rem 0.69rem;
+    font-size: 0.56rem;
+  }
+  .now-playing strong {
+    font-size: 1rem;
+  }
+  .now-playing span {
+    height: 1.25rem;
+    gap: 2px;
+  }
+  .hud:has(.now-playing) #keys {
+    visibility: hidden;
+  }
+}
+@media (pointer: coarse) {
+  .hud .now-playing {
+    bottom: 16vh;
+  }
+}
+@media (max-height: 530px), (max-width: 530px) {
+  .now-playing {
+    min-width: 0;
+    padding: 0.35rem 0.95rem 0.39rem 0.64rem;
+  }
+  .now-playing > div {
+    font-size: 0;
+  }
+  .now-playing strong {
+    font-size: 0.94rem;
+    margin: 0;
+  }
+  .now-playing span {
+    height: 1.05rem;
+    gap: 2px;
+  }
+  .now-playing i {
+    width: 2px;
+  }
+}
+@media (pointer: coarse) and (max-aspect-ratio: 11/10) {
+  /* Leave a row above the touch controls, clear of the instruments. */
+  .hud .radar,
+  .hud .dial {
+    bottom: calc(15.5vh + 4.15rem);
+  }
+  .hud .radar {
+    width: min(26vw, 14vh);
+    height: min(26vw, 14vh);
+  }
+  .hud .now-playing {
+    left: var(--edge);
+    translate: 0;
+    bottom: 15.8vh;
+  }
+  .hud .street-prompt {
+    bottom: 15.8vh;
+    min-width: 0;
+    max-width: 60vw;
+    left: auto;
+    right: var(--edge);
+    transform: none;
+  }
+  .hud .street-prompt:active {
+    transform: translateY(2px);
+  }
+  .hud:has(.now-playing) .street-prompt {
+    max-width: min(60vw, calc(100vw - 2 * var(--edge) - 10.7rem));
+  }
+}
+@media (pointer: coarse) and (max-aspect-ratio: 11/10) and (min-width: 531px) {
+  .hud .now-playing {
+    min-width: 0;
+  }
+  .hud:has(.now-playing) .street-prompt {
+    max-width: min(56vw, calc(100vw - 2 * var(--edge) - 12rem));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .now-playing,
+  .now-playing i {
+    animation: none;
+  }
+  .now-playing i:nth-child(odd) {
+    height: 45%;
+  }
+}

@@ -1,4 +1,5 @@
 import { clamp } from '../../shared/roads'
+import { Brakes } from './brakes'
 import type { Model } from '../../shared/catalog'
 import type { Car } from '../../shared/physics'
 import { filter, gain, oscillator, smooth, type Mixer } from './mixer'
@@ -151,8 +152,7 @@ export class Motor {
   readonly returnGain: GainNode
   private blower: BiquadFilterNode
   private hiss: BiquadFilterNode
-  private skid: OscillatorNode
-  private whine: GainNode
+  readonly brakes: Brakes
   private waveCache = new Map<Shape, PeriodicWave[]>()
   private shape?: Shape
   private prevGas = 0
@@ -186,11 +186,11 @@ export class Motor {
     const air = studio.noise(this.filter, 2170, 2.1)
     this.turbo = air.volume
     this.blower = air.tone
-    this.rubber = studio.noise(this.filter, 1480, 0.75).volume
-    this.whine = gain(this.filter)
-    this.skid = oscillator(this.whine, 'sine', 669)
+    this.brakes = new Brakes(studio, this.filter)
+    this.rubber = this.brakes.rubber
   }
   start() {
+    this.brakes.reset()
     const now = (this.startAt = this.mixer.ctx.currentTime)
     this.prevGas = this.impact = this.lift = this.thump = 0
     this.lastGear = 1
@@ -199,6 +199,7 @@ export class Motor {
     this.mixer.hit(this.filter, now + 0.075, 257, 0.23, 0.55, 0.7, 0.05, 0.24)
   }
   seek(car: Car, gas: number) {
+    this.brakes.reset()
     this.startAt = this.mixer.ctx.currentTime - 1
     this.lastGear = car.gear
     this.prevGas = gas
@@ -228,6 +229,7 @@ export class Motor {
     wet: number,
     enclosed: number,
     bridge: boolean,
+    hand: boolean,
   ) {
     this.voice(c.spec.shape)
     const model = voices[c.spec.shape]
@@ -266,22 +268,7 @@ export class Motor {
     smooth(this.returnGain.gain, 0.52 * enclosed, t, 0.125)
     smooth(this.blower.frequency, 968 + rev * 2870, t, 0.143)
     smooth(this.turbo.gain, turbo * load * rev * 0.064 * (cabin ? 0.59 : 1), t, 0.106)
-    const slip = clamp((c.slip - 0.134) * 1.33)
-    const skid = slip * (1 - 0.62 * wet)
-    smooth(
-      this.rubber.gain,
-      (slip * 0.33 + (c.braking ? 0.054 : 0) + 0.31 * c.impact + 0.042 * wet) *
-        clamp(speed * 0.16) *
-        (cabin ? 0.62 : 1),
-      t,
-    )
-    smooth(this.whine.gain, 0.092 * skid * (cabin ? 0.48 : 1), t, 0.033)
-    smooth(
-      this.skid.frequency,
-      563 + 407 * slip + 68 * Math.sin(t * 37) + 122 * clamp(speed * 0.03),
-      t,
-      0.009,
-    )
+    this.brakes.update(c, gas, reverse, hand, cabin, wet)
     if (this.prevGas > 0.59 && throttle < 0.14 && speed > 7 && t > this.lift) {
       this.lift = t + 0.29
       if (turbo) {

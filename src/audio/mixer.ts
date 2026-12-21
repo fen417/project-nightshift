@@ -61,6 +61,7 @@ export function place(p: PannerNode, x: number, y: number, z: number, t: number,
 
 export class Mixer {
   readonly ctx = context()
+  readonly requests = new AbortController()
   readonly mix = this.ctx.createDynamicsCompressor()
   readonly output = this.ctx.createGain()
   readonly buffer = this.ctx.createBuffer(1, this.ctx.sampleRate * 4, this.ctx.sampleRate)
@@ -174,6 +175,20 @@ export class Mixer {
     src.connect(filter(v, f, 'bandpass', q))
     src.start(t, this.rng() * this.buffer.duration)
     src.stop(t + duration + 0.006)
+  }
+  clip(bus: AudioNode, buffer: AudioBuffer, level: number, rate: number) {
+    const src = this.ctx.createBufferSource(),
+      volume = gain(bus, level)
+    src.buffer = buffer
+    src.playbackRate.value = rate
+    src.connect(volume)
+    this.active.add(src)
+    src.onended = () => {
+      this.active.delete(src)
+      src.disconnect()
+      volume.disconnect()
+    }
+    src.start()
   }
   clear() {
     // On restart there can still be scheduled hi-hats or a thunder tail.

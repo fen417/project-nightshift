@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -41,7 +41,8 @@
     "qa:audio": "node scripts/qa-audio.mjs",
     "qa:grid": "tsx scripts/qa-grid.ts",
     "qa:reconnect": "node --import tsx scripts/qa.mjs --network --reconnect",
-    "qa:balance": "tsx scripts/duel-balance.ts"
+    "qa:balance": "tsx scripts/duel-balance.ts",
+    "qa:playlist": "node scripts/qa-playlist.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",

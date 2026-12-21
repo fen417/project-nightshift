@@ -6,7 +6,7 @@ export function options() {
     `<label class="line">${title}<input type="range" data-opt="${k}" min="${min}" max="${max}" step="${step}" value="${settings[k]}"><output>${settings[k]}</output></label>`
   const select = (k: keyof typeof settings, title: string, labels: string[]) =>
     `<label class="line">${title}<select data-opt="${k}">${labels.map((s, i) => `<option value="${k === 'mode' ? s : i}" ${[i, s].includes(settings[k] as number | string) ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`
-  const toggle = (k: 'stats' | 'adaptive' | 'guide' | 'windscreen', name: string) =>
+  const toggle = (k: 'stats' | 'adaptive' | 'guide' | 'windscreen' | 'districtMusic', name: string) =>
     `<label class="line">${name}<input type="checkbox" data-opt="${k}" ${settings[k] ? 'checked' : ''}></label>`
   return `<div class="title"><h2>Настройки</h2></div><div class="options">
  <section><h3>Графика</h3>${select('quality', 'Качество', ['Low', 'Medium', 'High', 'Ultra'])}${select('weather', 'Погода', weatherNames)}
@@ -19,7 +19,7 @@ export function options() {
  ${slider('bumperFov', 'Бампер · угол', 48, 90, 1)}${slider('bumperHeight', 'Высота', -0.16, 0.34, 0.01)}
  </details>
  </section>
- <section><h3>Звук</h3>${slider('music', 'Музыка')}${slider('engine', 'Машины')}${slider('world', 'Окружение')}${slider('ui', 'Интерфейс')}
+ <section><h3>Звук</h3>${slider('music', 'Музыка')}${toggle('districtMusic', 'Темы районов вместо треков')}${slider('engine', 'Машины')}${slider('world', 'Окружение')}${slider('ui', 'Интерфейс')}
  <h3>Управление</h3>${select('mode', 'Физика', ['Arcade', 'Balanced', 'Simulation'])}
  ${slider('sensitivity', 'Руль', 0.3, 1.4)}${slider('dead', 'Мёртвая зона', 0, 0.4, 0.01)}
  </section>

@@ -32,5 +32,6 @@ const text = packages.map((name) => {
     name + ' ' + version + ' (' + license + ')\n' + (filename ? readFileSync(dir + filename, 'utf8') : '')
   )
 })
+text.push(readFileSync('assets/sounds/CREDITS.txt', 'utf8'))
 writeFileSync('dist/THIRD_PARTY.txt', text.join('\n\n'))
 writeFileSync('dist/.nojekyll', '')

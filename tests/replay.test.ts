@@ -23,7 +23,12 @@ test('a replay stores the last partial interval and samples the same finish with
     const input = { ...idle, gas: 1 }
     for (let i = 0; i < 247; i++) {
       s.tick(input)
-      if (i === 246) s.run!.done = true
+      if (i === 246) {
+        s.run!.done = true
+        s.player.braking = true
+        s.player.tires[1].abs = true
+        s.player.tires[3].abs = true
+      }
       tape.record(s, input)
     }
     assert.equal(tape.size, 63)
@@ -33,6 +38,11 @@ test('a replay stores the last partial interval and samples the same finish with
     assert.ok(speeds.at(-1)! > speeds[0] + 4)
     tape.read(1e5, copy)
     assert.equal(copy.time, s.time)
+    assert.equal(copy.player.braking, true)
+    assert.deepEqual(
+      copy.player.tires.map((t) => t.abs),
+      [false, true, false, true],
+    )
     for (let i = 0; i < 4; i++) {
       assert.ok(Math.abs(copy.cars[i].z - s.cars[i].z) < 0.001)
       assert.equal(copy.cars[i].gear, s.cars[i].gear)
@@ -41,6 +51,7 @@ test('a replay stores the last partial interval and samples the same finish with
     const end = s.player.z
     tape.read(-2, copy)
     assert.equal(copy.time, 0)
+    assert.equal(copy.player.abs, false)
     assert.ok(copy.player.z < end - 4)
     assert.equal(s.player.z, end)
     assert.equal(JSON.stringify(s.player.build), before)

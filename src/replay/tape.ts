@@ -74,7 +74,10 @@ export class Tape {
       for (const k of carFields) a[j++] = c[k]
       a[j++] = c.yaw
       a[j++] = c.gear
-      a[j++] = +c.braking
+      // Keep ABS pulses for the replay without growing the per-car record.
+      let flags = +c.braking
+      for (let k = 0; k < 4; k++) if (c.tires[k].abs) flags |= 2 << k
+      a[j++] = flags
       a[j++] = +c.body.isEnabled()
       a[j++] = s.runs[i].resets
       for (let k = 0; k < 4; k++) {
@@ -138,7 +141,8 @@ export class Tape {
     for (let k = 0; k < n; k++) car[carFields[k]] = val(k)
     car.yaw = a[i + n] + angle(a[j + n] - a[i + n]) * f
     car.gear = a[i + n + 1]
-    car.braking = a[i + n + 2] === 1
+    const flags = a[i + n + 2]
+    car.braking = !!(flags & 1)
     const enabled = !!a[i + n + 3]
     if (car.body.isEnabled() !== enabled) car.body.setEnabled(enabled)
     run.resets = a[i + n + 4]
@@ -151,6 +155,7 @@ export class Tape {
       tire.rotation = val(b + 3)
       tire.steer = val(b + 4)
       tire.slip = val(b + 5)
+      tire.abs = !!(flags & (2 << k))
       car.build.wear[k] = val(b + 6)
     }
   }

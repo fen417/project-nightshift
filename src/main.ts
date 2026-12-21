@@ -505,6 +505,8 @@ window.onkeydown = (e) => {
     else if (!e.repeat && game.roam && k === settings.keys.use) action('use')
     else if (!e.repeat && k === settings.keys.camera) game.camera()
     else if (!e.repeat && k === settings.keys.reset) game.reset()
+    else if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && k === settings.keys.track)
+      game.audio?.playlist.next()
     else game.controls.keys.add(k)
     if (!e.ctrlKey && !e.altKey) e.preventDefault()
     return

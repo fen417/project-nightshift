@@ -8,6 +8,7 @@ import { settings } from './settings'
 import { Controls } from './input'
 import { Sound } from './audio'
 import { HUD } from './ui/hud'
+import { nowPlaying } from './ui/nowPlaying'
 import { tune, type Build } from '../shared/catalog'
 import { events, type Event } from '../shared/race'
 import type { Profile } from './career'
@@ -161,7 +162,7 @@ export class Game {
   }
   sound() {
     try {
-      this.audio ??= new Sound()
+      this.audio ??= new Sound((title) => nowPlaying(this.ui, title))
       this.audio.resume()
     } catch {
       this.toast('Звук недоступен')
@@ -297,6 +298,7 @@ export class Game {
             wiper: settings.windscreen ? this.view.vehicles[0]?.screen?.motor : undefined,
             clock: this.view.clock,
             reverse: input.brake,
+            hand: input.hand,
           },
         )
       if (!this.link && s.run?.done) {
