@@ -12,7 +12,7 @@
 
 Запустите `npm test`, `npm run build` и подходящие сценарии из README. `npm run qa:release` проверяет локальный dist отдельно от Vite dev. У сетевого варианта `-- --friends` внешняя сигнализация PeerJS. Не указывайте рабочую БД при запуске тестов.
 
-После проверки обновите PROGRESS.md и ROADMAP.md, сохраните изменения в main. `npm run deploy` собирает и отправляет содержимое dist в gh-pages поверх текущей истории. Клиент опубликован на [GitHub Pages](https://fen417.github.io/project-nightshift/). После обновления выполните `npm run verify:pages`, `npm run qa:release -- --public` и `npm run qa:release -- --public --friends`. Сверьте модуль в index.html. Для истории выпуска фиксируйте коммиты обеих веток и отличайте испытания в браузере от результатов симуляции.
+После проверки обновите PROGRESS.md и ROADMAP.md, сохраните изменения в main. `npm run deploy` собирает и отправляет содержимое dist в gh-pages поверх текущей истории. Клиент опубликован на [GitHub Pages](https://fen417.github.io/project-nightshift/). После обновления выполните `npm run verify:pages -- --all`, `npm run qa:release -- --public` и `npm run qa:release -- --public --friends`. Сверьте модуль в index.html. Для истории выпуска фиксируйте коммиты обеих веток и отличайте испытания в браузере от результатов симуляции.
 
 ## Внешние ограничения
 

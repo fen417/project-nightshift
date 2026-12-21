@@ -1,0 +1,259 @@
+import { edge, facilities } from '../../shared/curbs'
+import { ground, offset, random, roads, type Pose } from '../../shared/roads'
+import { Batch, pt } from './geometry'
+import { fascia, sign } from './cityAtlas'
+
+const ink = 0x192338,
+  metal = 0x475777
+const tint = [0x65b7da, 0xe99239, 0xbd88ea, 0x48bfb4]
+const shops = [1, 4, 5, 6, 8, 9, 10, 12, 13, 14, 30, 31, 32, 33]
+export const streetColors = [0x3edbe8, 0xff9f4a, 0xe49bf2, 0x34ecc4]
+
+// Local +Z points into the property. With one batch per block, shallow fixtures
+// can use a single outward-facing quad instead of the six faces of a box.
+export class Front {
+  y: number
+  constructor(
+    public b: Batch,
+    public p: Pose,
+    height?: number,
+  ) {
+    this.y = height ?? ground(p.x, p.z)
+  }
+  at(x: number, h: number, z: number) {
+    return pt(this.p, this.y + h, x, z)
+  }
+  box(x: number, h: number, z: number, w: number, l: number, d: number, c: number, k = 0) {
+    this.b.box(this.at(x, h, z), w, l, d, c, k, this.p.yaw)
+  }
+  panel(x: number, h: number, z: number, w: number, l: number, c: number, k = 0) {
+    this.b.quad(
+      this.at(x - w * 0.5, h - l * 0.5, z),
+      this.at(x + w * 0.5, h - l * 0.5, z),
+      this.at(x + w * 0.5, h + l * 0.5, z),
+      this.at(x - w * 0.5, h + l * 0.5, z),
+      c,
+      k,
+      w,
+      l,
+    )
+  }
+  label(x: number, h: number, z: number, w: number, l: number, id: number, kind = 3, paint = 0xffffff) {
+    sign(this.b, offset(this.p, x, z), this.y + h, w, id, l, kind, paint)
+  }
+  blade(x: number, h: number, z: number, w: number, l: number, id: number) {
+    const face = { ...offset(this.p, x, z), yaw: this.p.yaw + Math.PI / 2 }
+    this.box(x, h, z, 0.23, l + 0.13, w + 0.15, ink)
+    for (const side of [-1, 1]) {
+      const centre = offset(face, 0, side * 0.136)
+      if (side === 1) centre.yaw += Math.PI
+      sign(this.b, centre, this.y + h, w, id, l)
+    }
+  }
+  tree(x: number, z: number, height: number, id: number, yaw: number) {
+    const p = offset(this.p, x, z),
+      y = ground(p.x, p.z)
+    const w = height * (id < 2 ? 0.57 : 1.02)
+    for (let i = 0; i < 2; i++)
+      sign(this.b, { ...p, yaw: yaw + (i * Math.PI) / 2 }, y + height * 0.475, w, 52 + id, height, 9)
+  }
+}
+
+// A continuous recessed window includes a tinted pane, inner shop, frames, and
+// illuminated transom. Vary lit and closed premises independently of the upper floors.
+function counter(a: Front, w: number, variant: number, light: number, closed: boolean) {
+  const h = 3.36
+  a.panel(0, 2.26, 0.16, w, 4.4, ink)
+  if (closed) {
+    a.panel(0, 2.1, 0.12, w, h, 0x687991, 12)
+    for (const side of [-1, 1]) a.panel(side * (w * 0.5 - 0.18), 2, 0.09, 0.1, 3.2, light, 2)
+  } else {
+    a.label(0, 2.1, 0.1, w, h, 36 + variant, 8)
+    const n = Math.max(3, Math.round(w / 2.22))
+    for (let i = 1; i < n; i++) a.panel(w * (i / n - 0.5), 2.1, 0.025, 0.082, h, ink)
+    a.panel(0, 3.19, 0.02, w, 0.095, ink)
+    a.panel(0, 3.79, 0.02, w, 0.065, 0xe6d0aa, 2)
+    a.panel(0, 0.58, 0.015, w, 0.21, ink)
+    const x = w * ((Math.floor(n / 2) + 0.5) / n - 0.5)
+    a.panel(x, 1.87, 0.015, 0.05, 2.56, ink)
+    for (const side of [-1, 1]) a.panel(x + side * 0.115, 1.38, -0.005, 0.036, 0.68, 0xb9ccdf)
+    a.panel(x, 2.63, -0.01, 0.52, 0.226, light, 2)
+  }
+  for (const s of [-1, 1]) a.box(s * (w / 2 + 0.14), 2.36, 0, 0.33, 4.81, 0.59, metal)
+}
+
+export function frontage(
+  b: Batch,
+  p: Pose,
+  w: number,
+  h: number,
+  d: number,
+  ri: number,
+  area: number,
+  seed: number,
+  index: number,
+) {
+  const home = ri === 5 || ri === 9,
+    market = ri === 6
+  const pick = random(seed)
+  const col = tint[area]
+  const pool = market
+    ? [30, 32, 8, 4, 31, 32, 30, 1, 10]
+    : area === 1
+      ? [13, 14, 5, 33, 4, 11, 8, 1, 10]
+      : shops
+  const ad = pool[(index * 5 + ri * 2) % pool.length]
+  const store = offset(p, 0, -d * 0.5 - 0.31)
+  const a = new Front(b, store)
+  const height = Math.max(10, h)
+  const shade = home ? 0x543d3f : area === 0 ? 0x25354c : 0x384552
+  a.box(0, height * 0.5 - 1.7, d * 0.5 + 0.31, w, height + 3.4, d, shade, home ? 13 : 1)
+  a.box(0, height, d * 0.5 + 0.31, w + 0.47, 0.85, d + 0.48, 0x273043)
+  a.box(0, height + 1.43, d * 0.5 + 0.32, w * 0.55, 2.7, d * 0.47, 0x152137)
+  if (h > 54) {
+    a.box(w * 0.19, h + 5, d * 0.5, 0.32, 10, 0.32, metal)
+    a.box(w * 0.19, h + 10.1, d * 0.5, 0.5, 0.53, 0.5, 0xff2439, 2)
+    a.box(0, h - 1, d * 0.5 + 0.31, w + 0.15, 0.17, d + 0.23, col, 2)
+  }
+  for (const s of [-1, 1]) {
+    a.box(s * (w * 0.5 - 0.29), height * 0.5, 0.38, 0.62, height, 0.87, shade)
+    if (!home && pick() > 0.52)
+      a.panel(s * (w * 0.5 - 0.29), height * 0.53, -0.09, 0.106, height * 0.84, col, 2)
+  }
+  if (home) {
+    for (let k = 0; k < Math.min(5, Math.floor((h - 6) / 3.5)); k++)
+      for (const s of [-1, 1]) {
+        a.box(w * 0.295 * s, 6.3 + k * 3.5, -0.33, w * 0.28, 0.31, 1.62, 0x485067)
+        a.panel(w * 0.295 * s, 6.83 + k * 3.5, -1.16, w * 0.28, 0.91, 0x394359, 12)
+        a.panel(w * 0.295 * s, 7.27 + k * 3.5, -1.2, w * 0.28, 0.08, 0x858ba1)
+      }
+    a.tree(
+      (pick() > 0.5 ? -1 : 1) * (w * 0.5 - 3.8),
+      -1.82,
+      5.83 + pick() * 1.7,
+      pick() > 0.52 ? 2 : 3,
+      p.yaw + 0.41,
+    )
+  }
+  const x = w * 0.24
+  const light = [0xffa951, 0x3cada6, 0xa767ee, 0xd34f59, 0x42c9df][Math.floor(pick() * 5)]
+  const bay = w * 0.47 - 0.5
+  const variant = area === 1 ? 2 + Math.floor(pick() * 4) * 4 : Math.floor(pick() * 16)
+  counter(new Front(b, offset(store, -x), a.y), bay, variant, light, home && pick() > 0.4)
+  counter(
+    new Front(b, offset(store, x), a.y),
+    bay,
+    (variant + 5) % 16,
+    light,
+    pick() < (area === 1 ? 0.52 : 0.22),
+  )
+  a.box(0, 4.12, -0.35, w + 0.15, 0.42, 2.1, ink)
+  a.panel(0, 4.09, -1.43, w, 0.083, light, 2)
+  if (market) {
+    for (let j = 0; j < 14; j++) {
+      const left = w * (j / 14 - 0.5),
+        right = left + w / 14
+      const color = j % 2 === 0 ? 0xd95a43 : 0xf5e6c9
+      b.quad(
+        a.at(left, 3.04, -3.24),
+        a.at(right, 3.04, -3.24),
+        a.at(right, 4.13, -1.38),
+        a.at(left, 4.13, -1.38),
+        color,
+      )
+      a.panel((left + right) * 0.5, 2.92, -3.24, w / 14, 0.25, color)
+    }
+    for (const s of [-1, 1]) {
+      a.box(x * s, 0.7, -2.2, 6, 0.85, 1.5, 0x60453a)
+      for (let j = -2; j < 3; j++)
+        a.box(x * s + j * 1.13, 1.19, -2.2, 1.01, 0.31, 1.25, [0xe58339, 0xab5f49, 0x76a65b][(j + 2) % 3])
+    }
+  }
+  const boardW = home ? 7.7 : Math.min(w * 0.81, 14.2)
+  const boardH = home ? 1.64 : 2.5
+  const shift = home ? 0 : (pick() - 0.5) * 2
+  a.box(shift, 4.35 + boardH * 0.5, 0.04, boardW + 0.37, boardH + 0.27, 0.63, ink)
+  a.label(shift, 4.35 + boardH * 0.5, -0.3, boardW, boardH, ad)
+  if (!home && index % 4 === 1) {
+    const bx = pick() > 0.5 ? w * 0.42 : -w * 0.42
+    a.box(bx, 7.3, -1.8, 0.185, 0.19, 4.4, metal)
+    a.blade(bx, 6.51, -2.38, 3.75, 1.27, [12, 9, 4, 6, 32][Math.floor(index / 4) % 5])
+  }
+  a.box(0, 0.12, -0.34, w + 0.02, 0.33, 1.15, 0x556071)
+}
+
+export function service(b: Batch, p: Pose, id: number) {
+  const { ri, s: station, side, shop } = facilities[id]
+  const threshold = offset(p, 0, -12)
+  const a = new Front(b, p, ground(threshold.x, threshold.z))
+  const col = shop ? 0x668ce8 : 0xff8829
+  // The slab extends to the lip of the widened lay-by. The bases of the posts
+  // are on the property side of the collision curb.
+  a.box(0, -1.84, 1.49, 23, 4, 21.62, 0x3d5160)
+  for (let j = -12; j < 12; j += 2) {
+    const lip = (x: number) => {
+      const at = station - x * side
+      const q = roads[ri].at(at, edge(ri, at, side))
+      return pt(q, ground(q.x, q.z) + 0.13)
+    }
+    b.quad(
+      lip(j),
+      lip(j + 2),
+      a.at((j + 2) * 0.957, 0.167, -9.2),
+      a.at(j * 0.957, 0.167, -9.2),
+      0x657384,
+      10,
+      2,
+      6,
+    )
+  }
+  a.box(0, 2.42, 7, 22, 4.66, 9, 0x435067, 12)
+  a.box(0, 4.77, 7, 22.3, 0.55, 9.41, 0x21324a)
+  a.box(0, 5.07, 7, 22.4, 0.097, 9.55, col, 2)
+  for (let j = -1; j <= 1; j++) {
+    const x = j * 6.78
+    if (shop) {
+      a.panel(x, 2.22, 2.47, 6.27, 3.98, ink)
+      a.label(x, 2.08, 2.42, 5.97, 3.61, 38 + 4 * ((j + id + 1) % 4), 8)
+      a.panel(x, 3.84, 2.39, 6, 0.67, 0x8d96a9, 12)
+      a.box(x, 4.37, 2.01, 4.4, 0.094, 0.39, 0xffd989, 2)
+      for (const s of [-1, 1]) {
+        a.box(x + s * 3.17, 2.22, 2.38, 0.22, 4.46, 0.59, ink)
+        a.panel(x + s * 3.17, 1.25, 2.04, 0.125, 1.67, 0xffc664, 2)
+        a.box(x + s * 2.93, 0.18, -3.5, 0.15, 0.024, 11.44, 0xe8bd65)
+        for (let i = 0; i < 4; i++) a.box(x + s * 1.99, 0.32 + i * 0.32, 1, 0.88, 0.28, 0.76, 0x131926)
+      }
+    } else {
+      counter(new Front(b, offset(p, x, 2.19), a.y), 6.43, 1 + 4 * ((j + id + 1) % 4), col, false)
+      a.box(x, 2.59, -6, 0.58, 5.24, 0.59, 0xb7c1cc)
+      a.box(x, 2.76, -6, 0.614, 0.51, 0.62, col, 2)
+      a.box(x, 0.24, -6, 4.89, 0.25, 1.88, metal)
+      for (const side of [-1, 1]) {
+        const u = x + side * 1.29
+        a.box(u, 1.39, -6, 1.13, 2.1, 0.76, ink)
+        a.panel(u, 0.841, -6.395, 0.99, 0.91, 0xd57837)
+        a.panel(u, 1.91, -6.395, 0.91, 0.72, 0x9bcadb, 2)
+        a.panel(u, 1.96, -6.43, 0.71, 0.11, ink)
+        a.box(x + side * 2.27, 0.76, -6, 0.16, 1.01, 0.16, 0xffc462)
+        b.beam(a.at(u + side * 0.56, 2, -6), a.at(u + side * 0.82, 0.68, -6), 0.058, ink)
+        b.beam(a.at(u + side * 0.82, 0.68, -6), a.at(u + side * 0.37, 0.92, -6.38), 0.058, ink)
+      }
+      for (const z of [-9, -4]) a.box(x, 4.79, z, 5.12, 0.14, 0.56, 0xffecc5, 2)
+    }
+  }
+  const s = shop ? 1.99 : -10.88
+  if (!shop) {
+    a.box(0, 5.23, -6, 21.5, 0.71, 9.55, 0x637990)
+    a.box(0, 5.63, -6, 21.68, 0.16, 9.66, col, 2)
+  }
+  a.box(0, 5.86, s, 13.85, 2.42, 0.38, ink)
+  a.label(0, 5.86, s - 0.22, 13.57, 2.15, fascia(id))
+  for (const side of [-1, 1]) {
+    const x = 9.94 * side
+    a.box(x, 3.76, -9, 0.34, 7.38, 0.53, 0x8795a8)
+    a.box(x, 3.6, -9, 0.413, 4.6, 0.66, col, 2)
+    a.blade(x, 7.58, -9, 6.23, 2.17, fascia(id))
+    a.box(x, 1.08, -9, 0.92, 2.4, 0.97, ink)
+    a.box(x, 1.84, -9, 0.96, 0.26, 1, col, 2)
+  }
+}

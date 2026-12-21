@@ -1,0 +1,230 @@
+import type { Scene } from '@babylonjs/core/scene'
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
+import { facilities } from '../../shared/curbs'
+import { random, type Pose } from '../../shared/roads'
+import { Batch, pt } from './geometry'
+import { drawCanopy, drawWindow } from './shopWindows'
+
+// Four columns. Nine rows of signs, four of window dioramas, one deep row of trees.
+// Border pixels are reserved for mip filtering, even on the smallest road signs.
+const labels = [
+  'NIGHTSHIFT',
+  'LIORA • FM',
+  '',
+  '',
+  'NOVA 24',
+  'ПОЛЮС',
+  'HAZE',
+  'APEX 09',
+  'ЛУНА',
+  'P   ПАРКИНГ',
+  'CIRCA',
+  'МЕТРО',
+  '98.6',
+  'СМЕНА',
+  'РОТОР',
+  'ФИНИШ',
+  ...facilities.map((f) => f.name.toUpperCase()),
+  'СИТИ',
+  'СЕВЕРНАЯ ЛИНИЯ',
+  'СОСНОВЫЙ КРЯЖ',
+  'ПОРТ ОНИКС',
+  'САД • МАРКЕТ',
+  'ОРБИТА',
+  'КАФЕ 24',
+  'МЕРИДИАН',
+  'ОНИКС',
+  'ТРАНЗИТ',
+]
+const hues = [
+  '#52f6df',
+  '#ff9662',
+  '#74fff1',
+  '#74fff1',
+  '#ffa24b',
+  '#a6e8ff',
+  '#fc73b6',
+  '#ff644b',
+  '#ffe376',
+  '#a6caff',
+  '#d4a6ff',
+  '#ffc675',
+  '#ff575e',
+  '#ffaf58',
+  '#a2c2da',
+  '#e5ffff',
+]
+const district = ['#60eefa', '#ffbc68', '#d9acff', '#3beace']
+export const fascia = (id: number) => 16 + id
+function palette(id: number) {
+  if (id < 16) return hues[id]
+  if (id < 26) return facilities[id - 16].shop ? '#92bdff' : '#ffae57'
+  if (id < 30) return district[id - 26]
+  return ['#8dffbc', '#daabff', '#ffc093', '#8cbbe2', '#59d2ce', '#d19b54'][id - 30]
+}
+
+type Paint = CanvasRenderingContext2D
+function wordmark(g: Paint, id: number) {
+  const c = palette(id)
+  const f = facilities[id - 16]
+  const street = id >= 26 && id < 30
+  const light = id === 15 || id === 4 || id === 13 || id === 32
+  const ink = light ? '#091c2e' : c,
+    base = light ? c : '#081422'
+  g.fillStyle = base
+  g.fillRect(0, 0, 512, 128)
+  g.fillStyle = ink
+  g.strokeStyle = ink
+  g.lineWidth = 4
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  if (id === 2 || id === 3) {
+    if (id === 3) {
+      g.translate(512, 0)
+      g.scale(-1, 1)
+    }
+    for (let i = 0; i < 3; i++) {
+      const x = i * 156 + 39
+      g.beginPath()
+      for (const [a, b] of [
+        [0, 14],
+        [64, 14],
+        [114, 64],
+        [64, 114],
+        [0, 114],
+        [50, 64],
+      ])
+        g.lineTo(x + a, b)
+      g.fill()
+    }
+    return
+  }
+  if (id === 15) {
+    for (const side of [7, 444])
+      for (let i = 0; i < 4; i++)
+        for (let j = 0; j < 8; j++) {
+          if ((i + j) % 2 === 0) g.fillRect(side + i * 15, j * 16, 15, 16)
+        }
+  }
+  if (f || street) {
+    const sub = f ? (f.shop ? 'СЕРВИС' : 'АЗС') : 'ЛИОРА'
+    g.fillStyle = c
+    g.fillRect(5, 6, 105, 116)
+    g.fillStyle = '#0b1b2c'
+    g.font = 'italic 900 56px "Exo 2 Variable", Arial'
+    if (f?.shop) {
+      g.save()
+      g.translate(55, 52)
+      g.rotate(0.79)
+      g.fillRect(-6, -20, 12, 54)
+      g.beginPath()
+      g.arc(0, -16, 18, 0, Math.PI * 2)
+      g.fill()
+      g.beginPath()
+      g.arc(0, 29, 10, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = c
+      g.fillRect(-8, -36, 16, 22)
+      g.beginPath()
+      g.arc(0, 29, 4, 0, Math.PI * 2)
+      g.fill()
+      g.restore()
+    } else if (f) {
+      g.fillRect(31, 24, 39, 52)
+      g.fillRect(25, 73, 51, 6)
+      g.strokeStyle = g.fillStyle
+      g.lineWidth = 6
+      g.beginPath()
+      g.moveTo(66, 50)
+      g.lineTo(76, 50)
+      g.lineTo(76, 65)
+      g.bezierCurveTo(76, 76, 88, 76, 88, 64)
+      g.lineTo(88, 38)
+      g.lineTo(75, 26)
+      g.stroke()
+      g.fillStyle = c
+      g.fillRect(36, 29, 29, 17)
+      g.fillStyle = '#0b1b2c'
+    } else g.fillText(String(id - 25).padStart(2, '0'), 56, 51, 87)
+    g.font = 'bold 19px Arial'
+    g.fillText(sub, 56, 97, 91)
+    g.fillStyle = '#faeee3'
+    g.font = '600 73px Oswald, Arial'
+    g.fillText(labels[id], 308, 54, 372)
+    g.fillStyle = c
+    g.fillRect(124, 103, 373, 5)
+    return
+  }
+  if (id === 0) {
+    g.transform(1, 0, -0.22, 1, 21, 0)
+    for (let i = 0; i < 3; i++) g.fillRect(9 + 17 * i, 33, 12, 62)
+    g.fillStyle = '#f6fffb'
+    g.font = '1000 83px "Exo 2 Variable", Arial'
+    g.fillText(labels[id], 281, 65, 419)
+    return
+  }
+  if (id === 1 || id === 12) {
+    const r = random(934)
+    for (let j = 0; j < 63; j++) {
+      const h = 6 + r() * 90
+      g.globalAlpha = 0.26
+      g.fillRect(9 + 8 * j, 64 - h * 0.5, 5, h)
+    }
+    g.globalAlpha = 1
+  }
+  if (id % 4 === 2) {
+    g.strokeRect(10, 10, 492, 108)
+    g.shadowColor = c
+    g.shadowBlur = 16
+  }
+  if (id % 4 === 0 && !light) for (const x of [18, 475]) g.fillRect(x, 20, 18, 88)
+  g.font = id % 3 === 0 ? 'italic 900 94px "Exo 2 Variable", Arial' : '600 91px Oswald, Arial'
+  g.fillText(labels[id], 256, 62, id === 15 ? 334 : 418)
+}
+
+export function cityAtlas(scene: Scene) {
+  const t = new DynamicTexture('street atlas', { width: 2048, height: 2048 }, scene, true)
+  t.anisotropicFilteringLevel = 4
+  const g = t.getContext() as Paint
+  for (let i = 0; i < 56; i++) {
+    g.save()
+    g.translate((i % 4) * 512, Math.floor(i / 4) * 128)
+    g.beginPath()
+    g.rect(0, 0, 512, i >= 52 ? 384 : 128)
+    g.clip()
+    if (i < 36) wordmark(g, i)
+    else if (i < 52) drawWindow(g, i - 36)
+    else drawCanopy(g, i - 52)
+    g.restore()
+  }
+  t.update()
+  return t
+}
+
+export function sign(
+  b: Batch,
+  p: Pose,
+  y: number,
+  w: number,
+  id: number,
+  h = w / 4,
+  kind = 3,
+  color = 0xffffff,
+) {
+  const a = w * 0.5,
+    l = h * 0.5
+  const rows = id >= 52 ? 3 : 1
+  const bleed = 3 / 2048
+  b.quad(
+    pt(p, y - l, -a),
+    pt(p, y - l, a),
+    pt(p, y + l, a),
+    pt(p, y + l, -a),
+    color,
+    kind,
+    0.25 - 2 * bleed,
+    rows / 16 - 2 * bleed,
+    (id % 4) / 4 + bleed,
+    1 - (Math.floor(id / 4) + rows) / 16 + bleed,
+  )
+}

@@ -11,7 +11,9 @@ import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess'
 import { FxaaPostProcess } from '@babylonjs/core/PostProcesses/fxaaPostProcess'
 import '@babylonjs/core/Rendering/renderingManager'
 import { city, vehicle, vert, sky, asphalt } from './shaders'
-import { buildCity, cityAtlas, addLights, sign } from './city'
+import { buildCity, addLights } from './city'
+import { cityAtlas, sign } from './cityAtlas'
+import { GroundLight } from './groundLight'
 import { CarView } from './car'
 import { Batch } from './geometry'
 import { liveryAtlas } from './livery'
@@ -87,8 +89,9 @@ export class View {
   look = false
   private arrows
   private atlas
+  private groundLight
   private markings
-  private signals
+  private signalMask = new Vector2()
   private post
   private time = 0
   private rig = new CameraRig()
@@ -117,49 +120,13 @@ export class View {
     this.city.setTexture('atlas', atlas)
     this.glow.setTexture('atlas', atlas)
     addLights(this.glow)
-    this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome)
+    const light = new GroundLight()
+    this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome, light)
+    this.groundLight = light.texture(scene)
+    for (const material of [this.city, this.road, this.glow])
+      material.setTexture('groundLight', this.groundLight)
     this.mirror = new MirrorTexture('wet asphalt', { width: 640, height: 360 }, scene, false)
     this.road.setTexture('reflection', this.mirror)
-    this.signals = connections.flatMap((streets, j) =>
-      streets.flatMap(({ road, s: at, primary: main }) => {
-        const anchor = road.at(at)
-        const approaches = [-1, 1].filter((dir) => road.loop || (dir > 0 ? at > 1 : at < road.length - 1))
-        const shoulder = road.halfWidth + 0.22
-        const pole = new Batch()
-        for (const s of approaches) {
-          const q = offset(anchor, shoulder * s, -15 * s)
-          pole.box([q.x, ground(q.x, q.z) + 3, q.z], 0.14, 6, 0.14, 0x5a6576)
-          const r = offset(anchor, (shoulder - 4.1) * s, -15 * s)
-          pole.box(
-            [(q.x + r.x) / 2, ground(q.x, q.z) + 6, (q.z + r.z) / 2],
-            4.36,
-            0.16,
-            0.16,
-            0x536880,
-            0,
-            q.yaw,
-          )
-          pole.box([r.x, ground(q.x, q.z) + 5.41, r.z], 0.74, 1.45, 0.51, 0x091322, 0, q.yaw)
-        }
-        pole.mesh('traffic signal', scene, this.city)
-        return [false, true].map((on) => {
-          const light = new Batch()
-          for (const s of approaches) {
-            const q = offset(anchor, (shoulder - 4.1) * s, -15.29 * s)
-            light.box(
-              [q.x, ground(q.x, q.z) + (on ? 5.13 : 5.68), q.z],
-              0.42,
-              0.39,
-              0.12,
-              on ? 0x3bff86 : 0xff1204,
-              2,
-              q.yaw,
-            )
-          }
-          return { j, main, on, anchor, mesh: light.mesh('lamp', scene, this.city) }
-        })
-      }),
-    )
     const chevron = new Batch()
     for (const side of [-1, 1])
       chevron.quad([0, 0, 0.76], [side * 1.03, 0, -0.12], [side * 1.03, 0, -0.76], [0, 0, 0.09], 0x1abbb7, 2)
@@ -208,6 +175,7 @@ export class View {
     const m = this.material(city, true)
     addLights(m)
     m.setTexture('atlas', this.atlas)
+    m.setTexture('groundLight', this.groundLight)
     return m
   }
   private material(fragment: string, alpha = false) {
@@ -235,14 +203,16 @@ export class View {
           'sticker',
           'tint',
           'indoor',
+          'streetRange',
+          'signalMask',
         ],
         samplers:
           fragment === city
-            ? ['atlas']
+            ? ['atlas', 'groundLight']
             : fragment === asphalt
-              ? ['reflection']
+              ? ['reflection', 'groundLight']
               : fragment === vehicle
-                ? ['livery']
+                ? ['livery', 'groundLight']
                 : [],
         needAlphaBlending: alpha,
       },
@@ -286,25 +256,26 @@ export class View {
       this.camera.getProjectionMatrix(true)
     }
     this.vehicles.forEach((v) => v.dispose())
-    this.vehicles = cars.map(
-      (c, i) =>
-        new CarView(
-          this.scene,
-          c.build,
-          this.material(vehicle),
-          this.city,
-          !i,
-          this.flare(),
-          !i || cars.length <= 4
-            ? (body, glass) => {
-                this.mirror.renderList?.push(body, glass)
-                if (i) this.rear.texture.renderList?.push(body, glass)
-              }
-            : undefined,
-          !i || cars.length <= 4 ? this.material(vehicle, true) : undefined,
-          !i ? this.material(city) : undefined,
-        ),
-    )
+    this.vehicles = cars.map((c, i) => {
+      const display = !i ? this.material(city) : undefined
+      display?.setTexture('groundLight', this.groundLight)
+      return new CarView(
+        this.scene,
+        c.build,
+        this.material(vehicle),
+        this.city,
+        !i,
+        this.flare(),
+        !i || cars.length <= 4
+          ? (body, glass) => {
+              this.mirror.renderList?.push(body, glass)
+              if (i) this.rear.texture.renderList?.push(body, glass)
+            }
+          : undefined,
+        !i || cars.length <= 4 ? this.material(vehicle, true) : undefined,
+        display,
+      )
+    })
     this.vehicles.forEach((car, i) => {
       for (const m of [car.mat, car.pane])
         if (m) {
@@ -313,6 +284,7 @@ export class View {
           m.setFloat('sticker', cars[i].build.sticker)
           m.setFloat('tint', cars[i].build.tint)
           m.setTexture('livery', this.markings)
+          m.setTexture('groundLight', this.groundLight)
         }
       if (car.pane) car.pane.forceDepthWrite = true
     })
@@ -354,17 +326,25 @@ export class View {
       this.elevation += (this.focus[1] - this.elevation) * k
       this.zoom += (this.focus[2] - this.zoom) * k
     }
-    if (!garage)
-      for (const l of this.signals)
-        l.mesh.setEnabled(
-          distance(c, l.anchor) < 148 && l.on === (run || garage ? true : green(l.j, cityTime, l.main)),
-        )
+    if (!garage) {
+      this.signalMask.set(0, 0)
+      for (let j = 0; j < connections.length; j++) {
+        if (run || green(j, cityTime, true)) this.signalMask.x += 1 << j
+        if (run || green(j, cityTime, false)) this.signalMask.y += 1 << j
+      }
+      this.city.setVector2('signalMask', this.signalMask)
+    }
     const t = this.time,
       grade = settings.quality,
       aspect = innerWidth / innerHeight
     const [sx, sz] = dimensions[c.spec.shape]
     this.rig.position(cam, c, idx, this.look, dt, t, this)
-    if (!garage) this.stream(c, [163, 213, 277, 348][grade])
+    if (!garage) {
+      const range = [142, 193, 252, 310][grade]
+      this.stream(c, range, t)
+      this.city.setFloat('streetRange', range)
+      this.glow.setFloat('streetRange', range)
+    }
     const plane = (this.mirror.mirrorPlane = new Plane(0, 1, 0, -ground(c.x, c.z)))
     plane.normal.x = (ground(c.x - 1, c.z) - ground(c.x + 1, c.z)) * 0.5
     plane.normal.z = (ground(c.x, c.z - 1) - ground(c.x, c.z + 1)) * 0.5

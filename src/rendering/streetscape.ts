@@ -1,0 +1,207 @@
+import { facilityAt, facilityModel, facilities, edge } from '../../shared/curbs'
+import { areaOf, offset, ground, random, roads, type Pose } from '../../shared/roads'
+import { Front, frontage, service } from './frontage'
+import { Batch, pt } from './geometry'
+
+const dark = 0x1c2532
+// Sample the actual asymmetric road width, including lay-bys. The generous
+// margins account for changes in curvature between nearby road samples.
+export function clearance(p: Pose) {
+  let d = Infinity
+  for (let ri = 0; ri < roads.length; ri++) {
+    const r = roads[ri],
+      q = r.nearest(p)
+    d = Math.min(d, q.d - Math.abs(edge(ri, q.s, q.lane < 0 ? -1 : 1)))
+  }
+  return d
+}
+
+function freight(a: Front, seed: number) {
+  const pick = random(seed)
+  const paints = [0xb95144, 0x316381, 0xa17134, 0x537b78, 0x616a7a, 0x9b4134]
+  const depth = pick() > 0.6 ? 2 : 1
+  for (let i = -1; i <= 1; i++) {
+    const stack = depth + Math.floor(pick() * 2)
+    for (let j = 0; j < stack; j++) {
+      const h = j * 2.88 + 1.47,
+        x = i * 6.74
+      const color = paints[Math.floor(pick() * paints.length)]
+      a.box(x, h, -3, 6.56, 2.84, 5.45, color, 11)
+      if (pick() > 0.6) a.label(x, h, -5.76, 3.93, 1.07, pick() > 0.5 ? 34 : 35, 16)
+      for (const side of [-1, 1]) a.panel(x + side * 3.14, h, -5.75, 0.124, 2.76, 0x647689)
+      a.panel(x, h - 1.37, -5.75, 6.54, 0.14, dark)
+    }
+  }
+  if (pick() > 0.46) {
+    a.box(8, 7, -8, 0.21, 14, 0.21, 0x819198)
+    a.box(8, 14, -8, 3, 0.35, 0.61, dark)
+    a.panel(8, 13.82, -8.38, 2.86, 0.26, 0xffbd73, 2)
+  }
+}
+
+function crane(a: Front) {
+  const orange = 0xde7331
+  const pale = 0xe3af60
+  for (const x of [-7.8, 7.8]) {
+    for (const z of [-4, 7]) {
+      a.box(x, 0.61, z, 3.52, 2.16, 3.9, dark)
+      a.b.beam(a.at(x, 0.72, z), a.at(x * 0.68, 19, z), 0.78, orange)
+      a.b.beam(a.at(x * 0.91, 5, z), a.at(-x * 0.7, 18, z), 0.16, orange)
+    }
+    a.box(x * 0.68, 19.25, 0, 1.74, 1.84, 45, orange)
+    a.b.beam(a.at(x * 0.68, 19, -6), a.at(x * 0.68, 34, 3), 0.43, pale)
+    for (const end of [-22, 22]) a.b.beam(a.at(x * 0.68, 34, 3), a.at(x * 0.68, 20, end), 0.102, 0x94a5b0)
+    a.box(x * 0.68, 34.36, 3, 0.42, 0.5, 0.42, 0xfa2d20, 2)
+    for (const z of [-16, -5, 6]) a.box(x * 0.68, 18.27, z, 1.24, 0.19, 1.52, 0xffb456, 2)
+  }
+  a.box(0, 20, 5, 13.3, 3.19, 8, orange)
+  a.box(0, 33.74, 3, 11.6, 0.59, 0.8, orange)
+  a.box(0, 20.38, -13, 13.4, 1.06, 3.67, pale)
+  for (const s of [-1, 1]) a.b.beam(a.at(1.6 * s, 20, -13), a.at(1.6 * s, 13.5, -13), 0.05, dark)
+  a.box(0, 13.25, -13, 5.2, 0.61, 1.5, orange)
+  a.box(5.34, 17.36, -6, 3.1, 3.03, 4.18, 0x485266)
+  a.panel(5.34, 17.51, -8.13, 2.91, 1.21, 0xffce8b, 2)
+  a.label(0, 20.12, 0.94, 7.5, 2.1, 34, 16)
+}
+
+function grove(a: Front, seed: number, rock: boolean) {
+  const pick = random(seed)
+  if (rock) {
+    for (let i = 0; i < 4; i++) {
+      const x = -8 + 5 * i,
+        z = -2 + pick() * 9
+      const top = 5 + pick() * 11
+      const face = (dx: number, y: number, dz: number) => a.at(x + dx, y, z + dz)
+      const tint = [0x344057, 0x414755, 0x4b5263, 0x263848][i]
+      const l = top * (0.71 + pick() * 0.32)
+      a.b.quad(face(-6, -4, -5), face(6, -4, -5), face(3, l, -1), face(-4, top, 0), tint, 14)
+      a.b.quad(face(-6, -4, -5), face(-4, top, 0), face(-2, l, 7), face(-5, -4, 9), 0x282c3c, 14)
+      a.b.quad(face(6, -4, -5), face(3, l, -1), face(2, top, 6), face(6, -4, 7), 0x394459, 14)
+    }
+  }
+  for (let j = 0; j < 18; j++) {
+    const x = (pick() - 0.5) * 23
+    const z = j < 5 ? -10 + pick() * 2 : 1 + pick() * 22
+    const h = j < 5 ? 6 + pick() * 5 : 11 + pick() * 12
+    a.tree(x, z, h, pick() > 0.5 ? 1 : 0, pick() * Math.PI)
+  }
+  a.box(0, -0.54, -9, 25, 1.51, 2.55, 0x424b5a, 14)
+}
+
+// All roadside content is laid out once from the shared road graph. A block can
+// always be rebuilt alone: its random sequence does not depend on previous ones.
+export function lot(b: Batch, ri: number, i: number, side: number) {
+  const road = roads[ri],
+    area = areaOf(ri, i),
+    q = road.at(i, side * (road.halfWidth + 18.5))
+  q.yaw += (side * Math.PI) / 2
+  const stop = facilityAt(ri, i, side, 0.1)
+  if (stop) {
+    const model = facilityModel(ri, i, side)
+    service(b, model, facilities.indexOf(stop))
+    return 'venue'
+  }
+  if (ri === 0 && i >= 1632 && i <= 1800) return
+  if ((ri === 5 && i >= 538 && side < 0) || (ri === 0 && i >= 214 && i < 314 && side < 0)) return
+  if (roads.some((r) => r !== road && r.nearest(q).d < 31)) return
+  // A bent inside shoulder can intersect a footprint even if its centre is clear.
+  if ([-11, 0, 11].some((x) => clearance(offset(q, x, -13.7)) < 1.4)) return
+  const index = i / 12 + Number(side > 0)
+  let seed = Math.imul(137 * ri + index + 3, 0x45d9f3b)
+  seed = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b)
+  const pick = random(seed)
+  const a = new Front(b, q)
+  if (area === 2) {
+    // Keep the sight lines from the two hairpins to the relay and dome open.
+    if (ri === 3 && ((side < 0 && i >= 576 && i <= 672) || (side > 0 && i >= 480 && i <= 552))) {
+      a.box(0, -0.47, -13.6, 24, 1.65, 1.51, 0x4f596c, 14)
+      for (const x of [-9, -3, 3, 9]) {
+        a.tree(x, -10, 2.2 + pick() * 2.9, 1, pick() * Math.PI)
+      }
+      return 'forest'
+    }
+    grove(a, seed, pick() > 0.64)
+    return 'forest'
+  }
+  if (area === 3) {
+    if (ri === 4 && side === -1 && i > 236 && i < 691) {
+      if (i % 96 === 0) {
+        crane(a)
+        return 'crane'
+      }
+      if (i % 72 !== 0) return
+    }
+    if (i % 144 === 0) {
+      crane(a)
+      return 'crane'
+    }
+    freight(a, seed)
+    return 'port'
+  }
+  const residential = ri === 5 || ri === 9
+  const height =
+    ri === 6
+      ? 10 + pick() * 7
+      : residential
+        ? 13 + pick() * 19
+        : area === 0
+          ? 35 + pick() * 77
+          : 12 + pick() * 23
+  frontage(b, q, 19 + pick() * 3.6, height, 24, ri, area, seed + 51, index)
+  return 'frontage'
+}
+
+// Elevated terrain to the east, stepped skyscape to the west, low silhouette at
+// the waterfront. The horizon is present even with the smallest street radius.
+export function backdrop(b: Batch) {
+  const pick = random(603)
+  for (let i = 0; i < 455; i++) {
+    const p = { x: pick() * 960 - 285, z: pick() * 950 - 519, yaw: 0 }
+    if (p.x > -93 && p.x < 42 && p.z > 186 && p.z < 337) continue
+    if (p.x > 540 || p.z < -390 || (p.z < -228 && p.x > 82 && p.x < 216) || clearance(p) < 42) continue
+    const tall = p.x < 160 || (p.z > 0 && p.x < 321)
+    const w = 15 + pick() * 22,
+      d = 17 + pick() * 18,
+      h = 12 + pick() * (tall ? 105 : 29)
+    const a = new Front(b, p)
+    a.box(0, h * 0.5 - 4, 0, w, h + 8, d, 0x20314a, 1)
+    a.box(0, h + 0.75, 0, w * 0.73, 1.72, d * 0.81, dark)
+    if (tall && pick() > 0.68) {
+      a.box(0, h + 4, 0, 0.34, 8, 0.34, 0x355074)
+      a.box(0, h + 8, 0, 0.68, 0.69, 0.68, 0xff313b, 2)
+    }
+  }
+  for (let row = 0; row < 3; row++) {
+    const outer = 980 + row * 104
+    const spot = (i: number, h: number, r: number) => pt({ x: 225, z: 0, yaw: (i * Math.PI) / 64 }, h, 0, r)
+    let height = 50
+    for (let i = -64; i < 64; i++) {
+      const h = 47 + pick() * 74 + Math.max(0, Math.sin(i * 0.085)) * 124 + row * 43
+      b.quad(
+        spot(i, -60, outer),
+        spot(i + 1, -60, outer),
+        spot(i + 1, h, outer + 37),
+        spot(i, height, outer + 37),
+        0x2e4157,
+        14,
+      )
+      height = h
+    }
+  }
+}
+
+export const onBridge = (ri: number, s: number) => ri === 0 && s > 1644 && s < 1792
+const pads = facilities.map((f) => {
+  const p = facilityModel(f.ri, f.s, f.side),
+    lip = offset(p, 0, -12)
+  return { ...p, y: ground(lip.x, lip.z) }
+})
+export function terrainPoint(x: number, z: number) {
+  const rim = Math.min(x - 100, 218 - x, -199 - z, z + 435)
+  const basin = Math.min(-z - 534, 580 - x, x + 98)
+  const cut = Math.max(0, Math.min(1, Math.max(rim, basin) / 25))
+  let base = ground(x, z) - 0.66 - 14 * cut
+  for (const pad of pads)
+    if ((x - pad.x) ** 2 + (z - pad.z) ** 2 < 30 ** 2) base = Math.min(base, pad.y - 0.5)
+  return base
+}

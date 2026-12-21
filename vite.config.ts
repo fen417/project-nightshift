@@ -8,6 +8,7 @@ export default defineConfig({
     include: [
       '@babylonjs/core/Meshes/instancedMesh',
       '@babylonjs/core/Materials/Textures/renderTargetTexture',
+      '@babylonjs/core/Materials/Textures/rawTexture',
       'meshoptimizer/decoder',
       '@colyseus/sdk',
       'peerjs',

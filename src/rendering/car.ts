@@ -10,7 +10,7 @@ import type { Car } from '../../shared/physics'
 import { wheelSites } from '../../shared/physics'
 import { dimensions, models, type Build } from '../../shared/catalog'
 import { clamp } from '../../shared/roads'
-import { sign } from './city'
+import { sign } from './cityAtlas'
 import { loadAsset, buildExterior } from './modelLibrary'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 const black = 0x080c15,

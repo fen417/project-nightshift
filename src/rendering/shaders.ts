@@ -1,10 +1,13 @@
 import { boothLight } from './boothLight'
+import { streetLight } from './streetLight'
+import { lightLibrary } from './groundLight'
 export const vert = `
 precision highp float;
 attribute vec3 position,normal;
 attribute vec4 color;
 attribute vec2 uv;
 uniform mat4 world,worldViewProjection,viewProjection;
+uniform float time;
 #ifdef INSTANCES
 attribute vec4 world0,world1,world2,world3;
 #endif
@@ -17,6 +20,17 @@ varying vec4 C,clip;
 varying vec2 U;
 void main(){
  vec3 p=position;
+ C=color;U=uv;
+#ifndef VEHICLE
+ // Rotate each cabin about its suspension point to keep the floor horizontal.
+ if(color.a>17.5 && color.a<21.5){
+   float theta=time*.071;
+   mat2 turn=mat2(cos(theta),sin(theta),-sin(theta),cos(theta));
+   vec2 pivot=color.a<19.5?uv:p.xy;
+   p.xy+=turn*pivot-pivot;
+   C.a=32.+2.*mod(color.a,2.);
+ }
+#endif
 #ifdef VEHICLE
  localPoint=p;
  if(color.a<15.5||color.a>20.5){
@@ -29,13 +43,13 @@ void main(){
 #ifdef INSTANCES
  mat4 instance=mat4(world0,world1,world2,world3);
  P=(instance*vec4(p,1.)).xyz;
+ N=mat3(instance)*normal;
  clip=gl_Position=viewProjection*vec4(P,1.);
 #else
  P=(world*vec4(p,1.)).xyz;
  clip=gl_Position=worldViewProjection*vec4(p,1.);
-#endif
  N=mat3(world)*normal;
- C=color;U=uv;
+#endif
 
 }`
 export const lib = `
@@ -86,52 +100,10 @@ void main(){
  gl_FragColor=vec4(mix(c,vec3(.19,.28,.36),climate.z*rim),1.);
 }
 `
-export const city =
-  lib +
-  `
-uniform sampler2D atlas;
-uniform vec4 spray;
-void main(){
- if(C.a>6.5){gl_FragColor=texture2D(atlas,U);return;}
- float d=distance(P,eye);
- vec3 n=normalize(N),base=C.rgb;
- float lamp=pow(max(0.,sin(P.z*.19+P.x*.14)),8.);
- vec3 light=vec3(.38,.51,.71)+vec3(.2,.11,.07)*lamp;
- vec3 c=base*light*(.64+.38*abs(n.y)+.21*abs(n.z));
- if(C.a>.5&&C.a<1.5){
-  vec2 grid=U*vec2(.59,.33);
-  vec2 id=floor(grid);
-  vec2 f=fract(grid);
-  float block=hash(floor(P.xz*.028));
-  float room=hash(id+block);
-  float lit=smoothstep(.44,.64,room+hash(vec2(id.y,block))*.21);
-  vec3 glass=mix(vec3(.12,.38,.59),vec3(.98,.65,.34),step(.63,hash(vec2(block,id.y))));
-  glass=mix(glass,vec3(.57,.83,.96),step(.79,hash(id.yx)));
-  float panes=step(.09,f.x)*step(.34,f.y)*step(f.y,.91);
-  c+=vec3(.024,.058,.098)*panes + glass*panes*lit*(.15+.82*hash(id*4.))*(.63+.37*f.y);
-  c*=1.-.53*step(.83,f.y);
-  c+=vec3(.016,.033,.061)*step(.93,f.x);
- }else if(C.a>1.5&&C.a<2.5)c=base*1.64;
- else if(C.a>2.5&&C.a<3.5)c=texture2D(atlas,U).rgb*1.3;
- else if(C.a>3.5){
-  vec2 f=U-.5;float r=length(f);
-  if(C.a>4.5){
-    float a=exp(-10.*r)+.32*exp(-4.*abs(f.x)-69.*abs(f.y));
-    if(C.a<5.5)gl_FragColor=vec4(base*a*(.36+spray.x*.84),1.);
-    else{
-      float mist=noise(U*6.+vec2(0.,time*-5.))*.4+noise(U*3.+vec2(time*.9,time*-3.))*.6;
-      gl_FragColor=vec4(base*mist*(1.-smoothstep(.1,.54,r))*spray.y,1.);
-    }
-    return;
-  }
-  gl_FragColor=vec4(base*(.62*exp(-9.*r)+.54*exp(-180.*abs(f.y)-5.*abs(f.x)))*exp(-d*.007),1.);
-  return;
- }
- c+=head(local(driver,P))*vec3(.61,.83,1.)*clamp(1.-abs(P.y-eye.y)*.16,0.,1.);
- gl_FragColor=vec4(mist(c,d),1.);
-}`
+export const city = lib + lightLibrary + streetLight
 export const asphalt =
   lib +
+  lightLibrary +
   `
 uniform sampler2D reflection;
 uniform vec4 cars[8];
@@ -158,8 +130,8 @@ void main(){
  float zebra=step(.58,fract(U.x*.74))*step(abs(fract(U.y/4.)-.5),.42);
  if(C.a>1.5){white=zebra;yellow=0.;}else if(C.a>.5){white=0.;yellow=0.;}
  c+= (white*vec3(.53,.65,.73)+yellow*vec3(.99,.58,.15))*(.39+variation*.62)*(1.-smoothstep(58.,140.,d));
- float lamps=exp(-sq((mod(s+16.,32.)-16.)/6.)-sq((x-6.)/5.));
- c+=vec3(.27,.18,.097)*lamps*(.27+variation);
+ vec4 poolLight=irradiance(P);
+ c+=poolLight.rgb*(.26+variation)*(.35-.11*wet);
  float puddle=mix(.052,.58,wet)+pool*.32;
  vec2 ripple=vec2(noise(P.xz*vec2(14.,33.))-.5,variation-.5);
  vec2 uv=screen+ripple*vec2(.022,.19)*rough+vec2(0.,.012)*(grain-.5)+vec2(.004,.02)*pool*drops*climate.y;
@@ -180,11 +152,13 @@ void main(){
  else c+=vec3(.14,.22,.3)*head(t);
  }
  c*=1.-.94*shade;
+ c*=1.-poolLight.a*.61;
  c*=.84+.16*onRoad;
  gl_FragColor=vec4(mist(c,d),1.);
 }`
 export const vehicle =
   lib +
+  lightLibrary +
   boothLight +
   `
 uniform float indoor,sticker,tint,finish;
@@ -294,5 +268,11 @@ void main(){
    }
  }
  float alpha=C.a>1.5&&C.a<2.5?sat(.54+tint*.18+fres*.41):1.;
+ if(indoor<.5 && C.a>.5 && C.a<2.5){
+   vec4 light=irradiance(P);
+   float gloss=exp(-abs(r.y-.72)*16.)*max(0.,n.y);
+   c+=light.rgb*(.077+C.rgb*.21+gloss*.49)*(.44+.56*sat(n.y+.42));
+   c*=.62+.38*smoothstep(.045,.47,localPoint.y);
+ }
  gl_FragColor=vec4(mist(c,d),alpha);
 }`
