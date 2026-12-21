@@ -1,3 +1,4 @@
+import { Windscreen } from './windscreen'
 import type { Scene } from '@babylonjs/core/scene'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { Vector4 } from '@babylonjs/core/Maths/math.vector'
@@ -343,6 +344,7 @@ function shell(b: Build) {
 }
 export class CarView {
   instruments?: Instruments
+  screen?: Windscreen
   root: TransformNode
   frame: TransformNode
   glass
@@ -377,6 +379,7 @@ export class CarView {
     this.root.scaling.set(w, 1, l)
     const m = shell(b)
     const room = hero ? cabin(b) : undefined
+    if (hero) this.screen = new Windscreen(scene, this.detail, models[b.id].shape)
     if (display) this.instruments = new Instruments(this.detail, display, room?.raised ?? 0)
     m.effects.mesh('plume', scene, fx).parent = this.detail
     m.body.smoothPanels()
@@ -424,12 +427,13 @@ export class CarView {
         .catch((e) => console.warn('Using built-in vehicle LOD', e))
     }
   }
-  update(c: Car, interior: boolean, t: number, d: number, wet: number) {
+  update(c: Car, interior: boolean, t: number, d: number, wet: number, trails: boolean) {
     this.fx.setVector4(
       'spray',
       new Vector4(
         +c.braking,
-        clamp(Math.abs(c.speed) / 28) *
+        (trails ? 0.18 : 1) *
+          clamp(Math.abs(c.speed) / 28) *
           (0.23 * wet + 0.32 * c.slip + 0.27 * Math.max(c.water[2], c.water[3])),
         0,
         0,
@@ -464,8 +468,12 @@ export class CarView {
     )
     this.mat.setVector4('damage', new Vector4(...c.build.wear))
   }
+  windshield(dt: number, t: number, velocity: number, rain: number, inside: boolean, on: boolean) {
+    return this.screen!.update(dt, t, velocity, rain, inside, on, this.exterior?.glass, this.pane!)
+  }
   dispose() {
     this.root.dispose()
+    this.screen?.dispose()
     this.instruments?.dispose()
     this.fx.dispose()
     this.mat.dispose()

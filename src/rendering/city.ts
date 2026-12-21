@@ -1,3 +1,4 @@
+import { bridges, tunnelEnd, tunnelStart } from '../../shared/shelter'
 import type { Scene } from '@babylonjs/core/scene'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { sign } from './cityAtlas'
@@ -135,7 +136,7 @@ export function buildCity(
           const shoulder = road.at(i, side * (width + 0.51))
           const safe = !atJunction && !facilityAt(ri, i, side, 27)
           if (safe && i % 16 === 0) dressing(geo, ri, i, side, light)
-          const tunnel = ri === 0 && i >= 700 && i <= 828
+          const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
           if (i % 32 === 0 && safe && !tunnel && clearance(shoulder) > 0.28) {
             geo.box(location(11, 4.45), 0.17, 9, 0.17, 0x4e6278, 0, p.yaw)
             geo.beam(location(11, 8.58), location(8.7, 9.47), 0.14, 0x536278)
@@ -189,7 +190,7 @@ export function buildCity(
             }
           }
         }
-        if (!ri && i >= 700 && i <= 828) {
+        if (!ri && i >= tunnelStart && i <= tunnelEnd) {
           const lightBase = base(p) + 0.82
           geo.box(pt(p, base(p) + 7.55), 32, 0.92, 5.4, 0x202338, 0, p.yaw)
           for (const direction of [-1, 1]) {
@@ -202,7 +203,7 @@ export function buildCity(
             if (i % 8 === 0) light.spot(offset(p, direction * 5.4), 10, 8.2, 0xff8a35, 0.85)
           }
         }
-        if (!ri && [40, 336, 940, 1440, 1940].includes(i)) {
+        if (!ri && bridges.includes(i)) {
           light.spot(p, 15, 10, tint, 0.42, 0.27)
           for (const side of [-1, 1]) geo.box(pt(p, base(p) + 4, side * 13), 2.35, 8, 8.2, 0x3b4259, 0, p.yaw)
           geo.box(pt(p, base(p) + 8.68), 105, 1.76, 11, 0x323447, 0, p.yaw)

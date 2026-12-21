@@ -1,3 +1,4 @@
+import { roofLibrary } from './roofMap'
 import { boothLight } from './boothLight'
 import { streetLight } from './streetLight'
 import { lightLibrary } from './groundLight'
@@ -103,6 +104,7 @@ void main(){
 export const city = lib + lightLibrary + streetLight
 export const asphalt =
   lib +
+  roofLibrary +
   lightLibrary +
   `
 uniform sampler2D reflection;
@@ -113,7 +115,8 @@ void main(){
  vec2 screen=clip.xy/clip.w*.5+.5;
  float d=distance(P,eye);
  float x=abs(U.x),s=U.y;
- float wet=climate.x;
+ vec2 roof=cover(P.xz);
+ float wet=climate.x*(1.-roof.y);
  float grain=hash(floor(P.xz*106.));
  float patches=noise(P.xz*vec2(.64,.35))*.7+noise(P.xz*3.)*.3;
  float basin=.48+.19*sin(P.x*.74+P.z*.21)+.16*cos(P.z*.57-P.x*.11)+.12*sin(P.x*1.92+P.z*1.31)+.05*sin(P.x*3.2-P.z*.92);
@@ -134,7 +137,7 @@ void main(){
  c+=poolLight.rgb*(.26+variation)*(.35-.11*wet);
  float puddle=mix(.052,.58,wet)+pool*.32;
  vec2 ripple=vec2(noise(P.xz*vec2(14.,33.))-.5,variation-.5);
- vec2 uv=screen+ripple*vec2(.022,.19)*rough+vec2(0.,.012)*(grain-.5)+vec2(.004,.02)*pool*drops*climate.y;
+ vec2 uv=screen+ripple*vec2(.022,.19)*rough+vec2(0.,.012)*(grain-.5)+vec2(.004,.02)*pool*drops*climate.y*(1.-roof.x);
  vec3 mir=texture2D(reflection,clamp(uv,.002,.998)).rgb;
  mir+=texture2D(reflection,clamp(uv+vec2(.001,.034)*rough,.002,.998)).rgb;
  mir+=texture2D(reflection,clamp(uv-vec2(.001,.034)*rough,.002,.998)).rgb;

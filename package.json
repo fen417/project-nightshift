@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -33,7 +33,9 @@
     "qa:career": "node scripts/qa-career.mjs",
     "qa:garage": "node scripts/qa-garage.mjs",
     "qa:profiles": "node scripts/qa-profiles.mjs",
-    "verify:pages": "node scripts/verify-pages.mjs"
+    "verify:pages": "node scripts/verify-pages.mjs",
+    "qa:weather": "node scripts/qa-weather.mjs",
+    "qa:trails": "node scripts/qa-trails.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",

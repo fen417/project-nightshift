@@ -13,7 +13,7 @@ async function tour() {
     if (mastery && [6, 8].includes(id))
       Object.assign(b.mods, { tires: 3, springs: 2, brakes: 2, engine: 2, turbo: 2 })
     const pace = mastery
-      ? (({ 2: 1.2, 5: 1.1, 6: 1.24, 8: 0.98 } as Record<number, number>)[id] ?? 1.065)
+      ? (({ 2: 1.2, 6: 1.24, 8: 0.98 } as Record<number, number>)[id] ?? 1.065)
       : 1.065
     const s = new Session(
       b,

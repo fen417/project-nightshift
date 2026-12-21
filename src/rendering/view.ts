@@ -1,3 +1,8 @@
+import { Effect } from '@babylonjs/core/Materials/effect'
+import { TyreTrails } from './tyreTrails'
+import { Rain } from './rain'
+import { roofMap } from './roofMap'
+import { localWet, shelter, tunnelDepth } from '../../shared/shelter'
 import '@babylonjs/core/Meshes/instancedMesh'
 import { Engine } from '@babylonjs/core/Engines/engine'
 import { Scene } from '@babylonjs/core/scene'
@@ -6,9 +11,8 @@ import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import { Plane } from '@babylonjs/core/Maths/math.plane'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture'
-import { Effect } from '@babylonjs/core/Materials/effect'
-import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess'
-import { FxaaPostProcess } from '@babylonjs/core/PostProcesses/fxaaPostProcess'
+import { Lens } from './lens'
+import { renderScale } from './renderBudget'
 import '@babylonjs/core/Rendering/renderingManager'
 import { city, vehicle, vert, sky, asphalt } from './shaders'
 import { buildCity, addLights } from './city'
@@ -17,7 +21,7 @@ import { GroundLight } from './groundLight'
 import { CarView } from './car'
 import { Batch } from './geometry'
 import { liveryAtlas } from './livery'
-import { RearView, rearGlass } from './rearView'
+import { RearView } from './rearView'
 import { Workshop } from './workshop'
 import { Vector2 } from '@babylonjs/core/Maths/math.vector'
 import { dimensions } from '../../shared/catalog'
@@ -28,39 +32,6 @@ import { angle, clamp, distance, ground, offset, connections, type Pose } from '
 import type { Weather } from '../../shared/weather'
 import type { Run } from '../../shared/race'
 import { settings } from '../settings'
-Effect.ShadersStore['nightFragmentShader'] = `
-precision highp float;
-varying vec2 vUV;
-uniform sampler2D textureSampler;
-uniform vec4 options;
-${rearGlass}
-float rnd(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.00583))));}
-float drops(vec2 p,float size,float t){
- p.x+=p.y*.165;
- vec2 q=p*vec2(138.,8.)*size;
- q.y+=t*size*(3.+rnd(vec2(floor(q.x),21.))*2.);
- vec2 f=fract(q);
- return step(.71,rnd(floor(q)))*max(0.,1.-abs(f.x-.5)*18.)*max(0.,1.-abs(f.y-.5)*3.);
-}
-void main(){
- vec2 p=vUV-.5;
- vec3 base=texture2D(textureSampler,vUV).rgb;
- vec3 blur=vec3(0.);
- for(int i=0;i<10;i++){
- float f=float(i)+.5;
- vec2 d=vec2(cos(f*2.4),sin(f*2.4))*.002*f;
- vec3 l=texture2D(textureSampler,vUV+d).rgb;
- blur+=max(l-.46,vec3(0.));
- }
- base+=blur*options.z*.14;
- base*=1.09-.74*dot(p,p);
- base=base*(1.18+.16*base)/(1.+.38*base);
- base+=options.y*(drops(p,1.,options.x)*.18+drops(p,1.9,options.x)*.14);
- base.r+=options.w*dot(p,p)*.76;
- if(rearRatio>.1)base=rearGlass(vUV,base);
- base+=.013*(rnd(gl_FragCoord.xy)-.5);
- gl_FragColor=vec4(base,1.);
-}`
 export { cameraNames } from './cameraRig'
 import { CameraRig } from './cameraRig'
 export class View {
@@ -92,12 +63,16 @@ export class View {
   private groundLight
   private markings
   private signalMask = new Vector2()
-  private post
+  private priorEffectMode = Effect.PersistentMode
+  private trails
+  private rain
+  private lens
   private time = 0
   private rig = new CameraRig()
   private average = 16
   private adapt = 0
   private scale = 1
+  private baseScale = 1
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, {
       antialias: true,
@@ -105,6 +80,10 @@ export class View {
       preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
     })
+    // All material variations come from a fixed shader set. Keep programs alive
+    // for the lifetime of the single engine so a rapid restart cannot delete a
+    // program still being linked by KHR_parallel_shader_compile.
+    Effect.PersistentMode = true
     const scene = (this.scene = new Scene(this.engine))
     scene.skipPointerMovePicking = true
     scene.autoClear = false
@@ -127,6 +106,10 @@ export class View {
       material.setTexture('groundLight', this.groundLight)
     this.mirror = new MirrorTexture('wet asphalt', { width: 640, height: 360 }, scene, false)
     this.road.setTexture('reflection', this.mirror)
+    const cover = roofMap(scene)
+    this.road.setTexture('overhangs', cover)
+    this.rain = new Rain(scene, cover, this.groundLight)
+    this.trails = new TyreTrails(scene)
     const chevron = new Batch()
     for (const side of [-1, 1])
       chevron.quad([0, 0, 0.76], [side * 1.03, 0, -0.12], [side * 1.03, 0, -0.76], [0, 0, 0.09], 0x1abbb7, 2)
@@ -166,8 +149,7 @@ export class View {
     this.rear.texture.onAfterRenderObservable.add(() =>
       this.road.setFloat('mirrors', settings.quality ? 1 : 0),
     )
-    this.post = new PostProcess('Lens', 'night', ['options', 'rearRatio'], ['backView'], 1, this.camera, 2)
-    new FxaaPostProcess('AA', 1, this.camera)
+    this.lens = new Lens(this.engine, this.camera, this.rear.texture)
     this.quality()
     window.addEventListener('resize', this.resize)
   }
@@ -210,7 +192,7 @@ export class View {
           fragment === city
             ? ['atlas', 'groundLight']
             : fragment === asphalt
-              ? ['reflection', 'groundLight']
+              ? ['reflection', 'groundLight', 'overhangs']
               : fragment === vehicle
                 ? ['livery', 'groundLight']
                 : [],
@@ -238,11 +220,23 @@ export class View {
       this.focus = [-1.53, 1.08, 7.78]
     else if (['rear', 'wing'].includes(key)) this.focus = [-0.73, 1.54, 7.31]
   }
-  resize = () => this.engine.resize()
+  resize = () => {
+    const min = renderScale(
+      settings.quality,
+      innerWidth,
+      innerHeight,
+      Math.min(this.engine.getCaps().maxTextureSize, this.engine.getCaps().maxRenderTextureSize),
+    )
+    this.scale = min + Math.max(0, this.scale - this.baseScale)
+    this.baseScale = min
+    this.engine.setHardwareScalingLevel(this.scale)
+    this.engine.resize()
+  }
   quality() {
     const q = settings.quality
-    this.scale = [1.5, 1.18, 1, 0.83][q]
-    this.engine.setHardwareScalingLevel(this.scale)
+    this.scale = this.baseScale
+    this.resize()
+    this.lens.configure(q)
     this.scene.customRenderTargets = q ? [this.mirror] : []
     this.mirror.resize({ width: [4, 384, 640, 960][q], height: [4, 216, 360, 540][q] })
     this.road.setFloat('mirrors', q ? 1 : 0)
@@ -255,6 +249,7 @@ export class View {
       this.exterior.forEach((mesh) => mesh.setEnabled(!garage))
       this.camera.getProjectionMatrix(true)
     }
+    this.trails.reset()
     this.vehicles.forEach((v) => v.dispose())
     this.vehicles = cars.map((c, i) => {
       const display = !i ? this.material(city) : undefined
@@ -298,6 +293,9 @@ export class View {
         !m.name.startsWith('direction') &&
         m.name !== 'route' &&
         m.name !== 'plume' &&
+        m !== this.rain.mesh &&
+        m.name !== 'tread' &&
+        m.name !== 'tyre mist' &&
         m.name !== 'terrain' &&
         m.name !== 'rim' &&
         m.name !== 'dash' &&
@@ -314,6 +312,7 @@ export class View {
   }
   snap(car: Car) {
     this.rig.snap(car)
+    this.trails.breakStrips()
   }
   render(dt: number, cars: Car[], w: Weather, run?: Run, garage = false, cityTime = 0, guide?: Guidance) {
     const c = cars[0],
@@ -362,7 +361,17 @@ export class View {
         return
       }
       v.root.setEnabled(d < 152)
-      if (d < 152) v.update(other, !i && idx === 1 && !this.look, t, d, w.wet)
+      const history = !garage && (!i || cars.length <= 4) && d < 84
+      if (d < 152)
+        v.update(
+          other,
+          !i && idx === 1 && !this.look,
+          t,
+          d,
+          localWet(other.x, other.z, w.wet),
+          history && grade > 0,
+        )
+      if (history) this.trails.wheel(other, t, w.wet, grade)
       if (!i && idx === 1 && !this.look) v.instruments?.update(c, t, run)
       if (d < 75 && shadows.length < 32)
         shadows.push(other.x, other.z, Math.sin(other.yaw), Math.cos(other.yaw))
@@ -380,6 +389,7 @@ export class View {
       m.setVector4('driver', driver)
       m.setFloat('time', t)
     }
+    this.trails.draw(t)
     this.road.setArray4('cars', shadows)
     const trim = [
       Vector3.Zero(),
@@ -398,11 +408,18 @@ export class View {
     }
     const rear = idx === 1 && !this.look && grade > 0 && aspect > 1.13
     this.rear.update(c, rear)
-    this.post.onApply = (e) => {
-      e.setFloat4('options', t, garage ? 0 : w.rain, grade ? (garage ? 0.42 : 0.66) : 0, c.impact)
-      e.setFloat('rearRatio', rear ? aspect : 0)
-      if (rear) e.setTexture('backView', this.rear.texture)
-    }
+    this.rain.update(c, cam.position, t, garage ? 0 : w.rain, grade)
+    const cabin = idx === 1 && !this.look
+    const rainfall = garage ? 0 : w.rain * (1 - shelter(c.x, c.z))
+    const onGlass = this.vehicles[0].windshield(
+      dt,
+      t,
+      c.speed,
+      rainfall,
+      cabin,
+      settings.windscreen && !garage,
+    )
+    this.lens.update(dt, garage, tunnelDepth(c.x, c.z), c.impact, rear ? aspect : 0, onGlass)
     this.arrows.forEach((a, i) => {
       const road = run?.route ?? guide?.path
       const progress = run?.progress ?? guide?.progress ?? 0
@@ -430,13 +447,15 @@ export class View {
     if (settings.adaptive && t - this.adapt > 2) {
       this.adapt = t
       const k = this.average > 21 ? 0.13 : this.average < 15 ? -0.06 : 0
-      const value = clamp(this.scale + k, [1.5, 1.18, 1, 0.83][grade], 1.92)
+      const value = clamp(this.scale + k, this.baseScale, Math.max(this.baseScale, 1.92))
       if (this.scale !== value) this.engine.setHardwareScalingLevel((this.scale = value))
     }
   }
   dispose() {
     window.removeEventListener('resize', this.resize)
+    this.lens.dispose()
     this.scene.dispose()
     this.engine.dispose()
+    Effect.PersistentMode = this.priorEffectMode
   }
 }

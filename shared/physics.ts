@@ -1,5 +1,6 @@
 import R from '#rapier'
 import { waterDepth } from './weather'
+import { localWet } from './shelter'
 import { Tire, ackermann } from './vehicle/tire'
 import { Transmission } from './vehicle/transmission'
 import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
@@ -178,7 +179,8 @@ export class Car implements Pose {
     this.prevZ = v.z
     const spring = car.spring * 1000
     const downforce = cfg.aero * speed * speed
-    const mu = car.grip * (1 - [0.245, 0.312, 0.168][this.build.compound] * wet) * (1 + 0.12 * assist)
+    const tireGrip = car.grip * (1 + 0.12 * assist)
+    const waterSensitivity = [0.245, 0.312, 0.168][this.build.compound]
     const bodyY = b.translation().y
     let heave = -downforce,
       pitchT = 0,
@@ -228,7 +230,9 @@ export class Car implements Pose {
       const bias = clamp(cfg.front + 0.14, 0.59, 0.7)
       const stopping = brake * car.brake * kg * (front ? bias : 1 - bias) * 0.5 + (rearLock ? kg * 5 : 0)
       const reference = kg * 9.81 * share
-      const pool = (this.water[i] = waterDepth(p.x, p.z, wet))
+      const moisture = localWet(p.x, p.z, wet)
+      const mu = tireGrip * (1 - waterSensitivity * moisture)
+      const pool = (this.water[i] = waterDepth(p.x, p.z, moisture))
       const film = pool * clamp((Math.abs(along) - 9) / 29) * (this.build.compound === 2 ? 0.062 : 0.13)
       const contactMu = mu * (1 - film) * clamp(1 - 0.067 * (load / reference - 1), 0.85, 1.08)
       tire.solve(

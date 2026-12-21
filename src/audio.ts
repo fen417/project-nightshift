@@ -1,3 +1,4 @@
+import { shelter, localWet, tunnelDepth } from '../shared/shelter'
 import type { Car } from '../shared/physics'
 import type { Weather } from '../shared/weather'
 import { distance, ring } from '../shared/roads'
@@ -101,9 +102,11 @@ export class Sound {
       vol = settings.engine * (cabin ? 0.7 : 1)
     const at = ring.nearest(c),
       t = this.ctx.currentTime
-    const enclosed = at.d < 14 && at.s > 700 && at.s < 828
+    const enclosed = tunnelDepth(c.x, c.z)
+    const rain = w.rain * (1 - shelter(c.x, c.z))
+    const wet = localWet(c.x, c.z, w.wet)
     const industrial = at.d < 18 && at.s > 1600 && at.s < 2100
-    smooth(this.returnGain.gain, enclosed ? 0.45 : 0, 0.17)
+    smooth(this.returnGain.gain, enclosed * 0.45, 0.17)
     smooth(this.texture.gain, vol * (0.18 + 0.42 * gas + speed * 0.006))
     smooth(this.street.gain, settings.world * (industrial ? 0.32 : enclosed ? 0.17 : 0.09))
     const spool = c.build.mods.turbo
@@ -111,7 +114,7 @@ export class Sound {
     if (spool && this.previousGas > 0.65 && gas < 0.1 && speed > 11)
       this.cue(1130, 0.061 * spool, 0.19, 187, 'triangle', vol)
     this.previousGas = gas
-    if (t > this.thunder && w.rain > 0.83) {
+    if (t > this.thunder && rain > 0.83) {
       this.cue(76, 0.43, 3.2, 23, 'triangle', settings.world)
       this.cue(49, 0.35, 2.86, 27, 'sine', settings.world)
       this.thunder = t + 16 + Math.random() * 11
@@ -136,7 +139,7 @@ export class Sound {
     this.voices.forEach((v, i) => smooth(v.frequency, tones[i] * f, 0.034))
     smooth(this.engine.gain, (0.34 + gas * 0.55 + rpm / 24000 + c.build.mods.exhaust * 0.037) * vol)
     smooth(this.wind.gain, settings.world * (0.054 + speed * 0.013) * (cabin ? 0.48 : 1))
-    smooth(this.rain.gain, settings.world * (w.rain * 0.16 + w.wet * speed * 0.002) * (cabin ? 0.45 : 1))
+    smooth(this.rain.gain, settings.world * (rain * 0.16 + wet * speed * 0.002) * (cabin ? 0.45 : 1))
     smooth(
       this.rubber.gain,
       (Math.max(c.slip - 0.23, 0) * 0.34 + (c.braking ? 0.023 : 0) + 0.32 * c.impact) * vol,

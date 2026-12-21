@@ -6,11 +6,11 @@ export function options() {
     `<label class="line">${title}<input type="range" data-opt="${k}" min="${min}" max="${max}" step="${step}" value="${settings[k]}"><output>${settings[k]}</output></label>`
   const select = (k: keyof typeof settings, title: string, labels: string[]) =>
     `<label class="line">${title}<select data-opt="${k}">${labels.map((s, i) => `<option value="${k === 'mode' ? s : i}" ${[i, s].includes(settings[k] as number | string) ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`
-  const toggle = (k: 'stats' | 'adaptive' | 'guide', name: string) =>
+  const toggle = (k: 'stats' | 'adaptive' | 'guide' | 'windscreen', name: string) =>
     `<label class="line">${name}<input type="checkbox" data-opt="${k}" ${settings[k] ? 'checked' : ''}></label>`
   return `<div class="title"><h2>Настройки</h2></div><div class="options">
  <section><h3>Графика</h3>${select('quality', 'Качество', ['Low', 'Medium', 'High', 'Ultra'])}${select('weather', 'Погода', weatherNames)}
- ${toggle('adaptive', 'Авторазрешение')}${toggle('stats', 'Счётчик FPS')}${toggle('guide', 'Подсказки трассы')}
+ ${toggle('adaptive', 'Авторазрешение')}${toggle('windscreen', 'Капли и дворники')}${toggle('stats', 'Счётчик FPS')}${toggle('guide', 'Подсказки трассы')}
  <details class="camera-settings"><summary>Камеры</summary>
  ${slider('fov', 'Погоня · угол', 48, 85, 1)}${slider('offset', 'Дистанция', -1, 2, 0.1)}
  ${slider('chaseHeight', 'Высота', -0.45, 0.8, 0.05)}${slider('follow', 'Слежение', 5, 16, 0.2)}

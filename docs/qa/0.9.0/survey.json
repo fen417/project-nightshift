@@ -1,0 +1,371 @@
+{
+  "meta": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vertices": 1043869,
+    "meshes": 634,
+    "cars": 44,
+    "sites": 10,
+    "materials": 99,
+    "textures": 7
+  },
+  "ready": 2203,
+  "viewport": {
+    "width": 1440,
+    "height": 810
+  },
+  "frames": 125,
+  "rows": [
+    {
+      "quality": "Low",
+      "resolution": "960×540",
+      "site": "boulevard",
+      "fps": 75,
+      "p95": 13.4,
+      "max": 13.5,
+      "calls": 49,
+      "triangles": 135840,
+      "jsMB": 213
+    },
+    {
+      "quality": "Low",
+      "resolution": "960×540",
+      "site": "meridian",
+      "fps": 75,
+      "p95": 13.4,
+      "max": 13.5,
+      "calls": 40,
+      "triangles": 134174,
+      "jsMB": 220
+    },
+    {
+      "quality": "Low",
+      "resolution": "960×540",
+      "site": "ridge",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 31,
+      "triangles": 107672,
+      "jsMB": 197
+    },
+    {
+      "quality": "Low",
+      "resolution": "960×540",
+      "site": "dock",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 39,
+      "triangles": 109006,
+      "jsMB": 197
+    },
+    {
+      "quality": "Low",
+      "resolution": "960×540",
+      "site": "bridge",
+      "fps": 75,
+      "p95": 13.4,
+      "max": 13.5,
+      "calls": 47,
+      "triangles": 131472,
+      "jsMB": 198
+    },
+    {
+      "quality": "Low",
+      "resolution": "960×540",
+      "site": "garden",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 41,
+      "triangles": 124228,
+      "jsMB": 219
+    },
+    {
+      "quality": "Low",
+      "resolution": "960×540",
+      "site": "tunnel",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 56,
+      "triangles": 134032,
+      "jsMB": 209
+    },
+    {
+      "quality": "Low",
+      "resolution": "960×540",
+      "site": "market",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 53,
+      "triangles": 143474,
+      "jsMB": 200
+    },
+    {
+      "quality": "Medium",
+      "resolution": "1220×686",
+      "site": "boulevard",
+      "fps": 75,
+      "p95": 13.4,
+      "max": 13.5,
+      "calls": 79,
+      "triangles": 284192,
+      "jsMB": 223
+    },
+    {
+      "quality": "Medium",
+      "resolution": "1220×686",
+      "site": "meridian",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 111,
+      "triangles": 316656,
+      "jsMB": 217
+    },
+    {
+      "quality": "Medium",
+      "resolution": "1220×686",
+      "site": "ridge",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 62,
+      "triangles": 207746,
+      "jsMB": 208
+    },
+    {
+      "quality": "Medium",
+      "resolution": "1220×686",
+      "site": "dock",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 72,
+      "triangles": 227798,
+      "jsMB": 200
+    },
+    {
+      "quality": "Medium",
+      "resolution": "1220×686",
+      "site": "bridge",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 103,
+      "triangles": 276296,
+      "jsMB": 220
+    },
+    {
+      "quality": "Medium",
+      "resolution": "1220×686",
+      "site": "garden",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 71,
+      "triangles": 245368,
+      "jsMB": 211
+    },
+    {
+      "quality": "Medium",
+      "resolution": "1220×686",
+      "site": "tunnel",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 105,
+      "triangles": 297258,
+      "jsMB": 204
+    },
+    {
+      "quality": "Medium",
+      "resolution": "1220×686",
+      "site": "market",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 92,
+      "triangles": 272836,
+      "jsMB": 223
+    },
+    {
+      "quality": "High",
+      "resolution": "1440×810",
+      "site": "boulevard",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 111,
+      "triangles": 340442,
+      "jsMB": 201
+    },
+    {
+      "quality": "High",
+      "resolution": "1440×810",
+      "site": "meridian",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 100,
+      "triangles": 353900,
+      "jsMB": 221
+    },
+    {
+      "quality": "High",
+      "resolution": "1440×810",
+      "site": "ridge",
+      "fps": 75,
+      "p95": 13.4,
+      "max": 13.5,
+      "calls": 76,
+      "triangles": 232842,
+      "jsMB": 212
+    },
+    {
+      "quality": "High",
+      "resolution": "1440×810",
+      "site": "dock",
+      "fps": 75,
+      "p95": 13.4,
+      "max": 13.5,
+      "calls": 70,
+      "triangles": 247814,
+      "jsMB": 203
+    },
+    {
+      "quality": "High",
+      "resolution": "1440×810",
+      "site": "bridge",
+      "fps": 75,
+      "p95": 13.4,
+      "max": 13.5,
+      "calls": 132,
+      "triangles": 338376,
+      "jsMB": 224
+    },
+    {
+      "quality": "High",
+      "resolution": "1440×810",
+      "site": "garden",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 78,
+      "triangles": 267922,
+      "jsMB": 216
+    },
+    {
+      "quality": "High",
+      "resolution": "1440×810",
+      "site": "tunnel",
+      "fps": 75,
+      "p95": 13.4,
+      "max": 13.5,
+      "calls": 114,
+      "triangles": 318948,
+      "jsMB": 209
+    },
+    {
+      "quality": "High",
+      "resolution": "1440×810",
+      "site": "market",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 113,
+      "triangles": 311350,
+      "jsMB": 202
+    },
+    {
+      "quality": "Ultra",
+      "resolution": "1734×975",
+      "site": "boulevard",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 99,
+      "triangles": 356266,
+      "jsMB": 192
+    },
+    {
+      "quality": "Ultra",
+      "resolution": "1734×975",
+      "site": "meridian",
+      "fps": 75,
+      "p95": 13.4,
+      "max": 13.5,
+      "calls": 151,
+      "triangles": 413452,
+      "jsMB": 187
+    },
+    {
+      "quality": "Ultra",
+      "resolution": "1734×975",
+      "site": "ridge",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 79,
+      "triangles": 252594,
+      "jsMB": 178
+    },
+    {
+      "quality": "Ultra",
+      "resolution": "1734×975",
+      "site": "dock",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 72,
+      "triangles": 257664,
+      "jsMB": 195
+    },
+    {
+      "quality": "Ultra",
+      "resolution": "1734×975",
+      "site": "bridge",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 127,
+      "triangles": 380498,
+      "jsMB": 188
+    },
+    {
+      "quality": "Ultra",
+      "resolution": "1734×975",
+      "site": "garden",
+      "fps": 75,
+      "p95": 13.4,
+      "max": 13.5,
+      "calls": 75,
+      "triangles": 280482,
+      "jsMB": 179
+    },
+    {
+      "quality": "Ultra",
+      "resolution": "1734×975",
+      "site": "tunnel",
+      "fps": 75,
+      "p95": 13.4,
+      "max": 13.5,
+      "calls": 110,
+      "triangles": 343484,
+      "jsMB": 176
+    },
+    {
+      "quality": "Ultra",
+      "resolution": "1734×975",
+      "site": "market",
+      "fps": 75,
+      "p95": 13.5,
+      "max": 13.5,
+      "calls": 122,
+      "triangles": 369408,
+      "jsMB": 183
+    }
+  ]
+}

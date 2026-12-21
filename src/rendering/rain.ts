@@ -1,0 +1,132 @@
+import { Mesh } from '@babylonjs/core/Meshes/mesh'
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import { Constants } from '@babylonjs/core/Engines/constants'
+import type { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
+import { Vector4, type Vector3 } from '@babylonjs/core/Maths/math.vector'
+import type { Scene } from '@babylonjs/core/scene'
+import { random } from '../../shared/roads'
+import type { Car } from '../../shared/physics'
+import { roofLibrary } from './roofMap'
+import { lightLibrary } from './groundLight'
+
+// The drop seeds do not move with the camera. Wrap their world positions in
+// a volume around the eye, fading near its edges. Project both ends of the
+// relative velocity vector, then extrude perpendicular to it in pixel space.
+const vertexSource =
+  `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+uniform mat4 viewProjection;
+uniform vec3 eye;
+uniform vec4 flow,viewport,driver;
+varying vec2 U;
+varying vec3 light;
+` +
+  roofLibrary +
+  lightLibrary +
+  `
+void main(){
+ vec3 extent=vec3(38.,19.,38.);
+ float seed=fract(position.z*572.58+position.y*742.43);
+ vec3 wind=vec3(1.46+seed*.83,-9.3-seed*4.7,-.76);
+ vec3 delta=mod(position*extent+wind*flow.x-eye+.5*extent,extent)-.5*extent;
+ vec3 p=eye+delta;
+ float radius=length(delta);
+ vec2 relative=p.xz-driver.xy;
+ float along=dot(driver.zw,relative);
+ float side=dot(vec2(driver.w,-driver.z),relative);
+ vec2 coverAt=cover(p.xz);
+ float hit=smoothstep(1.7,3.4,along)*(1.-smoothstep(.76,1.93+.14*along,abs(side)));
+ float fade=smoothstep(1.16,2.74,radius)*(1.-smoothstep(11.3,18.99,radius));
+ fade*=1.-smoothstep(7.2,9.48,abs(delta.y));
+ fade*=1.-(1.-smoothstep(1.04,1.33,abs(side)))*(1.-smoothstep(2.27,2.67,abs(along)));
+ fade*=1.-coverAt.r;
+ float strength=flow.y*(.62+.38*flow.y);
+ vec3 ray=(wind-vec3(flow.z,0.,flow.w))*(.012+.014*seed);
+ vec4 start=viewProjection*vec4(p,1.);
+ vec4 end=viewProjection*vec4(p+ray,1.);
+ vec2 line=(end.xy*start.w-start.xy*end.w)*viewport.xy;
+ float l=length(line);
+ vec2 normal=vec2(-line.y,line.x)/max(.0001,l);
+ vec4 clip=mix(start,end,uv.y);
+ clip.xy+=normal*(uv.x*2.-1.)*(1.36+seed*.93)*viewport.zw*clip.w;
+ gl_Position=clip;
+ if(fade<.001||start.w<.38||end.w<.38){
+   gl_Position=vec4(2.,2.,2.,1.);
+   light=vec3(0.);
+ }else{
+   vec3 sky=vec3(.415,.568,.764);
+   vec3 lamps=irradiance(p).rgb;
+   light=(sky+lamps*.86+vec3(.54,.72,1.)*hit)*fade*strength*(.27+.26*seed);
+ }
+ U=uv;
+}`
+const fragmentSource = `
+precision highp float;
+varying vec2 U;
+varying vec3 light;
+void main(){
+ float f=(1.-abs(U.x*2.-1.))*(1.-abs(U.y*2.-1.));
+ gl_FragColor=vec4(light*f,1.);
+}`
+
+const counts = [2100, 3800, 6200, 8600]
+export class Rain {
+  readonly mesh: Mesh
+  readonly material: ShaderMaterial
+  constructor(scene: Scene, cover: RawTexture, illumination: RawTexture) {
+    const rng = random(49298)
+    const m = (this.mesh = new Mesh('falling rain', scene))
+    const n = counts[3]
+    const positions = new Float32Array(n * 12),
+      uvs = new Float32Array(n * 8),
+      indices = new Uint16Array(n * 6)
+    for (let i = 0; i < n; i++) {
+      const x = rng(),
+        y = rng(),
+        z = rng(),
+        j = i * 4
+      for (let k = 0; k < 4; k++) positions.set([x, y, z], (j + k) * 3)
+      uvs.set([0, 0, 1, 0, 1, 1, 0, 1], i * 8)
+      indices.set([j, j + 1, j + 2, j, j + 2, j + 3], i * 6)
+    }
+    const data = new VertexData()
+    Object.assign(data, { positions, uvs, indices })
+    data.applyToMesh(m)
+    m.alwaysSelectAsActiveMesh = true
+    m.isPickable = false
+    m.alphaIndex = 2
+    m.setEnabled(false)
+    const mat = (this.material = new ShaderMaterial(
+      'rain streaks',
+      scene,
+      { vertexSource, fragmentSource },
+      {
+        attributes: ['position', 'uv'],
+        uniforms: ['viewProjection', 'eye', 'driver', 'flow', 'viewport'],
+        samplers: ['overhangs', 'groundLight'],
+        needAlphaBlending: true,
+      },
+    ))
+    mat.backFaceCulling = false
+    mat.alphaMode = Constants.ALPHA_ADD
+    mat.setTexture('overhangs', cover)
+    mat.setTexture('groundLight', illumination)
+    m.material = mat
+  }
+  update(c: Car, eye: Vector3, time: number, rain: number, quality: number) {
+    this.mesh.setEnabled(rain > 0.018)
+    if (rain <= 0.018) return
+    this.mesh.subMeshes[0].indexCount = 6 * counts[quality]
+    const engine = this.mesh.getEngine(),
+      w = engine.getRenderWidth(),
+      h = engine.getRenderHeight()
+    const v = c.body.linvel()
+    this.material.setVector3('eye', eye)
+    this.material.setVector4('flow', new Vector4(time, rain, v.x, v.z))
+    this.material.setVector4('driver', new Vector4(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw)))
+    this.material.setVector4('viewport', new Vector4(w, h, 1 / w, 1 / h))
+  }
+}

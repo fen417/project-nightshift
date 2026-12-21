@@ -29,7 +29,12 @@ export class RearView {
   }
   setCars(player: TransformNode) {
     this.texture.renderList = this.scene.meshes.filter(
-      (m) => !m.isDescendantOf(player) && m.name !== 'epoxy' && m.name !== 'hangar' && m.name !== 'plume',
+      (m) =>
+        !m.isDescendantOf(player) &&
+        m.name !== 'epoxy' &&
+        m.name !== 'hangar' &&
+        m.name !== 'plume' &&
+        m.name !== 'falling rain',
     )
   }
   update(c: Car, enabled: boolean) {

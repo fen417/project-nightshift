@@ -47,6 +47,7 @@ export const defaults = {
   ui: 0.4,
   guide: true,
   adaptive: true,
+  windscreen: true,
   keys: { ...bindings },
   stats: false,
 }
@@ -75,7 +76,7 @@ export function write(name: string, value: unknown) {
   }
 }
 const range: Record<
-  Exclude<keyof Settings, 'keys' | 'mode' | 'guide' | 'adaptive' | 'stats'>,
+  Exclude<keyof Settings, 'keys' | 'mode' | 'guide' | 'adaptive' | 'stats' | 'windscreen'>,
   [number, number]
 > = {
   quality: [0, 3],
@@ -106,7 +107,8 @@ export function restoreSettings(data: Settings) {
       s[k] = k === 'quality' || k === 'weather' ? Math.round(data[k]) : data[k]
   }
   if (['Arcade', 'Balanced', 'Simulation'].includes(data.mode)) s.mode = data.mode
-  for (const k of ['adaptive', 'stats', 'guide'] as const) if (typeof data[k] === 'boolean') s[k] = data[k]
+  for (const k of ['adaptive', 'stats', 'guide', 'windscreen'] as const)
+    if (typeof data[k] === 'boolean') s[k] = data[k]
   const chosen = new Set<string>()
   for (const k of Object.keys(bindings) as Key[]) {
     const value = data.keys?.[k]
