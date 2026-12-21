@@ -72,9 +72,13 @@ export class HUD {
   el = (id: string) => document.getElementById(id)!
   map
   prev = 0
-  constructor(root: HTMLElement, session: Session) {
+  constructor(
+    root: HTMLElement,
+    session: Session,
+    private reference?: number[],
+  ) {
     root.innerHTML = `<div class="hud">
- <aside id="position"></aside>
+ <aside id="position"></aside><div id="split"></div>
  <section id="nav"></section>
  <aside id="time"></aside>
  <button class="pause" data-act="pause" aria-label="Пауза">${icon('pause')}</button>
@@ -97,7 +101,7 @@ export class HUD {
     this.el('position').innerHTML = r
       ? competing
         ? `МЕСТО <b>${pad(r.position)}<small> / ${pad(session.runs.length - session.eliminated)}</small></b>`
-        : `ЗАЕЗД <b>${Math.floor((r.progress / r.event.length) * 100)}%</b>`
+        : `ЗАЕЗД <b>${Math.max(0, Math.floor((r.progress / r.event.length) * 100))}%</b>`
       : 'ЛИОРА<b>ГОРОД</b>'
     this.el('time').innerHTML =
       r?.event.kind === 'checkpoint' || e?.kind === 'time'
@@ -135,6 +139,39 @@ export class HUD {
               ' км/ч'
             : ''
       }
+      const t = r.splits.at(-1)
+      const split = this.el('split')
+      let caption = '',
+        color = ''
+      if (t && now - t < 2.4) {
+        const prev = this.reference?.[r.gate - 1]
+        if (e.kind === 'trap') {
+          caption = 'РАДАР　' + Math.floor(r.traps.at(-1)!) + ' КМ/Ч'
+          color = r.traps.at(-1)! >= e.target ? 'fast' : 'slow'
+        } else if (e.kind === 'duel' && r.gate === r.gates.length / 2) {
+          caption = 'КРУГ　' + clock(r.laps[0])
+        } else if (prev) {
+          const gap = t - prev
+          caption = 'РЕКОРД　' + (gap < 0 ? '−' : '+') + Math.abs(gap).toFixed(2) + ' С'
+          color = gap <= 0 ? 'fast' : 'slow'
+        } else if (e.kind === 'checkpoint') {
+          caption = '+3,35 С'
+          color = 'fast'
+        } else if (competing) {
+          const leader = Math.min(
+            ...session.runs.filter((o) => !o.failed).map((o) => o.splits[r.gate - 1] ?? Infinity),
+          )
+          if (t > leader) {
+            caption = 'ЛИДЕР　+' + (t - leader).toFixed(2) + ' С'
+            color = 'slow'
+          } else if (leader === t) {
+            caption = 'ПЕРВЫЙ　' + pad(r.gate) + ' / ' + r.gates.length
+            color = 'fast'
+          }
+        }
+      }
+      if (caption !== split.textContent) split.textContent = caption
+      if (color !== split.className) split.className = color
       const stat =
         e.kind === 'highway'
           ? 'СРЕДНЯЯ　' +
@@ -145,7 +182,7 @@ export class HUD {
           : e.kind === 'duel'
             ? 'КРУГ　' + (r.progress >= ring.length ? 2 : 1) + ' / 2'
             : ['drift', 'trap'].includes(e.kind)
-              ? `${Math.round(r.score)} / ${e.target} ${e.kind === 'trap' ? 'КМ/Ч' : 'ОЧК.'}`
+              ? `${Math.floor(r.score)} / ${e.target} ${e.kind === 'trap' ? 'КМ/Ч' : 'ОЧК.'}`
               : e.kind === 'knockout' && session.eliminated < 3
                 ? `ВЫБЫВАНИЕ · ${Math.max(0, Math.ceil(21 - (now - session.lastElimination)))} С`
                 : `ВОРОТА　${pad(r.gate)} / ${pad(r.gates.length)}`

@@ -7,7 +7,8 @@ import { Controls } from './input'
 import { Sound } from './audio'
 import { HUD } from './ui/hud'
 import { tune, type Build } from '../shared/catalog'
-import type { Event } from '../shared/race'
+import { events, type Event } from '../shared/race'
+import type { Profile } from './career'
 export class Game {
   view: View
   controls = new Controls()
@@ -19,6 +20,8 @@ export class Game {
   previous = 0
   acc = 0
   muted = false
+  private profile?: Profile
+  private initialDistance = 0
   private previousModel = ''
   constructor(
     public ui: HTMLElement,
@@ -76,8 +79,10 @@ export class Game {
       })
     })
   }
-  start(build: Build, event?: Event, garage = false) {
+  start(build: Build, event?: Event, garage = false, profile?: Profile) {
     this.stop()
+    this.profile = profile
+    this.initialDistance = profile?.distance ?? 0
     const s = (this.session = new Session(build, settings.mode, settings.weather, event, !garage && !event))
     this.canvas.hidden = false
     this.view.quality()
@@ -89,7 +94,7 @@ export class Game {
       this.state = 'garage'
       return
     }
-    this.hud = new HUD(this.ui, s)
+    this.hud = new HUD(this.ui, s, event ? profile?.sections[events.indexOf(event)] : undefined)
     this.state = 'driving'
     if (!this.muted) this.sound()
     this.audio?.start()
@@ -135,6 +140,7 @@ export class Game {
     this.state = 'stopped'
     this.session?.dispose()
     this.session = undefined
+    this.profile = undefined
     this.audio?.silence()
     this.acc = 0
   }
@@ -145,7 +151,11 @@ export class Game {
   }
   resume() {
     if (!this.session) return
-    this.hud = new HUD(this.ui, this.session)
+    this.hud = new HUD(
+      this.ui,
+      this.session,
+      this.session.event ? this.profile?.sections[events.indexOf(this.session.event)] : undefined,
+    )
     this.state = 'driving'
     if (!this.muted) this.sound()
     this.previous = performance.now()
@@ -186,6 +196,10 @@ export class Game {
         if (this.link) this.link.predict(input)
         else s.tick(input)
         this.acc -= step
+      }
+      if (this.profile && !this.link) {
+        this.profile.distance = this.initialDistance + s.distance
+        this.profile.topSpeed = Math.max(this.profile.topSpeed, Math.round(s.peak))
       }
       this.view.look = this.controls.active('look')
       this.hud?.update(s, this.view)

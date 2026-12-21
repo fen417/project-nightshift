@@ -20,6 +20,8 @@ export function icon(key: keyof typeof paths) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`
 }
 export const pad = (n: number) => String(n).padStart(2, '0')
-export const clock = (t: number) =>
-  pad(Math.floor(t / 60)) + ':' + pad(Math.floor(t % 60)) + '.' + pad(Math.floor(t * 100) % 100)
+export const clock = (t: number) => {
+  const ticks = Math.round(Math.max(0, t) * 100)
+  return pad(Math.floor(ticks / 6000)) + ':' + pad(Math.floor(ticks / 100) % 60) + '.' + pad(ticks % 100)
+}
 export const money = (n: number) => n.toLocaleString('ru-RU') + ' <em>CR</em>'

@@ -131,6 +131,13 @@ export const roads = [
     false,
   ),
 ]
+/** Return a free drive recovery pose on the closest road in the driver's direction. */
+export function locate(p: Pose): Pose {
+  const options = roads.map((road) => ({ road, ...road.nearest(p) })).sort((a, b) => a.d - b.d)
+  const q = options[0].road.at(options[0].s)
+  if (Math.cos(q.yaw - p.yaw) < 0) q.yaw = angle(q.yaw + Math.PI)
+  return q
+}
 export const junctions = [1, 4, 10, 15].map((i) => ring.at(ring.knots[i])).concat([{ x: 237, z: 98, yaw: 0 }])
 export const crossing = (p: Pose, pad = 0) => junctions.some((j) => distance(p, j) < 17 + pad)
 export function districtAt(s: number) {

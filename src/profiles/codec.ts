@@ -1,6 +1,6 @@
 import { models, parts, stock, type Build, type Upgrade, type Wear } from '../../shared/catalog'
 import { variants, features } from '../../shared/customization'
-import { events } from '../../shared/race'
+import { events, Run } from '../../shared/race'
 import { clamp } from '../../shared/roads'
 
 export const fresh = () => ({
@@ -10,6 +10,9 @@ export const fresh = () => ({
   cars: [stock()],
   wins: [] as number[],
   records: {} as Record<number, number>,
+  bonuses: [] as number[],
+  scores: {} as Record<number, number>,
+  sections: {} as Record<number, number[]>,
   badges: [] as string[],
   name: 'Пилот',
   selected: 0,
@@ -106,10 +109,26 @@ export function decodeProfile(data: unknown): Profile | null {
   p.discovered = list(data.discovered, 1024)
   p.jobs = safeList(data.jobs)
   p.inbox = safeList(data.inbox)
+  p.bonuses = list(data.bonuses, events.length - 1).filter((i) => p.wins.includes(i))
+  if (object(data.scores)) {
+    for (const i of p.wins) {
+      const score = scalar(data.scores[i], 0, 0, 1e7)
+      if (score) p.scores[i] = score
+    }
+  }
   if (object(data.records)) {
     for (const i of p.wins) {
       const t = scalar(data.records[i], 0, 0, 86400)
-      if (t) p.records[i] = t
+      if (!t) continue
+      p.records[i] = t
+      const splits = object(data.sections) ? data.sections[i] : null
+      if (
+        Array.isArray(splits) &&
+        splits.length === new Run(events[i]).gates.length &&
+        splits.every((v, j) => scalar(v, 0, 0, t) > 0 && (!j || v > splits[j - 1])) &&
+        t === splits.at(-1)
+      )
+        p.sections[i] = splits.slice()
     }
   }
   if (Array.isArray(data.badges))

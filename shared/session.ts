@@ -1,5 +1,6 @@
 import { Car, idle, step, worldForCity, type Assist, type Input } from './physics'
-import { ring } from './roads'
+import { ring, locate } from './roads'
+import { styles } from './challenges'
 import { stock, type Build } from './catalog'
 import { Run, events, districts, autopilot, type Event } from './race'
 import { colors, type Driver } from './network'
@@ -11,6 +12,8 @@ export class Session {
   cars: Car[] = []
   runs: Run[] = []
   weather: Weather
+  distance = 0
+  peak = 0
   time = 0
   countdown = 0
   eliminated = 0
@@ -46,7 +49,9 @@ export class Session {
       )
       b.paint = ['#ff831d', '#257aff', '#ee2452'][i]
       b.wing = i === 1 ? 2 : i === 2 ? 0 : 1
-      this.cars.push(new Car(this.world, b, ring.at(start + 6 + i * 5, [-4.8, 4.6, -2.2][i])))
+      this.cars.push(
+        new Car(this.world, b, (event.route ?? ring).at(start + 6 + i * 5, [-4.8, 4.6, -2.2][i])),
+      )
       this.runs.push(new Run(event))
     }
     this.runs.forEach((r, i) => {
@@ -59,7 +64,7 @@ export class Session {
     s.event = event
     s.countdown = 4
     drivers.forEach((d, i) => {
-      const p = ring.at(event.start - 6 * Math.floor(i / 2), i % 2 ? 2.63 : -2.63)
+      const p = (event.route ?? ring).at(event.start - 6 * Math.floor(i / 2), i % 2 ? 2.63 : -2.63)
       const b = stock(d.model)
       b.paint = colors[i]
       if (!i) {
@@ -74,8 +79,18 @@ export class Session {
   }
   reset(i = 0) {
     const c = this.cars[i]
-    c.reset(this.runs[i]?.respawn ?? ring.at(ring.nearest(c).s))
-    if (this.runs[i]) this.runs[i].stall = 0
+    const run = this.runs[i]
+    if (run?.done || this.countdown > 0) return
+    c.reset(run?.respawn ?? locate(c))
+    if (run) {
+      run.stall = 0
+      run.resets++
+    }
+  }
+  private measure() {
+    const c = this.player
+    this.distance += Math.hypot(c.speed, c.lateral) * step
+    this.peak = Math.max(this.peak, Math.abs(c.speed) * 3.6)
   }
   tick(input: Input, network?: Input[]) {
     if (!network && this.run?.done) return
@@ -90,6 +105,7 @@ export class Session {
       this.player.before(input, this.weather.wet)
       this.world.step()
       this.player.after()
+      this.measure()
       return
     }
     this.cars.forEach((car, i) => {
@@ -106,6 +122,7 @@ export class Session {
                 run,
                 i - 1,
                 run.event.kind === 'duel' ? 0.98 : [0.67, 0.69, 0.71][i - 1] + 0.057 * run.event.area,
+                i === 1 ? styles[run.event.area] : undefined,
               )
       car.before(control, this.weather.wet)
     })
@@ -114,6 +131,7 @@ export class Session {
       c.after()
       this.runs[i]?.tick(c, step)
     })
+    this.measure()
     if (!this.run) return
     const order = [...this.runs].sort(
       (a, b) => Number(a.failed) - Number(b.failed) || b.progress - a.progress || a.time - b.time,
@@ -123,6 +141,8 @@ export class Session {
       const last = order[3 - this.eliminated++]
       this.lastElimination = this.time
       last.failed = last.done = true
+      const out = this.runs.indexOf(last)
+      if (out > 0) this.cars[out].body.setEnabled(false)
     }
   }
   dispose() {

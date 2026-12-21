@@ -1,3 +1,4 @@
+import { styles, aliases } from './challenges'
 import type { Car, Input } from './physics'
 import { angle, clamp, mod, ring, width, roads, Road } from './roads'
 export const kinds = {
@@ -103,28 +104,28 @@ export const events: Event[] = [
 export const districts = [
   {
     name: 'Сити',
-    rival: 'Мика',
+    rival: aliases[0],
     car: 1,
     bio: 'Диспетчер ночной доставки. Любит поздно тормозить.',
     message: 'Держись бирюзовых ворот. Выиграй два заезда в Сити, и я открою частоту Северной линии.',
   },
   {
     name: 'Северная линия',
-    rival: 'Ян',
+    rival: aliases[1],
     car: 2,
     bio: 'Механик подземки. Проходит дуги в заносе.',
     message: 'Кто-то глушит наш канал. Забери два сигнала на линии, пока передатчик ещё слышно.',
   },
   {
     name: 'Сосновый кряж',
-    rival: 'Ида',
+    rival: aliases[2],
     car: 5,
     bio: 'Бывшая раллистка. Входит в поворот по внешней.',
     message: 'Сигнал идёт от доков. На кряже туман, заходи шире. Две победы дадут код от портовой сети.',
   },
   {
     name: 'Порт Оникс',
-    rival: 'Вега',
+    rival: aliases[3],
     car: 6,
     bio: 'Основатель лиги. Атакует на выходе из поворота.',
     message:
@@ -160,6 +161,15 @@ export class Run {
   gate = 0
   progress = 0
   score = 0
+  peak = 0
+  hits = 0
+  resets = 0
+  splits: number[] = []
+  traps: number[] = []
+  laps: number[] = []
+  private lastLap = 0
+  private farthest = 0
+  private contact = false
   done = false
   failed = false
   limit: number
@@ -168,7 +178,8 @@ export class Run {
   stall = 0
   position = 1
   constructor(public event: Event) {
-    const n = Math.ceil(event.length / 82)
+    const laps = event.kind === 'duel' ? 2 : 1
+    const n = laps * Math.ceil(event.length / (82 * laps))
     this.gates = Array.from({ length: n }, (_, i) => (event.length * (i + 1)) / n)
     this.limit = event.target
   }
@@ -184,21 +195,40 @@ export class Run {
   tick(car: Car, dt: number) {
     if (this.done) return
     this.time += dt
+    this.peak = Math.max(this.peak, Math.abs(car.speed) * 3.6)
+    if (car.impact > 0.15 && !this.contact) this.hits++
+    this.contact = car.impact > 0.015
     const e = this.event,
       nearest = this.route.nearest(car)
     const local = !this.route.loop
       ? nearest.s - e.start
-      : this.last + mod(nearest.s - e.start - this.last + ring.length / 2, ring.length) - ring.length / 2
+      : this.last +
+        mod(nearest.s - e.start - this.last + this.route.length / 2, this.route.length) -
+        this.route.length / 2
     const forward = Math.cos(car.yaw - this.route.at(nearest.s).yaw) * car.speed
     if (nearest.d < width + 1) {
       this.progress = clamp(local, this.last - 20, this.next)
-      if (e.kind === 'drift' && forward > 6 && Math.abs(car.lateral) > 2.3 && local > this.last - 2)
-        this.score += Math.abs(car.lateral) * forward * dt * 2
+      // No points for oscillating or repeatedly driving the same stretch after a reset.
+      if (e.kind === 'drift' && forward > 6 && Math.abs(car.lateral) > 2.3 && this.progress > this.farthest)
+        this.score += Math.abs(car.lateral) * Math.min(forward * dt, this.progress - this.farthest) * 2
+      this.farthest = Math.max(this.farthest, this.progress)
       if (local >= this.next && local < this.next + 6 && forward > 0) {
         this.last = this.next
         this.gate++
-        if (e.kind === 'trap') this.score += Math.max(0, car.speed * 3.6) / this.gates.length
-        if (e.kind === 'checkpoint') this.limit += 3.35
+        this.splits.push(this.time)
+        if (
+          (e.kind === 'circuit' && this.gate === this.gates.length) ||
+          (e.kind === 'duel' && this.gate % (this.gates.length / 2) === 0)
+        ) {
+          this.laps.push(this.time - this.lastLap)
+          this.lastLap = this.time
+        }
+        if (e.kind === 'trap') {
+          this.traps.push(Math.max(0, car.speed * 3.6))
+          this.score += (this.traps.at(-1)! - this.score) / this.gate
+        }
+        if (e.kind === 'checkpoint' && this.time <= this.limit && this.gate < this.gates.length)
+          this.limit += 3.35
         if (this.gate >= this.gates.length) this.done = true
       }
     }
@@ -208,11 +238,19 @@ export class Run {
     this.stall = forward < 2 ? this.stall + dt : 0
   }
 }
-export function autopilot(car: Car, run: Run, index: number, pace = 1): Input {
+export function autopilot(
+  car: Car,
+  run: Run,
+  index: number,
+  pace = 1,
+  driver?: (typeof styles)[number],
+): Input {
   const road = run.route.nearest(car),
     s = road.s,
     v = Math.abs(car.speed)
-  const lane = [-4.8, 4.6, -1.8, 1][index] ?? 0
+  const bend = angle(run.route.at(s + 35).yaw - run.route.at(s + 5).yaw)
+  const lane = ([-4.8, 4.6, -1.8, 1][index] ?? 0) + clamp(bend * 3, -1, 1) * (driver?.apex ?? 0) * 2.2
+  pace *= driver?.pace ?? 1
   const aim = run.route.at(s + clamp(6 + v * 0.42, 7, 25), lane)
   const error = angle(Math.atan2(aim.x - car.x, aim.z - car.z) - car.yaw)
   const steer = clamp((error - (car.lateral / Math.max(10, v)) * 0.22) * (0.9 + 0.00165 * v * v), -1, 1)
@@ -224,7 +262,7 @@ export function autopilot(car: Car, run: Run, index: number, pace = 1): Input {
       target,
       Math.sqrt(
         ((run.event.route ? 4.9 : 6.8) * car.spec.grip) / Math.max(0.001, curve) +
-          i * 13 * (run.event.route ? 9 : 12),
+          i * 13 * (run.event.route ? 9 : 12) * (driver?.brake ?? 1),
       ) * Math.min(1, pace),
     )
   }
@@ -232,7 +270,14 @@ export function autopilot(car: Car, run: Run, index: number, pace = 1): Input {
   return {
     gas: clamp((target - v) * 0.42) * Math.min(1, pace * 0.8),
     brake: clamp((v - target) * 0.28),
-    hand: false,
+    hand:
+      !!driver?.hand &&
+      v > 16 &&
+      v > target &&
+      Math.abs(bend) > 0.42 &&
+      Math.abs(steer) > 0.36 &&
+      Math.abs(car.lateral) < 1.2 &&
+      run.time % 2.4 < driver.hand,
     steer,
   }
 }

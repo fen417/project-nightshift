@@ -13,7 +13,9 @@ import { board, mapFor } from './ui/career'
 import { Garage } from './ui/garage'
 import { options } from './ui/options'
 import { defaults, type Key, settings, write } from './settings'
-import { icon, clock, money } from './ui/icons'
+import { icon } from './ui/icons'
+import { finishScreen } from './ui/results'
+import { radio, transmissions } from './ui/radio'
 const ui = document.querySelector<HTMLElement>('#ui')!,
   canvas = document.querySelector<HTMLCanvasElement>('#game')!,
   back = document.querySelector<HTMLElement>('#back')!
@@ -148,14 +150,20 @@ function select(el: HTMLButtonElement) {
 function finish(s: Session) {
   page = 'result'
   const r = s.run!
-  const { win, credits, rep, badge } = career.complete(r)
+  const prize = career.complete(r)
   save()
-  selected = win ? career.next : events.indexOf(r.event)
-  screen(
-    `<div class="panel center"><h3>${r.event.title}　/　${clock(s.time)}</h3><h2>${win ? 'Победа' : r.failed ? 'Попробуй ещё' : r.position + ' место'}</h2><p>${money(credits)}　+${rep} RP</p><p class="epic">${badge || ''}</p>
- <div class="actions">${btn('career', 'Карьера', win)}${btn('retry', 'Повторить', !win)} ${btn('home', 'Главное меню')}</div></div>`,
-    true,
-  )
+  selected = career.p.selected
+  screen(finishScreen(s, career, prize), true)
+}
+function channel(index?: number) {
+  page = 'radio'
+  game?.stop()
+  canvas.hidden = true
+  back.hidden = false
+  screen(radio(career, index))
+  const active = ui.querySelector<HTMLElement>('.broadcast nav .chosen')
+  if (active) active.parentElement!.scrollTop = active.offsetTop - active.parentElement!.offsetTop
+  save()
 }
 function pause() {
   if (page !== 'drive') return
@@ -184,7 +192,7 @@ async function play(event?: Event, garage = false) {
     }
     if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
     game.muted = muted
-    game.start(career.build, event, garage)
+    game.start(career.build, event, garage, garage ? undefined : career.p)
     back.hidden = true
     page = garage ? 'garage' : 'drive'
     if (garage) showGarage()
@@ -265,12 +273,20 @@ function action(act: string) {
     profiles.act(arg)
     return
   }
+  if (code === 'radio') {
+    channel(arg === undefined ? undefined : transmissions(career).findIndex((t) => t.key === 'win.' + arg))
+    return
+  }
+  if (code === 'read') {
+    channel(+arg)
+    return
+  }
   if (code === 'event') {
     campaign(+arg)
     return
   }
   if (code === 'run') {
-    if(!events[+arg]||!career.open(+arg))return
+    if (!events[+arg] || !career.open(+arg)) return
     void play(events[+arg])
     return
   }
@@ -440,7 +456,7 @@ window.onkeydown = (e) => {
     }
   }
   if (k === 'Escape') {
-    action(page === 'pause' ? 'resume' : 'home')
+    action(page === 'pause' ? 'resume' : page === 'radio' ? 'career' : 'home')
     return
   }
   if (page === 'home' && ['ArrowUp', 'ArrowDown', 'Enter'].includes(k)) {

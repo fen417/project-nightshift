@@ -1,4 +1,5 @@
 import { type Build, models, stock, type Upgrade } from '../shared/catalog'
+import { challenges } from '../shared/challenges'
 import { events, type Run } from '../shared/race'
 import { fresh as initial } from './profiles/codec'
 export { initial }
@@ -6,6 +7,7 @@ export type { Profile } from './profiles/codec'
 export const cost = (b: Build, part: Upgrade) => [1050, 2450, 4900][b.mods[part]] ?? 0
 export const repair = (b: Build) => Math.ceil(b.wear.reduce((a, n) => a + n * 340, 0))
 export class Career {
+  private awarded = new WeakSet<Run>()
   constructor(public p = initial()) {}
   get build() {
     return this.p.cars.find((b) => b.id === this.p.car)!
@@ -54,7 +56,13 @@ export class Career {
     const p = this.p,
       i = events.indexOf(run.event),
       win = !run.failed && run.position === 1
-    if (!run.done || i < 0 || !this.open(i)) throw Error('Invalid event')
+    if (!run.done || i < 0 || !this.open(i) || this.awarded.has(run)) throw Error('Invalid event')
+    this.awarded.add(run)
+    const prior = p.records[i]
+    const bonus = win && !p.bonuses.includes(i) && challenges[i].qualifies(run) ? challenges[i].prize : 0
+    const access = events.map((_, j) => this.open(j))
+    const previousRep = p.rep
+    p.topSpeed = Math.max(p.topSpeed, Math.round(run.peak))
     p.races++
     if (run.event.kind === 'drift') p.driftBest = Math.max(p.driftBest, Math.round(run.score))
     const first = win && !p.wins.includes(i)
@@ -71,10 +79,22 @@ export class Career {
         credits += 1500
       }
     }
-    if (win) p.records[i] = Math.min(p.records[i] ?? Infinity, run.time)
+    if (win) {
+      if (!prior || run.time < prior) {
+        p.records[i] = run.time
+        p.sections[i] = [...run.splits]
+      }
+      if (run.score) p.scores[i] = Math.max(p.scores[i] ?? 0, run.score)
+      if (bonus) {
+        p.bonuses.push(i)
+        credits += bonus
+      }
+    }
     p.credits += credits
     p.rep += rep
     p.selected = win ? this.next : i
-    return { win, credits, rep, badge, first }
+    const unlocks = events.map((_, j) => j).filter((j) => !access[j] && this.open(j))
+    const showroom = models.filter((m) => m.rep > previousRep && m.rep <= p.rep).map((m) => m.name)
+    return { win, credits, rep, badge, first, prior, bonus, unlocks, showroom }
   }
 }

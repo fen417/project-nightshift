@@ -131,6 +131,10 @@ try {
     assert.equal(profile.cars[0].neon, 1)
     assert.equal(profile.cars[0].mods.engine, 1)
     assert.ok(profile.credits >= 5100)
+    assert.ok(profile.distance > 700 && profile.topSpeed > 110)
+    assert.equal(profile.sections[0].length, 10)
+    assert.equal(profile.races, 1)
+    assert.deepEqual(profile.wins, [0])
   }
   assert.deepEqual(errors, [])
 } finally {
