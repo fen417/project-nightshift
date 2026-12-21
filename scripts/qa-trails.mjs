@@ -29,7 +29,7 @@ try {
     settings.mode = 'Simulation'
     window.round = async (mode) => {
       settings.weather = mode
-      g.start(stock(2), events[5])
+      await g.start(stock(2), events[5])
       g.suspend()
       const s = g.session,
         r = s.run,

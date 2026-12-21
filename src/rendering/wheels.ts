@@ -99,15 +99,82 @@ function bolt(m: Batch, x: number, r: number, angle: number) {
     )
   }
 }
+// A domed wheel centre pierced by tapered windows. Edge returns and the
+// undercut follow the outer lip so the vents remain open at every rim size.
+function wheelCover(m: Batch, count: number, lip: number, edge: number, paint: number) {
+  const shoulder = edge - 0.04
+  profile(
+    m,
+    [
+      [lip + 0.003, edge - 0.008],
+      [lip + 0.009, edge - 0.023],
+      [lip + 0.009, shoulder],
+    ],
+    paint,
+    16,
+  )
+  profile(
+    m,
+    [
+      [lip + 0.013, 0.059],
+      [lip + 0.019, 0.081],
+      [lip + 0.02, 0.105],
+    ],
+    paint,
+    16,
+  )
+  for (let i = 0; i < count; i++) {
+    const a = (tau * i) / count
+    const side = (t: number, sign: number, depth: number): Point => {
+      const radius = 0.105 + (shoulder - 0.105) * t
+      const cut = Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2))
+      const angle = a + sign * (Math.PI / count - 0.103 * cut)
+      return v(lip + 0.02 - 0.011 * t * t - depth, radius, angle)
+    }
+    for (let j = 0; j < 9; j++) {
+      const t = 0.5 - 0.5 * Math.cos((j * Math.PI) / 9),
+        u = 0.5 - 0.5 * Math.cos(((j + 1) * Math.PI) / 9)
+      m.quad(side(t, 1, 0), side(t, -1, 0), side(u, -1, 0), side(u, 1, 0), paint, 16)
+      for (const sign of [-1, 1])
+        m.quad(side(t, sign, 0), side(u, sign, 0), side(u, sign, 0.013), side(t, sign, 0.013), gunmetal, 13)
+    }
+  }
+}
+export function tireWidth(b: Build) {
+  const shape = models[b.id].shape
+  const stockWidth = {
+    yarix: 0.093,
+    volf: 0.104,
+    verto: 0.107,
+    hatch: 0.111,
+    sedan: 0.119,
+    fastback: 0.129,
+    coupe: 0.122,
+    suv: 0.128,
+    gt: 0.128,
+    sport: 0.135,
+  }[shape]
+  return stockWidth + b.mods.tires * 0.003 + (b.body ? 0.011 : 0)
+}
 function rolling(b: Build) {
   const shape = models[b.id].shape
   const city = wheelRadius(shape) < 0.34
   const m = new Batch(),
     paint = [city ? 0xb1b9c4 : shape === 'sedan' ? 0x677283 : 0x4a5463, 0xe29d39, 0x252a33][b.rims]
-  const t = 0.125 + b.mods.tires * 0.004 + (b.body ? 0.015 : 0)
+  const t = tireWidth(b)
   const lip = t + 0.021
   const edge =
-    b.compound === 1 ? 0.266 : b.compound === 2 ? 0.218 : city ? 0.218 : shape === 'suv' ? 0.231 : 0.253
+    b.compound === 1
+      ? 0.266
+      : b.compound === 2
+        ? 0.218
+        : shape === 'yarix'
+          ? 0.211
+          : city
+            ? 0.222
+            : shape === 'suv'
+              ? 0.232
+              : 0.253
   // A single revolved casing, including its shoulder, bead seat, lip and inner barrel.
   profile(
     m,
@@ -188,9 +255,9 @@ function rolling(b: Build) {
     30,
   )
   const stockSpokes = {
-    yarix: 8,
+    yarix: 10,
     volf: 5,
-    verto: 7,
+    verto: 5,
     coupe: 6,
     sedan: 8,
     hatch: 5,
@@ -200,7 +267,8 @@ function rolling(b: Build) {
     suv: 6,
   }[shape]
   const count = b.rims === 0 ? stockSpokes : b.rims === 1 ? 10 : shape === 'suv' ? 6 : 5
-  const hub = city ? 0.112 : 0.097
+  const cover = b.rims === 0 && shape === 'yarix'
+  const hub = cover ? lip + 0.008 : city ? 0.107 : 0.097
   profile(
     m,
     [
@@ -228,12 +296,40 @@ function rolling(b: Build) {
     const a = (tau * j) / 24
     m.beam(v(0.08, 0.078, a), v(0.08, 0.084, a), 0.0028, 0xa8adb8, 16)
   }
-  for (let j = 0; j < count; j++) {
+  if (cover) wheelCover(m, count, lip, edge, paint)
+  for (let j = 0; !cover && j < count; j++) {
     const a = (tau * j) / count
-    if (b.rims === 0 && (shape === 'yarix' || shape === 'verto')) {
-      const rake = shape === 'yarix' ? 0 : 0.138
-      spoke(m, a, a + rake, 0.043, edge - 0.006, hub, lip - 0.008, 0.018, 0.027, paint)
-      spoke(m, a, a + rake, 0.083, edge - 0.014, hub + 0.011, lip, 0.006, 0.011, 0xdce2ed)
+    if (b.rims === 0 && shape === 'volf') {
+      spoke(m, a, a, 0.044, edge - 0.006, hub, lip - 0.003, 0.019, 0.033, paint)
+      for (const s of [-1, 1])
+        spoke(
+          m,
+          a + s * 0.121,
+          a + s * 0.109,
+          0.077,
+          edge - 0.014,
+          hub + 0.006,
+          lip + 0.001,
+          0.005,
+          0.008,
+          0xd2d9e1,
+        )
+    } else if (b.rims === 0 && shape === 'verto') {
+      spoke(m, a, a + 0.063, 0.048, 0.139, hub - 0.005, lip - 0.015, 0.022, 0.031, 0x8191a5)
+      for (const s of [-1, 1]) {
+        spoke(
+          m,
+          a + s * 0.156,
+          a + 0.157 + s * 0.189,
+          0.065,
+          edge - 0.008,
+          hub + 0.004,
+          lip - 0.002,
+          0.009,
+          0.021,
+          paint,
+        )
+      }
     } else if (b.rims === 0) {
       spoke(m, a, a + 0.039, 0.036, 0.123, hub, lip - 0.014, 0.018, 0.022, paint)
       for (const side of [-1, 1])
@@ -252,10 +348,27 @@ function rolling(b: Build) {
     } else if (b.rims === 1) {
       for (const side of [-1, 1])
         spoke(m, a, a + side * 0.224, 0.045, edge - 0.009, hub, lip - 0.014, 0.009, 0.01, paint)
+    } else if (shape === 'fastback' || shape === 'suv') {
+      const block = shape === 'suv'
+      spoke(m, a, a, 0.049, edge - 0.009, hub, lip - 0.004, 0.018, block ? 0.044 : 0.035, paint)
+      for (const s of [-1, 1]) {
+        spoke(
+          m,
+          a + s * 0.139,
+          a + s * 0.144,
+          0.082,
+          edge - 0.01,
+          hub + 0.004,
+          lip + 0.002,
+          0.008,
+          block ? 0.012 : 0.007,
+          block ? 0x88949f : 0xc9cdd3,
+        )
+      }
     } else {
-      const rake = shape === 'sport' ? 0.218 : shape === 'fastback' ? -0.105 : 0.057
-      const split = shape === 'hatch' ? 0.129 : shape === 'suv' ? 0.085 : 0.176
-      const end = shape === 'suv' ? 0.021 : 0.014
+      const rake = shape === 'sport' ? 0.218 : 0.057
+      const split = shape === 'hatch' ? 0.129 : 0.176
+      const end = 0.014
       spoke(m, a, a + rake * 0.54, 0.044, 0.127, hub, lip - 0.021, 0.023, 0.031, paint)
       for (const s of [-1, 1]) {
         const a0 = a + rake * 0.45 + s * 0.129,
@@ -313,7 +426,14 @@ function rolling(b: Build) {
 function caliper(b: Build) {
   const m = new Batch(),
     r = 0.178 + 0.006 * b.mods.brakes
-  const color = b.mods.brakes === 3 ? 0xff9b17 : b.mods.brakes ? 0xff2518 : 0xdf2819
+  const color =
+    b.mods.brakes === 3
+      ? 0xff9b17
+      : b.mods.brakes
+        ? 0xff2518
+        : wheelRadius(models[b.id].shape) < 0.34
+          ? 0x59636d
+          : 0xdf2819
   for (let i = -5; i < 5; i++) {
     const a = Math.PI + i * 0.074,
       t = a + 0.074
@@ -330,13 +450,13 @@ function caliper(b: Build) {
 export class WheelSet {
   private hubs: TransformNode[] = []
   private wheels: Mesh[] = []
-  constructor(scene: Scene, root: TransformNode, b: Build, mat: Material, length: number) {
+  constructor(scene: Scene, root: TransformNode, b: Build, mat: Material, width: number, length: number) {
     for (const [x, z] of wheelSites) {
       const hub = new TransformNode('wheel carrier', scene)
       hub.parent = root
       const r = wheelRadius(models[b.id].shape)
-      hub.position.set(x, r, z)
-      hub.scaling.set(Math.sign(x), r / 0.34, r / 0.34 / length)
+      hub.position.set(x * width, r, z * length)
+      hub.scaling.set(Math.sign(x) * width, r / 0.34, r / 0.34)
       const wheel = this.wheels[0]?.clone('rim', hub, true) ?? rolling(b).mesh('rim', scene, mat)
       wheel.parent = hub
       const brake = this.hubs.length

@@ -118,7 +118,7 @@ export class Game {
       })
     })
   }
-  start(build: Build, event?: Event, garage = false, profile?: Profile, roam?: Roam, spawn?: Pose) {
+  async start(build: Build, event?: Event, garage = false, profile?: Profile, roam?: Roam, spawn?: Pose) {
     this.stop()
     this.profile = profile
     this.roam = roam
@@ -136,6 +136,7 @@ export class Game {
     this.view.resize()
     this.view.inspect(false)
     this.view.use(s.cars, garage)
+    await this.view.prepare(s.cars, s.weather, s.run, garage)
     if (event && !garage) this.tape = new Tape(s)
     this.previousModel = JSON.stringify(build)
     if (garage) {

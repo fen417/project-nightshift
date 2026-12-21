@@ -10,10 +10,12 @@ vec3 glazing(vec3 c,vec3 n,float d,bool home){
  vec2 grid = U*(home?vec2(.37,.2857):vec2(.54,.303));
  vec2 id=floor(grid);
  vec2 f=fract(grid);
- float block=hash(floor((P.xz-n.xz*.4)*.061));
- float room=hash(id+floor(P.xz*.011));
+ // A wall plane has a constant distance from the origin. Seed each
+ // facade once so that a world-space cell never bisects a lit room.
+ float block=hash(floor(vec2(dot(n,P)*.22+.47,n.x*11.+n.z*7.+.359)));
+ float room=hash(id+floor(block*75.));
  float lit=smoothstep(.51,.76,room+hash(vec2(id.y,block))*.17);
- vec3 glass=mix(vec3(.22,.47,.72),vec3(1.,.65,.31),step(home?.16:.72,hash(vec2(floor(P.y/3.),block))));
+ vec3 glass=mix(vec3(.22,.47,.72),vec3(1.,.65,.31),step(home?.16:.72,hash(vec2(id.y,block))));
  glass=mix(glass,vec3(.66,.86,.95),step(.82,hash(id.yx)));
  vec2 alias=clamp(fwidth(grid)*.65,.012,.21);
  float split=home?.22:.054;
@@ -21,14 +23,55 @@ vec3 glazing(vec3 c,vec3 n,float d,bool home){
    *(1.-smoothstep(.91-alias.y,.91+alias.y,f.y));
  float frame=smoothstep(.7,.93,f.y)*.32;
  float interior=1.-.56*step(.84,f.y)-.39*step(hash(id+12.)*.71+.19,f.x)*step(.6,hash(id+13.));
- float offset=dot(normalize(eye-P),n.zxy)*.068;
+ vec3 view=normalize(eye-P);
+ float offset=dot(view,vec3(n.z,0.,-n.x))*.068;
  float blind=step(.52,hash(id+2.))*smoothstep(.25,.64,f.x+offset);
  float glow=(.26+.68*hash(id*4.))*lit*interior*(.66+.34*f.y)*(1.-.56*blind);
- vec3 window=vec3(.028,.055,.082)+glass*glow;
+ vec3 ray=reflect(-view,n);
+ float sheen=1.-abs(dot(view,n));
+ float skyline=smoothstep(.08,.38,ray.y+.085*sin(ray.x*19.));
+ vec3 spec=vec3(.024,.054,.102)*(.48+.87*skyline)*(.31+sheen);
+ vec3 window=vec3(.017,.031,.061)+glass*glow+spec;
+ float mullion=1.-smoothstep(.009,.019+alias.x,abs(f.x-.599));
+ window*=1.-.58*mullion*(1.-smoothstep(.045,.29,alias.x));
  float edge=smoothstep(.88,.99,f.x)*.045;
  c=mix(c*(home?1.42:.98),window+edge+frame*.04,panes);
- c*=1.-.39*step(.97,f.y);
+ c*=1.-.39*step(.97,f.y)*(1.-smoothstep(65.,190.,d));
  return c*(.87+.13*smoothstep(0.,21.,P.y));
+}
+
+
+// Backlit atriums have tall curtain glass and bright ceilings. Use the
+// local facade dimensions so windows do not slide around corners.
+vec3 curtain(vec3 base,vec3 n,float d) {
+ if(abs(n.y)>.95)return base*.44;
+ vec2 cell=U*vec2(.58,.276);
+ vec2 id=floor(cell), f=fract(cell);
+ float lit=smoothstep(.51,.69,hash(vec2(floor(id.x*.37),id.y)+2.));
+ vec3 view=normalize(eye-P);
+ vec3 r=reflect(-view,n);
+ vec2 aa=clamp(fwidth(cell),.008,.25);
+ vec2 seam=smoothstep(vec2(.031,.028)-aa,vec2(.031,.028)+aa,min(f,1.-f));
+ float side=abs(dot(n,view));
+ float panel=seam.x*seam.y;
+ float strip=1.-smoothstep(.024,.078+aa.y,abs(f.y-.86));
+ float rib=smoothstep(.47,.92,hash(id+16.));
+ float glint=exp(-sq((r.y-.07-.12*cos(r.x*23.))*7.));
+ vec3 reflected=vec3(.025,.077,.14)+vec3(.049,.106,.17)*glint+max(0.,r.y)*.087;
+ vec3 interior=mix(vec3(.43,.66,.81),vec3(1.,.64,.329),step(.72,hash(vec2(id.y,9.))));
+ float transmission=.29+.52*side;
+ vec3 room=interior*(.16+.56*lit)*(.32+.41*f.y+strip*.49)*(.93-.41*rib);
+ room*=smoothstep(.14,.24,f.y);
+ return mix(base*.39+vec3(.025,.056,.091),base*.108+reflected*(1.24-.41*side)+room*transmission,panel);
+}
+vec3 masonry(vec3 c,float d) {
+ vec2 uv=U*vec2(2.31,5.56);
+ float weight=1.-smoothstep(.12,.65,max(fwidth(uv.x),fwidth(uv.y)));
+ uv.x+=mod(floor(uv.y),2.)*.5;
+ vec2 f=abs(fract(uv)-.5);
+ float joint=smoothstep(.39,.49,max(f.x,f.y));
+ float clay=hash(floor(uv));
+ return c*(.97+weight*(.27*(clay-.5)-.21*joint))+.019*joint*weight;
 }
 
 vec3 shopWindow(vec3 n,float d){
@@ -110,7 +153,9 @@ void main(){
    float go=mod(floor(word/exp2(info.r)),2.);
    c=mix(vec3(1.53,.054,.02),vec3(.086,1.51,.51),info.b)*(abs(go-info.b)<.5?1.:.057);
  }
- if(k<1.5 || k>8.5 && k<14.5){
+ if(k>21.5 && k<22.5)c=curtain(base,n,d);
+ if(k>22.5 && k<23.5)c=masonry(c,d);
+ if(k<1.5 || k>8.5 && k<14.5 || k>21.5){
    vec4 incident=irradiance(P);
    float fadeHeight=1.-smoothstep(2.,13.,abs(P.y-eye.y));
    c+=incident.rgb*(.082+base*.32)*fadeHeight;

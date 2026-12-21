@@ -1,6 +1,7 @@
 import { Batch, type Point, RGB } from './geometry'
 import { models, type Build } from '../../shared/catalog'
 import { mix } from '../../shared/roads'
+import { commuterHub, dial, fitCabin, shift } from './cockpitTrim'
 import { illumination } from './gauges'
 const black = 0x070a0e,
   graphite = 0x181e26,
@@ -289,7 +290,7 @@ export function cabin(b: Build) {
     dash.beam([-0.405 + s * 0.16, 0.682, 0.374], [-0.405 + s * 0.102, 0.784, 0.349], 0.021, black)
   }
   for (const x of [-0.054, 0.038, 0.131]) {
-    vent(dash, x, 0.602, 0.326, 0.033)
+    dial(dash, x, 0.602, 0.326, 0.033, trim)
     for (let j = -7; j <= 7; j++) {
       const a = 0.284 * j
       dash.box(
@@ -302,12 +303,8 @@ export function cabin(b: Build) {
       )
     }
   }
-  dash.box([0.044, 0.489, 0.171], 0.107, 0.013, 0.173, black)
-  dash.beam([0.023, 0.471, 0.172], [0.023, 0.556, 0.191], 0.013, satin, 13)
-  dash.box([0.023, 0.559, 0.19], 0.046, 0.052, 0.066, graphite, 23)
-  dash.box([0.023, 0.586, 0.19], 0.037, 0.005, 0.049, satin, 13)
-  for (let j = 0; j < 4; j++)
-    dash.box([0.08, 0.506, 0.168 + j * 0.017], 0.014, 0.004, 0.006, j === 3 ? trim : 0x647285, 3)
+  fitCabin(inside, dash, shape, raised, trim)
+  shift(dash, shape, trim)
   dash.box([0.455, 0.642, 0.405], 0.422, 0.163, 0.021, black)
   dash.box([0.455, 0.64, 0.391], 0.413, 0.152, 0.012, graphite, 23)
   dash.box([0.456, 0.699, 0.382], 0.084, 0.012, 0.016, satin, 13)
@@ -328,8 +325,9 @@ export function cabin(b: Build) {
   inside.col.push(...dash.col)
   inside.uv.push(...dash.uv)
   for (const ix of dash.idx) inside.idx.push(n + ix)
-  inside.box([0, 0.41, 0.12], 0.244, 0.393, 0.826, black)
+  inside.box([0, 0.292 + raised / 2, 0.12], 0.244, 0.282 + raised, 0.826, black)
   rim(wheelIn, trim, ['gt', 'coupe', 'sport', 'fastback'].includes(shape))
-  hub(wheelIn)
+  if (['yarix', 'volf', 'verto'].includes(shape)) commuterHub(wheelIn, shape, trim)
+  else hub(wheelIn)
   return { inside, wheelIn, raised }
 }

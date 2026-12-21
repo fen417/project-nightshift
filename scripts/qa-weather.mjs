@@ -62,7 +62,7 @@ try {
       v.cameraIndex = camera
       v.look = back
       if (g.session.player.build.id !== car) {
-        g.start(stock(car))
+        await g.start(stock(car))
         g.suspend()
       }
       const caps = v.engine.getCaps(),
@@ -133,6 +133,7 @@ try {
           camera,
           hdr: v.lens.hdr,
           type: input.type,
+          samples: first.samples,
           size: first.width + 'x' + first.height,
           passes: v.camera._postProcesses.filter(Boolean).length,
           slots: v.camera._postProcesses.length,
@@ -217,6 +218,9 @@ try {
     assert.equal(row.passes, row.quality ? 5 : 2)
     assert.equal(row.type, row.hdr ? 2 : 0)
     if (row.quality < 2) assert.equal(row.hdr, false)
+    if (!row.hdr) assert.equal(row.samples, 1)
+    assert.ok([1, 2, 4].includes(row.samples))
+    if (row.quality < 3) assert.ok(row.samples <= 2)
   }
   for (const row of [first, parked, sweep, ...scopes])
     assert.ok(row.active && row.glass > 120000 && row.drops > 300 && row.bottom === 0, JSON.stringify(row))

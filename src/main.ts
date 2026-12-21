@@ -214,7 +214,7 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place) {
     game.muted = muted
     const roam = !event && !garage ? new Roam(career, toast, save) : undefined
     if (dest) roam?.set(dest)
-    game.start(career.build, event, garage, garage ? undefined : career.p, roam, spawn)
+    await game.start(career.build, event, garage, garage ? undefined : career.p, roam, spawn)
     back.hidden = true
     page = garage ? 'garage' : 'drive'
     if (garage) showGarage()

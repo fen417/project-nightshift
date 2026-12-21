@@ -1,8 +1,9 @@
-import { areaOf, crossing, ground, offset, roads, type Pose } from '../../shared/roads'
+import { areaOf, crossing, ground, offset, roads } from '../../shared/roads'
 import { facilityAt } from '../../shared/curbs'
 import { Front } from './frontage'
 import { type Batch, pt } from './geometry'
 import type { GroundLight } from './groundLight'
+import { parkedCar } from './trafficShell'
 import { clearance } from './streetscape'
 
 function shelter(a: Front) {
@@ -62,7 +63,14 @@ export function dressing(b: Batch, ri: number, s: number, side: number, light: G
   p.yaw += side * Math.PI * 0.5
   if ([-3.1, 3.1].some((x) => clearance(offset(p, x)) < 1.76)) return
   const a = new Front(b, p)
-  if (i % 12 === 4) {
+  if (ri === 0 && s <= 32) {
+    // Leave the hotel drop-off and the box office open to the pavement.
+    for (const x of [-2.4, 0, 2.4]) {
+      a.box(x, 0.52, -0.86, 0.163, 0.906, 0.167, 0x6a7981)
+      a.box(x, 0.904, -0.86, 0.18, 0.079, 0.183, 0xffcd84, 2)
+    }
+    light.spot(p, 4.7, 3.8, 0xffb576, 0.38, 0.29)
+  } else if (i % 12 === 4) {
     shelter(a)
     light.spot(p, 5, 3.86, 0xffc092, 0.5, 0.59)
   } else if (i % 6 === 0) {
@@ -72,38 +80,6 @@ export function dressing(b: Batch, ri: number, s: number, side: number, light: G
     p.yaw += side * 0.82
     kiosk(a, [4, 6, 8, 31, 5, 10, 12][Math.floor(i / 2) % 7])
     light.spot(p, 3.6, 3.69, 0x4bafdb, 0.52, 0.42)
-  }
-}
-
-function parked(b: Batch, p: Pose, c: number) {
-  const a = new Front(b, p)
-  a.box(0, 0.49, 0, 1.91, 0.69, 4.4, c)
-  const glass = 0x152738
-  b.quad(
-    a.at(-0.87, 0.81, -1.73),
-    a.at(0.87, 0.81, -1.73),
-    a.at(0.74, 1.39, -0.91),
-    a.at(-0.74, 1.39, -0.91),
-    glass,
-  )
-  b.quad(
-    a.at(-0.87, 0.81, 1.43),
-    a.at(0.87, 0.81, 1.43),
-    a.at(0.74, 1.39, 0.6),
-    a.at(-0.74, 1.39, 0.6),
-    glass,
-  )
-  a.box(0, 1.386, -0.12, 1.56, 0.09, 1.63, c)
-  for (const x of [-1, 1]) {
-    b.quad(
-      a.at(0.86 * x, 0.81, -1.73),
-      a.at(0.86 * x, 0.81, 1.43),
-      a.at(0.74 * x, 1.39, 0.62),
-      a.at(0.74 * x, 1.39, -0.91),
-      glass,
-    )
-    a.box(x * 0.65, 0.66, -2.21, 0.48, 0.173, 0.033, 0xa62329, 2)
-    for (const z of [-1.38, 1.38]) a.box(0.86 * x, 0.35, z, 0.27, 0.69, 0.628, 0x0e131c)
   }
 }
 
@@ -123,7 +99,8 @@ export function parking(b: Batch, light: GroundLight) {
     if (i % 4 === 1 || i === 9) continue
     const q = road.at(s + 2.61, -21)
     q.yaw -= Math.PI / 2
-    parked(b, q, colors[i % colors.length])
+    if (i % 3 === 2) q.yaw += Math.PI
+    parkedCar(b, q, [7, 0, 2, 8, 3, 1, 9, 0, 5, 6, 4][i], colors[i % colors.length])
     light.spot(q, 2.76, 4.34, 0, 0, 1)
   }
   for (const s of [582, 608, 634]) {

@@ -3,6 +3,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { facilities } from '../../shared/curbs'
 import { random, type Pose } from '../../shared/roads'
 import { Batch, pt } from './geometry'
+import { paintPrint, Print, shortTiles, upright } from './prints'
 import { drawCanopy, drawWindow } from './shopWindows'
 
 // Four columns. Nine rows of signs, four of window dioramas, one deep row of trees.
@@ -192,7 +193,15 @@ export function cityAtlas(scene: Scene) {
     g.beginPath()
     g.rect(0, 0, 512, i >= 52 ? 384 : 128)
     g.clip()
-    if (i < 36) wordmark(g, i)
+    const split = shortTiles.indexOf(i)
+    if (split >= 0) {
+      g.save()
+      g.scale(0.5, 1)
+      wordmark(g, i)
+      g.restore()
+      g.translate(256, 0)
+      paintPrint(g, Print.Astra + split)
+    } else if (i < 36) wordmark(g, i)
     else if (i < 52) drawWindow(g, i - 36)
     else drawCanopy(g, i - 52)
     g.restore()
@@ -213,18 +222,23 @@ export function sign(
 ) {
   const a = w * 0.5,
     l = h * 0.5
-  const rows = id >= 52 ? 3 : 1
+  const extra = id >= Print.Astra
+  const tile = extra ? shortTiles[id - Print.Astra] : id
+  const width = extra || shortTiles.includes(tile) ? 0.125 : 0.25
+  const rows = tile >= 52 ? 3 : 1
   const bleed = 3 / 2048
+  const points = [pt(p, y - l, -a), pt(p, y - l, a), pt(p, y + l, a), pt(p, y + l, -a)]
+  if (upright(id)) points.push(points.shift()!)
   b.quad(
-    pt(p, y - l, -a),
-    pt(p, y - l, a),
-    pt(p, y + l, a),
-    pt(p, y + l, -a),
+    points[0],
+    points[1],
+    points[2],
+    points[3],
     color,
     kind,
-    0.25 - 2 * bleed,
+    width - 2 * bleed,
     rows / 16 - 2 * bleed,
-    (id % 4) / 4 + bleed,
-    1 - (Math.floor(id / 4) + rows) / 16 + bleed,
+    (tile % 4) / 4 + bleed + (extra ? 0.125 : 0),
+    1 - (Math.floor(tile / 4) + rows) / 16 + bleed,
   )
 }

@@ -1,3 +1,4 @@
+import { StreetLights } from './streetLights'
 import type { Scene } from '@babylonjs/core/scene'
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
 import { Constants } from '@babylonjs/core/Engines/constants'
@@ -17,6 +18,7 @@ vec4 irradiance(vec3 p){
 }
 `
 export class GroundLight {
+  readonly lamps = new StreetLights()
   readonly pixels = new Uint8Array(size * size * 4)
   spot(p: Pose, width: number, depth: number, color: number, power: number, shade = 0) {
     const x = (p.x - left) * scale - 0.5,

@@ -21,3 +21,13 @@ export function renderScale(quality: number, width: number, height: number, maxS
     height / maxSize,
   )
 }
+
+// Multi-sample colour and depth are additional full-size renderbuffers.
+// Bound their combined cost to about 96 MiB for RGBA16F + depth24.
+export function sceneSamples(quality: number, pixels: number, supported: readonly number[]) {
+  if (quality < 2 || pixels <= 0) return 1
+  for (const samples of quality === 3 ? [4, 2] : [2]) {
+    if (pixels * samples <= 8_380_000 && supported.includes(samples)) return samples
+  }
+  return 1
+}

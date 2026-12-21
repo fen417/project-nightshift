@@ -68,6 +68,29 @@ export class Batch {
       this.quad(plus(a, u), plus(b, u), plus(b, v), plus(a, v), color, k)
     }
   }
+  // Cross both diagonals to account for the two triangles of a curved
+  // panel, even if one collapses to a point. Call after bending a quad batch.
+  refreshNormals() {
+    const v = this.pos
+    for (let i = 0; i < v.length; i += 12) {
+      const x = v[i + 6] - v[i],
+        y = v[i + 7] - v[i + 1],
+        z = v[i + 8] - v[i + 2]
+      const l = v[i + 9] - v[i + 3],
+        m = v[i + 10] - v[i + 4],
+        n = v[i + 11] - v[i + 5]
+      const nx = y * n - z * m,
+        ny = z * l - x * n,
+        nz = x * m - y * l
+      const len = Math.hypot(nx, ny, nz)
+      if (len < 1e-10) continue
+      for (let j = i; j < i + 12; j += 3) {
+        this.norm[j] = nx / len
+        this.norm[j + 1] = ny / len
+        this.norm[j + 2] = nz / len
+      }
+    }
+  }
   // Average adjacent panel normals. Keep hard seams by only welding painted faces.
   smoothPanels() {
     const groups = new Map<string, number[]>()

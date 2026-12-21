@@ -5,6 +5,7 @@ import type { Scene } from '@babylonjs/core/scene'
 import { dimensions } from '../../shared/catalog'
 import { wheelSites, type Car } from '../../shared/physics'
 import { clamp, ground, offset, random } from '../../shared/roads'
+import { tireWidth } from './wheels'
 import { localWet } from '../../shared/shelter'
 
 const header = `
@@ -193,7 +194,7 @@ export class TyreTrails {
   wheel(car: Car, t: number, wet: number, grade: number) {
     const speed = Math.abs(car.speed)
     const [sx, sz] = dimensions[car.spec.shape]
-    const width = 0.124 + car.build.mods.tires * 0.006
+    const width = tireWidth(car.build) * sx
     const along = Math.sin(car.yaw),
       forward = Math.cos(car.yaw)
     const roadSpray = clamp((speed - 7) / 28)

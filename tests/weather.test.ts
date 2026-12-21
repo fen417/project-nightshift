@@ -5,7 +5,7 @@ import { bridges, shelter, localWet, tunnelDepth } from '../shared/shelter'
 import { facilities, facilityModel } from '../shared/curbs'
 import { waterDepth } from '../shared/weather'
 import { WiperMotor, parked, travel } from '../src/rendering/wiperMotor'
-import { hdrAvailable, renderScale, pixelBudgets } from '../src/rendering/renderBudget'
+import { hdrAvailable, renderScale, pixelBudgets, sceneSamples } from '../src/rendering/renderBudget'
 
 test('rain cover and road moisture follow the actual roofs and open portals', () => {
   const ring = roads[0]
@@ -91,4 +91,15 @@ test('post processing needs complete half float support and limits target size o
       assert.ok((w * h) / k ** 2 <= pixelBudgets[q] + 0.01)
       assert.ok(Math.max(w, h) / k <= 4096)
     }
+})
+test('geometry sampling follows exact WebGL support, preset and target size', () => {
+  const common = [4, 2, 1]
+  assert.deepEqual(
+    [0, 1, 2, 3].map((q) => sceneSamples(q, 1920 * 1080, common)),
+    [1, 1, 2, 4],
+  )
+  assert.equal(sceneSamples(2, 1920 * 1080, [4]), 1)
+  assert.equal(sceneSamples(3, 2560 * 1440, common), 2)
+  assert.equal(sceneSamples(3, 3840 * 2160, common), 1)
+  assert.equal(sceneSamples(3, 640 * 480, []), 1)
 })

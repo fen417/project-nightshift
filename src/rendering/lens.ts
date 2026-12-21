@@ -6,7 +6,7 @@ import type { Engine } from '@babylonjs/core/Engines/engine'
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture'
 import { rearGlass } from './rearView'
-import { hdrAvailable } from './renderBudget'
+import { hdrAvailable, sceneSamples } from './renderBudget'
 
 const start = `
 precision highp float;
@@ -86,7 +86,7 @@ void main(){
  c=compress(c*optics.y*(1.125-.73*edge));
  c.r+=optics.z*edge*.76;
  if(rearRatio>.1)c=rearGlass(vUV,c);
- c+=.009*(grain(gl_FragCoord.xy)-.5);
+ c+=.0038*(grain(gl_FragCoord.xy)-.5);
  gl_FragColor=vec4(c,1.);
 }`
 
@@ -98,14 +98,33 @@ export class Lens {
   private impact = 0
   private rearRatio = 0
   private glass = false
+  private supported?: number[]
   hdr = false
   constructor(
     private engine: Engine,
     private camera: FreeCamera,
     private rear: RenderTargetTexture,
   ) {}
+  private sampleScene() {
+    const first = this.passes[0]
+    // Only the first pass holds geometry. Use the exact pair of formats
+    // supported by this WebGL context and leave all smaller passes single-sampled.
+    if (!first || !this.hdr || this.engine.webGLVersion < 2) return
+    if (!this.supported) {
+      const gl = this.engine.getRenderingCanvas()?.getContext('webgl2')
+      if (!gl || gl.isContextLost()) return
+      const counts = (fmt: number): number[] =>
+        Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, fmt, gl.SAMPLES) ?? [])
+      const depth = counts(gl.DEPTH_COMPONENT24)
+      const max = this.engine.getCaps().maxMSAASamples
+      this.supported = counts(gl.RGBA16F).filter((n) => n <= max && depth.includes(n))
+    }
+    const pixels = this.engine.getRenderWidth(true) * this.engine.getRenderHeight(true)
+    const samples = sceneSamples(this.grade, pixels, this.supported)
+    if (first.samples !== samples) first.samples = samples
+  }
   configure(grade: number) {
-    if (grade === this.grade) return
+    if (grade === this.grade) return this.sampleScene()
     this.dispose()
     this.grade = grade
     this.hdr = hdrAvailable(grade, this.engine.getCaps())
@@ -166,6 +185,7 @@ export class Lens {
     const aa = new FxaaPostProcess('AA', 1, null, Constants.TEXTURE_BILINEAR_SAMPLINGMODE, this.engine)
     this.camera.attachPostProcess(aa, this.passes.length)
     this.passes.push(aa)
+    this.sampleScene()
   }
   update(dt: number, garage: boolean, tunnel: number, impact: number, rearRatio: number, glass: boolean) {
     this.gain += ((garage ? 1.04 : 1.04 + 0.11 * tunnel) - this.gain) * (1 - Math.exp(-dt * 2.3))

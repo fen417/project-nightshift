@@ -116,6 +116,82 @@ try {
     }
   }
   console.table(rows)
+  if (process.argv.includes('--fit')) {
+    await click('inspect')
+    for (const [id, m] of models.entries()) {
+      const spec = await p.evaluate(async (id) => {
+        const { stock, models, wheelRadius, dimensions } = await import('/shared/catalog.ts')
+        const { variants } = await import('/shared/customization.ts')
+        const { chassis } = await import('/shared/vehicle/chassis.ts')
+        const { shape } = models[id]
+        const build = stock(id)
+        for (const key of [
+          'hood',
+          'wing',
+          'body',
+          'skirts',
+          'front',
+          'rear',
+          'height',
+          'vinyl',
+          'rims',
+          'compound',
+        ])
+          build[key] = variants(id, key) - 1
+        build.mods.tires = 3
+        nightTest.preview(build)
+        const v = nightTest.view
+        v.inspectAngle()
+        v.zoom = shape === 'yarix' ? 5.97 : 7.04
+        v.elevation = 1.071
+        return {
+          steer: 0.585 * chassis[shape].steering,
+          radius: wheelRadius(shape),
+          sx: dimensions[shape][0],
+        }
+      }, id)
+      for (const dir of [-1, 1]) {
+        await p.evaluate(
+          ({ dir, steer }) => {
+            const c = nightTest.session.player
+            c.freeRoll(0.91, dir * steer)
+            c.braking = true
+            nightTest.view.orbit = dir === 1 ? -2.377 : -1.823
+          },
+          { dir, steer: spec.steer },
+        )
+        await ready()
+        const hubs = await p.evaluate(() => {
+          const v = nightTest.view.vehicles[0]
+          return v.rolling.wheels.map((w) => {
+            // The tyre is revolved around X. Any shear or different Y and
+            // Z lengths here turns a steered wheel into an ellipse.
+            const m = w.getWorldMatrix().m
+            const axis = (a) => Math.hypot(m[a], m[a + 1], m[a + 2])
+            const dot = (a, b) => m[a] * m[b] + m[a + 1] * m[b + 1] + m[a + 2] * m[b + 2]
+            return {
+              x: axis(0),
+              y: axis(4),
+              z: axis(8),
+              skew: Math.max(Math.abs(dot(0, 4)), Math.abs(dot(0, 8)), Math.abs(dot(4, 8))),
+              yaw: w.parent.rotation.y,
+            }
+          })
+        })
+        assert.equal(hubs.length, 4)
+        for (const [i, w] of hubs.entries()) {
+          assert.ok(w.skew < 1e-5 && Math.abs(w.x - spec.sx) < 1e-5, m.name + ' axle')
+          assert.ok(
+            Math.abs(w.y - w.z) < 1e-5 && Math.abs(w.z * 0.34 - spec.radius) < 1e-5,
+            m.name + ' radius',
+          )
+          assert.ok(i < 2 ? w.yaw * dir > 0.36 : w.yaw === 0, m.name + ' steering')
+        }
+        await capture(m.shape + (dir === 1 ? '-kit-right' : '-kit-left'))
+      }
+    }
+    console.log(models.length, 'lowered cars passed left and right steering checks')
+  }
   await p.close()
   for (const id of [7, 8, 9]) {
     const { p, click, ready, capture } = await open()

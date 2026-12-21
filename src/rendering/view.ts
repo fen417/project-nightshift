@@ -64,6 +64,7 @@ export class View {
   private arrows
   private atlas
   private groundLight
+  private lamps
   private markings
   private signalMask = new Vector2()
   private priorEffectMode = Effect.PersistentMode
@@ -122,6 +123,7 @@ export class View {
     const light = new GroundLight()
     this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome, light)
     this.groundLight = light.texture(scene)
+    this.lamps = light.lamps
     for (const material of [this.city, this.road, this.glow])
       material.setTexture('groundLight', this.groundLight)
     this.mirror = new MirrorTexture('wet asphalt', { width: 640, height: 360 }, scene, false)
@@ -255,12 +257,12 @@ export class View {
     this.baseScale = min
     this.engine.setHardwareScalingLevel(this.scale)
     this.engine.resize()
+    this.lens.configure(settings.quality)
   }
   quality() {
     const q = settings.quality
     this.scale = this.baseScale
     this.resize()
-    this.lens.configure(q)
     this.scene.customRenderTargets = q ? [this.mirror] : []
     this.mirror.resize({ width: [4, 384, 640, 960][q], height: [4, 216, 360, 540][q] })
     this.road.setFloat('mirrors', q ? 1 : 0)
@@ -309,6 +311,7 @@ export class View {
           m.setFloat('sticker', cars[i].build.sticker)
           m.setFloat('tint', cars[i].build.tint)
           m.setTexture('livery', this.markings)
+          m.setArray4('lightBars', this.lamps.data)
           m.setTexture('groundLight', this.groundLight)
         }
       if (car.pane) car.pane.forceDepthWrite = true
@@ -333,6 +336,22 @@ export class View {
     )
     this.rear.setCars(this.vehicles[0].root)
     this.snap(cars[0])
+  }
+  // Keep the loading screen up while the GPU links the first visible
+  // programs. No simulation ticks or countdown elapse during these frames.
+  async prepare(cars: Car[], weather: Weather, run: Run | undefined, garage: boolean) {
+    const until = performance.now() + 4000
+    const surface = garage ? this.workshop!.floor : this.road
+    do {
+      this.render(0, cars, weather, run, garage)
+      if (
+        this.vehicles[0].mat.getEffect()?.isReady() &&
+        surface.getEffect()?.isReady() &&
+        (garage || this.city.getEffect()?.isReady())
+      )
+        break
+      await new Promise(requestAnimationFrame)
+    } while (performance.now() < until)
   }
   project(p: Pose, height: number) {
     const v = new Vector3(p.x, ground(p.x, p.z) + height, p.z)
@@ -452,6 +471,7 @@ export class View {
     plane.normalize()
     const climate = new Vector4(w.wet, w.rain, w.fog, w.cloud),
       driver = new Vector4(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw))
+    this.lamps.update(c, !garage && grade > 0)
     const shadows: number[] = []
     if (cars.length > 4) this.trafficDetail(cars, grade)
     this.vehicles.forEach((v, i) => {
@@ -548,7 +568,7 @@ export class View {
     }
     this.engine._drawCalls.fetchNewFrame()
     this.scene.render()
-    if (replay) return
+    if (replay || dt === 0) return
     this.average += (dt * 1000 - this.average) * 0.03
     if (settings.adaptive && t - this.adapt > 2) {
       this.adapt = t

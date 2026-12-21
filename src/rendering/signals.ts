@@ -13,6 +13,16 @@ export interface Signal {
   head: Pose
 }
 
+// Asphalt quads carry the station of the nearby junction in vertex
+// alpha. Leave zero for open roads; negative values denote a road end.
+// The bias clears the animation tags shared by the vertex shader.
+export function junctionPaint(signals: Signal[], ri: number, station: number) {
+  const nearest = signals.find((s) => s.road === ri && Math.abs(s.at - station) < 35)
+  if (!nearest) return 0
+  const through = signals.some((s) => s.road === ri && s.node === nearest.node && s.dir !== nearest.dir)
+  return (100 + nearest.at) * (through ? 1 : -1)
+}
+
 // Keep each signal above the incoming lane just past the AI stop line. Move
 // only the post back along the real shoulder where another lane cuts across.
 export function planSignals(): Signal[] {

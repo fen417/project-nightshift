@@ -22,22 +22,30 @@ try {
       axes: [0, 0, 0, 0],
       buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
     }
-    Object.defineProperty(navigator, 'getGamepads', { value: () => [null, window.pad] })
+    Object.defineProperty(navigator, 'getGamepads', {
+      value: () => {
+        window.pad.sampled = true
+        return [null, window.pad]
+      },
+    })
   })
   await p.goto('http://127.0.0.1:5192/?qa')
   await p.waitForSelector('.menu')
   const button = (i, value) =>
     p.evaluate(
       ([i, value]) => {
+        window.pad.sampled = false
         window.pad.buttons[i] = { value, pressed: value > 0.5 }
       },
       [i, value],
     )
   const tap = async (i) => {
+    // A cold start can take longer than a tap between two frames.
+    // Let the game poll both edges before the test sends the next input.
     await button(i, 1)
-    await p.waitForTimeout(120)
+    await p.waitForFunction(() => window.pad.sampled)
     await button(i, 0)
-    await p.waitForTimeout(90)
+    await p.waitForFunction(() => window.pad.sampled)
   }
   const click = (k) => p.click('[data-act="' + k + '"]')
   const axis = (v) =>

@@ -77,9 +77,10 @@ void main(){
  vec2 grid=fract(f/2.28+.5)-.5;
  vec2 screen=clip.xy/clip.w*.5+.5;
  float hair=max(line(.5-abs(grid.x),.0014),line(.5-abs(grid.y),.0014));
- float satin=noise(f*.91)*.44+noise(f*4.38)*.3+noise(f*21.3)*.17+noise(f*88.)*.09;
+ float detail=1.-smoothstep(.009,.048,length(fwidth(f)));
+ float satin=noise(f*.91)*.52+noise(f*4.38)*.36+mix(.5,noise(f*18.),detail)*.12;
  float drift=noise(f*vec2(1.2,6.))-.5;
- float dust=hash(floor(f*196.));
+ float dust=.5+(noise(f*24.)-.5)*detail*.49;
  vec3 base=mix(vec3(.053,.066,.088),vec3(.185,.225,.26),satin);
  float lamp=exp(-sq((q.x-2.)*.72)-pow(q.y*.17,4.));
  base*=.56+lamp*.84+dust*.14;
@@ -92,9 +93,9 @@ void main(){
  float edge=line(q.x-4.8,.09);
  base=mix(base,vec3(.023,.035,.048)+.08*step(.68,fract(f.y*16.)),edge);
  float pool=smoothstep(.37,.654,satin+.093*drift+.031*dust);
- float ripple=noise(f*vec2(7.,19.))*.38+noise(f*vec2(13.,76.))*.22+.4*drift-.3;
- vec2 uv=screen+mix(vec2(drift,dust-.5)*vec2(.006,.014),
-                   vec2(drift*.004,ripple*.054+(dust-.5)*.011)*(.32+pool*.87),night);
+ float ripple=noise(f*vec2(3.,7.))*.37+noise(f*vec2(9.,15.))*.13+.5*drift-.25;
+ vec2 uv=screen+mix(vec2(drift,ripple)*vec2(.004,.006),
+                   vec2(drift*.004,ripple*.031)*(.32+pool*.87),night);
  vec2 blur=mix(vec2(.0016,.009)*(.69+satin),vec2(.0008,.0029)*(.31+1.76*pool),night);
  vec3 ref=texture2D(reflection,uv).rgb;
  ref+=texture2D(reflection,uv+blur).rgb;

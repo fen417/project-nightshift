@@ -9,21 +9,9 @@ import type { Model } from '../../shared/catalog'
 import { Batch, type Point } from './geometry'
 import { WiperMotor, bladeEnd, bladeStart, hinge, parked, pivots, travel } from './wiperMotor'
 
-// Same parametric windscreen as Body.screen in tools/vehicles/surfaces.py.
-// Row values are the belt, roof, cowl, roof edge and half-width in model space.
-export const screens: Record<Model['shape'], number[]> = {
-  coupe: [0.879, 1.335, 1.044, 0.251, 0.629],
-  yarix: [0.862, 1.499, 1.269, 0.348, 0.635],
-  volf: [0.917, 1.584, 1.394, 0.495, 0.694],
-  verto: [0.952, 1.617, 1.529, 0.318, 0.695],
-  hatch: [0.892, 1.527, 1.223, 0.397, 0.693],
-  fastback: [0.943, 1.364, 0.871, 0.14, 0.681],
-  sedan: [0.899, 1.447, 1.122, 0.334, 0.673],
-  suv: [1.061, 1.764, 1.001, 0.522, 0.765],
-  gt: [0.839, 1.324, 0.93, 0.175, 0.616],
-  sport: [0.802, 1.219, 1.314, 0.428, 0.593],
-}
+import bodyProfiles from '../../shared/bodyProfiles.json'
 
+// These cross sections are also the source of the exported glass in Blender.
 const common = `
 precision highp float;
 attribute vec3 position;
@@ -43,7 +31,7 @@ const glassVertex =
 attribute vec3 normal;
 varying vec3 panel;
 void main(){
- bool front=position.z>.035&&abs(normal.x)<.7;
+ bool front=position.z>=profile.w-.001&&abs(normal.x)<.7;
  if(front){
   // Invert the curved screen's depth, including the crown in the centre.
   float range=profile.z-profile.w;
@@ -180,32 +168,12 @@ export class Windscreen {
         uniforms: ['worldViewProjection', 'profile', 'shape', 'motor'],
       },
     ))
-    const [belt, roof, cowl, edge, width] = screens[key],
+    const { belt, height, screen, crown, roof_width, lift, front_drop } = bodyProfiles[key],
       tall = highRoof(key)
     for (const mat of [glass, arms]) {
       mat.backFaceCulling = false
-      mat.setVector4('profile', new Vector4(belt, roof, cowl, edge))
-      mat.setVector4(
-        'shape',
-        new Vector4(
-          width,
-          tall ? 0.834 : 0.81,
-          key === 'yarix' ? 0.077 : tall ? 0.035 : key === 'gt' || key === 'sport' ? 0.087 : 0.076,
-          0.036 +
-            {
-              yarix: 0.118,
-              volf: 0.062,
-              verto: 0.074,
-              hatch: 0.064,
-              gt: 0.055,
-              coupe: 0.056,
-              fastback: 0.027,
-              suv: 0.027,
-              sport: 0.027,
-              sedan: 0.027,
-            }[key],
-        ),
-      )
+      mat.setVector4('profile', new Vector4(belt, height, screen, crown))
+      mat.setVector4('shape', new Vector4(roof_width, tall ? 0.834 : 0.81, lift, 0.036 + front_drop))
     }
     this.blades = wipers().mesh('wipers', scene, arms)
     this.blades.parent = frame

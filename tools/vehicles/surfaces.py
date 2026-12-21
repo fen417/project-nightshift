@@ -10,56 +10,132 @@ class Body:
     def __init__(self, model, shell):
         self.p = model
         self.m = shell
-        self.base_radius = model.wheel + (.087 if model.name=='suv' else .065)
-        # The wheelbase is scaled in the client, while the tyre keeps its
-        # real diameter. Extra fore/aft space is needed on the short hatch.
-        self.arch_scale = {'hatch':1.155,'yarix':1.152,'volf':1.056}.get(model.name,1.)
+        self.base_radius = model.wheel + model.gap
+        # Tyres stay circular after the different wheelbase scales in catalog.ts.
+        length = dict(coupe=1., hatch=.872, sedan=1.046, fastback=1.084, gt=1.04,
+                      sport=1.007, suv=1.079, yarix=2.37/2.68, volf=2.578/2.68, verto=2.75/2.68)
+        self.arch_scale = 1.015/length[model.name]
         self.flute,self.rise,self.flare={
-            'coupe':(.034,.125,.022),'hatch':(.017,.031,.026),'fastback':(.041,.058,.029),
-            'sedan':(.033,.091,.023),'suv':(.029,.019,.032),'gt':(.048,.145,.037),
-            'sport':(.058,.208,.036),'yarix':(.018,.078,.013),'volf':(.022,.038,.014),
-            'verto':(.026,.077,.015),
+            'coupe':(.018,.102,.017),'hatch':(.009,.032,.014),'fastback':(.023,.047,.021),
+            'sedan':(.016,.065,.012),'suv':(.024,.03,.021),'gt':(.028,.129,.02),
+            'sport':(.041,.19,.026),'yarix':(.007,.033,.007),'volf':(.009,.03,.011),
+            'verto':(.012,.06,.011),
         }[model.name]
+        self.post,self.jamb,self.dip=model.post,model.jamb,model.dip
+
+    def form(self,x,y,z):
+        """Fit a smooth, monotone bumper section outside the wheel envelope.
+
+        A cubic displacement of a short tail can fold back through its wheel.
+        Instead interpolate the remaining distance between fixed arch and
+        formed end. Beyond the end keep the depth of the lens/trim unchanged.
+        """
+        p=self.p
+        d=abs(z)
+        front=z>0
+        lock=WHEEL+self.base_radius*self.arch_scale
+        lock-=.27*ramp(2*p.wheel+.018,2*p.wheel+.184,y)
+        if d<=lock:
+            return x,y,z
+        v=min(1.,(d-lock)/(END-lock))
+        u=min(1.,abs(x)/.906)
+        h=y-p.clearance
+        wraps=.32*u*u+.47*u**5+.21*u**12
+        if front:
+            rake={'yarix':.139,'volf':.122,'verto':.148,'suv':.047,'fastback':.058,
+                  'gt':.122,'sport':.135}.get(p.name,.089)
+            cut=rake*ramp(p.nose-.247,p.nose+.074,y)
+            cut+=.053*(1-ramp(-.012,.154,h))+.009*exp(-((h-.171)/.092)**2)
+            if p.compact:
+                cut+=.017*ramp(.57,.855,abs(x))*ramp(.43,.61,y)
+            elif not p.tall:
+                cut+=.029*(1-ramp(.27,.453,y))*ramp(.63,.867,abs(x))
+            target=p.front_end-p.roundness*wraps-cut
+        else:
+            fall=.039*ramp(.39,.585,y)+.029*ramp(p.boot-.135,p.boot+.02,y)
+            if not p.compact:
+                fall+=.062*(1-ramp(.105,.439,y))*ramp(.34,.88,abs(x))
+            corner={'yarix':.098,'volf':.148,'verto':.132}.get(p.name,.71*p.roundness)
+            fall+=(.046 if p.tall else .064)*(1-ramp(-.034,.18,h))
+            # Shallow full-width shelf above the bumper and inset plate well.
+            fall+=.014*exp(-((y-(.538 if p.compact else .585))/.071)**2)
+            fall+=.015*(1-ramp(.232,.34,abs(x)))*exp(-((y-self.plate)/.11)**6)
+            target=p.rear_end-corner*wraps-fall
+        # Rational interpolation approaches the corners without inverting a
+        # row of panels on the short hatchbacks.
+        span=max(.034,target-lock)
+        ratio=span/(END-lock)
+        formed=lock+span*v/(1+(ratio-1)*(1-v))+max(0.,d-END)
+        if front and p.compact:
+            # Raised outer corners connect the upper light to the bonnet edge.
+            rise=self.brow(x,y)*ramp(1.651,END,d)
+            y+=rise
+            formed-=.64*rise
+        return x,y,formed if front else -formed
+
+    def brow(self,x,y):
+        p=self.p
+        head={'yarix':.069,'volf':.081,'verto':.127}[p.name]
+        return head*ramp(.39,.858,abs(x))*ramp(p.nose-.203,p.nose+.012,y)
+
+    @property
+    def plate(self):
+        return self.p.plate
 
     def deck(self,z):
         p=self.p
-        kick={'yarix':.099,'volf':.064,'verto':.144}.get(p.name,.018)
-        h=p.belt + kick*ramp(p.screen,p.back,z)
-        h=mix(h,p.nose,ramp(p.screen+.04,END,z))
-        h=mix(h,p.boot,ramp(p.back,-END,z))
+        rise=max(0.,min(1.,(p.screen-z)/(p.screen-p.back)))
+        h=p.belt+p.kick*(.48*rise+.52*ramp(.0,1.,rise))
+        if z>p.screen:
+            t=(z-p.screen)/(END-p.screen)
+            h=mix(p.belt,p.nose,t*(.68+.32*t))
+        if z<p.back:
+            h=mix(h,p.boot,ramp(p.back,-END,z))
         return h
 
     def arch(self,z):
         return abs(abs(z)-WHEEL)
 
     def shoulder(self,z):
-        return max(self.deck(z)-.07,2*self.p.wheel+.078+.032*ramp(.54,.07,self.arch(z)))*ramp(END+.1,1.861,abs(z))+(self.deck(z)-.07)*(1-ramp(END+.1,1.861,abs(z)))
+        p=self.p
+        deck=self.deck(z)
+        a=self.arch(z)
+        # Clear the flared wheel lips even under the sloped nose of the Ion.
+        h=max(deck-.065,2*p.wheel+p.gap+.068-.34*(a/self.arch_scale)**2)
+        return mix(h,deck-.069,ramp(1.71,END,abs(z)))
 
     def width(self,z,y):
         p=self.p
         dist=self.arch(z)
-        swell=p.haunch*exp(-((dist/.46)**2))*(1.08 if z<0 else .95)
-        end=ramp(1.818,END,abs(z))
-        level=(y-p.clearance)/(self.shoulder(z)-p.clearance)
-        lower=(1-ramp(0,.262,level))*(.043+end*.026)
-        valley=p.undercut*(1-ramp(.46,1.08,abs(z)))*exp(-((level-.5)/.285)**2)
-        # Compound section. A narrow return below the belt, hollow doors and
-        # an upswept lower fold catch three independent bands of reflected light.
-        line=ramp(.87,-.967,z)
-        contour=.814+.066*line
-        crease=.012*exp(-((level-contour)/.068)**2)
-        crease-=.008*exp(-((level-contour+.087)/.08)**2)
-        bottom=.157+self.rise*line*line
-        crease+=self.flute*(.54*exp(-((level-bottom)/.088)**2)-.74*exp(-((level-bottom-.147)/.138)**2))*(1.-ramp(.58,1.052,abs(z)))
-        # Flared top of the wheel blister fades into an original-width jamb.
-        rad=sqrt((dist/self.arch_scale)**2+max(0,y-p.wheel)**2)
-        swell+=self.flare*exp(-((rad-self.base_radius-.028)/.072)**2)
+        level=max(0.,min(1.,(y-p.clearance)/(self.shoulder(z)-p.clearance)))
+        end=ramp(1.768,END,abs(z))
+        swell=p.haunch*exp(-((dist/.524)**2))*(1.06 if z<0 else .94)
+        rad=sqrt((dist/self.arch_scale)**2+max(0.,y-p.wheel)**2)
+        swell+=.47*self.flare*exp(-((rad-self.base_radius-.021)/.069)**2)
+        line=ramp(.95,-.998,z)
         if not p.tall:
-            swell+=.021*line*exp(-((z+1.156)/.531)**2)*ramp(.38,.857,level)
-        tuck={'yarix':.089,'volf':.063,'verto':.055,'gt':.074,'sport':.072,'hatch':.062}.get(p.name,.048)
-        arch=.029*sin(level*pi) if p.name=='yarix' else 0.
-        crease*=1.-.91*ramp(.764,1.414,abs(z))
-        return .923+swell-end*tuck+crease-lower-valley+arch+.019*cos((level-.39)*pi)*ramp(1.65,2.23,abs(z))
+            swell+=.016*line*exp(-((z+1.136)/.616)**2)*ramp(.35,.873,level)
+        lower=(1-ramp(-.17,.331,level))*(.051+.009*end)
+        # A gentle barrel section across both doors keeps strip light reflections
+        # continuous. Die lines are shallow and terminate before reaching the lamps.
+        gate=1-ramp(.772,1.53,abs(z))
+        valley=p.undercut*gate*exp(-((level-.441)/.27)**2)
+        shoulder=.833+.054*line
+        edge=.004 if p.name=='yarix' else .007 if p.tall else .01
+        crease=edge*(exp(-((level-shoulder)/.109)**2)-.52*exp(-((level-shoulder+.104)/.08)**2))
+        bottom=.136+self.rise*line*line
+        crease+=self.flute*(.53*exp(-((level-bottom)/.119)**2)-.47*exp(-((level-bottom-.154)/.14)**2))
+        width=.909+(.009 if p.tall else .0)
+        curve=(.018 if p.compact else .012)*sin((level-.04)*pi)
+        raw=width+swell+crease*gate+curve-lower-valley
+        if not p.compact:
+            raw-=.087*end*(1-ramp(.075,.422,level))
+        elif z<0:
+            raw-=.052*end*(1-ramp(.04,.356,level))
+        if p.tall:
+            raw-=.029*ramp(.675,1.22,level)
+        # The return accelerates into the corner. Match the fascia exactly at END.
+        return mix(raw,.894-(.031 if p.compact else .062)*(1-level)**3-.009*level**5,end**1.74)
 
     def sill(self,s,z,y,out=0):
         return (s*(self.width(z,y)+out),y,z)
@@ -67,38 +143,38 @@ class Body:
     def shoulder_point(self,s,z,t):
         y=self.shoulder(z)
         w=self.width(z,y)
-        # Crown is far more rounded than the small concave return at the rail.
-        swell=(.031 if self.p.exotic else .024)*exp(-((self.arch(z)/.58)**2))
-        return (s*mix(w,self.base(z),t**1.48),mix(y,self.deck(z),1-(1-t)**2)+(.015+swell)*sin(t*pi),z)
+        swell=(.026 if self.p.exotic else .014)*exp(-((self.arch(z)/.51)**2))
+        h=mix(y,self.deck(z),1-(1-t)**2)+(.006+swell)*sin(t*pi)
+        return s*mix(w,self.base(z),t**1.68),h,z
 
     def base(self,z):
-        return (.81 if not self.p.tall else .834)+.016*exp(-((z+.55)**2))-.025*ramp(1.4,END,abs(z))
+        return (.834 if self.p.tall else .81)+.016*exp(-((z+.55)**2))-.025*ramp(1.55,END,abs(z))
 
     def top(self,x,z,rise=0):
         p=self.p
-        width=self.base(z)
-        u=x/width
-        crown=.03*(1-u*u)
-        t=ramp(p.screen,p.screen+.27,z)*ramp(END,END-.28,z)
-        channel=exp(-(((abs(u)-(.55+.095*(z-1)))/.077)**2))
-        ridge=.542+.158*(z-1)
-        scallop=exp(-((abs(u)-ridge+.118)/.107)**2)
-        h=self.deck(z)+crown+t*(channel*.014-.009*exp(-(((abs(u)-.72)/.11)**2)))+rise
-        h+=t*(.014 if p.tall else .027)*(exp(-((abs(u)-ridge)/.056)**2)-.62*scallop)
+        u=x/self.base(z)
+        f=1-u*u
+        crown=.03*f
+        if z<=p.back:
+            crown-=self.dip*f
+        t=ramp(p.screen,p.screen+.28,z)*ramp(END,END-.218,z)
+        ridge=.56+.122*(z-1.)
+        rib=exp(-((abs(u)-ridge)/.096)**2)-.78*exp(-((abs(u)-ridge+.13)/.145)**2)
+        h=self.deck(z)+crown+rise+t*(.005 if p.compact else .013 if p.tall else .021)*rib
         if p.name in ('coupe','gt','sport'):
-            h+=.054*t*exp(-(u/.37)**4)
+            h+=.038*t*exp(-(u/.403)**4)
         if p.name=='fastback':
-            h+=.085*t*exp(-((u/.54)**6))
+            h+=.074*t*exp(-(u/.56)**6)
         if p.name=='sport' and z<p.back:
-            h+=.041*ramp(p.back,-2.01,z)*exp(-((u/.71)**6))*ramp(-END,-2.,z)
-        return (x,h,z)
+            h+=.039*ramp(p.back,-2.01,z)*exp(-((u/.71)**6))*ramp(-END,-2.,z)
+        return x,h,z
 
     def opening(self,s,center,r=None):
         r=r or self.base_radius
         bottom=self.p.clearance
         rz=r*self.arch_scale
         pairs=[(center-rz,bottom),(center-rz,self.p.wheel)]
-        pairs.extend((center-rz*cos(a),self.p.wheel+r*sin(a)) for a in steps(0,pi,36)[1:])
+        pairs.extend((center-rz*cos(a),self.p.wheel+r*sin(a)) for a in steps(0,pi,32)[1:])
         pairs.append((center+rz,bottom))
         return [self.sill(s,z,y) for z,y in pairs]
 
@@ -112,7 +188,7 @@ class Body:
               span(second[-1][2],END,9)[1:])
         # The outside is continuous, including the quarter-panel along each wheel cutout.
         for side in [-1,1]:
-            m.patch('paint',rows,[0,.036,.086,.131,.167,.21,.253,.308,.369,.439,.52,.605,.689,.739,.785,.812,.841,.873,.903,.931,.969,1.],
+            m.patch('paint',rows,[0,.041,.084,.136,.178,.236,.306,.386,.478,.575,.663,.734,.795,.841,.882,.921,.966,1.],
                     lambda a,t:self.sill(side,a[2],mix(a[1],self.shoulder(a[2]),t)))
             js=sorted(set([a[2] for a in rows]+[p.screen,p.back]))
             m.patch('paint',js,[0,.09,.2,.35,.53,.75,.91,1],lambda z,t:self.shoulder_point(side,z,t))
@@ -144,19 +220,22 @@ class Body:
                 elif not p.compact:
                     m.tube('rubber',[(x-side*.009,y,z) for x,y,z in edge],.008,5)
             self.door(side)
-        m.box('black',(0,p.clearance+.036,0),(.864,.07,4.26))
+        m.box('black',(0,p.clearance+.036,0),(.852,.055,4.012))
         lip=WHEEL-self.base_radius*self.arch_scale
-        m.box('black',(0,p.clearance+.046,0),(1.799,.079,2*lip-.014))
+        m.box('black',(0,p.clearance+.046,0),(1.694,.072,2*lip-.014))
         for end in [-1,1]:
             inner=2*WHEEL-lip+.008
-            m.box('black',(0,p.clearance+.047,end*(inner+2.12)/2),(1.707,.092,2.12-inner))
+            m.box('black',(0,p.clearance+.05,end*(inner+2.065)/2),(1.517,.08,2.065-inner))
+            # Close the underside of the wrap with a formed apron.
+            m.patch('rubber',steps(-1,1,14),steps(inner,END,4),
+                    lambda u,z:(self.width(end*z,p.clearance)*u,p.clearance+.003*(1-u*u),end*z))
 
     def door(self,s):
         m,p=self.m,self.p
-        z1=.858 if p.compact else .809 if p.four else .878
-        z0=-.867 if p.four else -.809
-        post={'yarix':-.245,'verto':-.119,'volf':-.185}.get(p.name,-.128)
-        back={'yarix':-1.199,'volf':-1.253,'verto':-1.202,'suv':-1.212,'sedan':-1.241,'hatch':-1.136}.get(p.name,z0)
+        z1=.863 if p.compact else .807 if p.four else .858
+        z0=-.867 if p.four else self.jamb
+        post=self.post
+        back=self.jamb
         for z in ([z0,post,z1] if p.four else [z0,z1]):
             bottom=p.clearance+.095
             end=back if z==z0 else z
@@ -167,17 +246,11 @@ class Body:
                     dz=sqrt(max(.0,r*r-max(.0,h-p.wheel)**2))*self.arch_scale
                     return max(mix(z0,end,ramp(.45,self.shoulder(end),h)),-WHEEL+dz+.01)
                 return z-.04*ramp(.67,.26,h)
-            seam=[self.sill(s,trace(h),h,.004) for h in steps(bottom,self.shoulder(end),25)]
+            seam=[self.sill(s,trace(h),h,.005) for h in steps(bottom,self.shoulder(end),25)]
             seam.extend(self.shoulder_point(s,end,t) for t in [.17,.32,.53,.75,1.])
-            m.tube('seam',seam,.0031,5)
+            m.tube('seam',seam,.0035,5)
         start=max(z0,-WHEEL+(self.base_radius+.039)*self.arch_scale+.01) if p.four else z0-.04
         m.tube('seam',[self.sill(s,z,p.clearance+.097,.003) for z in steps(start,z1-.04,32)],.004,5)
-        for z in ([back+.214,post+.17] if p.four else [-.589]):
-            y=self.shoulder(z)-(.039 if p.four else .068)
-            x=s*(self.width(z,y)+.007)
-            m.pod('black',(x,y,z),(.025,.041,.191),.49,12,5)
-            m.pod('paint' if p.compact else 'metal',(x+s*.012,y+.004,z),(.029,.025,.164),.52,12,4)
-            m.pod('mirror',(x+s*.024,y+.004,z+.056),(.009,.016,.019),.85,8,4)
         end=WHEEL-self.base_radius*self.arch_scale-.007
         if not p.compact:
             def sill(z,t):
@@ -208,28 +281,28 @@ class Body:
                     a=-end+.046+i*.085
                     m.strip(key+'carbon',[(s*.99,p.clearance-.012,a),(s*.99,p.clearance-.012,a+.062)],
                             [skirt(a+.048,.84),skirt(a+.096,.78)])
-        if p.exotic:
-            m.patch('vent',steps(0,1,8),steps(.28,.713,10),
-                    lambda t,h:self.sill(s,mix(-.81,-.63+(h-.28)*.78,t),h,.007))
-        if p.name=='fastback':
-            for z in [.492,.583,.674]:
-                m.patch('black',[0,.6,1],steps(.527,.69,8),
-                        lambda t,h:self.sill(s,z+(h-.54)*.31+.053*t,h,.007))
-        m.patch('decal__sticker',steps(-.407,.407,32),steps(.369,.66,12),lambda z,h:self.sill(s,z,h,.017))
+        m.patch('decal__sticker',steps(-.407,.407,16),steps(.369,.66,8),lambda z,h:self.sill(s,z,h,.017))
         for j in range(3):
-            m.patch('vinyl__accent',steps(0,1,7),steps(.283,.72,19),
+            m.patch('vinyl__accent',steps(0,1,4),steps(.283,.72,15),
                     lambda t,h:self.sill(s,-.79+.254*j+.895*(h-.28)+.159*t,h,.01))
         for j in range(2):
-            m.patch('stripe__accent',steps(-.862,.849,42),[0,.5,1],
+            m.patch('stripe__accent',steps(-.862,.849,26),[0,.5,1],
                     lambda z,t:self.sill(s,z,.281+.084*j+.048*t+.068*ramp(-.37,-.97,z),.011))
 
     def upper(self):
         m,p=self.m,self.p
         # Hood and luggage lid stop at the edge of the glass. The cabin is open inside.
         for a,b,key in [(-END,p.back,'paint'),(p.screen,END,'hood')]:
-            m.patch(key,steps(-1,1,48 if key=='hood' else 32),steps(a,b,24 if key=='hood' else 19),lambda u,z:self.top(u*self.base(z),z))
+            m.patch(key,steps(-1,1,48 if key=='hood' else 32),steps(a,b,24 if key=='hood' else (5 if p.tall else 17)),lambda u,z:self.top(u*self.base(z),z))
+            if p.tall and key=='paint':
+                continue
             for s in [-1,1]:
-                m.tube('seam',[self.top(s*(self.base(z)-.01),z,.002) for z in steps(a,b,32)],.004,5)
+                seam_z=steps(a,b,29)
+                def seam(z):
+                    t=ramp(a,b,z)
+                    detail=.116 if p.compact else .072
+                    return self.top(s*(self.base(z)-.018-detail*t*t),z,.003)
+                m.tube('seam',[seam(z) for z in seam_z],.0037,5)
                 m.patch('stripe__accent',steps(.15,.245,4),steps(a,b,22),lambda u,z:self.top(s*u,z,.004))
         if p.name=='sport':
             for i in range(6):
@@ -237,27 +310,26 @@ class Body:
                 m.patch('carbon',steps(-.462,.462,14),[0,1],lambda x,t:self.top(x,z-.053*t,.011+.012*t))
         for s in [-1,1]:
             for j in range(6):
-                z=p.screen+.197+.079*j
+                z=p.screen+.139+.073*j
                 m.patch('hood2__vent',steps(.255,.476,8),[0.,1.],lambda x,t:self.top(s*x,z+.052*t,.009))
                 m.patch('hood2__carbon',steps(.25,.483,8),[0.,1.],lambda x,t:self.top(s*x,z+.024*t,.011+.023*t))
 
     def window(self,s,u,v,extrude=0):
         p=self.p
-        z=mix(mix(p.back,p.screen,u),mix(p.sail,p.crown,u),v)
+        foot=mix(p.back,p.screen,u)
+        z=mix(foot,mix(p.sail,p.crown,u),v)
         x=mix(self.base(z),p.roof_width,v)+.026*sin(pi*v)+extrude
-        lift=.035 if p.tall else (.087 if p.exotic else .076)
-        sweep={'yarix':.118,'volf':.062,'verto':.074,'hatch':.064,'gt':.055,'coupe':.056}.get(p.name,.027)
-        if p.name=='yarix':
-            lift=.077
-            z-=.058*(1-u)*sin(pi*v)
-        y=mix(self.deck(mix(p.back,p.screen,u)),p.height-.036-sweep*(1-sin(pi*u)),v)+lift*sin(pi*v)
+        # Independent fall at each end. The centre of the roof is almost level.
+        top=p.height-.036-p.front_drop*u**3-p.rear_drop*(1-u)**3
+        bulge=(.018 if p.tall else .047)*sin(pi*u)
+        y=mix(self.deck(foot),top,v)+(p.lift-bulge)*sin(pi*v)
         return s*x,y,z
 
     def screen(self,front,u,v):
-        p=self.p
         x,y,z=self.window(1,int(front),v)
-        f=(1-u*u)
-        return x*u,y+f*mix(.03,.045,v),z+(.07 if front else -.084)*f*sin(v*pi)
+        f=1-u*u
+        bottom=.03 if front else .03-self.dip
+        return x*u,y+f*mix(bottom,.045,v),z+(.07 if front else -.065)*f*sin(v*pi)
 
     def roof(self,u,v,rise=0):
         x,y,z=self.window(1,v,1)
@@ -265,70 +337,116 @@ class Body:
 
     def cabin(self):
         p,m=self.p,self.m
-        m.patch('roof',steps(-1,1,20),steps(0,1,16),self.roof)
+        m.patch('roof',steps(-1,1,20),steps(0,1,18),self.roof)
+        sides=steps(0,1,28)
+        height=steps(0,1,16)
         for s in [-1,1]:
             m.patch('stripe__accent',steps(.15,.245,4),steps(0,1,16),lambda x,u:self.roof(s*x/p.roof_width,u,.004))
-            sides=steps(0,1,24)
-            height=steps(0,1,12)
             m.patch('tint',sides,height,lambda u,v:self.window(s,u,v))
-            c={'yarix':.146,'volf':.125,'verto':.041,'suv':.072}.get(p.name,.068 if p.tall else .16 if p.name=='sport' else .117)
-            for j,(left,right) in enumerate([(0,c),(.965,1)]):
-                def pillar(t,v):
-                    u=mix(left,right,t)
-                    if j==0:
-                        u+=t*(.126*(1-v)**2+.071*v**4)
-                    else:
-                        u-=(1-t)*(.028*(1-v)**2+.046*v**6)
-                    return self.window(s,u,v,.012*(1 if u>.01 and u<.99 else .2))
-                m.patch('paint',steps(0,1,7),height,pillar)
-                m.tube('black',[pillar(1-j,v) for v in height],.013,6)
+            # Specify the corners of the side lights in metres. The rear
+            # quarter-light of the MPV extends behind the second door.
+            foot,header,fillet=p.quarter_base,p.quarter_head,p.fillet
+            def rail(z,v,d):
+                a=mix(p.back,p.sail,v)
+                b=mix(p.screen,p.crown,v)
+                return self.window(s,(z-a)/(b-a),v,d)
+            def limit(v):
+                return mix(foot,header,v)+fillet*(1-v)**8+fillet*v**9-.042*sin(pi*v)
+            def pillar(t,v):
+                a=mix(p.back,p.sail,v)
+                return rail(mix(a,limit(v),t),v,.003+.012*sin(t*pi*.82))
+            def post(t,v):
+                a=mix(p.screen,p.crown,v)
+                inset=.093+.082*(1-v)**6+.085*v**8
+                return rail(a-t*inset,v,.003+.011*sin(t*pi*.75))
+            for edge in [pillar,post]:
+                m.patch('paint',steps(0,1,8),height,edge)
+                m.tube('black',[edge(1,v) for v in height],.012,6)
+            def divider(z,lean,w,material='black',distance=.013):
+                def line(t,v):
+                    return rail(z+lean*v+t*w,v,distance+.005*(1-t*t))
+                m.patch(material,[-1,-.78,0,.78,1],height,line)
+                m.tube('seam',[line(.03,v) for v in height],.0042,5)
+                if material=='paint':
+                    for t in [-1,1]:
+                        m.tube('black',[line(t,v) for v in height],.011,5)
             if p.four:
-                # Place mullions in body coordinates so the B-pillar meets the door shut.
-                def divider(z,lean,w):
-                    def line(t,v):
-                        a=mix(p.back,p.sail,v)
-                        b=mix(p.screen,p.crown,v)
-                        u=(z+lean*v+t*w-a)/(b-a)
-                        return self.window(s,u,v,.01)
-                    m.patch('black',[-1,-.15,.15,1],height,line)
-                    m.tube('rubber',[line(.04,v) for v in height],.006,5)
-                divider({'yarix':-.245,'verto':-.119,'volf':-.185}.get(p.name,-.128),-.074,.069 if p.tall else .056)
-                if p.tall:
-                    divider({'yarix':-1.199,'volf':-1.253,'verto':-1.202,'suv':-1.212}.get(p.name,-1.136),
-                            .215 if p.name=='yarix' else .098,.063 if p.name in ('verto','suv') else .031)
+                divider(self.post,-.076,.067 if p.tall else .055,'paint' if p.name=='yarix' else 'black')
+                if p.name in ('verto','suv','hatch'):
+                    divider(self.jamb,.112,.057 if p.name=='verto' else .044)
+                elif p.name in ('volf','yarix'):
+                    divider(-.919 if p.name=='yarix' else -1.011,.096,.019)
                 if p.name in ('volf','verto'):
-                    # The fixed A-pillar window narrows to a point at its upper edge.
-                    m.tube('black',[self.window(s,.833+.124*v,v,.011) for v in steps(.015,.882,14)],.022,8)
+                    # Fixed leading pane shares the slant of the screen pillar.
+                    pts=[rail(mix(.757,.397,v),v,.011) for v in steps(.009,.812,16)]
+                    m.tube('black',pts,.021,7)
+                if p.name in ('yarix','volf'):
+                    # Painted window frame between the rear door seal and glass.
+                    m.tube('seam',[rail(limit(v)-.056,v,.018) for v in height],.0038,5)
             elif p.name!='sport':
-                m.tube('black',[self.window(s,.297-.07*v,v,.005) for v in height],.017,7)
-            # Gaskets separate the body, doors, pillars and roof.
-            m.tube('black',[self.window(s,u,.022,.004) for u in sides],.015,7)
+                divider(-.687,.106,.024)
+            # Rubber and brightwork stop at the pillars instead of running
+            # across the painted C-panel.
+            def belt(u,v,d=.008):
+                b=mix(p.screen,p.crown,v)
+                end=b-.093-.082*(1-v)**6-.085*v**8
+                return rail(mix(limit(v),end,u),v,d)
+            m.tube('black',[belt(u,.018) for u in sides],.014,6)
             if p.name in ('sedan','gt','suv','verto','volf'):
-                m.tube('metal',[self.window(s,u,.008,.005) for u in sides],.008,6)
-            m.tube('paint',[self.window(s,u,1) for u in sides],.027,10)
-            if p.name in ('gt','sedan','fastback','volf','verto'):
-                m.tube('metal',[self.window(s,u,.969,.021) for u in sides],.006,6)
-            for end in (0,1):
-                m.pod('paint',self.window(s,end,1),(.071,.061,.077),.88,10,6)
-            m.tube('black',[self.window(s,u,.942,.006) for u in sides],.012)
+                m.tube('metal',[belt(u,.012,.017) for u in sides],.005,5)
+            m.tube('paint',[self.window(s,u,.977,.002) for u in sides],.026,9)
+            m.tube('black',[belt(u,.943,.012) for u in sides],.012,6)
+            if p.name in ('gt','sedan','fastback','volf'):
+                m.tube('metal',[belt(u,.953,.023) for u in sides],.005,5)
             if p.name=='suv':
-                m.tube('metal',[(s*.624,self.roof(.81,t)[1]+.039,self.roof(.81,t)[2]) for t in steps(.031,.96,16)],.033,9)
+                m.tube('metal',[(s*.679,self.roof(.867,t)[1]+.039,self.roof(.867,t)[2]) for t in steps(.048,.929,16)],.026,9)
+                for t in (.048,.929):
+                    m.pod('metal',(s*.679,self.roof(.867,t)[1]+.039,self.roof(.867,t)[2]),(.058,.059,.069),.89,10,5)
                 m.box('rubber',(s*.956,.206,-.024),(.132,.09,1.761))
             if p.name=='sport':
-                m.tube('paint',[(s*mix(.591,.764,t),mix(1.177,.866,t),mix(-.526,-1.768,t)) for t in steps(0,1,17)],.068,9)
-            # Aerodynamic mirror and wrap-around indicator.
-            x,y,z=self.window(s,.819 if p.compact else .889,.123)
-            m.tube('black',[(x,y,z),(s*.918,y+.014,z+.028),(s*1.005,y+.084,z+.021)],.033,9)
-            m.pod('paint' if p.compact else 'accent',(s*1.028,y+.088,z+.026),(.225,.129 if p.compact else .108,.165),.655)
-            # Bezel must clear the deepest point of the painted cap at the
-            # driver's eye. The glass receives the corresponding rear-view crop.
-            m.pod('rubber',(s*1.028,y+.088,z-.054),(.213,.112,.034),.63,16,6)
-            m.pod('wingglass',(s*1.028,y+.088,z-.068),(.197,.092,.016),.61,18,7)
-            m.tube('turnL' if s<0 else 'turnR',
-                   [(s*1.136,y+.082,z+.02),(s*1.121,y+.083,z+.084),(s*1.042,y+.085,z+.106)],.008)
+                # Buttresses from the roof to the engine bay.
+                def bridge(t,h):
+                    a=self.roof(s*(.84+.145*h),.007)
+                    b=self.top(s*(.641+.123*h),-1.858+.051*h)
+                    return (mix(a[0],b[0],t),mix(a[1],b[1],t)+.064*sin(pi*t)+.008,
+                            mix(a[2],b[2],t))
+                m.patch('paint',steps(0,1,20),steps(0,1,4),bridge)
+                for h in [0,1]:
+                    m.tube('paint',[bridge(t,h) for t in steps(0,1,21)],.024,7)
+            self.mirror(s)
         for front in [False,True]:
-            m.patch('tint',steps(-1,1,28),steps(0,1,16),lambda u,v:self.screen(front,u,v))
+            m.patch('tint',steps(-1,1,30),height,lambda u,v:self.screen(front,u,v))
             for u in [-1,1]:
-                m.tube('paint',[self.screen(front,u,v) for v in steps(0,1,20)],.032 if front else .046,9)
+                m.tube('paint',[self.screen(front,u,v) for v in height],.03 if front else .035,9)
+                m.pod('paint',self.screen(front,u,.988),(.069,.063,.069),.91,10,6)
+                m.pod('paint',self.screen(front,u,.01),(.061,.044,.058),.808,10,5)
+            # Baked ceramic surround with radiused corners, flush against glass.
+            def gasket(u,v):
+                x,y,z=self.screen(front,u,v)
+                return x,y+.002,z+(.004 if front else -.004)
+            for u in [-1,1]:
+                def frame(t,v):
+                    w=(.045 if front else .075)+(.105 if p.tall else .073)*(v**10+(1-v)**10)
+                    return gasket(u*(1-t*w),v)
+                m.patch('black',[0,.5,1],height,frame)
             for v in [0,1]:
-                m.tube('black',[self.screen(front,u,v) for u in steps(-1,1,30)],.014,6)
+                across=steps(-1,1,28)
+                w=.032 if front else .05
+                m.patch('black',across,[0,1],lambda u,t:gasket(u,v+(1-2*v)*w*t))
+                m.tube('rubber',[gasket(u,v) for u in across],.011,6)
+
+    def mirror(self,s):
+        p,m=self.p,self.m
+        seat={'yarix':.826,'volf':.767,'verto':.814}.get(p.name,.854)
+        x,y,z=self.window(s,seat,.114)
+        h=.097 if p.tall else .082
+        casing='rubber' if p.name=='yarix' else 'paint' if p.tall or p.four else 'accent'
+        m.pod('rubber',(x,y,z),(.066,.107,.137),.73,12,5)
+        m.tube('black',[(x,y,z),(s*.902,y+.008,z+.018),(s*.97,y+h-.016,z+.027)],.036,9)
+        m.pod(casing,(s*1.028,y+h,z+.025),(.232,.134 if p.tall else .111,.155),.654,18,8)
+        m.pod('rubber',(s*1.028,y+h,z-.051),(.221,.112,.036),.63,14,6)
+        m.pod('wingglass',(s*1.028,y+h,z-.067),(.197,.092,.016),.61,16,6)
+        if p.name!='yarix':
+            path=[(s*1.141,y+h-.011,z+.023),(s*1.129,y+h-.009,z+.075),(s*1.081,y+h-.007,z+.102),(s*1.025,y+h-.007,z+.104)]
+            m.tube('opal',path,.008,6)
+            m.tube('turnL' if s<0 else 'turnR',[(x+s*.003,a,b+.004) for x,a,b in path],.005,6)

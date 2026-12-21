@@ -98,12 +98,14 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
           uvs[2 * (start + i / 3) + 1] = 0.06 + (0.88 * (p.positions[i + 1] - y0)) / 0.092
         }
       }
-      // Remap the bevelled front plate onto the same livery as the rear.
-      if (p.kind === 26) {
+      // Front and rear plates share a livery but have different stamping sizes
+      // and mounting heights, including a high hatch mount on the two MPVs.
+      if (p.kind === 26 || p.kind === 21) {
         const y0 = Math.min(...p.positions.filter((_, i) => i % 3 === 1))
+        const front = p.kind === 26
         for (let i = 0; i < p.positions.length; i += 3) {
-          uvs[2 * (start + i / 3)] = 0.5 - p.positions[i] / 0.463
-          uvs[2 * (start + i / 3) + 1] = 0.75 + (0.25 * (p.positions[i + 1] - y0)) / 0.12
+          uvs[2 * (start + i / 3)] = 0.5 + p.positions[i] / (front ? -0.463 : 0.517)
+          uvs[2 * (start + i / 3) + 1] = 0.75 + (0.25 * (p.positions[i + 1] - y0)) / (front ? 0.12 : 0.146)
         }
       }
       normals.set(p.normals, start * 3)

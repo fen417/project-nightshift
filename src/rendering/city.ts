@@ -2,29 +2,20 @@ import { bridges, tunnelEnd, tunnelStart } from '../../shared/shelter'
 import type { Scene } from '@babylonjs/core/scene'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { sign } from './cityAtlas'
+import { frontageLight } from './blocks'
 import { streetColors as tints } from './frontage'
 import { backdrop, clearance, lot, onBridge, terrainPoint } from './streetscape'
 import { Constants } from '@babylonjs/core/Engines/constants'
 import type { GroundLight } from './groundLight'
-import { drawSignal, planSignals } from './signals'
+import { drawSignal, junctionPaint, planSignals } from './signals'
+import { overpass, spanStreet, streetLamp } from './fixtures'
 import { dressing, parking } from './pavement'
 import { axis, landmarks, trainBody, trainPose, viaduct } from './landmarks'
 import { Batch, pt, type Point } from './geometry'
 import { curbs, edge, facilityAt } from '../../shared/curbs'
 import { crossing, areaOf, ground, offset, roads, type Pose } from '../../shared/roads'
 
-const lampColor = 0xffca85
 const base = (p: Pose) => ground(p.x, p.z)
-function glow(b: Batch, p: Pose, y: number, w: number, color: number) {
-  b.quad(
-    pt(p, y - w * 0.5, -w * 0.5),
-    pt(p, y - w * 0.5, w * 0.5),
-    pt(p, y + w * 0.5, w * 0.5),
-    pt(p, y + w * 0.5, -w * 0.5),
-    color,
-    4,
-  )
-}
 export function buildCity(
   scene: Scene,
   city: ShaderMaterial,
@@ -68,18 +59,21 @@ export function buildCity(
   const signals = planSignals()
   roads.forEach((road, ri) => {
     const width = road.halfWidth
+    // Red stores half-width in tenths of a metre. Green controls the
+    // balance between smooth, cool bitumen and older, warmer patchwork.
+    const surface =
+      (Math.round(width * 10) << 16) | ([32, 24, 106, 119, 206, 153, 174, 118, 220, 164][ri] << 8)
     const n = Math.ceil(road.length / 2)
     let floor = new Batch()
     for (let i = 0; i < n; i++) {
       const a = (road.length * i) / n,
         b = (road.length * (i + 1)) / n
-      const p = road.at(a)
       const sample = (s: number, k: number) => {
         const x = k === 0 ? 0 : k === 3 ? edge(ri, s, 1) : k === -3 ? edge(ri, s, -1) : (width * k) / 3
         const q = road.at(s, x)
         return pt(q, base(q) + ri * 0.0025)
       }
-      const k = crossing(p) ? 1 : crossing(p, 4) ? 2 : 0
+      const k = junctionPaint(signals, ri, (a + b) / 2)
       if (i && i % 96 === 0) {
         near.push(floor.mesh('tarmac', scene, asphalt))
         floor = new Batch()
@@ -92,7 +86,7 @@ export function buildCity(
           sample(a, band + 1),
           sample(b, band + 1),
           sample(b, band),
-          Math.round(width * 10) << 16,
+          surface | (areaOf(ri, a) === 2 || onBridge(ri, a) ? 0 : 255),
           k,
           width / 3,
           b - a,
@@ -131,32 +125,39 @@ export function buildCity(
           area = areaOf(ri, i),
           tint = tints[area]
         const atJunction = crossing(p, 4)
+        spanStreet(geo, bloom, light, ri, i)
         for (const side of [-1, 1]) {
-          const location = (x: number, y: number, z = 0) => pt(p, base(p) + y, side * (x + width - 10.5), z)
-          const shoulder = road.at(i, side * (width + 0.51))
           const safe = !atJunction && !facilityAt(ri, i, side, 27)
           if (safe && i % 16 === 0) dressing(geo, ri, i, side, light)
           const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
-          if (i % 32 === 0 && safe && !tunnel && clearance(shoulder) > 0.28) {
-            geo.box(location(11, 4.45), 0.17, 9, 0.17, 0x4e6278, 0, p.yaw)
-            geo.beam(location(11, 8.58), location(8.7, 9.47), 0.14, 0x536278)
-            geo.box(location(8.3, 9.46), 1.9, 0.19, 0.63, 0x555d6a, 0, p.yaw)
-            geo.box(location(8.28, 9.33), 1.7, 0.16, 0.59, 0xffe6bd, 2, p.yaw)
-            glow(bloom, offset(p, side * (width - 2.2)), base(p) + 9.27, 10, lampColor)
-            light.spot(offset(p, side * (width - 4.24)), 11.8, 15.7, lampColor, 0.86)
-            light.spot(shoulder, 2.55, 2.62, 0, 0, 0.94)
-          }
+          if (i % 32 === 0 && !tunnel) streetLamp(geo, bloom, light, ri, i, side)
           if (i % 24 === 0) {
             const kind = lot(geo, ri, i, side)
             const front = offset(p, side * (width + 2.77))
             if (kind === 'venue') {
               const color = facilityAt(ri, i, side)?.shop ? 0x92c1ff : 0xffb957
+              light.lamps.add({ ...front, yaw: p.yaw + Math.PI / 2 }, base(front) + 4.92, 11, 0.53, color)
               light.spot(offset(p, side * (width + 8)), 16.5, 20.3, color, 1.09)
               light.spot(offset(p, side * (width + 15)), 8.5, 18.5, 0xb3d5ff, 0.94)
             } else if (kind === 'frontage') {
-              light.spot(front, 10.2, 19.3, i % 72 === 0 ? 0xe57a45 : area === 1 ? 0xf89835 : 0x467cb8, 0.63)
+              const color = i % 72 === 0 ? 0xe57a45 : area === 1 ? 0xf89835 : 0x467cb8
+              light.lamps.add({ ...front, yaw: p.yaw + Math.PI / 2 }, base(front) + 5.14, 9, 0.46, color)
+              light.spot(front, 10.2, 19.3, color, 0.63)
               light.spot(offset(p, side * (width + 6.6)), 4, 18.7, 0, 0, 0.98)
             } else if (kind === 'crane') light.spot(front, 14, 18, 0xf98b29, 0.62)
+            else if (kind && kind !== 'port' && kind !== 'forest') {
+              const color = frontageLight[kind]
+              const bright = kind === 'cinema' || kind === 'hotel' || kind === 'terminal'
+              light.lamps.add(
+                { ...front, yaw: p.yaw + Math.PI / 2 },
+                base(front) + 4.69,
+                bright ? 12.1 : 7.51,
+                bright ? 0.79 : 0.46,
+                color,
+              )
+              light.spot(front, bright ? 13.3 : 11.6, 17.5, color, bright ? 1.16 : 0.77)
+              light.spot(offset(p, side * (width + 5.94)), 3.6, 17.2, 0, 0, 0.67)
+            }
           }
           const curve = angleDifference(road.at(i + 14).yaw, p.yaw)
           if (safe && !tunnel && i % 16 === 0 && Math.abs(curve) > 0.112 && side * curve < 0) {
@@ -200,19 +201,16 @@ export function buildCity(
               geo.box(pt(p, lightBase + 4.48, direction * 10.94), 0.21, 0.12, 4.6, 0xfa8238, 2, p.yaw)
             }
             if (i % 8 === 0) geo.box(pt(p, base(p) + 7, direction * 6), 4, 0.14, 0.59, 0xffaa51, 2, p.yaw)
-            if (i % 8 === 0) light.spot(offset(p, direction * 5.4), 10, 8.2, 0xff8a35, 0.85)
+            if (i % 8 === 0) {
+              light.lamps.add(offset(p, direction * 6), base(p) + 6.92, 4, 0.26, 0xff9a4a)
+              light.spot(offset(p, direction * 5.4), 10, 8.2, 0xff8a35, 0.85)
+            }
           }
         }
         if (!ri && bridges.includes(i)) {
           light.spot(p, 15, 10, tint, 0.42, 0.27)
-          for (const side of [-1, 1]) geo.box(pt(p, base(p) + 4, side * 13), 2.35, 8, 8.2, 0x3b4259, 0, p.yaw)
-          geo.box(pt(p, base(p) + 8.68), 105, 1.76, 11, 0x323447, 0, p.yaw)
-          geo.box(pt(p, base(p) + 9.6), 104, 0.29, 11.3, tint, 2, p.yaw)
-          for (const dir of [-1, 1]) {
-            const board = offset(p, 0, 5.57 * dir)
-            if (dir > 0) board.yaw += Math.PI
-            sign(geo, board, base(p) + 8.2, 13, i === 40 ? 0 : 26 + area, 2.87)
-          }
+          light.lamps.add(p, base(p) + 9.66, 23, 0.27, tint)
+          overpass(geo, p, i, area, tint)
         }
       }
       if (geo.idx.length) near.push(geo.mesh('block', scene, city))

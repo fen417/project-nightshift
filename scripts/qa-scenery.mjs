@@ -124,16 +124,32 @@ try {
         ['summit', 3, 806],
         ['parking', 5, 599],
       ]
+      if (process.argv.includes('--blocks'))
+        points.push(
+          ['cinema', 0, 6, -0.73],
+          ['hotel', 0, 8, 0.78],
+          ['lodge', 3, 416, 0.61],
+          ['studio', 1, 126, 0.62],
+          ['market-inside', 6, 81],
+          ['greenhouse', 5, 315, -0.64],
+          ['customs', 8, 145],
+          ['brick', 9, 197, Math.PI],
+          ['terminal', 1, 106, -0.66],
+          ['foundry', 4, 320],
+          ['start-reverse', 0, 73, Math.PI],
+          ['market-reverse', 6, 141, Math.PI],
+        )
       if (process.argv.includes('--sites'))
         for (let i = 0; i < meta.sites; i++) points.push(['site' + i, -1, i])
-      for (const [name, ri, from] of points)
+      for (const [name, ri, from, angle = 0] of points)
         for (const mode of [0, 2]) {
           await p.evaluate(
-            async ({ from, ri, mode, name }) => {
+            async ({ from, ri, mode, name, angle }) => {
               const { view: v, session: s } = window.nightTest
               const { roads, facilities, Weather } = window.survey
               const f = facilities[from]
               const a = ri < 0 ? roads[f.ri].at(f.s - 13, -f.side * 4.3) : roads[ri].at(from)
+              a.yaw += angle
               if (ri < 0) a.yaw += f.side * 0.87
               if (name === 'station') v.time = 76.9
               if (name === 'ferry' || name === 'parking') a.yaw -= 0.85
@@ -143,7 +159,7 @@ try {
               v.snap(s.player)
               for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame)
             },
-            { ri, from, mode, name },
+            { ri, from, mode, name, angle },
           )
           await p.screenshot({
             path: join(capture, quality[profile] + '-' + name + '-' + mode + '.jpg'),

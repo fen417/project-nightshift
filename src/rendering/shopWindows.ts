@@ -49,6 +49,101 @@ export function drawWindow(g: Paint, variant: number) {
     rect(x, 18, 2, 100, '#13203152')
     if (i % 3 === 0) rect(x, 8, 18, 91, '#111822a0')
   }
+  // A matching interior gives the landmark its own ground floor. These
+  // four windows occupy existing tiles and use the same parallax shader.
+  const word = (s: string, x: number, y: number, size: number, ink: string) => {
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.font = 'bold ' + size + 'px "Exo 2 Variable", Arial'
+    g.fillStyle = ink
+    g.fillText(s, x, y)
+  }
+  if (variant === 8) {
+    rect(0, 0, 512, 128, '#331326')
+    for (let i = 0; i < 32; i++) rect(i * 16, 0, 6, 128, i % 3 ? '#60132d' : '#821736')
+    for (let j = 0; j < 3; j++) {
+      const x = 61 + j * 155
+      rect(x, 27, 101, 65, dark)
+      rect(x + 6, 33, 89, 52, '#763731')
+      rect(x + 14, 45, 34, 46, '#f4be68')
+      rect(x + 19, 62, 23, 2, dark)
+      rect(x + 19, 67, 19, 2, dark)
+      rect(x + 56, 58, 26, 21, '#241829')
+      rect(x + 58, 60, 22, 8, '#c18061')
+      for (const y of [25, 91]) rect(x - 4, y, 109, 3, '#ffd390')
+      word(String(j + 1), x + 51, 14, 19, '#fee5ac')
+    }
+    rect(0, 87, 512, 31, '#532835')
+    for (const y of [87, 94, 112]) rect(0, y, 512, 2, '#d2984c')
+    for (let i = 0; i < 40; i++) disc(9 + 13 * i, 8, i % 3 ? 1.85 : 2.7, '#ffdfa4')
+    return
+  }
+  if (variant === 12) {
+    rect(0, 0, 512, 128, '#391f19')
+    for (let j = 0; j < 41; j++) rect(j * 13, 0, 5, 128, j % 3 ? '#753a21' : '#954725')
+    for (const x of [62, 171, 341, 450]) {
+      rect(x - 14, 0, 28, 118, '#271c25')
+      for (let j = 0; j < 5; j++) {
+        const px = x + (j - 2) * 6,
+          h = 24 + pick() * 27
+        rect(px, 0, 1, h, '#a87c45')
+        rect(px - 1, h, 4, 12, '#ffce6f')
+      }
+      rect(x - 43, 88, 86, 22, '#b5733f')
+      rect(x - 43, 88, 86, 3, '#ffe196')
+      for (const a of [-28, 24]) rect(x + a, 73, 7, 16, dark)
+    }
+    for (const x of [10, 120, 206, 301, 395, 495]) rect(x, 0, 3, 116, '#f7b963')
+    rect(0, 108, 512, 20, '#915740')
+    rect(0, 115, 512, 6, '#e39a54')
+    rect(209, 12, 89, 96, dark)
+    word('G', 254, 55, 42, '#ffdb86')
+    return
+  }
+  if (variant === 11) {
+    rect(0, 0, 512, 128, '#164a49')
+    for (let j = 0; j < 15; j++) rect(j * 39, 0, 3, 128, '#102529')
+    for (let j = 0; j < 28; j++) {
+      const x = pick() * 512,
+        y = 99 + pick() * 23
+      const h = 30 + pick() * 59
+      rect(x, y - h, 3, h, '#5d4a27')
+      for (let i = 0; i < 27; i++) {
+        const u = x + 30 * (pick() - 0.5),
+          v = y - h + 28 * pick()
+        g.fillStyle = ['#4caa7b', '#357551', '#204435', '#bfc167'][i % 4]
+        g.beginPath()
+        g.ellipse(u, v, 2 + pick() * 5, 10, pick() * 3, 0, Math.PI * 2)
+        g.fill()
+      }
+      rect(x - 10, y - 14, 21, 14, '#bf7450')
+      rect(x - 13, y - 17, 27, 4, '#dc9864')
+    }
+    for (let j = 0; j < 9; j++) rect(9 + j * 61, 11, 41, 3, '#f8f3ae')
+    return
+  }
+  if (variant === 15) {
+    // Produce bins, piled fruit, chalk cards and the slatted timber counter.
+    rect(0, 0, 512, 128, '#5b3525')
+    for (let j = 0; j < 9; j++) rect(0, 4 + 14 * j, 512, 11, '#8c5733')
+    for (let i = 0; i < 6; i++) {
+      const x = 5 + i * 84
+      rect(x, 0, 80, 83, '#312123')
+      const colors = ['#c63729', '#e98b32', '#7baf40', '#96284b', '#eeb836', '#46925f']
+      for (let j = 0; j < 55; j++) {
+        const u = x + 6 + pick() * 68,
+          v = 7 + pick() * 61
+        disc(u, v + 3, 6, dark)
+        disc(u, v, 6, colors[i])
+        disc(u - 2, v - 2, 1.7, '#ffe798')
+      }
+      rect(x, 74, 80, 8, '#d39154')
+      rect(x + 19, 71, 41, 19, '#201d1c')
+      rect(x + 24, 75, 28, 3, '#f6dbac')
+      rect(x + 24, 81, 17, 2, '#d7c5ad')
+    }
+    return
+  }
   const cans = (x: number, y: number, w: number) => {
     for (let i = 0; i < w - 8; i += 6) {
       const h = 3 + pick() * 7

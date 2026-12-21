@@ -1,5 +1,6 @@
 import { facilityAt, facilityModel, facilities, edge } from '../../shared/curbs'
 import { areaOf, offset, ground, random, roads, type Pose } from '../../shared/roads'
+import { blockUse, feature } from './blocks'
 import { Front, frontage, service } from './frontage'
 import { Batch, pt } from './geometry'
 
@@ -111,6 +112,8 @@ export function lot(b: Batch, ri: number, i: number, side: number) {
   seed = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b)
   const pick = random(seed)
   const a = new Front(b, q)
+  const use = blockUse(ri, i, side, area)
+  const edgePlot = () => new Front(b, offset(q, 0, -12.31))
   if (area === 2) {
     // Keep the sight lines from the two hairpins to the relay and dome open.
     if (ri === 3 && ((side < 0 && i >= 576 && i <= 672) || (side > 0 && i >= 480 && i <= 552))) {
@@ -119,6 +122,10 @@ export function lot(b: Batch, ri: number, i: number, side: number) {
         a.tree(x, -10, 2.2 + pick() * 2.9, 1, pick() * Math.PI)
       }
       return 'forest'
+    }
+    if (use === 'chalet') {
+      feature(edgePlot(), 19.3, 11, use, ri, i, side)
+      return use
     }
     grove(a, seed, pick() > 0.64)
     return 'forest'
@@ -135,6 +142,10 @@ export function lot(b: Batch, ri: number, i: number, side: number) {
       crane(a)
       return 'crane'
     }
+    if (use === 'refinery' || use === 'shed') {
+      feature(edgePlot(), 21.91, 14, use, ri, i, side)
+      return use
+    }
     freight(a, seed)
     return 'port'
   }
@@ -147,8 +158,13 @@ export function lot(b: Batch, ri: number, i: number, side: number) {
         : area === 0
           ? 35 + pick() * 77
           : 12 + pick() * 23
-  frontage(b, q, 19 + pick() * 3.6, height, 24, ri, area, seed + 51, index)
-  return 'frontage'
+  const w = 19 + pick() * 3.6
+  if (use && use !== 'bazaar') {
+    feature(edgePlot(), w, height, use, ri, i, side)
+    return use
+  }
+  frontage(b, q, w, height, 24, ri, area, seed + 51, index)
+  return use ?? 'frontage'
 }
 
 // Elevated terrain to the east, stepped skyscape to the west, low silhouette at

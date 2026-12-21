@@ -1,6 +1,7 @@
 import { edge, facilities } from '../../shared/curbs'
 import { ground, offset, random, roads, type Pose } from '../../shared/roads'
 import { Batch, pt } from './geometry'
+import { Print } from './prints'
 import { fascia, sign } from './cityAtlas'
 
 const ink = 0x192338,
@@ -61,7 +62,7 @@ export class Front {
 
 // A continuous recessed window includes a tinted pane, inner shop, frames, and
 // illuminated transom. Vary lit and closed premises independently of the upper floors.
-function counter(a: Front, w: number, variant: number, light: number, closed: boolean) {
+export function counter(a: Front, w: number, variant: number, light: number, closed: boolean) {
   const h = 3.36
   a.panel(0, 2.26, 0.16, w, 4.4, ink)
   if (closed) {
@@ -98,7 +99,7 @@ export function frontage(
   const pick = random(seed)
   const col = tint[area]
   const pool = market
-    ? [30, 32, 8, 4, 31, 32, 30, 1, 10]
+    ? [Print.Bazaar, 32, Print.Bakery, 4, 30, 8, 31, Print.Botanic, 30, 32, 4]
     : area === 1
       ? [13, 14, 5, 33, 4, 11, 8, 1, 10]
       : shops
@@ -138,22 +139,28 @@ export function frontage(
   const x = w * 0.24
   const light = [0xffa951, 0x3cada6, 0xa767ee, 0xd34f59, 0x42c9df][Math.floor(pick() * 5)]
   const bay = w * 0.47 - 0.5
-  const variant = area === 1 ? 2 + Math.floor(pick() * 4) * 4 : Math.floor(pick() * 16)
+  const windows = market
+    ? [0, 1, 4, 5, 15, 9, 11]
+    : home
+      ? [0, 1, 4, 5, 7, 11, 13]
+      : [0, 1, 2, 3, 4, 5, 7, 9, 13]
+  const variant = area === 1 ? 2 + Math.floor(pick() * 4) * 4 : windows[Math.floor(pick() * windows.length)]
   counter(new Front(b, offset(store, -x), a.y), bay, variant, light, home && pick() > 0.4)
   counter(
     new Front(b, offset(store, x), a.y),
     bay,
-    (variant + 5) % 16,
+    windows[(index + 1) % windows.length],
     light,
-    pick() < (area === 1 ? 0.52 : 0.22),
+    pick() < (area === 1 ? 0.52 : market ? 0 : 0.22),
   )
   a.box(0, 4.12, -0.35, w + 0.15, 0.42, 2.1, ink)
   a.panel(0, 4.09, -1.43, w, 0.083, light, 2)
   if (market) {
+    if (index % 3 === 0) a.blade(x, 5.97, -2.49, 1.78, 4.29, Print.Noodles)
     for (let j = 0; j < 14; j++) {
       const left = w * (j / 14 - 0.5),
         right = left + w / 14
-      const color = j % 2 === 0 ? 0xd95a43 : 0xf5e6c9
+      const color = j % 2 === 0 ? [0xd95a43, 0x327377, 0x9f3554, 0xd88728][index % 4] : 0xf5e6c9
       b.quad(
         a.at(left, 3.04, -3.24),
         a.at(right, 3.04, -3.24),
@@ -163,14 +170,49 @@ export function frontage(
       )
       a.panel((left + right) * 0.5, 2.92, -3.24, w / 14, 0.25, color)
     }
+    // Each bay is either a produce stall or a small food counter.
     for (const s of [-1, 1]) {
-      a.box(x * s, 0.7, -2.2, 6, 0.85, 1.5, 0x60453a)
-      for (let j = -2; j < 3; j++)
-        a.box(x * s + j * 1.13, 1.19, -2.2, 1.01, 0.31, 1.25, [0xe58339, 0xab5f49, 0x76a65b][(j + 2) % 3])
+      const centre = x * s,
+        cooked = (index + (s === 1 ? 1 : 0)) % 3 === 1
+      for (const j of [-1, 1]) {
+        a.box(centre + j * 3.34, 1.58, -2.99, 0.096, 3.07, 0.092, ink)
+        a.box(centre + j * 3.12, 1.61, -0.88, 0.077, 3.16, 0.086, ink)
+      }
+      if (cooked) {
+        a.box(centre, 0.65, -2.1, 5.86, 1.13, 1.12, 0x762f26, 12)
+        a.box(centre, 1.27, -2.1, 6.19, 0.128, 1.27, 0xab7344)
+        for (let j = -1; j <= 1; j++) {
+          a.box(centre + j * 1.82, 0.74, -3.58, 0.115, 1.11, 0.115, 0x454354)
+          a.box(centre + j * 1.82, 1.21, -3.58, 0.62, 0.114, 0.63, 0xad3529)
+          a.box(centre + j * 1.82, 1.43, -2.27, 0.231, 0.189, 0.16, 0xecd1a4)
+        }
+        a.label(centre, 2.41, -2.03, 3.44, 0.762, 32)
+      } else {
+        a.box(centre, 0.668, -2.16, 5.63, 0.96, 1.58, 0x563227)
+        a.label(centre, 0.865, -2.98, 5.61, 1.06, 51, 8)
+        for (let j = 0; j < 6; j++) {
+          const u = centre - 2.32 + j * 0.933
+          a.box(
+            u,
+            1.21,
+            -2.21,
+            0.921,
+            0.261,
+            1.38,
+            [0xaf3026, 0xe9862a, 0x779834, 0x9f2448, 0xf5a33f, 0x478b53][j],
+          )
+          a.panel(u, 1.33, -3, 0.846, 0.059, 0xd4a56e)
+        }
+        for (const dx of [-2.75, 0, 2.75]) a.box(centre + dx, 0.694, -3, 0.125, 1.213, 0.118, 0xc8915a)
+      }
+      for (let j = -1; j <= 1; j++) {
+        a.panel(centre + j * 2.04, 2.99, -3.27, 1.46, 0.062, 0xffaf4b, 2)
+        a.box(centre + j * 2.04, 2.91, -2.63, 0.71, 0.17, 0.24, 0xf4ae59, 2)
+      }
     }
   }
-  const boardW = home ? 7.7 : Math.min(w * 0.81, 14.2)
-  const boardH = home ? 1.64 : 2.5
+  const boardW = home ? 7.7 : market ? 8.2 : Math.min(w * 0.69, 12.21)
+  const boardH = home ? 1.64 : market ? 1.8 : 2.4
   const shift = home ? 0 : (pick() - 0.5) * 2
   a.box(shift, 4.35 + boardH * 0.5, 0.04, boardW + 0.37, boardH + 0.27, 0.63, ink)
   a.label(shift, 4.35 + boardH * 0.5, -0.3, boardW, boardH, ad)

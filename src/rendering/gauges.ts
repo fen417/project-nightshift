@@ -34,6 +34,11 @@ function dial(
     g.arc(x, y, d, Math.min(a, b), Math.max(a, b))
     g.stroke()
   }
+  // Keep the highlight concentric with the instrument, including the offset
+  // three-dial cluster. The whole surround moves with the gauge texture.
+  ring(r + 4, 6, '#161e2c')
+  ring(r + 3, 3, '#9ba8b7', Math.PI * 1.07, Math.PI * 1.73)
+  ring(r + 3, 2, '#62738a', Math.PI * 0.05, Math.PI * 0.65)
   ring(r, 6, '#414e66')
   ring(r - 7, 2, color)
   ring(0.83 * r, 3, '#293149', angle(0), angle(1))
@@ -119,12 +124,12 @@ export function gauges(g: Screen, c: Car) {
       g.fillRect(42 + j * 18, 231 - j * 0.41, 14, 8 + j * 0.46)
     }
   } else if (shape === 'verto') {
-    dial(g, 105, 132, 89, tach, 8, 1, color, true)
-    dial(g, 291, 125, 117, speed, max, 20, color)
-    dial(g, 465, 126, 72, Math.abs(c.accel), 16, 4, '#ffd197', false, 'm/s²')
+    dial(g, 94, 132, 80, tach, 8, 1, color, true)
+    dial(g, 291, 125, 104, speed, max, 20, color)
+    dial(g, 480, 126, 73, Math.abs(c.accel), 16, 4, '#ffd197', false, 'm/s²')
     g.fillStyle = color
     g.font = 'bold 34px monospace'
-    g.fillText(gear, 286, 215)
+    g.fillText(gear, 291, 214)
   } else if (shape === 'sport' || shape === 'hatch' || shape === 'gt') {
     const cx = 284
     dial(g, cx, 126, 117, tach, 8, 1, color, true)

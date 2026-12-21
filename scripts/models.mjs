@@ -48,6 +48,27 @@ function header(...numbers) {
   numbers.forEach((v, i) => b.writeUInt32LE(v, i * 4))
   return b
 }
+// Poles and thin bevels can collapse when their coordinates round to the
+// same grid line. Cull exactly zero-area faces before ordering the index buffer.
+function surfaceIndices(indices, points) {
+  let count = 0
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = 3 * indices[i],
+      b = 3 * indices[i + 1],
+      c = 3 * indices[i + 2]
+    const x = points[b] - points[a],
+      y = points[b + 1] - points[a + 1],
+      z = points[b + 2] - points[a + 2]
+    const u = points[c] - points[a],
+      v = points[c + 1] - points[a + 1],
+      w = points[c + 2] - points[a + 2]
+    if (x * v === y * u && z * v === y * w && x * w === z * u) continue
+    for (let j = 0; j < 3; j++) indices[count++] = indices[i + j]
+  }
+  assert.ok(count > 0)
+  return indices.subarray(0, count)
+}
+
 // Each material owns an indexed triangle mesh with position + normal. Keep the
 // GLB self-contained, using the standard quantization and meshopt extensions.
 function pack(shape) {
@@ -85,8 +106,13 @@ function pack(shape) {
     assert.equal(ix.componentType, 5123)
     const data = (a) => gltf.bufferViews[a.bufferView]
     const offset = (a) => (data(a).byteOffset ?? 0) + (a.byteOffset ?? 0)
-    const indices = new Uint32Array(ix.count)
-    for (let i = 0; i < ix.count; i++) indices[i] = bin.readUInt16LE(offset(ix) + 2 * i)
+    const points = new Int16Array(3 * pos.count)
+    for (let i = 0; i < points.length; i++)
+      points[i] = Math.round((bin.readFloatLE(offset(pos) + 4 * i) * 32767) / 3)
+    const input = new Uint32Array(ix.count)
+    for (let i = 0; i < ix.count; i++) input[i] = bin.readUInt16LE(offset(ix) + 2 * i)
+    const indices = surfaceIndices(input, points)
+    ix.count = indices.length
     const [map, len] = MeshoptEncoder.reorderMesh(indices, true, true)
     const packed = Buffer.alloc(len * 12)
     const max = [-32768, -32768, -32768],
@@ -96,7 +122,7 @@ function pack(shape) {
       const dst = map[v] * 12
       for (let j = 0; j < 3; j++) {
         const src = (3 * v + j) * 4
-        const value = Math.round((bin.readFloatLE(offset(pos) + src) * 32767) / 3)
+        const value = points[3 * v + j]
         const n = Math.round(bin.readFloatLE(offset(normal) + src) * 127)
         max[j] = Math.max(max[j], value)
         min[j] = Math.min(min[j], value)

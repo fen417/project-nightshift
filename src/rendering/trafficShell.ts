@@ -1,0 +1,503 @@
+import bodyProfiles from '../../shared/bodyProfiles.json'
+import { dimensions, highRoof, models, stock, wheelRadius, type Build } from '../../shared/catalog'
+import { clamp, ground, type Pose } from '../../shared/roads'
+import { sign } from './cityAtlas'
+import { Batch, pt, RGB, type Point } from './geometry'
+
+const black = 0x080c15,
+  metal = 0x647180,
+  red = 0xff0919,
+  ice = 0xb4eaff
+const mix = (a: number, b: number, k: number) => a + (b - a) * k
+
+// Medium-distance traffic, the far silhouette and the parked cars use the
+// Blender sections. Keep every change of slope at the same wheelbase station.
+export function trafficShell(b: Build, far = false) {
+  const body = new Batch(),
+    glass = far ? body : new Batch()
+  const inside = new Batch(),
+    labels = new Batch(),
+    effects = new Batch()
+  const shape = models[b.id].shape,
+    p = bodyProfiles[shape]
+  const tall = highRoof(shape),
+    doors = tall || shape === 'sedan'
+  const radius = wheelRadius(shape),
+    scale = dimensions[shape][1]
+  const paint = RGB(b.paint),
+    accent = RGB(b.accent)
+  const tint = b.tint === 2 ? 0x02050c : b.tint ? 0x071223 : 0x234058
+  const rear = -p.rear_end + 0.049,
+    nose = p.front_end - 0.03
+  const back = Math.max(p.back, rear + 0.112)
+  const wheel = radius + p.gap,
+    run = (1.015 * wheel) / scale
+  const stations = [rear, back, p.screen, nose, 0]
+  for (const axle of [-1.34, 1.34]) {
+    if (far) stations.push(axle)
+    else {
+      stations.push(axle - run - 0.016, axle + run + 0.016)
+      for (let i = 0; i <= 12; i++) stations.push(axle - run * Math.cos((i * Math.PI) / 12))
+    }
+  }
+  if (!far) stations.push(rear + 0.075, -0.64, 0.58, nose - 0.14)
+  const rows = [...new Set(stations)].sort((a, b) => a - b)
+  const deck = (z: number) =>
+    z > p.screen
+      ? mix(p.belt, p.nose, (z - p.screen) / (nose - p.screen))
+      : z < back
+        ? mix(p.belt + p.kick, p.boot, (back - z) / (back - rear))
+        : p.belt + (p.kick * (p.screen - z)) / (p.screen - back)
+  const width = (z: number) => {
+    const flare = clamp(1 - Math.abs(Math.abs(z) - 1.34) * 1.8)
+    const bevel = clamp(1 - Math.min(z - rear, nose - z) / 0.31)
+    return 0.932 + p.haunch * flare - bevel * 0.084 + (b.body ? 0.042 : 0)
+  }
+  const edge = (z: number) =>
+    (tall ? 0.834 : 0.81) + 0.016 * Math.exp(-((z + 0.55) ** 2)) - 0.024 * clamp((Math.abs(z) - 1.55) / 0.62)
+  const rib = (z: number, s: number): Point[] => {
+    const d = Math.abs(Math.abs(z) - 1.34)
+    const bottom =
+      !far && d <= run + 0.0001 ? radius + wheel * Math.sqrt(Math.max(0, 1 - (d / run) ** 2)) : p.clearance
+    const w = width(z),
+      h = deck(z)
+    const shoulder = Math.max(h - 0.063, bottom + 0.038)
+    const pts: Point[] = [[s * (w - 0.019), bottom, z]]
+    if (!far) pts.push([s * w, mix(bottom, shoulder, 0.53), z])
+    pts.push([s * (w - 0.012), shoulder, z], [s * edge(z), h, z], [0, h + 0.03 - (z <= back ? p.dip : 0), z])
+    return pts
+  }
+  const window = (s: number, u: number, v: number): Point => {
+    const foot = mix(back, p.screen, u),
+      z = mix(foot, mix(p.sail, p.crown, u), v)
+    const top = p.height - 0.036 - p.front_drop * u ** 3 - p.rear_drop * (1 - u) ** 3
+    return [
+      s * (mix(edge(z), p.roof_width, v) + 0.026 * Math.sin(v * Math.PI)),
+      mix(deck(foot), top, v) +
+        (p.lift - (tall ? 0.018 : 0.047) * Math.sin(Math.PI * u)) * Math.sin(v * Math.PI),
+      z,
+    ]
+  }
+  const lampY = {
+    yarix: 0.79,
+    volf: 0.862,
+    verto: 0.851,
+    hatch: 0.786,
+    suv: 0.825,
+    gt: 0.719,
+    coupe: 0.726,
+    sedan: 0.752,
+    sport: 0.732,
+    fastback: 0.758,
+  }[shape]
+  const headY = p.nose - (tall ? 0.107 : 0.092)
+  const roofSteps = far ? 2 : 6,
+    windowSteps = far ? 1 : 3
+  for (const s of [-1, 1]) {
+    let prev = rib(rear, s)
+    for (let i = 1; i < rows.length; i++) {
+      const z = rows[i],
+        current = rib(z, s)
+      for (let j = 0; j < current.length - 1; j++) {
+        const top = j === current.length - 2
+        if (top && z > back && z <= p.screen) continue
+        const finish = top && z > p.screen && b.hood ? accent : paint
+        body.quad(prev[j], current[j], current[j + 1], prev[j + 1], finish, 1)
+      }
+      if (!far && Math.abs(Math.abs(z) - 1.34) < run + 0.019) {
+        body.beam(prev[0], current[0], b.body ? 0.03 : 0.012, b.body ? accent : paint, 1)
+        body.quad(
+          prev[0],
+          current[0],
+          [s * 0.56, current[0][1], z],
+          [s * 0.56, prev[0][1], rows[i - 1]],
+          black,
+        )
+      }
+      prev = current
+    }
+    // Continuous end faces, including the sloping tailgate sill.
+    for (const z of [rear, nose]) {
+      const section = rib(z, s)
+      const centre = (i: number): Point => [0, section[i][1], z]
+      for (let j = 0; j < section.length - 3; j++)
+        body.quad(section[j], section[j + 1], centre(j + 1), centre(j), paint, 1)
+      body.quad(section.at(-2)!, section.at(-1)!, centre(section.length - 3), section.at(-3)!, paint, 1)
+    }
+    const top = (u: number): Point => {
+      const [, y, z] = window(s, u, 1)
+      return [0, y + 0.045, z]
+    }
+    for (let i = 1; i <= roofSteps; i++) {
+      const u = (i - 1) / roofSteps,
+        t = i / roofSteps
+      body.quad(window(s, u, 1), window(s, t, 1), top(t), top(u), b.roof ? accent : paint, 1)
+    }
+    // Split side windows exactly at the C-pillar. The two MPVs have a
+    // quarter light behind the rear door or a small fixed pane up front.
+    const limit = (v: number) =>
+      (mix(p.quarter_base, p.quarter_head, v) - mix(back, p.sail, v)) /
+      (mix(p.screen, p.crown, v) - mix(back, p.sail, v))
+    const base = (v: number) => window(s, limit(v), v)
+    const post = (z: number, v: number) =>
+      window(s, (z - mix(back, p.sail, v)) / (mix(p.screen, p.crown, v) - mix(back, p.sail, v)), v)
+    for (let j = 1; j <= windowSteps; j++) {
+      const v = (j - 1) / windowSteps,
+        t = j / windowSteps
+      body.quad(window(s, 0, v), base(v), base(t), window(s, 0, t), paint, 1)
+      glass.quad(base(v), window(s, 1, v), window(s, 1, t), base(t), tint, 2)
+      for (const end of [0, 1]) {
+        const mid = (f: number): Point => {
+          const [, y, z] = window(s, end, f)
+          return [
+            0,
+            y + mix(end ? 0.03 : 0.03 - p.dip, 0.045, f),
+            z + (end ? 0.07 : -0.065) * Math.sin(Math.PI * f),
+          ]
+        }
+        glass.quad(window(s, end, v), mid(v), mid(t), window(s, end, t), tint, 2)
+        if (!far) body.beam(window(s, end, v), window(s, end, t), 0.039, paint, 1)
+      }
+      if (!far) {
+        body.beam(base(v), base(t), 0.021, black)
+        if (doors)
+          body.beam(
+            post(p.post, v),
+            post(p.post, t),
+            0.044,
+            shape === 'yarix' ? paint : black,
+            shape === 'yarix' ? 1 : 0,
+          )
+        if (shape === 'suv' || shape === 'verto') body.beam(post(-1.19, v), post(-1.19, t), 0.037, paint, 1)
+        if (shape === 'volf' || shape === 'verto')
+          body.beam(
+            post(mix(p.screen - 0.41, p.crown - 0.047, v), v),
+            post(mix(p.screen - 0.41, p.crown - 0.047, t), t),
+            0.021,
+            black,
+          )
+      }
+    }
+    if (far) {
+      const lamp = (z: number, x: number, y: number, w: number, h: number, color: number, k: number) =>
+        body.quad([s * x, y, z], [s * (x + w), y, z], [s * (x + w), y + h, z], [s * x, y + h, z], color, k)
+      const stack = shape === 'verto' || shape === 'suv'
+      lamp(
+        rear - 0.012,
+        stack ? 0.646 : 0.438,
+        lampY - (stack ? 0.158 : 0.067),
+        stack ? 0.194 : 0.404,
+        stack ? 0.316 : 0.134,
+        red,
+        4,
+      )
+      lamp(nose + 0.012, 0.394, headY - 0.059, 0.44, 0.128, ice, 3)
+      continue
+    }
+    body.beam(window(s, 0, 0), window(s, 1, 0), 0.021, black)
+    for (let i = 1; i <= roofSteps; i++)
+      body.beam(window(s, (i - 1) / roofSteps, 1), window(s, i / roofSteps, 1), 0.032, paint, 1)
+    const y = p.belt + 0.068,
+      z = p.screen - 0.296
+    body.beam([s * 0.815, y - 0.05, z], [s * 1.025, y, z - 0.053], 0.034, black)
+    body.box([s * 1.018, y, z - 0.055], 0.182, 0.103, 0.143, paint, 1)
+    body.box([s * 1.018, y, z - 0.131], 0.159, 0.079, 0.012, metal, 8)
+    body.box(
+      [s * 0.919, p.clearance + 0.029, 0],
+      0.116,
+      b.body ? 0.124 : 0.062,
+      2 * (1.34 - run),
+      b.skirts ? accent : black,
+    )
+    for (const door of doors ? [p.jamb, p.post] : [p.jamb]) {
+      body.box([s * width(door + 0.186), deck(door) - 0.128, door + 0.186], 0.045, 0.031, 0.172, metal, 8)
+      body.beam(
+        [s * width(door), deck(door) - 0.071, door],
+        [s * width(door), Math.abs(door) < 0.82 ? 0.25 : 2 * radius + p.gap + 0.011, door],
+        0.007,
+        black,
+      )
+    }
+    if (shape === 'suv' || shape === 'verto')
+      body.box(
+        [s * 0.574, p.height + 0.011, (p.crown + p.sail) / 2],
+        0.058,
+        0.059,
+        p.crown - p.sail - 0.065,
+        metal,
+        8,
+      )
+    if (shape === 'sport' || shape === 'gt')
+      body.quad(
+        [s * 0.942, 0.31, -0.803],
+        [s * 0.945, 0.39, -0.546],
+        [s * 0.943, 0.64, -0.241],
+        [s * 0.947, 0.68, -0.77],
+        black,
+      )
+    if (b.vinyl)
+      for (let j = 0; j < 3; j++) {
+        const z = -0.8 + j * 0.26,
+          x = s * (b.body ? 0.99 : 0.95)
+        body.quad(
+          [x, 0.34, z],
+          [x, 0.34, z + 0.17],
+          [x, 0.761, z + 0.57],
+          [x, 0.761, z + 0.4],
+          accent,
+          b.vinyl === 2 ? 3 : 1,
+        )
+      }
+
+    const signal = s < 0 ? 6 : 7
+    const unit = (x: number, y: number, z: number, w: number, h: number, c: number, k = 0) =>
+      body.box([s * x, y, z], w, h, 0.023, c, k)
+    const ring = (x: number, y: number, z: number, r: number, color: number, k: number) => {
+      const q = (i: number, d: number): Point => [
+        s * x + Math.cos((i * Math.PI) / 6) * d,
+        y + Math.sin((i * Math.PI) / 6) * d,
+        z,
+      ]
+      for (let i = 0; i < 12; i++)
+        body.quad(q(i, r), q(i + 1, r), q(i + 1, 0.53 * r), q(i, 0.53 * r), color, k)
+    }
+    const lz = rear - 0.029
+    if (shape === 'volf' || shape === 'gt') {
+      unit(0.651, lampY, rear - 0.009, 0.457, 0.196, 0x62101b)
+      for (const x of [0.536, 0.742]) ring(x, lampY, lz, 0.086, red, 4)
+    } else if (shape === 'hatch') {
+      unit(0.721, lampY, rear - 0.009, 0.241, 0.254, 0x520919)
+      ring(0.721, lampY, lz, 0.099, red, 4)
+    } else if (shape === 'verto' || shape === 'suv') {
+      unit(0.746, lampY, rear - 0.009, 0.215, 0.324, 0x66081d)
+      if (shape === 'verto') ring(0.746, lampY, lz, 0.091, red, 4)
+      else {
+        unit(0.816, lampY, lz, 0.047, 0.238, red, 4)
+        for (const dy of [-0.058, 0.015, 0.085]) unit(0.732, lampY + dy, lz, 0.165, 0.032, red, 4)
+      }
+    } else if (shape === 'yarix') {
+      unit(0.702, lampY + 0.024, rear - 0.009, 0.324, 0.206, 0x791527)
+      unit(0.703, lampY, lz, 0.301, 0.088, red, 4)
+    } else if (shape === 'sedan') {
+      unit(0.644, lampY, lz, 0.445, 0.035, red, 4)
+      unit(0.695, lampY - 0.068, lz, 0.336, 0.036, red, 4)
+    } else {
+      unit(0.656, lampY, rear - 0.009, 0.423, 0.191, 0x540716)
+      for (let i = 0; i < 3; i++) {
+        const x = s * (0.46 + i * 0.111),
+          slant = shape === 'fastback' ? 0 : 0.077 * s
+        body.quad(
+          [x, lampY - 0.062, lz],
+          [x + 0.061 * s, lampY - 0.062, lz],
+          [x + slant + 0.061 * s, lampY + 0.064, lz],
+          [x + slant, lampY + 0.064, lz],
+          red,
+          4,
+        )
+      }
+      if (shape !== 'fastback') unit(0.254, lampY - 0.051, lz, 0.507, 0.023, red, 4)
+    }
+    const stack = shape === 'verto' || shape === 'suv'
+    unit(stack ? 0.733 : 0.582, lampY + (stack ? -0.122 : 0.09), lz - 0.012, 0.103, 0.034, 0xeaffff, 5)
+    unit(0.79, lampY + (stack ? 0.125 : 0.089), lz - 0.012, 0.106, 0.044, 0xff7711, signal)
+    const inner = shape === 'verto' ? 0.569 : shape === 'yarix' ? 0.486 : 0.436
+    const lens = (x: number, y: number, d: number): Point => [s * x, headY + y, nose + d]
+    body.quad(
+      lens(inner, -0.082, 0.016),
+      lens(0.873, -0.081, 0.016),
+      lens(0.836, tall ? 0.112 : 0.093, 0.022),
+      lens(inner - 0.02, 0.042, 0.018),
+      0x111923,
+    )
+    unit(0.734, 0.437, rear - 0.03, 0.194, 0.029, 0xb02b1a)
+    if (tall && s < 0)
+      body.beam(
+        [0.09, p.belt + p.kick + 0.019, rear + 0.03],
+        [s * 0.466, p.belt + p.kick + 0.087, rear + 0.108],
+        0.012,
+        black,
+      )
+    if (shape === 'hatch' || shape === 'volf' || shape === 'gt') {
+      ring(0.723, headY, nose + 0.031, shape === 'hatch' ? 0.124 : 0.082, ice, 3)
+      if (shape !== 'hatch') ring(0.557, headY, nose + 0.031, 0.063, ice, 3)
+    } else {
+      const x = s * (inner + 0.02),
+        u = s * 0.838,
+        f = nose + 0.055
+      body.quad(
+        [x, headY - 0.039, f],
+        [u, headY - 0.045, f],
+        [u, headY + (tall ? 0.118 : 0.064), f],
+        [x, headY + 0.026, f],
+        ice,
+        3,
+      )
+    }
+    unit(0.79, headY - 0.067, nose + 0.052, 0.115, 0.038, 0xff7711, signal)
+    if (shape !== 'yarix') {
+      unit(0.683, p.clearance + 0.156, nose + 0.035, 0.283, 0.139, black)
+      if (tall) ring(0.689, p.clearance + 0.155, nose + 0.065, 0.045, ice, 3)
+    }
+    if (s === 1) {
+      const y = headY + 0.016
+      const slim = shape === 'yarix' || shape === 'sport' || shape === 'verto'
+      const h = slim ? 0.061 : 0.102
+      const a = shape === 'verto' ? 0.462 : 0.39
+      body.quad(
+        [-a + 0.054, y - h, nose + 0.032],
+        [a - 0.054, y - h, nose + 0.032],
+        [a, y + h * 0.5, nose + 0.027],
+        [-a, y + h * 0.5, nose + 0.027],
+        black,
+      )
+      unit(0, y + h * 0.5, nose + 0.036, 2 * a, 0.014, metal, 8)
+      if (!slim) unit(0, y - h * 0.33, nose + 0.035, 2 * a - 0.073, 0.014, metal, 8)
+      ring(0, y, nose + 0.063, 0.063, metal, 8)
+      ring(0, p.plate + 0.154, rear - 0.037, 0.05, metal, 8)
+    }
+    if (!tall || s < 0) {
+      ring(tall ? 0.561 : 0.662, p.clearance + 0.081, rear - 0.06, tall ? 0.052 : 0.081, metal, 8)
+    }
+    const x = s * 0.66,
+      y0 = lampY - 0.627,
+      z0 = rear - 0.123
+    effects.quad(
+      [x - 0.86, y0, z0],
+      [x + 0.86, y0, z0],
+      [x + 0.86, y0 + 1.254, z0],
+      [x - 0.86, y0 + 1.254, z0],
+      0xff1209,
+      5,
+    )
+    for (let i = 0; i < 3; i++) {
+      const x = 0.83 * s,
+        z = rear - 0.195 - i * 0.63
+      effects.quad(
+        [x - 0.71, 0.012, z],
+        [x + 0.71, 0.012, z],
+        [x + 1.1, 1 + i * 0.14, z - 0.63],
+        [x - 1.1, 1 + i * 0.14, z - 0.63],
+        0x9ab9db,
+        6,
+      )
+    }
+    inside.box([s * 0.42, 0.766, -0.54], 0.55, 0.58, 0.181, 0x202535)
+    inside.box([s * 0.42, Math.min(1.089, p.height - 0.184), -0.54], 0.31, 0.268, 0.159, 0x161c27)
+    inside.box([s * 0.753, 0.565, 0], 0.073, 0.49, 1.6, 0x111825)
+    if (b.wing && !tall) {
+      const y = b.wing === 1 ? 1.115 : 1.228
+      body.beam([s * 0.52, p.boot, rear + 0.3], [s * 0.52, y, rear + 0.154], 0.048, black)
+      body.box([s * 0.497, y, rear + 0.125], 1.012, 0.038, 0.24, b.wing === 1 ? black : accent, 1)
+      body.box([s * 0.987, y, rear + 0.13], 0.031, 0.139, 0.325, accent, 1)
+    }
+  }
+  if (b.service) {
+    body.box([0, p.height + 0.09, -0.36], b.service === 'taxi' ? 0.48 : 1.156, 0.154, 0.211, 0xff9725, 3)
+    body.box([0, p.height + 0.035, -0.36], 1.21, 0.056, 0.251, black)
+  }
+  if (!far) {
+    body.box([0, p.plate, rear - 0.026], 0.612, 0.193, 0.045, black)
+    sign(labels, { x: 0, z: rear - 0.056, yaw: 0 }, p.plate, 0.514, 0, 0.141)
+    body.box([0, p.clearance + 0.116, rear + 0.058], 1.752, 0.139, 0.202, b.rear ? accent : black)
+    body.box([0, p.clearance + 0.198, nose + 0.016], 0.931, 0.227, 0.056, black)
+    body.box(
+      [0, p.clearance + 0.033, nose - 0.061],
+      1.78,
+      0.073,
+      b.front ? 0.393 : 0.238,
+      b.front ? accent : black,
+    )
+    if (b.hood === 2)
+      for (const s of [-1, 1])
+        for (let i = 0; i < 4; i++) {
+          const z = mix(p.screen, nose, 0.23 + i * 0.12)
+          body.box([s * 0.421, deck(z) + 0.031, z], 0.32, 0.029, 0.059, black)
+        }
+    if (tall && b.wing)
+      body.box([0, p.height - 0.02, p.sail - 0.081], 1.547, 0.072, b.wing === 1 ? 0.264 : 0.45, accent, 1)
+  }
+  body.quad(
+    [-0.81, p.clearance, rear],
+    [0.81, p.clearance, rear],
+    [0.81, p.clearance, nose],
+    [-0.81, p.clearance, nose],
+    black,
+  )
+  // Carry the corner return through the bumper, lamps and glass together.
+  // Leave the wheel openings fixed even on the short hatchbacks.
+  const wrap = (m: Batch) => {
+    for (let i = 0; i < m.pos.length; i += 3) {
+      const x = Math.abs(m.pos[i]),
+        y = m.pos[i + 1],
+        z = m.pos[i + 2]
+      const end = z > 0 ? nose : -rear
+      const lock = 1.34 + run
+      const t = clamp((Math.abs(z) - lock) / (end - lock))
+      if (!t) continue
+      const r = p.roundness * (z > 0 ? 0.81 : 0.56)
+      const offset =
+        r * (0.29 * x * x + 0.71 * x ** 4) +
+        0.047 * clamp((p.clearance + 0.18 - y) / 0.18) +
+        0.048 * clamp((y - (z > 0 ? p.nose : p.boot) + 0.164) / 0.16)
+      m.pos[i + 2] -= Math.sign(z) * Math.min(offset, (end - lock) * 0.79) * t
+    }
+  }
+  wrap(body)
+  body.refreshNormals()
+  if (!far) {
+    wrap(glass)
+    glass.refreshNormals()
+    wrap(labels)
+  }
+  return { body, glass, inside, labels, effects }
+}
+
+// A single baked mesh for the car park. Transform the simplified body once
+// into the street batch and leave the running lights off.
+export function parkedCar(batch: Batch, pose: Pose, id: number, paint: number) {
+  const shape = models[id].shape,
+    [sx, sz] = dimensions[shape]
+  const y = ground(pose.x, pose.z) + 0.122
+  const { body } = trafficShell(stock(id), true)
+  const mapped = (i: number) => pt(pose, y + body.pos[i + 1], sx * body.pos[i], sz * body.pos[i + 2])
+  const colors = [black, paint, 0x142231, 0xb3cad1, 0x961f27]
+  for (let i = 0; i < body.pos.length; i += 12) {
+    const mode = body.col[(i / 3) * 4 + 3]
+    batch.quad(mapped(i), mapped(i + 3), mapped(i + 6), mapped(i + 9), colors[mode])
+  }
+  const radius = wheelRadius(shape)
+  for (const s of [-1, 1])
+    for (const axle of [-1.34, 1.34]) {
+      const point = (j: number, r: number, w: number) =>
+        pt(
+          pose,
+          y + radius + Math.cos((j * Math.PI) / 6) * r,
+          s * (sx * 0.83 + w),
+          sz * axle + Math.sin((j * Math.PI) / 6) * r,
+        )
+      for (let i = 0; i < 12; i++) {
+        batch.quad(
+          point(i, radius, -0.117),
+          point(i + 1, radius, -0.117),
+          point(i + 1, radius, 0.132),
+          point(i, radius, 0.132),
+          black,
+        )
+        batch.quad(
+          point(i, radius, 0.132),
+          point(i + 1, radius, 0.132),
+          point(i + 1, radius * 0.7, 0.133),
+          point(i, radius * 0.7, 0.133),
+          black,
+        )
+      }
+      for (let i = 0; i < 6; i++)
+        batch.quad(
+          point(2 * i, radius * 0.7, 0.133),
+          point(2 * i + 1, radius * 0.7, 0.133),
+          point(2 * i + 2, radius * 0.7, 0.133),
+          point(0, 0, 0.134),
+          metal,
+        )
+    }
+}
