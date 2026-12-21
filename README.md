@@ -1,6 +1,6 @@
 # NIGHTSHIFT
 
-[Играть в браузере](https://fen417.github.io/project-nightshift/) · [Прогресс](PROGRESS.md) · [Дорожная карта](ROADMAP.md)
+[Играть в браузере](https://fen417.github.io/project-nightshift/) · [Прогресс](PROGRESS.md) · [Дорожная карта](ROADMAP.md) · [Продолжить разработку](HANDOFF.md)
 
 Ночные гонки в городе Лиора. Карьера, свободная езда, гараж и сетевые заезды. Оригинальный браузерный проект на TypeScript, Babylon.js и Rapier. Требуется WebGL 2.
 
