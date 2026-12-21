@@ -23,3 +23,17 @@ export class Weather {
     this.cloud += (c - this.cloud) * a
   }
 }
+
+// World-space water depth. Keep these harmonics in sync with the asphalt material.
+// The broad wet patches affect grip, tiny droplets only perturb reflections.
+export function waterDepth(x: number, z: number, wet: number) {
+  if (wet < 0.08) return 0
+  const basin =
+    0.48 +
+    0.19 * Math.sin(x * 0.74 + z * 0.21) +
+    0.16 * Math.cos(z * 0.57 - x * 0.11) +
+    0.12 * Math.sin(x * 1.92 + z * 1.31) +
+    0.05 * Math.sin(x * 3.2 - z * 0.92)
+  const q = Math.max(0, Math.min(1, (basin + 0.13 * wet - 0.73) / 0.14))
+  return wet * q * q * (3 - 2 * q)
+}

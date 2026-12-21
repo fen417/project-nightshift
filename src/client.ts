@@ -142,7 +142,10 @@ export class Link {
       c.gear = b.gear
       c.rpm = b.rpm
       c.speed = b.speed
-      c.spin += (b.speed * step) / 0.34
+      c.freeRoll(
+        b.speed * step,
+        clamp((angle(b.yaw - a.yaw) * 2.68) / (0.04 * Math.max(3, Math.abs(b.speed))), -0.55, 0.55),
+      )
       c.braking = b.brake
     }
     if (!s.run!.done) {

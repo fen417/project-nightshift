@@ -25,5 +25,6 @@ export function options() {
  </section>
  <section><h3>Клавиши</h3>${(Object.keys(names) as Key[]).map((k) => `<button class="line" data-act="bind.${k}">${names[k]} <kbd>${keyText(k)}</kbd></button>`).join('')}
  <button class="ghost wide-btn" data-act="defaults">Сброс настроек</button></section></div>
- <p>Геймпад　LS — руль　RT / LT — газ и тормоз　A — ручник　Y — камера　B — возврат　Start — пауза</p>`
+ <p>Геймпад　LS — руль　RT / LT — газ и тормоз　A — ручник　X — оглянуться　Y — камера　B — возврат　Start — пауза</p>
+ <p>В меню　Крестовина или левый стик — выбор　A — открыть　B — назад</p>`
 }

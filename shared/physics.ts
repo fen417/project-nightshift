@@ -1,4 +1,8 @@
 import R from '#rapier'
+import { waterDepth } from './weather'
+import { Tire, ackermann } from './vehicle/tire'
+import { Transmission } from './vehicle/transmission'
+import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
 import { angle, clamp, crossing, ground, offset, roads, surface, width, type Pose } from './roads'
 import { dimensions, tune, type Build, type Model } from './catalog'
 export const step = 1 / 100
@@ -57,18 +61,36 @@ export class Car implements Pose {
   speed = 0
   lateral = 0
   steering = 0
-  rpm = 900
-  gear = 1
-  spin = 0
+  readonly gearbox = new Transmission()
+  readonly tires = [new Tire(), new Tire(), new Tire(), new Tire()]
+  get rpm() {
+    return this.gearbox.rpm
+  }
+  set rpm(v: number) {
+    this.gearbox.rpm = v
+  }
+  get gear() {
+    return this.gearbox.gear
+  }
+  set gear(g: number) {
+    this.gearbox.gear = g
+  }
+  get abs() {
+    return this.tires.some((t) => t.abs)
+  }
+  get tcs() {
+    return this.tires.some((t) => t.tcs)
+  }
   slip = 0
   impact = 0
   braking = false
   accel = 0
   wheels = [0, 0, 0, 0]
   loads = [0, 0, 0, 0]
+  water = [0, 0, 0, 0]
   private pv = 0
   private rv = 0
-  private shift = 0
+  private axleSpeeds = [0, 0, 0, 0]
   private prevX = 0
   private prevZ = 0
   constructor(
@@ -109,133 +131,153 @@ export class Car implements Pose {
       this.prevX =
       this.prevZ =
       this.steering =
-      this.shift =
+      this.impact =
       this.slip =
       this.accel =
         0
-    this.gear = 1
-    this.rpm = 900
+    this.gearbox.reset()
+    this.braking = false
     this.wheels.fill(0)
+    this.loads.fill(0)
+    this.water.fill(0)
+    this.tires.forEach((t) => t.reset())
+    this.axleSpeeds.fill(0)
   }
-  private engine(speed: number, input: Input) {
-    const m = this.spec,
-      gears = m.gears
-    let g = this.gear
-    if (input.brake > 0.1 && this.speed < 0.25 && !input.gas) g = -1
-    if (input.gas && this.speed > -0.25 && g < 0) g = 1
-    const rpmAt = (i: number) => speed * 112 * (gears[i - 1] ?? 3.05)
-    if (g > 0 && this.shift <= 0) {
-      if (rpmAt(g) > 6900 && g < gears.length) g++
-      else if (g > 1 && rpmAt(g) < 3500) g--
+  // Replicated and ambient vehicles receive a trajectory from their owner.
+  freeRoll(distance: number, steer = this.steering) {
+    this.steering = steer
+    const [sx, sz] = dimensions[this.spec.shape]
+    for (let i = 0; i < 4; i++) {
+      const tire = this.tires[i]
+      tire.steer = i < 2 ? ackermann(steer, wheelSites[i][0] * sx, sz * 2.68) : 0
+      tire.speed = this.speed
+      tire.roll(distance)
     }
-    if (g !== this.gear) {
-      this.gear = g
-      this.shift = 0.16 - this.build.mods.gearbox * 0.025
-    }
-    this.shift = Math.max(0, this.shift - step)
-    const pedal = g < 0 ? input.brake : input.gas
-    const limit = g < 0 ? 13 : m.max / 3.6
-    this.rpm += (clamp(Math.max(900 + pedal * 1700, rpmAt(g)), 850, 7600) - this.rpm) * 0.14
-    const torque = m.nm * (0.98 - 0.3 * ((this.rpm - 4400) / 3500) ** 2)
-    const drive = Math.min(torque * (gears[g - 1] ?? 2) * 10.2, (m.hp * 700) / Math.max(speed, 1))
-    return (
-      drive *
-      pedal *
-      (g < 0 ? -0.7 : 1) *
-      (this.shift ? 0.18 : 1) *
-      clamp((limit - speed) / 3) *
-      (this.rpm < 7550 ? 1 : 0)
-    )
   }
   before(input: Input, wet: number) {
     const car = this.spec,
       kg = car.kg,
-      b = this.body,
-      v = b.linvel(),
+      b = this.body
+    const v = b.linvel(),
       w = b.angvel().y
     const sin = Math.sin(this.yaw),
-      cos = Math.cos(this.yaw),
-      speed = Math.abs(this.speed)
+      cos = Math.cos(this.yaw)
+    const speed = Math.abs(this.speed)
     const assist = this.mode === 'Arcade' ? 1 : this.mode === 'Balanced' ? 0.55 : 0
-    const target = input.steer * (0.56 / (1 + 0.0029 * speed ** 2) + 0.025)
+    const cfg = chassis[car.shape]
+    const [sx, sz] = dimensions[car.shape]
+    const wheelbase = 2.68 * sz,
+      offsetZ = (cfg.front - 0.5) * wheelbase
+    const target = input.steer * cfg.steering * (0.56 / (1 + 0.0029 * speed ** 2) + 0.025)
     this.steering += clamp(target - this.steering, -step * 1.85, step * 1.85)
-    const drive = this.engine(speed, input),
-      brake = this.gear > 0 ? input.brake : input.gas
+    let drivenSpeed = 0
+    for (let i = 0; i < 4; i++) {
+      const speed = (this.axleSpeeds[i] = this.tires[i].speed)
+      if (car.drive === 'AWD') drivenSpeed += speed * 0.25
+      else if ((car.drive === 'FWD') === i < 2) drivenSpeed += speed * 0.5
+    }
+    const drive = this.gearbox.torque(step, car, this.build.mods.gearbox, this.speed, drivenSpeed, input)
+    const brake = this.gear > 0 ? input.brake : input.gas
     this.braking = brake > 0.05 || input.hand
     this.prevX = v.x
     this.prevZ = v.z
-    const spring = car.spring * 1000,
-      damper = 2 * Math.sqrt((spring * kg) / 4) * 0.71
-    let heave = 0,
+    const spring = car.spring * 1000
+    const downforce = cfg.aero * speed * speed
+    const mu = car.grip * (1 - [0.245, 0.312, 0.168][this.build.compound] * wet) * (1 + 0.12 * assist)
+    const bodyY = b.translation().y
+    let heave = -downforce,
       pitchT = 0,
       rollT = 0,
       totalX = 0,
       totalZ = 0,
-      slip = 0
+      slip = 0,
+      gradeX = 0,
+      gradeZ = 0
+    const hillHold = speed < 0.48 && Math.abs(this.lateral) < 0.5 && (!drive || this.braking)
     for (let i = 0; i < 4; i++) {
       const [wx, wz] = wheelSites[i],
-        [sx, sz] = dimensions[car.shape],
         x = wx * sx,
         z = wz * sz,
-        front = i < 2,
-        p = offset(this, x, z)
+        arm = z - offsetZ
+      const front = i < 2
+      const p = offset(this, x, z)
       const h = surface(p.x, p.z) - this.y
-      this.wheels[i] = h
       const stroke = h - this.roll * x + this.pitch * z
+      const share = (front ? cfg.front : 1 - cfg.front) * 0.5
+      // Sample the broad slope separately from the small asphalt irregularities.
+      const gradientX = ground(p.x + 0.5, p.z) - ground(p.x - 0.5, p.z)
+      const gradientZ = ground(p.x, p.z + 0.5) - ground(p.x, p.z - 0.5)
       const vertical = v.y + this.rv * x - this.pv * z
-      const load = clamp((kg * 9.81) / 4 + spring * stroke - damper * vertical, 0, kg * 12)
-      this.loads[i] = load
+      const closing = gradientX * v.x + gradientZ * v.z - vertical
+      const load = (this.loads[i] = suspensionLoad(kg, spring, share, stroke, closing))
+      const droop = Math.min(0.155, (kg * 9.81 * share) / spring + 0.028)
+      this.wheels[i] = clamp(stroke, -droop, 0.145) + this.roll * x - this.pitch * z
       heave += load
-      pitchT -= load * z
+      pitchT -= load * arm
       rollT += load * x
-      if (load === 0) continue
-      const steer = front ? this.steering : 0,
-        c = Math.cos(steer),
+      if (!hillHold) {
+        gradeX -= gradientX * load
+        gradeZ -= gradientZ * load
+      }
+      const tire = this.tires[i]
+      const steer = (tire.steer = front ? ackermann(this.steering, x, wheelbase) : 0)
+      const c = Math.cos(steer),
         s = Math.sin(steer)
-      const vx = this.lateral + w * z,
-        vz = this.speed - w * x,
-        along = c * vz + s * vx,
+      const vx = this.lateral + w * arm,
+        vz = this.speed - w * x
+      const along = c * vz + s * vx,
         side = c * vx - s * vz
-      const diff = this.build.mods.diff,
-        powered = car.drive === 'AWD' ? 0.25 : (car.drive === 'FWD') === front ? 0.5 : 0
-      const mu = car.grip * (1 - [0.245, 0.312, 0.168][this.build.compound] * wet) * (1 + 0.12 * assist)
-      const grip = load * mu
-      const stopping = brake * car.brake * kg * (front ? 0.31 : 0.19) + (!front && input.hand ? kg * 4 : 0)
-      const fx = drive * powered - clamp(along * kg * 12, -stopping, stopping)
-      const fy = -Math.atan2(side, Math.max(4, Math.abs(along))) * load * (front ? 10 : 11 + diff)
-      const longitudinal = clamp(fx, -grip, grip)
-      const margin = grip * Math.sqrt(Math.max(0.09, 1 - 0.79 * (longitudinal / grip) ** 2))
-      const lateral = clamp(fy, -margin, margin) * (!front && input.hand ? 0.22 : 1)
-      slip = Math.max(slip, Math.abs(side) * 0.18, (Math.abs(fx - longitudinal) / kg) * 0.18)
-      const tx = lateral * c + longitudinal * s,
-        tz = longitudinal * c - lateral * s
+      const diff = this.build.mods.diff
+      const powered = splitTorque(car.drive, front, diff, this.axleSpeeds[i ^ 1] - this.axleSpeeds[i], drive)
+      const rearLock = !front && input.hand
+      const bias = clamp(cfg.front + 0.14, 0.59, 0.7)
+      const stopping = brake * car.brake * kg * (front ? bias : 1 - bias) * 0.5 + (rearLock ? kg * 5 : 0)
+      const reference = kg * 9.81 * share
+      const pool = (this.water[i] = waterDepth(p.x, p.z, wet))
+      const film = pool * clamp((Math.abs(along) - 9) / 29) * (this.build.compound === 2 ? 0.062 : 0.13)
+      const contactMu = mu * (1 - film) * clamp(1 - 0.067 * (load / reference - 1), 0.85, 1.08)
+      tire.solve(
+        step,
+        load,
+        contactMu,
+        along,
+        side,
+        powered,
+        stopping,
+        rearLock,
+        front ? 11.4 : 12.8 + diff,
+        assist,
+        cfg.inertia,
+      )
+      slip = Math.max(slip, tire.slip)
+      const tx = tire.fy * c + tire.fx * s,
+        tz = tire.fx * c - tire.fy * s
       totalX += tx
       totalZ += tz
       b.applyImpulseAtPoint(
         { x: (tx * cos + tz * sin) * step, y: 0, z: (tz * cos - tx * sin) * step },
-        { x: p.x, y: b.translation().y, z: p.z },
+        { x: p.x - sin * offsetZ, y: bodyY, z: p.z - cos * offsetZ },
         true,
       )
     }
-    const cg = 0.43 - this.build.height * 0.024
-    this.pv += ((pitchT - totalZ * cg) / (kg * 1.62)) * step
-    this.rv += ((rollT + totalX * cg) / (kg * 0.65)) * step
+    const cg = cfg.height - this.build.height * 0.024
+    this.pv += ((pitchT - totalZ * cg) / (kg * 1.62 * sz * sz)) * step
+    this.rv += ((rollT + totalX * cg) / (kg * 0.65 * sx * sx)) * step
     this.pitch = clamp(this.pitch + this.pv * step, -0.21, 0.21)
     this.roll = clamp(this.roll + this.rv * step, -0.17, 0.17)
-    const drag = car.drag * speed * speed + kg * (input.gas ? 0.105 : 0.39)
+    const drag = car.drag * speed * speed + kg * (drive ? 0.105 : 0.39)
     const resist = clamp(this.speed * 10, -1, 1) * drag
     const stabilize = input.hand ? 0 : clamp(this.lateral * 0.9, -4, 4) * kg * assist
     b.applyImpulse(
       {
-        x: (-resist * sin - stabilize * cos) * step,
+        x: (gradeX - resist * sin - stabilize * cos) * step,
         y: heave * step,
-        z: (-resist * cos + stabilize * sin) * step,
+        z: (gradeZ - resist * cos + stabilize * sin) * step,
       },
       true,
     )
     b.setAngularDamping(input.hand ? 0.7 : 1.35 + assist * 2)
     this.slip += (clamp(slip) - this.slip) * 0.12
-    this.spin += step * (this.speed / 0.35 + Math.sign(drive) * this.slip * input.gas * 14)
   }
   after() {
     const p = this.body.translation(),

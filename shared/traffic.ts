@@ -92,7 +92,7 @@ export class Traffic {
       c.x += (p.x - c.x) * rate
       c.z += (p.z - c.z) * rate
       c.y = ground(c.x, c.z)
-      c.spin += delta / 0.34
+      c.freeRoll(delta, clamp((angle(yaw - c.yaw) * 10) / Math.max(3, c.speed), -0.56, 0.56))
       c.body.setNextKinematicTranslation({ x: c.x, y: c.y + 0.59, z: c.z })
       c.body.setNextKinematicRotation(rotation(c.yaw))
     }

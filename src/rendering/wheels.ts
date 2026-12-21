@@ -285,8 +285,8 @@ export class WheelSet {
       hub.setEnabled(visible)
       if (!visible) continue
       hub.position.y = 0.34 + c.wheels[i]
-      hub.rotation.y = i < 2 ? c.steering : 0
-      this.wheels[i].rotation.x = c.spin
+      hub.rotation.y = c.tires[i].steer
+      this.wheels[i].rotation.x = c.tires[i].rotation
     }
   }
 }

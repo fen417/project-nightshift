@@ -1137,3 +1137,18 @@ input[type='checkbox'] {
 .camera-settings output {
   min-width: 3.28rem;
 }
+
+.pad #ui :is(input, button, select, summary):focus {
+  outline: 2px solid var(--a);
+  outline-offset: 2px;
+}
+.pad #ui button.primary:focus {
+  outline-color: white;
+}
+#assist {
+  position: absolute;
+  bottom: calc(100% + 0.85rem);
+  right: 0;
+  color: #ffcf6c;
+  font: 700 0.76rem var(--mono);
+}

@@ -9,6 +9,8 @@ import { events, type Event } from '../shared/race'
 import { Career } from './career'
 import { openVault, saveKey } from './profiles/vault'
 import { ProfileScreen, warning } from './ui/profiles'
+import { keyText } from './input'
+import { menuPad } from './ui/gamepad'
 import { board, mapFor } from './ui/career'
 import { Garage } from './ui/garage'
 import { options } from './ui/options'
@@ -176,7 +178,7 @@ function pause() {
   screen(
     `<div class="panel center"><h3>${lastEvent?.title ?? 'Свободная езда'}</h3><h2>Пауза</h2>
  <div class="actions">${btn('resume', 'Продолжить', true)}${btn('retry', 'Сначала')}${btn('home', 'В меню')}</div>
- <p>WASD / стрелки — управление, пробел — ручник, C — камера, Q — оглянуться, R — возврат на трассу</p></div>`,
+ <p>${keyText('gas')} / ${keyText('brake')} — газ и тормоз, ${keyText('left')} / ${keyText('right')} — руль, ${keyText('hand')} — ручник, ${keyText('camera')} — камера, ${keyText('look')} — оглянуться, ${keyText('reset')} — на трассу</p></div>`,
     true,
   )
 }
@@ -472,8 +474,18 @@ window.onblur = () => {
   game?.controls.clear()
   if (!game?.link) pause()
 }
+const closePad = menuPad(
+  ui,
+  () => (binding ? 'binding' : page),
+  () => {
+    if (page === 'profiles') profiles.back()
+    else if (page === 'garage' && garage.inspect) action('inspect')
+    else action(page === 'pause' ? 'resume' : page === 'radio' ? 'career' : 'home')
+  },
+)
 window.onpagehide = (e) => {
   if (!e.persisted) {
+    closePad()
     link?.leave()
     game?.dispose()
   }

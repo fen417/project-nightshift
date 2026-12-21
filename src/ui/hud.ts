@@ -83,7 +83,7 @@ export class HUD {
  <aside id="time"></aside>
  <button class="pause" data-act="pause" aria-label="Пауза">${icon('pause')}</button>
  <div class="radar"><canvas width="360" height="360" id="mini"></canvas></div>
- <div class="dial"><div id="rpm"></div><b id="gear"></b><strong id="speed"></strong> КМ/Ч<div id="wear"></div></div>
+ <div class="dial"><div id="assist"></div><div id="rpm"></div><b id="gear"></b><strong id="speed"></strong> КМ/Ч<div id="wear"></div></div>
  <section id="signal"></section><div id="advice"></div>
  <div id="keys"><kbd>${keyText('gas')}</kbd> Газ　<kbd>${keyText('brake')}</kbd> Тормоз　<kbd>${keyText('hand')}</kbd> Ручник　<kbd>${keyText('camera')}</kbd> Камера　<kbd>${keyText('reset')}</kbd> На трассу</div>
  <div class="touch">${['left', 'right', 'camera', 'reset', 'hand', 'brake', 'gas'].map((k, i) => `<button data-key="${k}">${['◀', '▶', 'C', 'R', '▥', '−', '+'][i]}</button>`).join('')}</div>
@@ -194,6 +194,7 @@ export class HUD {
     this.el('speed').textContent = String(Math.round(Math.abs(c.speed) * 3.6)).padStart(3, '0')
     this.el('gear').textContent = c.gear < 0 ? 'R' : String(c.gear)
     this.el('rpm').style.setProperty('--rpm', clamp(c.rpm / 7500) * 100 + '%')
+    this.el('assist').textContent = c.gearbox.limiter ? 'LIMIT' : c.abs ? 'ABS' : c.tcs ? 'TC' : ''
     this.el('wear').innerHTML =
       'КУЗОВ　' + (100 - Math.round(c.build.wear.reduce((a, b) => a + b) * 25)) + '%'
     if (settings.stats && v)

@@ -427,7 +427,13 @@ export class CarView {
   update(c: Car, interior: boolean, t: number, d: number, wet: number) {
     this.fx.setVector4(
       'spray',
-      new Vector4(+c.braking, clamp(Math.abs(c.speed) / 28) * (0.23 * wet + 0.32 * c.slip), 0, 0),
+      new Vector4(
+        +c.braking,
+        clamp(Math.abs(c.speed) / 28) *
+          (0.23 * wet + 0.32 * c.slip + 0.27 * Math.max(c.water[2], c.water[3])),
+        0,
+        0,
+      ),
     )
     this.root.position.set(c.x, c.y, c.z)
     this.root.rotation.y = c.yaw
@@ -448,7 +454,7 @@ export class CarView {
     this.wheels.forEach((w, i) => {
       w.setEnabled(detailed)
       w.position.y = 0.34 + c.wheels[i]
-      w.rotation.set(c.spin, i < 2 ? c.steering : 0, 0)
+      w.rotation.set(c.tires[i].rotation, c.tires[i].steer, 0)
     })
     this.steer.rotation.z = -c.steering * 2.8
     const blink = Math.sin(t * 9) > 0
