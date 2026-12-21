@@ -1,5 +1,5 @@
 import { Car, idle, step, worldForCity, type Assist, type Input } from './physics'
-import { ring, locate } from './roads'
+import { ring, locate, type Pose } from './roads'
 import { styles } from './challenges'
 import { stock, type Build } from './catalog'
 import { Run, events, districts, autopilot, type Event } from './race'
@@ -30,12 +30,13 @@ export class Session {
     weather: number,
     public event?: Event,
     free = false,
+    spawn?: Pose,
   ) {
     this.weather = new Weather(weather)
     const start = event?.start ?? 0
-    this.cars.push(new Car(this.world, build, (event?.route ?? ring).at(start), mode))
+    this.cars.push(new Car(this.world, build, spawn ?? (event?.route ?? ring).at(start), mode))
     if (free) {
-      this.traffic = new Traffic(this.world)
+      this.traffic = new Traffic(this.world, this.player)
       this.cars.push(...this.traffic.drivers.map((a) => a.c))
     }
     if (!event) return

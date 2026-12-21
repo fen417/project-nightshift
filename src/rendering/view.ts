@@ -21,7 +21,8 @@ import { Vector2 } from '@babylonjs/core/Maths/math.vector'
 import { dimensions } from '../../shared/catalog'
 import type { Car } from '../../shared/physics'
 import { green } from '../../shared/traffic'
-import { angle, clamp, distance, ground, offset, junctions, roads } from '../../shared/roads'
+import type { Guidance } from '../../shared/roadGraph'
+import { angle, clamp, distance, ground, offset, connections, type Pose } from '../../shared/roads'
 import type { Weather } from '../../shared/weather'
 import type { Run } from '../../shared/race'
 import { settings } from '../settings'
@@ -119,15 +120,16 @@ export class View {
     this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome)
     this.mirror = new MirrorTexture('wet asphalt', { width: 640, height: 360 }, scene, false)
     this.road.setTexture('reflection', this.mirror)
-    this.signals = junctions.flatMap((p, j) =>
-      [false, true].flatMap((main) => {
-        const road = j === 4 ? roads[main ? 1 : 2] : roads[main ? 0 : (j % 2) + 1]
-        const anchor = road.at(road.nearest(p).s)
+    this.signals = connections.flatMap((streets, j) =>
+      streets.flatMap(({ road, s: at, primary: main }) => {
+        const anchor = road.at(at)
+        const approaches = [-1, 1].filter((dir) => road.loop || (dir > 0 ? at > 1 : at < road.length - 1))
+        const shoulder = road.halfWidth + 0.22
         const pole = new Batch()
-        for (const s of [-1, 1]) {
-          const q = offset(anchor, 9.9 * s, -14 * s)
+        for (const s of approaches) {
+          const q = offset(anchor, shoulder * s, -15 * s)
           pole.box([q.x, ground(q.x, q.z) + 3, q.z], 0.14, 6, 0.14, 0x5a6576)
-          const r = offset(anchor, 6 * s, -14 * s)
+          const r = offset(anchor, (shoulder - 4.1) * s, -15 * s)
           pole.box(
             [(q.x + r.x) / 2, ground(q.x, q.z) + 6, (q.z + r.z) / 2],
             4.36,
@@ -142,8 +144,8 @@ export class View {
         pole.mesh('traffic signal', scene, this.city)
         return [false, true].map((on) => {
           const light = new Batch()
-          for (const s of [-1, 1]) {
-            const q = offset(anchor, 6 * s, -14 * s - 0.29 * s)
+          for (const s of approaches) {
+            const q = offset(anchor, (shoulder - 4.1) * s, -15.29 * s)
             light.box(
               [q.x, ground(q.x, q.z) + (on ? 5.13 : 5.68), q.z],
               0.42,
@@ -154,7 +156,7 @@ export class View {
               q.yaw,
             )
           }
-          return { j, main, on, mesh: light.mesh('lamp', scene, this.city) }
+          return { j, main, on, anchor, mesh: light.mesh('lamp', scene, this.city) }
         })
       }),
     )
@@ -332,10 +334,16 @@ export class View {
     this.rear.setCars(this.vehicles[0].root)
     this.snap(cars[0])
   }
+  project(p: Pose, height: number) {
+    const v = new Vector3(p.x, ground(p.x, p.z) + height, p.z)
+    const screen = Vector3.TransformCoordinates(v, this.scene.getTransformMatrix())
+    if (screen.z < 0 || screen.z >= 1 || Math.abs(screen.x) > 0.93 || Math.abs(screen.y) > 0.52) return
+    return { x: 50 + 50 * screen.x, y: 50 - 50 * screen.y }
+  }
   snap(car: Car) {
     this.rig.snap(car)
   }
-  render(dt: number, cars: Car[], w: Weather, run?: Run, garage = false, cityTime = 0) {
+  render(dt: number, cars: Car[], w: Weather, run?: Run, garage = false, cityTime = 0, guide?: Guidance) {
     const c = cars[0],
       cam = this.camera,
       idx = garage ? 4 : this.cameraIndex
@@ -348,7 +356,9 @@ export class View {
     }
     if (!garage)
       for (const l of this.signals)
-        l.mesh.setEnabled(l.on === (run || garage ? true : green(l.j, cityTime, l.main)))
+        l.mesh.setEnabled(
+          distance(c, l.anchor) < 148 && l.on === (run || garage ? true : green(l.j, cityTime, l.main)),
+        )
     const t = this.time,
       grade = settings.quality,
       aspect = innerWidth / innerHeight
@@ -414,10 +424,13 @@ export class View {
       if (rear) e.setTexture('backView', this.rear.texture)
     }
     this.arrows.forEach((a, i) => {
-      const s = run ? Math.floor(run.progress / 11) * 11 + 11 * (i + 1) : 0
-      a.setEnabled(!!run && s < run.event.length && settings.guide)
-      if (!run || !a.isEnabled()) return
-      const p = run.route.at(s + run.event.start)
+      const road = run?.route ?? guide?.path
+      const progress = run?.progress ?? guide?.progress ?? 0
+      const len = run?.event.length ?? guide?.path.length ?? 0
+      const s = Math.floor(progress / 11) * 11 + 11 * (i + 1)
+      a.setEnabled(!!road && s < len && settings.guide)
+      if (!road || !a.isEnabled()) return
+      const p = road.at(s + (run?.event.start ?? 0))
       const q = offset(p, 0, 1)
       a.position.set(p.x, ground(p.x, p.z) + 0.099, p.z)
       a.rotation.set(ground(p.x, p.z) - ground(q.x, q.z), p.yaw, 0)
@@ -431,6 +444,7 @@ export class View {
       mesh.position.set(p.x, ground(p.x, p.z), p.z)
       mesh.rotation.y = p.yaw
     }
+    this.engine._drawCalls.fetchNewFrame()
     this.scene.render()
     this.average += (dt * 1000 - this.average) * 0.03
     if (settings.adaptive && t - this.adapt > 2) {

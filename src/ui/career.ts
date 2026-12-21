@@ -41,7 +41,7 @@ export function board(c: Career, i: number) {
  <div class="line">Лучшее время <b>${record ? clock(record) : '—'}</b></div>
  ${c.p.scores[i] ? `<div class="line">Рекорд <b>${Math.floor(c.p.scores[i])} ${e.kind === 'trap' ? 'км/ч' : 'очк.'}</b></div>` : ''}
  <div class="extra ${got ? 'complete' : ''}"><div><b>${goal2.name}</b><span>${got ? icon('check') + ' Получено' : '+' + money(goal2.prize)}</span></div><p>${goal2.goal} · Только за победу</p></div>
- ${c.open(i) ? `<button class="primary wide-btn" data-act="run.${i}">${cleared ? 'Ещё заезд' : 'На старт'} ${icon('go')}</button>` : `<p class="locked">Нужны две победы в районе «${districts[i === 11 ? 3 : e.area - 1].name}»</p>`}
+ ${c.open(i) ? `<button class="primary wide-btn" data-act="run.${i}">${cleared ? 'Ещё заезд' : 'На старт'} ${icon('go')}</button><button class="icon pathfinder" data-act="gps.${i}">${icon('map')} Доехать до старта</button>` : `<p class="locked">Нужны две победы в районе «${districts[i === 11 ? 3 : e.area - 1].name}»</p>`}
  </section></div>
  ${c.p.badges.length ? `<div class="medals">${icon('cup')} ${c.p.badges.join('　/　')}</div>` : ''}`
 }

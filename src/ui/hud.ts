@@ -1,31 +1,48 @@
-import { ring, roads, clamp, angle } from '../../shared/roads'
+import { districts } from '../../shared/race'
+import type { Roam } from '../world/roam'
+import { places, tint } from '../world/venues'
+import { metres } from './cityMap'
+import { ring, roads, clamp, angle, areaOf, roadNames, distance } from '../../shared/roads'
 import { keyText } from '../input'
 import { settings } from '../settings'
 import type { Session } from '../../shared/session'
 import { clock, icon, pad } from './icons'
 import type { View } from '../rendering/view'
-export function drawMap(g: CanvasRenderingContext2D, session?: Session, start = 0, len = 0, path = ring) {
+const routes = new WeakMap<typeof ring, Path2D>()
+export function drawMap(
+  g: CanvasRenderingContext2D,
+  session?: Session,
+  start = 0,
+  len = 0,
+  path = ring,
+  roam?: Roam,
+) {
   const size = g.canvas.width,
     s = session?.player,
-    scale = s ? size / 275 : size / 785,
+    scale = s ? size / 275 : size / (len > 0 ? 820 : 1150),
     center = size / 2
   g.clearRect(0, 0, size, size)
   g.save()
   g.translate(center, s ? size * 0.65 : center)
   g.scale(scale, -scale)
   if (s) g.rotate(s.yaw)
-  g.translate(-(s?.x ?? 266), -(s?.z ?? 20))
+  g.translate(-(s?.x ?? (len > 0 ? 266 : 296)), -(s?.z ?? 20))
   g.lineJoin = 'round'
   g.lineCap = 'round'
   for (const road of roads) {
-    g.beginPath()
-    road.samples.forEach((p) => g.lineTo(p.x, p.z))
-    g.lineWidth = s ? 15 : 19
+    let line = routes.get(road)
+    if (!line) {
+      const strip = new Path2D()
+      road.samples.forEach((p) => strip.lineTo(p.x, p.z))
+      routes.set(road, strip)
+      line = strip
+    }
+    g.lineWidth = s ? road.halfWidth * 1.46 : 19
     g.strokeStyle = '#415770'
-    g.stroke()
-    g.lineWidth = s ? 11 : 13
+    g.stroke(line)
+    g.lineWidth = s ? road.halfWidth : 13
     g.strokeStyle = '#152433'
-    g.stroke()
+    g.stroke(line)
   }
   if (len > 0) {
     g.beginPath()
@@ -44,6 +61,18 @@ export function drawMap(g: CanvasRenderingContext2D, session?: Session, start = 
       g.fill()
     }
   }
+  if (roam && s)
+    for (const p of places) {
+      if ((p.kind === 'job' && roam.destination !== p) || distance(s, p.point) > 192 || !roam.available(p))
+        continue
+      g.beginPath()
+      g.arc(p.point.x, p.point.z, p === roam.destination ? 9 : 5, 0, Math.PI * 2)
+      g.fillStyle = tint[p.kind]
+      g.fill()
+      g.strokeStyle = '#061124'
+      g.lineWidth = 1.6
+      g.stroke()
+    }
   session?.cars.slice(1).forEach((p) => {
     if (!p.body.isEnabled()) return
     g.beginPath()
@@ -76,11 +105,13 @@ export class HUD {
     root: HTMLElement,
     session: Session,
     private reference?: number[],
+    private roam?: Roam,
   ) {
     root.innerHTML = `<div class="hud">
  <aside id="position"></aside><div id="split"></div>
  <section id="nav"></section>
  <aside id="time"></aside>
+ ${roam ? `<div id="route-beacon" hidden></div><button class="street-link" data-act="map">${icon('map')} Карта　${keyText('map')}</button><button class="street-prompt" data-act="use" hidden></button>` : ''}
  <button class="pause" data-act="pause" aria-label="Пауза">${icon('pause')}</button>
  <div class="radar"><canvas width="360" height="360" id="mini"></canvas></div>
  <div class="dial"><div id="assist"></div><div id="rpm"></div><b id="gear"></b><strong id="speed"></strong> КМ/Ч<div id="wear"></div></div>
@@ -90,6 +121,55 @@ export class HUD {
  <small id="stats"></small></div>`
     this.map = (this.el('mini') as HTMLCanvasElement).getContext('2d')!
     this.update(session)
+  }
+  locate(s: Session, v: View) {
+    const b = this.el('route-beacon')
+    const dest = this.roam?.destination
+    const d = dest ? distance(s.player, dest.point) : Infinity
+    const screen = dest && !this.roam?.pending && d < 116 ? v.project(dest.point, 2.25) : undefined
+    b.hidden = !screen
+    if (!screen || !dest) return
+    b.style.left = screen.x + '%'
+    b.style.top = screen.y + '%'
+    b.style.color = tint[this.roam?.delivery ? 'job' : dest.kind]
+    const info = metres(d)
+    if (b.textContent !== info) b.textContent = info
+  }
+  private street(s: Session, r: Roam) {
+    const car = s.player,
+      ri = r.road,
+      active = r.delivery
+    const where = districts[areaOf(ri, ri ? 0 : ring.nearest(car).s)].name
+    this.el('position').innerHTML = `${where.toUpperCase()}<b class="district">${roadNames[ri]}</b>`
+    if (active) this.el('time').innerHTML = `ДОСТАВКА<b>${clock(active.deadline - r.now)}</b>`
+    const route = r.gps.guide
+    let way = ''
+    if (route && r.destination) {
+      const at = route.path.at(route.progress + 21)
+      const bearing = angle(Math.atan2(at.x - car.x, at.z - car.z) - car.yaw)
+      const turn = route.turns.find((t) => t.s > route.progress + 3)
+      const gap = turn ? turn.s - route.progress : Infinity
+      const hint =
+        route.remaining < 14
+          ? 'ВЫ НА МЕСТЕ'
+          : Math.abs(bearing) > 2
+            ? 'РАЗВОРОТ'
+            : turn && gap < 125
+              ? (turn.dir > 0 ? '↱ ' : '↰ ') + metres(gap) + ' · ' + roadNames[turn.street]
+              : `<i style="transform:rotate(${bearing}rad)">↑</i> ${metres(route.remaining)}`
+      way = `<div class="way">${r.destination.label}</div><b class="turn">${hint}</b>`
+    }
+    if (this.el('nav').innerHTML !== way) this.el('nav').innerHTML = way
+    const btn = document.querySelector<HTMLButtonElement>('.street-prompt')!
+    btn.hidden = !r.pending
+    if (r.pending) {
+      const label = active
+        ? 'Передать груз'
+        : { race: 'На старт', shop: 'Гараж', station: 'Сервис', job: 'Взять заказ', pin: '' }[r.pending.kind]
+      const title = r.stopped ? `<strong>${keyText('use')}</strong> ${label}` : 'Замедлитесь до 12 км/ч'
+      const msg = title + ' · ' + r.pending.label
+      if (btn.innerHTML !== msg) btn.innerHTML = msg
+    }
   }
   update(session: Session, v?: View) {
     const r = session.run,
@@ -107,7 +187,8 @@ export class HUD {
       r?.event.kind === 'checkpoint' || e?.kind === 'time'
         ? `ОСТАЛОСЬ<b>${clock(Math.max(0, r!.limit - now))}</b>`
         : `ВРЕМЯ<b>${clock(now)}</b>`
-    let note = count ? String(count) : now < 0.9 ? 'СТАРТ' : ''
+    let note = count ? String(count) : r && now < 0.9 ? 'СТАРТ' : ''
+    if (this.roam) this.street(session, this.roam)
     if (r && e) {
       const p = r.route.at(e.start + r.next),
         a = angle(Math.atan2(p.x - c.x, p.z - c.z) - c.yaw)
@@ -208,12 +289,14 @@ export class HUD {
         v.engine._drawCalls.current +
         ' DC'
     if (now - this.prev > 0.045 || !now) {
+      const gps = this.roam?.gps.guide
       drawMap(
         this.map,
         session,
-        (e?.start ?? 0) + (r?.last ?? 0),
-        (e?.length ?? 0) - (r?.last ?? 0),
-        r?.route,
+        gps?.progress ?? (e?.start ?? 0) + (r?.last ?? 0),
+        gps?.remaining ?? (e?.length ?? 0) - (r?.last ?? 0),
+        gps?.path ?? r?.route,
+        this.roam,
       )
       this.prev = now
     }

@@ -9,6 +9,8 @@ import { HUD } from './ui/hud'
 import { tune, type Build } from '../shared/catalog'
 import { events, type Event } from '../shared/race'
 import type { Profile } from './career'
+import type { Pose } from '../shared/roads'
+import type { Roam } from './world/roam'
 export class Game {
   view: View
   controls = new Controls()
@@ -20,6 +22,7 @@ export class Game {
   previous = 0
   acc = 0
   muted = false
+  roam?: Roam
   private profile?: Profile
   private initialDistance = 0
   private previousModel = ''
@@ -29,6 +32,7 @@ export class Game {
     public complete: (s: Session) => void,
     public pause: () => void,
     public toast: (s: string) => void,
+    private command: (act: string) => void,
   ) {
     this.view = new View(canvas)
     this.view.engine.runRenderLoop(this.frame)
@@ -79,11 +83,19 @@ export class Game {
       })
     })
   }
-  start(build: Build, event?: Event, garage = false, profile?: Profile) {
+  start(build: Build, event?: Event, garage = false, profile?: Profile, roam?: Roam, spawn?: Pose) {
     this.stop()
     this.profile = profile
+    this.roam = roam
     this.initialDistance = profile?.distance ?? 0
-    const s = (this.session = new Session(build, settings.mode, settings.weather, event, !garage && !event))
+    const s = (this.session = new Session(
+      build,
+      settings.mode,
+      settings.weather,
+      event,
+      !garage && !event,
+      spawn,
+    ))
     this.canvas.hidden = false
     this.view.quality()
     this.view.resize()
@@ -94,7 +106,8 @@ export class Game {
       this.state = 'garage'
       return
     }
-    this.hud = new HUD(this.ui, s, event ? profile?.sections[events.indexOf(event)] : undefined)
+    this.roam?.update(s.player, 0)
+    this.hud = new HUD(this.ui, s, event ? profile?.sections[events.indexOf(event)] : undefined, this.roam)
     this.state = 'driving'
     if (!this.muted) this.sound()
     this.audio?.start()
@@ -112,7 +125,7 @@ export class Game {
   sound() {
     try {
       this.audio ??= new Sound()
-      this.audio.ctx.resume().catch(console.warn)
+      this.audio.resume()
     } catch {
       this.toast('Звук недоступен')
     }
@@ -141,6 +154,7 @@ export class Game {
     this.session?.dispose()
     this.session = undefined
     this.profile = undefined
+    this.roam = undefined
     this.audio?.silence()
     this.acc = 0
   }
@@ -155,6 +169,7 @@ export class Game {
       this.ui,
       this.session,
       this.session.event ? this.profile?.sections[events.indexOf(this.session.event)] : undefined,
+      this.roam,
     )
     this.state = 'driving'
     if (!this.muted) this.sound()
@@ -169,6 +184,7 @@ export class Game {
       this.link.pending = true
       return
     }
+    if (this.roam?.delivery) this.roam.cancel('Заказ прерван из-за возврата на дорогу')
     this.session?.reset()
     if (this.session) this.view.snap(this.session.player)
   }
@@ -182,8 +198,14 @@ export class Game {
     if (!garage) {
       const pad = this.controls.gamepad()
       if (pad) {
-        const actions = [() => this.camera(), () => this.reset(), () => this.pause()]
-        ;[3, 1, 9].forEach((j, i) => {
+        const actions = [
+          () => this.camera(),
+          () => this.reset(),
+          () => this.pause(),
+          () => this.command('map'),
+          () => this.command('use'),
+        ]
+        ;[3, 1, 9, 8, 5].forEach((j, i) => {
           const b = !!pad.buttons[j]?.pressed
           if (b && !this.controls.padActions[i]) actions[i]()
           this.controls.padActions[i] = b
@@ -201,6 +223,7 @@ export class Game {
         this.profile.distance = this.initialDistance + s.distance
         this.profile.topSpeed = Math.max(this.profile.topSpeed, Math.round(s.peak))
       }
+      this.roam?.update(s.player, s.time)
       this.view.look = this.controls.active('look')
       this.hud?.update(s, this.view)
       if (this.link) {
@@ -216,7 +239,8 @@ export class Game {
         return
       }
     }
-    this.view.render(dt, s.cars, s.weather, s.run, garage, s.time)
+    this.view.render(dt, s.cars, s.weather, s.run, garage, s.time, this.roam?.gps.guide)
+    if (!garage && this.roam) this.hud?.locate(s, this.view)
   }
   dispose() {
     this.stop()

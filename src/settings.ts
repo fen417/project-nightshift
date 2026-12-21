@@ -8,6 +8,8 @@ export const bindings = {
   reset: 'KeyR',
   camera: 'KeyC',
   look: 'KeyQ',
+  map: 'KeyM',
+  use: 'KeyE',
 }
 export type Key = keyof typeof bindings
 export const names: Record<Key, string> = {
@@ -19,6 +21,8 @@ export const names: Record<Key, string> = {
   reset: 'На трассу',
   camera: 'Камера',
   look: 'Оглянуться',
+  map: 'Карта города',
+  use: 'Действие в городе',
 }
 export const defaults = {
   quality: 2,

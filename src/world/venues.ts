@@ -1,0 +1,122 @@
+import { events, kinds } from '../../shared/race'
+import { entrance, facilities } from '../../shared/curbs'
+import { roads, type Pose } from '../../shared/roads'
+import { closest, type Address } from '../../shared/roadGraph'
+
+export type Category = 'race' | 'shop' | 'station' | 'job' | 'pin'
+export interface Place extends Address {
+  kind: Category
+  id: number
+  label: string
+  detail: string
+  point: Pose
+}
+export interface Contract {
+  name: string
+  cargo: string
+  route: number[]
+  time: number
+  pay: number
+  fragile?: boolean
+}
+// Stable numbers refer to service stops in shared/curbs.ts.
+export const contracts: Contract[] = [
+  {
+    name: 'Утренняя почта',
+    cargo: 'Забери плёнку в депо и отвези в мастерскую Мики.',
+    route: [4, 1],
+    time: 74,
+    pay: 1350,
+  },
+  {
+    name: 'До первой звезды',
+    cargo: 'Передай аккумулятор дежурной смене на спуске.',
+    route: [1, 9],
+    time: 84,
+    pay: 1800,
+  },
+  {
+    name: 'За облаками',
+    cargo: 'Вези лампу в противотуманный маяк без ударов.',
+    route: [6, 2],
+    time: 116,
+    pay: 2600,
+    fragile: true,
+  },
+  {
+    name: 'Ночной паром',
+    cargo: 'Сначала забери ключи на набережной. Потом успей на погрузку.',
+    route: [5, 3, 7],
+    time: 157,
+    pay: 3100,
+  },
+  {
+    name: 'Тихий двор',
+    cargo: 'Заедь за сменой механиков и довези их в Старый сад.',
+    route: [7, 0, 8],
+    time: 176,
+    pay: 3400,
+  },
+  {
+    name: 'Связь с портом',
+    cargo: 'Развези три блока связи. Не повреди аппаратуру.',
+    route: [8, 4, 5, 7],
+    time: 234,
+    pay: 4900,
+    fragile: true,
+  },
+]
+export const depots: Place[] = facilities.map((f, id) => ({
+  ...f,
+  kind: f.shop ? 'shop' : 'station',
+  id,
+  label: f.name,
+  detail: f.shop ? 'Гараж, тюнинг и ремонт' : 'АЗС · быстрый ремонт',
+  point: entrance(f.ri, f.s, f.side),
+}))
+export const starts: Place[] = events.map((e, id) => {
+  const point = (e.route ?? roads[0]).at(e.start)
+  return {
+    ...closest(point),
+    kind: 'race',
+    id,
+    label: e.title,
+    detail: kinds[e.kind] + ' · ' + Math.round(e.length) + ' м',
+    point,
+  }
+})
+export const stamp = (id: number) => 'delivery-' + id
+export const jobs: Place[] = contracts.map((contract, id) => ({
+  ...depots[contract.route[0]],
+  kind: 'job',
+  id,
+  label: contract.name,
+  detail: 'Заказ · ' + depots[contract.route[0]].label,
+}))
+export const places = [...starts, ...depots, ...jobs]
+export const pin = (p: Pose): Place => {
+  const a = closest(p)
+  return {
+    ...a,
+    point: roads[a.ri].at(a.s),
+    kind: 'pin',
+    id: 0,
+    label: 'Моя отметка',
+    detail: 'Точка на дороге',
+  }
+}
+export const category: { [K in Category]: string } = {
+  race: 'Гонки',
+  shop: 'Мастерские',
+  station: 'АЗС',
+  job: 'Заказы',
+  pin: 'Отметка',
+}
+export const tint: { [K in Category]: string } = {
+  race: '#42ffe0',
+  shop: '#91bbff',
+  station: '#fda361',
+  job: '#ffd771',
+  pin: '#fb78bc',
+}
+export const numberOf = (p: Place) => (p.kind === 'pin' ? -1 : places.indexOf(p))

@@ -84,8 +84,15 @@ export class Sound {
     this.traffic.gain.value = 0
     this.cue(47, 0.42, 0.67, 163, 'triangle', settings.engine)
   }
+  private disposing = false
+  private logAudio = (e: unknown) => {
+    if (!this.disposing && this.ctx.state !== 'closed') console.warn(e)
+  }
+  resume() {
+    if (!this.disposing && this.ctx.state !== 'closed') this.ctx.resume().catch(this.logAudio)
+  }
   silence() {
-    this.ctx.suspend().catch(console.warn)
+    if (!this.disposing && this.ctx.state !== 'closed') this.ctx.suspend().catch(this.logAudio)
   }
   update(c: Car, others: Car[], w: Weather, gas: number, cabin: boolean, countdown: number) {
     const smooth = (p: AudioParam, v: number, seconds = 0.048) =>
@@ -163,6 +170,8 @@ export class Sound {
     }
   }
   dispose() {
-    this.ctx.close().catch(console.warn)
+    if (this.disposing) return
+    this.disposing = true
+    if (this.ctx.state !== 'closed') this.ctx.close().catch(console.warn)
   }
 }

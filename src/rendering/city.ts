@@ -3,7 +3,8 @@ import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { Constants } from '@babylonjs/core/Engines/constants'
 import { Batch, pt, type Point } from './geometry'
-import { crossing, districtAt, ground, offset, random, roads, width, type Pose } from '../../shared/roads'
+import { curbs, edge, facilityAt, facilityModel } from '../../shared/curbs'
+import { crossing, areaOf, ground, offset, random, roads, type Pose } from '../../shared/roads'
 
 const ads = [
   'NIGHTSHIFT',
@@ -64,7 +65,7 @@ export function sign(b: Batch, p: Pose, y: number, w: number, id: number, h = w 
   )
 }
 const tints = [0x26cfff, 0xff933c, 0xa974ff, 0x28eed5]
-const pick = random(603)
+let pick = random(603)
 const lampColor = 0xffca85
 const base = (p: Pose) => ground(p.x, p.z)
 function glow(b: Batch, p: Pose, y: number, w: number, color: number) {
@@ -141,6 +142,7 @@ export function buildCity(
   lights: ShaderMaterial,
   sky: ShaderMaterial,
 ) {
+  pick = random(603)
   const terrain = new Batch(),
     horizon = new Batch(),
     floor = new Batch(),
@@ -163,68 +165,78 @@ export function buildCity(
   terrain.mesh('terrain', scene, city).freezeWorldMatrix()
   far.mesh('skyline', scene, city).freezeWorldMatrix()
   roads.forEach((road, ri) => {
+    const width = road.halfWidth
     const n = Math.ceil(road.length / 2)
     for (let i = 0; i < n; i++) {
       const a = (road.length * i) / n,
-        b = (road.length * (i + 1)) / n,
-        p = road.at(a)
-      const corner = (s: number, x: number): Point => {
+        b = (road.length * (i + 1)) / n
+      const p = road.at(a)
+      const sample = (s: number, k: number) => {
+        const x = k === 0 ? 0 : k === 3 ? edge(ri, s, 1) : k === -3 ? edge(ri, s, -1) : (width * k) / 3
         const q = road.at(s, x)
-        return pt(q, base(q) + ri * 0.014)
+        return pt(q, base(q) + ri * 0.0025)
       }
       const k = crossing(p) ? 1 : crossing(p, 4) ? 2 : 0
-      floor.quad(
-        corner(a, -width),
-        corner(a, width),
-        corner(b, width),
-        corner(b, -width),
-        0,
-        k,
-        2 * width,
-        (b - a) * (ri ? 1 : 2144 / road.length),
-        -width,
-        a * (ri ? 1 : 2144 / road.length),
-      )
+      // Six transverse slices conform to the height field on banked hills.
+      for (let band = -3; band < 3; band++) {
+        const u = (width * band) / 3
+        floor.quad(
+          sample(a, band),
+          sample(a, band + 1),
+          sample(b, band + 1),
+          sample(b, band),
+          Math.round(width * 10) << 16,
+          k,
+          width / 3,
+          b - a,
+          u,
+          a,
+        )
+      }
     }
     for (let chunk = 0; chunk < road.length; chunk += 128) {
       const geo = new Batch(),
         bloom = new Batch()
+      for (const { a, b, side, start } of curbs[ri]) {
+        if (start < chunk || start >= chunk + 128) continue
+        const A = (x: number, h: number) => pt(a, base(a) + h, x * side),
+          B = (x: number, h: number) => pt(b, base(b) + h, x * side)
+        const sidewalk = areaOf(ri, start) === 2 ? 2.4 : 5.8
+        if (!crossing(a, 2) && !crossing(b, 2))
+          geo.quad(A(0, 0.12), A(sidewalk, 0.12), B(sidewalk, 0.12), B(0, 0.12), 0x374155)
+        geo.quad(A(-0.05, -0.2), A(-0.05, 0.16), B(-0.05, 0.16), B(-0.05, -0.2), 0xa0abb7)
+        if (ri < 5 && !facilityAt(ri, start, side)) {
+          geo.beam(A(0.07, 0.53), B(0.07, 0.53), 0.13, 0x738397)
+          if (start % 4 === 0) geo.box(A(0.13, 0.32), 0.16, 0.69, 0.16, 0x475268)
+          if (start % 8 === 0)
+            geo.box(A(-0.051, 0.52), 0.056, 0.15, 0.39, side === 1 ? 0xff5533 : 0xffda66, 2, a.yaw)
+        }
+      }
       for (let i = chunk; i < Math.min(road.length, chunk + 128); i += 4) {
         const p = road.at(i),
-          area = ri ? 1 : districtAt(i),
+          area = areaOf(ri, i),
           tint = tints[area]
         const atJunction = crossing(p, 4)
         for (const side of [-1, 1]) {
-          const location = (x: number, y: number, z = 0) => pt(p, base(p) + y, side * x, z)
-          if (!atJunction) {
-            const a = road.at(i, width * side),
-              b = road.at(Math.min(road.length, i + 4), width * side)
-            const A = (x: number, h: number) => pt(a, base(a) + h, x * side),
-              B = (x: number, h: number) => pt(b, base(b) + h, x * side)
-            geo.quad(A(0, 0.12), A(5.7, 0.12), B(5.7, 0.12), B(0, 0.12), 0x374155)
-            geo.quad(A(-0.05, -0.24), A(-0.05, 0.14), B(-0.05, 0.14), B(-0.05, -0.24), 0x8d8e9c)
-            geo.beam(A(0.07, 0.53), B(0.07, 0.53), 0.13, 0x738397)
-            geo.box(A(0.13, 0.32), 0.16, 0.69, 0.16, 0x475268)
-            if (i % 8 === 0)
-              geo.box(A(-0.051, 0.52), 0.056, 0.15, 0.39, side === 1 ? 0xff5533 : 0xffda66, 2, p.yaw)
+          const location = (x: number, y: number, z = 0) => pt(p, base(p) + y, side * (x + width - 10.5), z)
+          if (atJunction) {
+            const a = road.at(i, width * side)
+            if (!crossing(a, 10)) geo.box(pt(a, base(a) + 0.135), 0.14, 0.24, 0.36, 0x80838e, 0, p.yaw)
           }
-          if (i % 32 === 0 && !atJunction) {
+          if (i % 32 === 0 && !atJunction && !facilityAt(ri, i, side)) {
             geo.box(location(11, 4.45), 0.17, 9, 0.17, 0x4e6278, 0, p.yaw)
             geo.beam(location(11, 8.58), location(8.7, 9.47), 0.14, 0x536278)
             geo.box(location(8.3, 9.46), 1.9, 0.19, 0.63, 0x555d6a, 0, p.yaw)
             geo.box(location(8.28, 9.33), 1.7, 0.16, 0.59, 0xffe6bd, 2, p.yaw)
-            glow(bloom, offset(p, side * 8.3), base(p) + 9.27, 10, lampColor)
+            glow(bloom, offset(p, side * (width - 2.2)), base(p) + 9.27, 10, lampColor)
           }
           if (i % 24 === 0) {
-            const q = offset(p, side * 29)
+            const q = offset(p, side * (width + 18.5))
             q.yaw += (side * Math.PI) / 2
             if (roads.some((r) => r !== road && r.nearest(q).d < 30)) continue
-            if (
-              (i === 216 && side < 0) ||
-              (i === 384 && side > 0) ||
-              (!ri && [576, 1200, 1728, 2064].includes(i) && side > 0)
-            ) {
-              service(geo, q, i === 384 || i === 1200 || i === 2064)
+            const stop = facilityAt(ri, i, side, 0.1)
+            if (stop) {
+              service(geo, facilityModel(ri, i, side), stop.shop)
             } else if (area === 2 && i % 96 < 60) {
               for (let j = 0; j < 4; j++) {
                 const center = offset(p, side * (15 + pick() * 7), j * 5)
@@ -251,8 +263,14 @@ export function buildCity(
               tower(geo, q, 19 + pick() * 4, area === 0 ? 32 + pick() * 83 : 12 + pick() * 25, 24, true, tint)
           }
           const curve = angleDifference(road.at(i + 14).yaw, p.yaw)
-          if (!atJunction && i % 12 === 0 && Math.abs(curve) > 0.112 && side * curve < 0) {
-            const q = offset(p, side * 10.88)
+          if (
+            !atJunction &&
+            i % 12 === 0 &&
+            !facilityAt(ri, i, side) &&
+            Math.abs(curve) > 0.112 &&
+            side * curve < 0
+          ) {
+            const q = offset(p, side * (width + 0.38))
             q.yaw += side * 0.5
             geo.box(location(10.88, 1.6), 0.1, 2.5, 0.1, 0x567684)
             sign(geo, q, base(p) + 2.18, 3.85, curve > 0 ? 2 : 3, 1.59)
@@ -283,15 +301,15 @@ export function buildCity(
         if (!ri && i >= 700 && i <= 828) {
           geo.box(pt(p, base(p) + 7.55), 32, 0.92, 5.4, 0x202338, 0, p.yaw)
           for (const direction of [-1, 1]) {
-            geo.box(pt(p, base(p) + 4, direction * 11.4), 1.5, 8, 5, 0x2b3348, 0, p.yaw)
+            if (!atJunction) geo.box(pt(p, base(p) + 4, direction * 11.4), 1.5, 8, 5, 0x2b3348, 0, p.yaw)
             if (i % 8 === 0) geo.box(pt(p, base(p) + 7, direction * 6), 4, 0.14, 0.59, 0xffaa51, 2, p.yaw)
           }
         }
-        if (!ri && [48, 352, 976, 1424, 1952].includes(i)) {
+        if (!ri && [40, 336, 940, 1440, 1940].includes(i)) {
           for (const side of [-1, 1]) geo.box(pt(p, base(p) + 4, side * 13), 2.35, 8, 8.2, 0x3b4259, 0, p.yaw)
           geo.box(pt(p, base(p) + 8.68), 105, 1.76, 11, 0x323447, 0, p.yaw)
           geo.box(pt(p, base(p) + 9.6), 104, 0.29, 11.3, tint, 2, p.yaw)
-          sign(geo, offset(p, 0, -5.55), base(p) + 8.1, 13, i === 48 ? 0 : 7)
+          sign(geo, offset(p, 0, -5.55), base(p) + 8.1, 13, i === 40 ? 0 : 7)
         }
       }
       if (geo.idx.length) near.push(geo.mesh('block', scene, city))

@@ -3,6 +3,8 @@ import { variants, features } from '../../shared/customization'
 import { events, Run } from '../../shared/race'
 import { clamp } from '../../shared/roads'
 
+import { contracts, depots, stamp } from '../world/venues'
+
 export const fresh = () => ({
   credits: 6500,
   rep: 0,
@@ -106,8 +108,8 @@ export function decodeProfile(data: unknown): Profile | null {
   p.distance = scalar(data.distance, 0, 0, 1e12)
   p.driftBest = integer(data.driftBest)
   p.topSpeed = integer(data.topSpeed, 0, 600)
-  p.discovered = list(data.discovered, 1024)
-  p.jobs = safeList(data.jobs)
+  p.discovered = list(data.discovered, depots.length - 1)
+  p.jobs = safeList(data.jobs).filter((k) => contracts.some((_, i) => k === stamp(i)))
   p.inbox = safeList(data.inbox)
   p.bonuses = list(data.bonuses, events.length - 1).filter((i) => p.wins.includes(i))
   if (object(data.scores)) {

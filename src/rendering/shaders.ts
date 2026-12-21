@@ -150,9 +150,10 @@ void main(){
  float rough=mix(.28+.61*patches,.16,pool)*(.42+wet*.58);
  float variation=grain*.25+noise(P.xz*18.)*.32+patches*.43;
  vec3 c=vec3(.045,.062,.084)*(.41+variation);
- float onRoad=1.-smoothstep(8.96,9.,x);
- float line=1.-smoothstep(.064,.096,abs(x-4.48));
- float white=max(line*(1.-step(3.8,mod(s,9.))),1.-smoothstep(.105,.135,abs(x-9.)));
+ float edge=C.r*25.5-1.14;
+ float onRoad=1.-smoothstep(edge-.04,edge,x);
+ float line=1.-smoothstep(.064,.096,abs(x-edge*.5));
+ float white=max(step(7.8,edge)*line*(1.-step(3.8,mod(s,9.))),1.-smoothstep(.105,.135,abs(x-edge)));
  float yellow=1.-smoothstep(.05,.08,abs(x-.14));
  float zebra=step(.58,fract(U.x*.74))*step(abs(fract(U.y/4.)-.5),.42);
  if(C.a>1.5){white=zebra;yellow=0.;}else if(C.a>.5){white=0.;yellow=0.;}

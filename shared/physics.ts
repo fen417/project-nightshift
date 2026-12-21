@@ -3,7 +3,8 @@ import { waterDepth } from './weather'
 import { Tire, ackermann } from './vehicle/tire'
 import { Transmission } from './vehicle/transmission'
 import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
-import { angle, clamp, crossing, ground, offset, roads, surface, width, type Pose } from './roads'
+import { curbs } from './curbs'
+import { angle, clamp, ground, offset, surface, type Pose } from './roads'
 import { dimensions, tune, type Build, type Model } from './catalog'
 export const step = 1 / 100
 export interface Input {
@@ -17,28 +18,22 @@ export const rotation = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w:
 export function worldForCity() {
   const world = new R.World({ x: 0, y: -9.81, z: 0 })
   world.timestep = step
-  for (const road of roads) {
-    const n = Math.ceil(road.length / 5)
-    for (let i = 0; i < n; i++)
-      for (const side of [-1, 1]) {
-        const a = road.at((road.length * i) / n, width * side),
-          b = road.at((road.length * (i + 1)) / n, width * side)
-        const x = (a.x + b.x) / 2,
-          z = (a.z + b.z) / 2
-        if (
-          roads.some((r) => r !== road && r.nearest({ x, z, yaw: 0 }).d < width + 1.14) &&
-          crossing({ x, z, yaw: 0 }, 15)
-        )
-          continue
-        world.createCollider(
-          R.ColliderDesc.cuboid(0.22, 2, Math.hypot(a.x - b.x, a.z - b.z) / 2 + 0.13)
-            .setTranslation(x, ground(x, z) + 0.7, z)
-            .setRotation(rotation(Math.atan2(b.x - a.x, b.z - a.z)))
-            .setFriction(0.02)
-            .setRestitution(0.12),
-        )
-      }
-  }
+  // One fixed trimesh keeps the number of broad-phase pairs independent of street length.
+  const vertices: number[] = [],
+    indices: number[] = []
+  for (const section of curbs)
+    for (const { a, b } of section) {
+      const start = vertices.length / 3
+      const y = ground(a.x, a.z),
+        h = ground(b.x, b.z)
+      vertices.push(a.x, y - 0.85, a.z, b.x, h - 0.85, b.z, b.x, h + 2.3, b.z, a.x, y + 2.3, a.z)
+      indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
+    }
+  world.createCollider(
+    R.ColliderDesc.trimesh(new Float32Array(vertices), new Uint32Array(indices))
+      .setFriction(0.02)
+      .setRestitution(0.12),
+  )
   return world
 }
 export const wheelSites = [

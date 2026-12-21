@@ -1,0 +1,407 @@
+.screen:has(.explorer) {
+  padding: 4.25vh var(--pad);
+  background: linear-gradient(115deg, #031021f7, #061525e3);
+}
+.explorer .title {
+  margin: 2.6vh 0;
+}
+.explorer .title span {
+  color: var(--a);
+  font-style: italic;
+  text-transform: uppercase;
+  font-weight: 850;
+  font-size: 1.24rem;
+}
+.atlas-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.86fr 1.2fr;
+  gap: 2.3vw;
+  align-items: start;
+}
+.street-list,
+.street-tabs,
+.street-scroll {
+  display: grid;
+  gap: 0.24rem;
+}
+.street-tabs {
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 0.5rem;
+}
+.street-tabs button {
+  font-size: 0.83rem;
+  font-weight: 800;
+  font-style: italic;
+  padding: 0.74rem 0.27rem;
+  border-bottom: 2px solid var(--line);
+}
+.street-tabs .chosen,
+.street-tabs button:hover {
+  color: var(--spot);
+  border-color: var(--spot);
+  background: #183045;
+}
+.street-scroll {
+  max-height: 51vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--spot) transparent;
+}
+.street-scroll button {
+  display: flex;
+  gap: 0.76rem;
+  align-items: center;
+  padding: 0.8rem 0.68rem;
+  color: #b9d0e2;
+  font-weight: 700;
+  text-align: left;
+  font-size: 0.87rem;
+  line-height: 1.26;
+  background: #182e4366;
+  border-left: 0.16rem solid transparent;
+}
+.street-scroll button.chosen,
+.street-scroll button:hover {
+  color: var(--spot);
+  background: #2644599c;
+  border-color: var(--spot);
+}
+.street-scroll small {
+  display: block;
+  color: var(--light);
+  text-transform: none;
+  font-size: 0.8rem;
+  font-weight: 500;
+  margin-top: 0.24rem;
+}
+.street-chart {
+  background:
+    repeating-linear-gradient(0deg, #93cdf509 0 1px, transparent 1px 27px),
+    repeating-linear-gradient(90deg, #93cdf509 0 1px, transparent 1px 27px), #040d1cb0;
+  position: relative;
+  width: min(100%, 67vh);
+  aspect-ratio: 1;
+  margin: auto;
+  box-shadow: inset 0 0 3rem #071322;
+  border: 1px solid var(--line);
+}
+.street-chart canvas {
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  display: block;
+}
+.street-chart .spot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: var(--spot);
+  background: #041626e8;
+  border: 1px solid var(--spot);
+  border-radius: 50%;
+  width: 1.85rem;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  font-size: 0.76rem;
+}
+.street-chart .disabled {
+  color: #c1c6cf;
+  border-color: #868e9bd1;
+}
+.street-chart .selected,
+.street-chart .spot:hover {
+  z-index: 1;
+  background: var(--spot);
+  color: #021524;
+  box-shadow:
+    0 0 0 0.36em #d8f7ff42,
+    0 0 2rem #b4ebff63;
+}
+.street-chart .north {
+  top: 1.5%;
+  right: 2%;
+}
+.street-chart small {
+  position: absolute;
+  bottom: -1.5rem;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--light);
+  font-size: 0.79rem;
+}
+.atlas-grid article {
+  padding: 0.3rem 1.1rem 1rem;
+  background: #0b1e31c9;
+  border-top: 3px solid var(--spot);
+}
+.atlas-grid article h2 {
+  font-size: 1.8rem;
+}
+.atlas-grid article h3,
+.waypoints {
+  color: var(--spot);
+}
+.atlas-grid article .primary {
+  margin-top: 1rem;
+}
+.atlas-grid article .map-help {
+  font-size: 0.82rem;
+  color: var(--light);
+}
+.street-link,
+.street-prompt {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  gap: 0.46rem;
+  align-items: center;
+  text-shadow: 0 0.1rem 0.2rem #000;
+  background: #0b1a2bba;
+  padding: 0.54rem 0.8rem;
+  border: 1px solid #bcd1e631;
+}
+.street-link {
+  left: var(--edge);
+  top: calc(5.7vh + 4.1rem);
+}
+.street-link:hover,
+.street-prompt:hover {
+  background: #135068;
+}
+.street-prompt {
+  bottom: 14vh;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.96rem;
+  font-weight: 800;
+  line-height: 1.15;
+  padding: 0.8rem 1rem;
+  max-width: 48vw;
+  border-left: 3px solid var(--a);
+}
+.hud .street-prompt:active {
+  transform: translateX(-50%) translateY(2px);
+}
+.street-prompt[hidden] {
+  display: none;
+}
+.street-prompt strong {
+  color: var(--a);
+}
+#nav .way {
+  max-width: 32vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#nav .turn {
+  font-size: 1rem;
+  padding: 0.23em 0.42em;
+  line-height: 1.2;
+}
+#nav .turn i {
+  font-size: 1.4em;
+}
+#position .district {
+  max-width: 29vw;
+  font-size: 1.55rem;
+}
+@media (max-width: 1040px) {
+  .explorer .atlas-grid {
+    grid-template-columns: 1fr 1.7fr;
+    gap: 1rem;
+  }
+  .street-list {
+    grid-row: span 2;
+  }
+  .street-scroll {
+    max-height: 75vh;
+  }
+  .atlas-grid article {
+    margin-top: 1.4rem;
+  }
+  .street-chart {
+    width: 100%;
+  }
+}
+@media (max-width: 680px) {
+  .screen:has(.explorer) {
+    padding-top: 1.32rem;
+  }
+  .explorer .title {
+    display: flex;
+    margin: 0.6rem 0;
+    gap: 0.62rem;
+  }
+  .explorer .title h2 {
+    font-size: 1.8rem;
+  }
+  .explorer .title span {
+    font-size: 0.8rem;
+  }
+  .explorer .bar {
+    gap: 0.55rem;
+    font-size: 0.75rem;
+  }
+  .explorer .bar span:last-child {
+    display: none;
+  }
+  .explorer .atlas-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .street-list {
+    width: 100%;
+  }
+  .street-tabs {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0;
+    margin: 0;
+  }
+  .street-tabs button {
+    font-size: 0.72rem;
+    padding: 0.5rem 0.18rem;
+  }
+  .street-scroll {
+    display: flex;
+    overflow-x: auto;
+    touch-action: pan-x;
+    gap: 0.32rem;
+    padding-bottom: 0.25rem;
+  }
+  .street-scroll button {
+    min-width: max-content;
+    font-size: 0.77rem;
+    padding: 0.56rem 0.54rem;
+    gap: 0.32rem;
+  }
+  .street-scroll small {
+    display: none;
+  }
+  .street-chart {
+    width: min(100%, 38vh);
+  }
+  .street-chart .spot {
+    width: 1.64rem;
+    font-size: 0.66rem;
+  }
+  .street-chart small {
+    font-size: 0.7rem;
+    bottom: -1.23rem;
+  }
+  .atlas-grid article {
+    width: 100%;
+    margin-top: 1.12rem;
+  }
+  .atlas-grid article h2 {
+    font-size: 1.25rem;
+  }
+  .atlas-grid article h3 {
+    margin: 0.35rem 0;
+  }
+  .atlas-grid article p {
+    font-size: 0.92rem;
+    margin: 0.4rem 0;
+  }
+  .atlas-grid article .line {
+    min-height: 2.1rem;
+  }
+  .atlas-grid article .wide-btn {
+    margin-top: 0.45rem;
+  }
+  .street-prompt {
+    bottom: 28vh;
+    padding: 0.5rem;
+    font-size: 0.75rem;
+    max-width: 78vw;
+    min-width: 40vw;
+    justify-content: center;
+  }
+  .street-link {
+    font-size: 0.7rem;
+    padding: 0.42rem 0.54rem;
+  }
+  #position .district {
+    font-size: 0.91rem;
+    max-width: 24vw;
+  }
+  #nav .turn {
+    font-size: 0.69rem;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .street-link {
+    top: calc(5.7vh + 2.75rem);
+    font-size: 0.68rem;
+    padding: 0.28rem;
+  }
+  #position .district {
+    font-size: 1rem;
+  }
+  .street-prompt {
+    bottom: 27vh;
+    padding: 0.44rem;
+    font-size: 0.78rem;
+  }
+}
+
+.pathfinder {
+  width: 100%;
+  justify-content: center;
+  gap: 0.62em;
+  margin-top: 0.9rem;
+  color: var(--light);
+  font-size: 0.81rem;
+}
+.pathfinder:hover {
+  color: var(--a);
+}
+.atlas-grid.on-job .street-list {
+  display: none;
+}
+.atlas-grid.on-job {
+  grid-template-columns: 1.6fr 1fr;
+}
+.street-scroll {
+  position: relative;
+}
+@media (min-width: 1041px) {
+  .screen:has(.board) {
+    padding-top: 4.4vh;
+    padding-bottom: 3.6vh;
+  }
+}
+
+#route-beacon {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -100%) skew(-7deg);
+  background: rgb(4 11 23 / 88%);
+  border-top: 2px solid currentColor;
+  border-radius: 2px;
+  font-weight: 800;
+  font-size: clamp(0.78rem, 1vw, 1rem);
+  padding: 0.25em 0.55em;
+  box-shadow: 0 3px 16px #0008;
+}
+#route-beacon::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  width: 13px;
+  height: 13px;
+  transform: translateX(-50%) rotate(45deg);
+  border: solid currentColor;
+  border-width: 0 4px 4px 0;
+  filter: drop-shadow(0 2px 4px #051425);
+}
+
+#ui:has(.street-prompt:not([hidden])) + #alert {
+  bottom: auto;
+  top: max(17vh, 5.7rem);
+  max-width: 78vw;
+  width: max-content;
+}

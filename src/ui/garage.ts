@@ -116,7 +116,7 @@ export class Garage {
     <p class="fine">Большее передаточное число усиливает тягу на колёсах. Настройка бесплатна. Покупка уровня ставит деталь сразу.</p>`
     )
   }
-  panel() {
+  panel(returning = false) {
     const b = this.draft,
       m = tune(b),
       p = this.c.p
@@ -129,7 +129,7 @@ export class Garage {
       this.tab === 'shop' ? this.collection(b) : this.tab === 'style' ? this.style(b) : this.upgrades(b)
     return `<div class="shop">
      <div class="shop-top">
-      <button class="icon" data-act="home">${icon('back')} Главное меню</button>
+      <button class="icon" data-act="${returning ? 'street' : 'home'}">${icon('back')} ${returning ? 'На дорогу' : 'Главное меню'}</button>
       <div class="shop-title"><h2>${m.name}</h2><em>${category[m.shape].toUpperCase()}　/　${m.drive}　/　${m.hp} Л. С.</em></div>
       <div class="tabs">${title('shop', 'Автосалон')}${title('style', 'Стиль')}${title('parts', 'Тюнинг')}</div>
      </div>

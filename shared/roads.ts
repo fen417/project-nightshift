@@ -14,7 +14,11 @@ export const offset = (p: Pose, right = 0, forward = 0): Pose => ({
 })
 export const distance = (a: Pose, b: Pose) => Math.hypot(a.x - b.x, a.z - b.z)
 export const ground = (x: number, z: number) =>
-  Math.sin(x * 0.016) * 1.5 + Math.sin(z * 0.012) * 1.9 + 9 * clamp((x - 415) / 170) ** 2
+  Math.sin(x * 0.016) * 1.5 +
+  Math.sin(z * 0.012) * 1.9 +
+  9 * clamp((x - 415) / 170) ** 2 +
+  17 * clamp((x - 590) / 190) ** 1.4 +
+  7 * clamp((z - 365) / 130) ** 1.25
 export const surface = (x: number, z: number) =>
   ground(x, z) + 0.009 * Math.sin(z * 1.7 + x) * Math.sin(x * 0.15) + 0.006 * Math.cos(z * 0.5 + x * 0.8)
 type XY = [number, number]
@@ -48,10 +52,13 @@ export class Road {
   samples: (Pose & { s: number })[] = []
   length = 0
   knots: number[] = []
+  private bounds: { from: number; to: number; left: number; right: number; lo: number; hi: number }[] = []
   constructor(
     ctrl: XY[],
     public loop = true,
     resolution = 48,
+    public halfWidth = width,
+    public speedLimit = 60,
   ) {
     const n = ctrl.length,
       get = (i: number) => ctrl[loop ? mod(i, n) : clamp(i, 0, n - 1)]
@@ -73,6 +80,20 @@ export class Road {
       }
     }
     add(...get(count))
+    for (let j = 0; j < this.samples.length - 1; j += 24) {
+      const to = Math.min(j + 24, this.samples.length - 1)
+      const part = this.samples.slice(j, to + 1)
+      const x = part.map((v) => v.x),
+        z = part.map((v) => v.z)
+      this.bounds.push({
+        from: j + 1,
+        to,
+        left: Math.min(...x),
+        right: Math.max(...x),
+        lo: Math.min(...z),
+        hi: Math.max(...z),
+      })
+    }
   }
   at(s: number, lane = 0): Pose {
     s = this.loop ? mod(s, this.length) : clamp(s, 0, this.length)
@@ -91,16 +112,21 @@ export class Road {
   nearest(p: Pose) {
     let ds = Infinity,
       s = 0
-    for (let i = 1; i < this.samples.length; i++) {
-      const a = this.samples[i - 1],
-        b = this.samples[i],
-        dx = b.x - a.x,
-        dz = b.z - a.z
-      const t = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz))
-      const d = (a.x + t * dx - p.x) ** 2 + (a.z + t * dz - p.z) ** 2
-      if (d < ds) {
-        ds = d
-        s = mix(a.s, b.s, t)
+    for (const span of this.bounds) {
+      const qx = Math.max(0, span.left - p.x, p.x - span.right),
+        qz = Math.max(0, span.lo - p.z, p.z - span.hi)
+      if (qx * qx + qz * qz >= ds) continue
+      for (let i = span.from; i <= span.to; i++) {
+        const a = this.samples[i - 1],
+          b = this.samples[i],
+          dx = b.x - a.x,
+          dz = b.z - a.z
+        const t = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz))
+        const d = (a.x + t * dx - p.x) ** 2 + (a.z + t * dz - p.z) ** 2
+        if (d < ds) {
+          ds = d
+          s = mix(a.s, b.s, t)
+        }
       }
     }
     const q = this.at(s)
@@ -130,7 +156,125 @@ export const roads = [
     ],
     false,
   ),
+  // Outer roads follow three different landscapes and rejoin the circuit.
+  new Road(
+    [
+      [320, 335],
+      [349, 432],
+      [460, 514],
+      [583, 497],
+      [698, 411],
+      [728, 334],
+      [669, 269],
+      [653, 203],
+      [777, 151],
+      [787, 53],
+      [690, 44],
+      [567, 90],
+    ],
+    false,
+    36,
+    11.6,
+    90,
+  ),
+  new Road(
+    [
+      [465, -270],
+      [488, -401],
+      [389, -492],
+      [255, -500],
+      [86, -493],
+      [-48, -411],
+      [5, -255],
+    ],
+    false,
+    36,
+    12.2,
+    110,
+  ),
+  new Road(
+    [
+      [-12, -158],
+      [-113, -164],
+      [-186, -89],
+      [-195, 23],
+      [-157, 171],
+      [-86, 246],
+      [16, 235],
+    ],
+    false,
+    36,
+    7.4,
+    50,
+  ),
+  new Road(
+    [
+      [-186, -89],
+      [-115, -65],
+      [-46, -79],
+      [0, -85],
+    ],
+    false,
+    32,
+    6.9,
+    40,
+  ),
+  new Road(
+    [
+      [583, 497],
+      [534, 435],
+      [487, 362],
+      [495, 272],
+    ],
+    false,
+    32,
+    7.6,
+    60,
+  ),
+  new Road(
+    [
+      [255, -500],
+      [227, -432],
+      [238, -347],
+      [245, -245],
+    ],
+    false,
+    32,
+    8.8,
+    70,
+  ),
+  new Road(
+    [
+      [0, -85],
+      [102, -108],
+      [210, -85],
+      [298, -68],
+    ],
+    false,
+    36,
+    7.1,
+    50,
+  ),
 ]
+export const roadNames = [
+  'Кольцо Лиоры',
+  'Северный проспект',
+  'Меридиан',
+  'Серпантин маяков',
+  'Обходной порт',
+  'Старый сад',
+  'Рыночная',
+  'Звёздный спуск',
+  'Таможенная',
+  'Курьерская',
+]
+export function areaOf(road: number, s: number) {
+  if (!road) return districtAt(s)
+  if (road === 1 || road === 2) return 1
+  if (road === 3 || road === 7) return 2
+  if (road === 4 || road === 8) return 3
+  return 0
+}
 /** Return a free drive recovery pose on the closest road in the driver's direction. */
 export function locate(p: Pose): Pose {
   const options = roads.map((road) => ({ road, ...road.nearest(p) })).sort((a, b) => a.d - b.d)
@@ -138,7 +282,41 @@ export function locate(p: Pose): Pose {
   if (Math.cos(q.yaw - p.yaw) < 0) q.yaw = angle(q.yaw + Math.PI)
   return q
 }
-export const junctions = [1, 4, 10, 15].map((i) => ring.at(ring.knots[i])).concat([{ x: 237, z: 98, yaw: 0 }])
+// [road owning the node, knot index, crossing street, ...additional streets].
+export const junctionDefs = [
+  [0, 1, 1],
+  [0, 4, 2],
+  [0, 10, 1],
+  [0, 15, 2, 8],
+  [2, 2, 1],
+  [0, 5, 3],
+  [0, 9, 3],
+  [0, 13, 4],
+  [0, 18, 4],
+  [0, 19, 5],
+  [0, 2, 5],
+  [5, 2, 6],
+  [0, 20, 6, 9],
+  [3, 3, 7],
+  [0, 7, 7],
+  [4, 3, 8],
+  [2, 3, 9],
+]
+export const junctions = junctionDefs.map(([r, k, second]) => {
+  let p = roads[r].at(roads[r].knots[k])
+  if (r === 2 && second === 1) {
+    // Find the shared centre of the two interior boulevards.
+    for (let j = 0; j < 9; j++) for (const road of [roads[second], roads[r]]) p = road.at(road.nearest(p).s)
+  }
+  return p
+})
+export const connections = junctionDefs.map(([main, , ...others], node) =>
+  [main, ...others].map((ri, i) => {
+    const road = roads[ri],
+      s = road.nearest(junctions[node]).s
+    return { node, ri, road, s, primary: i === 0 }
+  }),
+)
 export const crossing = (p: Pose, pad = 0) => junctions.some((j) => distance(p, j) < 17 + pad)
 export function districtAt(s: number) {
   return Math.floor((mod(s + 35, ring.length) / ring.length) * 4)

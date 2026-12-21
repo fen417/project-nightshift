@@ -12,6 +12,10 @@ import { ProfileScreen, warning } from './ui/profiles'
 import { keyText } from './input'
 import { menuPad } from './ui/gamepad'
 import { board, mapFor } from './ui/career'
+import { StreetUI } from './ui/street'
+import { Roam } from './world/roam'
+import { starts, type Place } from './world/venues'
+import type { Pose } from '../shared/roads'
 import { Garage } from './ui/garage'
 import { options } from './ui/options'
 import { defaults, type Key, settings, write } from './settings'
@@ -37,6 +41,14 @@ function toast(s: string) {
 }
 const vault = openVault()
 const career = new Career(vault.profile)
+const street = new StreetUI(
+  screen,
+  toast,
+  (id) => {
+    page = id
+  },
+  action,
+)
 const profiles = new ProfileScreen(
   vault,
   screen,
@@ -70,7 +82,7 @@ function config() {
 }
 function showGarage(reset = false) {
   const old = ui.querySelector('.shop-body')?.scrollTop || 0
-  ui.innerHTML = garage.panel()
+  ui.innerHTML = garage.panel(!!street.exit)
   const body = ui.querySelector('.shop-body')
   if (body && !reset) body.scrollTop = old
   game!.view.inspect(garage.inspect)
@@ -120,7 +132,8 @@ function home() {
   attempt++
   link?.leave()
   link = undefined
-  if (['drive', 'pause', 'result', 'career'].includes(page)) save()
+  street.exit = undefined
+  if (['drive', 'pause', 'result', 'career', 'map', 'stop'].includes(page)) save()
   if (page === 'profiles') profiles.close()
   game?.stop()
   page = 'home'
@@ -177,24 +190,27 @@ function pause() {
   page = 'pause'
   screen(
     `<div class="panel center"><h3>${lastEvent?.title ?? 'Свободная езда'}</h3><h2>Пауза</h2>
- <div class="actions">${btn('resume', 'Продолжить', true)}${btn('retry', 'Сначала')}${btn('home', 'В меню')}</div>
+ <div class="actions">${btn('resume', 'Продолжить', true)}${!lastEvent ? btn('map', 'Карта города') : ''}${btn('retry', 'Сначала')}${btn('home', 'В меню')}</div>
  <p>${keyText('gas')} / ${keyText('brake')} — газ и тормоз, ${keyText('left')} / ${keyText('right')} — руль, ${keyText('hand')} — ручник, ${keyText('camera')} — камера, ${keyText('look')} — оглянуться, ${keyText('reset')} — на трассу</p></div>`,
     true,
   )
 }
-async function play(event?: Event, garage = false) {
+async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place) {
   if (page === 'loading') return
+  if (game?.roam) save()
   lastEvent = event
   page = 'loading'
   ui.innerHTML = '<div class="loading">ЗАГРУЗКА　//　ЛИОРА</div>'
   try {
     if (!game) {
       const { Game } = await import('./game')
-      game = new Game(ui, canvas, finish, pause, toast)
+      game = new Game(ui, canvas, finish, pause, toast, action)
     }
     if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
     game.muted = muted
-    game.start(career.build, event, garage, garage ? undefined : career.p)
+    const roam = !event && !garage ? new Roam(career, toast, save) : undefined
+    if (dest) roam?.set(dest)
+    game.start(career.build, event, garage, garage ? undefined : career.p, roam, spawn)
     back.hidden = true
     page = garage ? 'garage' : 'drive'
     if (garage) showGarage()
@@ -225,7 +241,7 @@ async function connect(create: boolean) {
     const [{ Link }, { Game }] = await Promise.all([import('./client'), import('./game')])
     if (page !== 'joining' || attempt !== ticket) return
     if (!game) {
-      game = new Game(ui, canvas, finish, pause, toast)
+      game = new Game(ui, canvas, finish, pause, toast, action)
     }
     if (page !== 'joining' || attempt !== ticket) return
     if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
@@ -271,6 +287,17 @@ async function connect(create: boolean) {
 }
 function action(act: string) {
   const [code, arg] = act.split('.')
+  if (game?.roam && street.act(page, game, code, arg)) return
+  if (code === 'gps' && page === 'career' && starts[+arg] && career.open(+arg)) {
+    void play(undefined, false, undefined, starts[+arg])
+    return
+  }
+  if (page === 'garage' && code === 'street' && street.exit) {
+    const p = street.exit
+    street.exit = undefined
+    void play(undefined, false, p)
+    return
+  }
   if (code === 'profile' && page === 'profiles') {
     profiles.act(arg)
     return
@@ -433,8 +460,15 @@ window.onkeydown = (e) => {
     if (k === 'Enter' && e.target instanceof HTMLInputElement) profiles.act('confirm')
     return
   }
+  if ((page === 'map' || page === 'stop') && (k === 'Escape' || k === settings.keys.map)) {
+    e.preventDefault()
+    if (!e.repeat) action('resume')
+    return
+  }
   if (page === 'drive' && game) {
     if (k === 'Escape') pause()
+    else if (!e.repeat && game.roam && k === settings.keys.map) action('map')
+    else if (!e.repeat && game.roam && k === settings.keys.use) action('use')
     else if (!e.repeat && k === settings.keys.camera) game.camera()
     else if (!e.repeat && k === settings.keys.reset) game.reset()
     else game.controls.keys.add(k)
@@ -458,7 +492,15 @@ window.onkeydown = (e) => {
     }
   }
   if (k === 'Escape') {
-    action(page === 'pause' ? 'resume' : page === 'radio' ? 'career' : 'home')
+    action(
+      ['map', 'stop', 'pause'].includes(page)
+        ? 'resume'
+        : page === 'radio'
+          ? 'career'
+          : page === 'garage' && street.exit
+            ? 'street'
+            : 'home',
+    )
     return
   }
   if (page === 'home' && ['ArrowUp', 'ArrowDown', 'Enter'].includes(k)) {
@@ -480,7 +522,16 @@ const closePad = menuPad(
   () => {
     if (page === 'profiles') profiles.back()
     else if (page === 'garage' && garage.inspect) action('inspect')
-    else action(page === 'pause' ? 'resume' : page === 'radio' ? 'career' : 'home')
+    else
+      action(
+        ['map', 'stop', 'pause'].includes(page)
+          ? 'resume'
+          : page === 'radio'
+            ? 'career'
+            : page === 'garage' && street.exit
+              ? 'street'
+              : 'home',
+      )
   },
 )
 window.onpagehide = (e) => {
