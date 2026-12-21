@@ -1098,3 +1098,23 @@ input[type='checkbox'] {
     font-size: 0.8rem;
   }
 }
+.invite {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 1rem 0 2rem;
+  flex-wrap: wrap;
+}
+.invite code {
+  font: 500 clamp(20px, 2vw, 34px) var(--mono);
+  user-select: text;
+  text-transform: none;
+  letter-spacing: 0.1em;
+  color: var(--a);
+}
+.invite button {
+  font-size: 0.8rem;
+}
+.network h3 {
+  line-height: 1.48;
+}

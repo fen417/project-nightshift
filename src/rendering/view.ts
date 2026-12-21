@@ -312,6 +312,10 @@ export class View {
     this.vehicles.forEach((v, i) => {
       const other = cars[i],
         d = distance(c, other)
+      if (!other.body.isEnabled()) {
+        v.root.setEnabled(false)
+        return
+      }
       v.root.setEnabled(d < 152)
       if (d < 152) v.update(other, !i && idx === 1, t, d, w.wet)
       if (!i && idx === 1) v.instruments?.update(c, t, run)

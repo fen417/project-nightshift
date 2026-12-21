@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 const packages = [
   '@babylonjs/core',
-  '@dimforge/rapier3d-compat',
+  '@dimforge/rapier3d',
   '@fontsource/oswald',
   '@fontsource-variable/exo-2',
   '@fontsource/ibm-plex-mono',
@@ -15,6 +15,13 @@ const packages = [
   'set-cookie-parser',
   'msgpackr',
   'tslib',
+  'vite-plugin-wasm',
+  'peerjs',
+  'peerjs-js-binarypack',
+  '@msgpack/msgpack',
+  'eventemitter3',
+  'webrtc-adapter',
+  'sdp',
 ]
 const text = packages.map((name) => {
   const dir = 'node_modules/' + name + '/'

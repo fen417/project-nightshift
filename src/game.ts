@@ -1,5 +1,4 @@
 import type { Link } from './client'
-import R from '@dimforge/rapier3d-compat'
 import { View, cameraNames } from './rendering/view'
 import { Session } from '../shared/session'
 import { step } from '../shared/physics'
@@ -46,9 +45,6 @@ export class Game {
       if (this.state === 'garage')
         this.view.zoom = Math.max(4.6, Math.min(9, this.view.zoom + e.deltaY * 0.006))
     }
-  }
-  static async init() {
-    await R.init()
   }
   start(build: Build, event?: Event, garage = false) {
     this.stop()

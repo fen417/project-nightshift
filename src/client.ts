@@ -1,5 +1,7 @@
-import { Client, type Room } from '@colyseus/sdk'
 import { type Command, type Result, type Lobby, type Snapshot, type State } from '../shared/network'
+import type { Notice } from '../shared/host'
+import type { Transport, Request } from './multiplayer/transport'
+import { validFrame, validLobby, validPodium } from './multiplayer/validation'
 import { Session } from '../shared/session'
 import { angle, clamp, ground, mix } from '../shared/roads'
 import { type Input, rotation, step } from '../shared/physics'
@@ -7,11 +9,12 @@ import { type Input, rotation, step } from '../shared/physics'
 export interface Callbacks {
   grid: (roomId: string, l: Lobby, self: string) => void
   start: (s: Session) => void
-  finish: (result: Result[], id: string) => void
-  disconnected: () => void
+  finish: (rows: Result[], self: string) => void
+  disconnected: (reason?: string) => void
 }
+const rotateSeat = <T>(a: T[], seat: number) => a.unshift(a.splice(seat, 1)[0])
 export class Link {
-  room?: Room
+  private connection?: Transport
   s?: Session
   self = ''
   seq = 0
@@ -23,35 +26,55 @@ export class Link {
   previous?: Snapshot
   received = 0
   order: string[] = []
-  async connect(endpoint: string, code: string, model: number, event: number, actions: Callbacks) {
-    const url = new URL(endpoint)
-    if (!['ws:', 'wss:'].includes(url.protocol) || url.username || url.password)
-      throw Error('Invalid WebSocket address')
-    const client = new Client(endpoint)
-    const room = (this.room = code
-      ? await client.joinById(code, { model })
-      : await client.create('street', { model, event }))
+  private watchdog = 0
+  private mode: 'direct' | 'server' = 'server'
+  get direct() {
+    return this.mode === 'direct'
+  }
+  constructor(private callbacks: Callbacks) {}
+  async connect(request: Request) {
+    this.mode = request.server ? 'server' : 'direct'
+    const { open } = this.direct
+      ? await import('./multiplayer/direct')
+      : await import('./multiplayer/colyseus')
+    if (this.closed) return
+    const transport = await open(request, this)
     if (this.closed) {
-      await room.leave()
+      transport.close()
       return
     }
-    this.self = room.sessionId
-    room.onMessage('grid', (l: Lobby) => {
-      if (!this.closed) actions.grid(room.roomId, l, this.self)
-    })
-    room.onMessage('start', (l: Lobby) => {
-      if (this.closed) return
+    this.connection = transport
+  }
+  ready() {
+    this.connection?.ready()
+  }
+  disconnected(reason?: string) {
+    if (this.closed) return
+    this.leave()
+    this.callbacks.disconnected(reason)
+  }
+  receive(room: string, self: string, notice: Notice) {
+    if (this.closed) return
+    this.self = self
+    if (notice.type === 'grid') {
+      if (!this.s && validLobby(notice.body, self)) this.callbacks.grid(room, notice.body, self)
+    } else if (notice.type === 'start') {
+      const l = notice.body
+      if (this.s || !validLobby(l, self) || l.racers.length < 2) return
       this.order = l.racers.map((d) => d.id)
-      const i = this.order.indexOf(this.self)
+      const i = this.order.indexOf(self)
       const s = (this.s = Session.grid(l.event, l.racers))
-      for (const arr of [s.cars, s.runs, this.order]) {
-        const first = arr.splice(i, 1)[0]
-        ;(arr as unknown[]).unshift(first)
-      }
-      actions.start(s)
-    })
-    room.onMessage('frame', (f: Snapshot) => {
-      if (!this.s || this.closed) return
+      rotateSeat(s.cars, i)
+      rotateSeat(s.runs, i)
+      rotateSeat(this.order, i)
+      this.received = performance.now()
+      this.watchdog = window.setInterval(() => {
+        if (performance.now() - this.received > 12000) this.disconnected('Нет данных гонки больше 12 секунд')
+      }, 1500)
+      this.callbacks.start(s)
+    } else if (notice.type === 'frame') {
+      const f = notice.body
+      if (!this.s || !validFrame(f, this.order, this.s.run!.gates.length) || f.clock < this.s.time) return
       this.received = performance.now()
       this.previous = this.latest
       this.latest = f
@@ -69,20 +92,10 @@ export class Link {
         r.failed = a.failed
         if (!i) this.reconcile(a)
       }
-    })
-    room.onMessage('end', (results: Result[]) => {
-      if (this.closed) return
-      this.closed = true
-      actions.finish(results, this.self)
-      void room.leave()
-    })
-    room.onLeave(() => {
-      if (!this.closed) {
-        this.closed = true
-        actions.disconnected()
-      }
-    })
-    room.send('list')
+    } else if (notice.type === 'end' && this.s && validPodium(notice.body, this.order)) {
+      this.leave()
+      this.callbacks.finish(notice.body, self)
+    }
   }
   private reconcile(d: State) {
     const c = this.s!.player,
@@ -107,7 +120,7 @@ export class Link {
       now = performance.now()
     if (now - this.last > 30 || this.pending) {
       const data: Command = { ...input, sent: now, seq: ++this.seq, reset: this.pending }
-      this.room?.send('drive', data)
+      this.connection?.drive(data)
       this.pending = false
       this.last = now
     }
@@ -125,6 +138,9 @@ export class Link {
       c.body.setTranslation({ x: c.x, y: c.y + 0.59, z: c.z }, true)
       c.body.setRotation(rotation(c.yaw), true)
       c.body.setLinvel({ x: b.vx, y: 0, z: b.vz }, true)
+      c.body.setEnabled(!b.failed)
+      c.gear = b.gear
+      c.rpm = b.rpm
       c.speed = b.speed
       c.spin += (b.speed * step) / 0.34
       c.braking = b.brake
@@ -138,7 +154,8 @@ export class Link {
   leave() {
     if (!this.closed) {
       this.closed = true
-      void this.room?.leave()
+      clearInterval(this.watchdog)
+      this.connection?.close()
     }
   }
 }

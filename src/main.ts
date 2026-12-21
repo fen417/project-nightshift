@@ -1,5 +1,5 @@
 import './style.css'
-import { network, lobby, podium } from './ui/network'
+import { network, lobby, podium, local, invite } from './ui/network'
 import type { Link } from './client'
 import type { Game } from './game'
 import type { Session } from '../shared/session'
@@ -16,6 +16,8 @@ const ui = document.querySelector<HTMLElement>('#ui')!,
   back = document.querySelector<HTMLElement>('#back')!
 const alert = document.querySelector<HTMLElement>('#alert')!
 let link: Link | undefined
+let direct = !!invite() || !local
+let attempt = 0
 let game: Game | undefined,
   muted = false,
   alarm = 0,
@@ -78,6 +80,7 @@ function screen(content: string, overlay = false) {
   ui.innerHTML = `<div class="screen">${overlay ? '' : `<header><button class="icon" data-act="home">${icon('back')} Главное меню</button>${status()}</header>`}${content}</div>`
 }
 function home() {
+  attempt++
   link?.leave()
   link = undefined
   if (page === 'drive' || page === 'pause' || page === 'result') save()
@@ -142,7 +145,6 @@ async function play(event?: Event, garage = false) {
   try {
     if (!game) {
       const { Game } = await import('./game')
-      await Game.init()
       game = new Game(ui, canvas, finish, pause, toast)
     }
     if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
@@ -159,31 +161,36 @@ async function play(event?: Event, garage = false) {
 }
 async function connect(create: boolean) {
   const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value.trim()
-  const address = value('endpoint'),
+  const address = direct ? '' : value('endpoint'),
     code = value('code'),
     model = Number(value('model')),
     event = Number(value('venue'))
-  if (!address || (!create && !code)) {
+  if (!create && !code) {
+    toast('Введите код комнаты')
+    return
+  }
+  if (!direct && !address) {
     toast('Укажите адрес сервера и код для входа')
     return
   }
+  const ticket = ++attempt
   page = 'joining'
   screen('<div class="panel"><h2>Соединение…</h2></div>')
   try {
     const [{ Link }, { Game }] = await Promise.all([import('./client'), import('./game')])
-    if (page !== 'joining') return
+    if (page !== 'joining' || attempt !== ticket) return
     if (!game) {
-      await Game.init()
       game = new Game(ui, canvas, finish, pause, toast)
     }
-    if (page !== 'joining') return
+    if (page !== 'joining' || attempt !== ticket) return
     if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
     game.muted = muted
-    const l = (link = new Link())
-    await l.connect(address, create ? '' : code, model, event, {
+    let grid: import('../shared/network').Lobby
+    const l: Link = (link = new Link({
       grid: (id, r, self) => {
         page = 'lobby'
-        screen(lobby(id, r, self))
+        grid = r
+        screen(lobby(id, r, self, direct))
       },
       start: (s) => {
         back.hidden = true
@@ -195,17 +202,23 @@ async function connect(create: boolean) {
         back.hidden = false
         canvas.hidden = true
         page = 'podium'
-        screen(podium(rows, self))
+        screen(podium(rows, self, grid))
       },
-      disconnected: () => {
+      disconnected: (why) => {
         home()
-        toast('Соединение потеряно')
+        toast(why || 'Соединение потеряно')
       },
-    })
+    }))
+    await l.connect({ server: address, code: create ? '' : code, model, event })
   } catch (e) {
     console.warn(e)
-    if (page === 'joining') {
+    if (page === 'joining' && attempt === ticket) {
+      link?.leave()
       action('net')
+      if (direct) {
+        toast(e instanceof Error ? e.message : 'Ошибка WebRTC')
+        return
+      }
       toast('Нет подключения. Проверьте адрес сервера и код комнаты.')
       ;(document.getElementById('endpoint') as HTMLInputElement).value = address
     }
@@ -236,14 +249,34 @@ function action(act: string) {
   switch (act) {
     case 'net':
       page = 'net'
-      screen(network(career.p.car))
+      screen(network(career.p.car, direct))
       break
+    case 'direct':
+    case 'dedicated': {
+      const id = Number((document.querySelector('#model') as HTMLSelectElement).value)
+      direct = act === 'direct'
+      screen(network(id, direct))
+      break
+    }
+    case 'copy': {
+      const code = document.querySelector('code')?.textContent ?? ''
+      const value = direct ? location.origin + location.pathname + '#join=' + code : code
+      if (!navigator.clipboard) {
+        toast('Выделите код комнаты')
+        break
+      }
+      void navigator.clipboard
+        .writeText(value)
+        .then(() => toast(direct ? 'Ссылка скопирована' : 'Код скопирован'))
+        .catch(() => toast('Выделите код комнаты'))
+      break
+    }
     case 'create':
     case 'join':
       void connect(act === 'create')
       break
     case 'ready':
-      link?.room?.send('ready')
+      link?.ready()
       break
     case 'home':
       home()
@@ -348,6 +381,10 @@ window.onblur = () => {
   if (!game?.link) pause()
 }
 window.onpagehide = (e) => {
-  if (!e.persisted) game?.dispose()
+  if (!e.persisted) {
+    link?.leave()
+    game?.dispose()
+  }
 }
 home()
+if (invite()) action('net')

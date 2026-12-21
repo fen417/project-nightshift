@@ -1,4 +1,4 @@
-import R from '@dimforge/rapier3d-compat'
+import R from '#rapier'
 import { Car, rotation } from './physics'
 import { stock } from './catalog'
 import { angle, clamp, distance, ground, mod, ring, roads, junctions, type Road, type Pose } from './roads'

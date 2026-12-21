@@ -1,4 +1,4 @@
-import R from '@dimforge/rapier3d-compat'
+import R from '#rapier'
 import { angle, clamp, crossing, ground, offset, roads, surface, width, type Pose } from './roads'
 import { dimensions, tune, type Build, type Model } from './catalog'
 export const step = 1 / 100

@@ -45,6 +45,7 @@ export function drawMap(g: CanvasRenderingContext2D, session?: Session, start = 
     }
   }
   session?.cars.slice(1).forEach((p) => {
+    if (!p.body.isEnabled()) return
     g.beginPath()
     g.arc(p.x, p.z, 5, 0, 7)
     g.fillStyle = '#ff7747'

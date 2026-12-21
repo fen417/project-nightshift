@@ -24,17 +24,26 @@ const drive = (p, network) =>
 try {
   await web.listen()
   const p = await tab()
-  if (process.argv.includes('--network')) {
+  if (process.argv.includes('--network') || process.argv.includes('--direct')) {
     process.env.HOST = '127.0.0.1'
     process.env.PORT = '2567'
-    delete process.env.DATABASE_URL
-    const { server } = await import('../server/index.ts')
+    const db = process.argv.includes('--database')
+    if (db) {
+      assert.ok(
+        process.env.NIGHTSHIFT_TEST_DATABASE_URL,
+        'Set NIGHTSHIFT_TEST_DATABASE_URL for a dedicated test database',
+      )
+      process.env.DATABASE_URL = process.env.NIGHTSHIFT_TEST_DATABASE_URL
+    } else delete process.env.DATABASE_URL
+    const server = process.argv.includes('--direct') ? undefined : (await import('../server/index.ts')).server
     try {
       const q = await tab(),
         both = (fn) => Promise.all([p, q].map(fn))
       await both((t) => click(t, 'net'))
+      if (process.argv.includes('--direct')) await both((t) => click(t, 'direct'))
       await click(p, 'create')
-      await q.fill('#code', await p.locator('code').innerText())
+      const roomId = await p.locator('code').innerText()
+      await q.fill('#code', roomId)
       await q.selectOption('#model', '1')
       await click(q, 'join')
       await both((t) => click(t, 'ready'))
@@ -54,8 +63,41 @@ try {
       console.log('Server results', standings)
       assert.deepEqual(standings[0], standings[1])
       assert.ok(standings[0].length === 2 && standings[0].every((t) => t.includes(':')))
+      if (db) {
+        const { Client } = await import('pg')
+        const { record } = await import('../server/store.ts')
+        const client = new Client({ connectionString: process.env.DATABASE_URL })
+        await client.connect()
+        try {
+          const stored = async () =>
+            (await client.query('SELECT event_id,podium FROM nightshift_results WHERE race_id=$1', [roomId]))
+              .rows
+          let rows = await stored()
+          for (let n = 0; !rows.length && n < 20; n++) {
+            await p.waitForTimeout(100)
+            rows = await stored()
+          }
+          assert.equal(rows.length, 1)
+          const [{ event_id, podium }] = rows
+          assert.equal(event_id, 0)
+          assert.deepEqual(
+            podium.map((d) => d.prize),
+            [1800, 1200],
+          )
+          assert.ok(podium.every((d, i) => !d.failed && d.pos === i + 1 && d.time > 10))
+          await record(roomId, 4, [])
+          assert.deepEqual(await stored(), rows)
+          console.log(
+            'PostgreSQL stored podium once',
+            podium.map((d) => [d.pos, d.time, d.prize]),
+          )
+        } finally {
+          await client.end()
+        }
+      }
     } finally {
-      await server.gracefullyShutdown(false)
+      await server?.gracefullyShutdown(false)
+      if (db) await (await import('../server/store.ts')).closeStore()
     }
   } else {
     await click(p, 'garage')
