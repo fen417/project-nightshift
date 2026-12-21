@@ -18,6 +18,8 @@
     "qa": "node --import tsx scripts/qa.mjs",
     "qa:network": "node --import tsx scripts/qa.mjs --network",
     "deploy": "npm run build && node scripts/publish.mjs",
+    "handling": "tsx scripts/handling.ts",
+    "qa:keyboard": "node scripts/qa-keyboard.mjs",
     "tour": "tsx scripts/tour.ts",
     "qa:direct": "node --import tsx scripts/qa.mjs --direct",
     "qa:database": "node --import tsx scripts/qa.mjs --network --database",
