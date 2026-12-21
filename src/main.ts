@@ -1,9 +1,13 @@
 import './style.css'
 import type {Game} from './game'
 import type {Session} from '../shared/session'
-import {stock,models} from '../shared/catalog'
+import {models} from '../shared/catalog'
 import {events,type Event} from '../shared/race'
-import {settings,write} from './settings'
+import {loadCareer} from './career'
+import {board,mapFor} from './ui/career'
+import {Garage} from './ui/garage'
+import {options} from './ui/options'
+import {defaults,type Key,settings,write} from './settings'
 import {icon,clock,money} from './ui/icons'
 const ui=document.querySelector<HTMLElement>('#ui')!,canvas=document.querySelector<HTMLCanvasElement>('#game')!,back=document.querySelector<HTMLElement>('#back')!
 const alert=document.querySelector<HTMLElement>('#alert')!
@@ -11,15 +15,43 @@ let game:Game|undefined,muted=false,alarm=0,page='',lastEvent:Event|undefined
 function toast(s:string){
  alert.textContent=s;clearTimeout(alarm);alarm=window.setTimeout(()=>alert.textContent='',2050)
 }
-const build=stock()
-const status=()=>`<div class="bar"><span class="wide">${icon('car')} ${models[build.id].name.toUpperCase()}</span><span><b class="tag">CR</b> 6 500</span><span><b class="tag rp">RP</b> 0</span></div>`
+const career=loadCareer()
+let garage:Garage,binding:Key|undefined,selected=career.next
+function save(){if(!career.save())toast('Браузер не разрешил сохранить прогресс')}
+function campaign(i:number){
+ page='career';selected=i;game?.stop();back.hidden=false;canvas.hidden=true
+ screen(board(career,i));mapFor(i)
+}
+function config(){page='config';screen(options())}
+function showGarage(){
+ const old=ui.querySelector('.shop')?.scrollTop||0
+ ui.innerHTML=garage.panel()
+ ui.querySelector('.shop')!.scrollTop=old
+ game!.preview(garage.draft)
+}
+window.addEventListener('pagehide',save)
+ui.oninput=e=>{
+ const input=e.target as HTMLInputElement,k=input.dataset.opt as keyof typeof settings
+ if(input.dataset.color){
+ garage.draft[input.dataset.color as 'paint'|'accent']=input.value
+ game!.preview(garage.draft);return
+ }
+ if(!k)return
+ const val=input.type==='checkbox'?input.checked:k==='mode'?input.value:Number(input.value)
+ Object.assign(settings,{[k]:val})
+ if(input.nextElementSibling)input.nextElementSibling.textContent=input.value
+ write('settings',settings)
+}
+ui.onchange=e=>{if((e.target as HTMLElement).dataset.color)showGarage()}
+const status=()=>`<div class="bar"><span class="wide">${icon('car')} ${models[career.build.id].name.toUpperCase()}</span><span><b class="tag">CR</b> ${career.p.credits.toLocaleString("ru-RU")}</span><span><b class="tag rp">RP</b> ${career.p.rep}</span></div>`
 const btn=(act:string,text:string,primary=false)=>`<button class="${primary?'primary':'ghost'}" data-act="${act}">${text}</button>`
 function screen(content:string,overlay=false){
  ui.innerHTML=`<div class="screen">${overlay?'':`<header><button class="icon" data-act="home">${icon('back')} Главное меню</button>${status()}</header>`}${content}</div>`
 }
 function home(){
+ if(page==='drive'||page==='pause'||page==='result')save()
  game?.stop()
- page='home'
+ page='home';binding=undefined
  canvas.hidden=true;back.hidden=false
  const menu=[['career','flag','Карьера'],['free','map','Свободная езда'],['garage','car','Гараж'],['config','cfg','Настройки']] as const
  ui.innerHTML=`<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><span class="wide">${icon('rain')} 00:42</span></div>${status()}</header>
@@ -33,9 +65,11 @@ function select(el:HTMLButtonElement){ui.querySelector('.sel')?.classList.remove
 function finish(s:Session){
  page='result'
  const r=s.run!
- const win=!r.failed&&r.position===1
- screen(`<div class="panel center"><h3>${r.event.title}　/　${clock(s.time)}</h3><h2>${win?'Победа':r.failed?'Попробуй ещё':r.position+' место'}</h2><p>${win?money(r.event.reward):'Обойди соперников на следующем старте.'}</p>
- <div class="actions">${btn('retry','Повторить',true)} ${btn('home','Главное меню')}</div></div>`,true)
+ const {win,credits,rep,badge}=career.complete(r)
+ save()
+ selected=win?career.next:events.indexOf(r.event)
+ screen(`<div class="panel center"><h3>${r.event.title}　/　${clock(s.time)}</h3><h2>${win?'Победа':r.failed?'Попробуй ещё':r.position+' место'}</h2><p>${money(credits)}　+${rep} RP</p><p class="epic">${badge||''}</p>
+ <div class="actions">${btn('career','Карьера',win)}${btn('retry','Повторить',!win)} ${btn('home','Главное меню')}</div></div>`,true)
 }
 function pause(){
  if(page!=='drive')return
@@ -56,24 +90,33 @@ async function play(event?:Event,garage=false){
  }
  if(import.meta.env.DEV&&location.search==='?qa')Object.assign(window,{nightTest:game})
  game.muted=muted
- game.start(build,event,garage)
+ game.start(career.build,event,garage)
  back.hidden=true
  page=garage?'garage':'drive'
- if(garage)screen(btn('home','Назад'),true)
+ if(garage)showGarage()
  }catch(error){
  console.error(error);home();toast('Не удалось запустить 3D. Проверьте поддержку WebGL 2 и перезагрузите страницу.')
  }
 }
 function action(act:string){
+ const [code,arg]=act.split('.')
+ if(code==='event'){campaign(+arg);return}
+ if(code==='run'){void play(events[+arg]);return}
+ if(code==='bind'){binding=arg as Key;toast('Нажмите новую клавишу. Esc — отмена');return}
+ if(page==='garage'&&act!=='home'){
+ if(garage.act(code,arg)){save();showGarage()}else toast('Не хватает кредитов')
+ return
+ }
  switch(act){
  case 'home':home();break
- case 'career':void play(events[0]);break
+ case 'career':campaign(selected);break
  case 'free':void play();break
- case 'garage':void play(undefined,true);break
- case 'config':write('settings',settings);break
+ case 'garage':garage=new Garage(career);void play(undefined,true);break
+ case 'config':config();break
+ case 'defaults':Object.assign(settings,structuredClone(defaults));write('settings',settings);config();break
  case 'pause':pause();break
  case 'resume':game?.resume();page='drive';break
- case 'retry':void play(lastEvent);break
+ case 'retry':save();void play(lastEvent);break
  case 'sound':muted=!muted;ui.querySelector('[data-act=sound]')!.innerHTML=icon(muted?'mute':'sound');break
  case 'full':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>toast('Полный экран недоступен'));break
  }
@@ -93,6 +136,15 @@ ui.onpointerdown=e=>{
 ui.onpointercancel=ui.onpointerup=e=>{const key=(e.target as HTMLElement).dataset.key;if(key)game?.controls.touch.delete(key)}
 window.onkeydown=e=>{
  const k=e.code
+ if(binding){
+ e.preventDefault()
+ if(k!=='Escape'){
+ const old=(Object.keys(settings.keys) as Key[]).find(b=>settings.keys[b]===k)
+ if(old)settings.keys[old]=settings.keys[binding]
+ settings.keys[binding]=k;write('settings',settings);config()
+ }
+ binding=undefined;toast('');return
+ }
  if(page==='drive'&&game){
  if(k==='Escape')pause()
  else if(!e.repeat&&k===settings.keys.camera)game.camera()

@@ -1,29 +1,33 @@
 import {Car,idle,step,worldForCity,type Assist,type Input} from './physics'
 import {ring} from './roads'
 import {stock,type Build} from './catalog'
-import {Run,autopilot,type Event} from './race'
+import {Run,districts,autopilot,type Event} from './race'
+import {Traffic} from './traffic'
 import {Weather} from './weather'
 export class Session{
  world=worldForCity()
+ traffic?:Traffic
  cars:Car[]=[];runs:Run[]=[];weather:Weather
  time=0;countdown=0;eliminated=0;lastElimination=0
  get player(){return this.cars[0]}
  get run():Run|undefined{return this.runs[0]}
- constructor(build:Build,mode:Assist,weather:number,public event?:Event){
+ constructor(build:Build,mode:Assist,weather:number,public event?:Event,free=false){
  this.weather=new Weather(weather)
  const start=event?.start??0
  this.cars.push(new Car(this.world,build,ring.at(start),mode))
+ if(free){this.traffic=new Traffic(this.world);this.cars.push(...this.traffic.drivers.map(a=>a.c))}
  if(!event)return
  this.countdown=3
  this.runs.push(new Run(event))
  const rivals=event.kind==='duel'?1:['sprint','circuit','knockout','highway'].includes(event.kind)?3:0
  for(let i=0;i<rivals;i++){
- const b=stock()
+ const b=stock(i===0?districts[event.area].car:i===1?event.area:Math.min(5,event.area+1))
  b.paint=['#ff831d','#257aff','#ee2452'][i]
  b.wing=i===1?2:i===2?0:1
  this.cars.push(new Car(this.world,b,ring.at(start+6+i*5,[-3.7,2.8,-.6][i])))
  this.runs.push(new Run(event))
  }
+ this.runs.forEach((r,i)=>{r.position=this.runs.length-i})
  }
  reset(i=0){
  const c=this.cars[i]
@@ -35,10 +39,11 @@ export class Session{
  if(this.countdown>0){this.countdown=Math.max(0,this.countdown-step);return}
  this.time+=step
  this.weather.update(this.time,step)
+ if(this.traffic){this.traffic.tick(this.time,step,this.player);this.player.before(input,this.weather.wet);this.world.step();this.player.after();return}
  this.cars.forEach((car,i)=>{
  const run=this.runs[i]
  if(i&&run.stall>3&&!run.done)this.reset(i)
- const control=i===0?input:run.done?idle:autopilot(car,run,i-1,[.71,.74,.8][i-1]+.062*run.event.area)
+ const control=i===0?input:run.done?idle:autopilot(car,run,i-1,run.event.kind==='duel'?.98:[.67,.69,.71][i-1]+.057*run.event.area)
  car.before(control,this.weather.wet)
  })
  this.world.step()

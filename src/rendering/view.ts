@@ -14,7 +14,8 @@ import {buildCity,cityAtlas,addLights,sign} from './city'
 import {CarView} from './car'
 import {Batch} from './geometry'
 import type {Car} from '../../shared/physics'
-import {angle,clamp,distance,ground,offset,ring} from '../../shared/roads'
+import {green} from '../../shared/traffic'
+import {angle,clamp,distance,ground,offset,ring,junctions,roads} from '../../shared/roads'
 import type {Weather} from '../../shared/weather'
 import type {Run} from '../../shared/race'
 import {settings} from '../settings'
@@ -53,6 +54,7 @@ export const cameraNames=['Погоня','Салон','Капот','Бампер
 export class View {
  engine:Engine;scene:Scene;camera:FreeCamera;mirror:MirrorTexture;vehicles:CarView[]=[]
  city;road;glow;dome;stream;gate;finish;cameraIndex=0;orbit=-.83;zoom=6;look=false
+ private signals
  private post;private time=0;private heading=0;private height=0;private average=16;private adapt=0;private scale=1;private speedFov=0
  constructor(canvas:HTMLCanvasElement){
  this.engine=new Engine(canvas,true,{antialias:true,stencil:false,preserveDrawingBuffer:false,powerPreference:'high-performance'})
@@ -67,6 +69,27 @@ export class View {
  this.stream=buildCity(scene,this.city,this.road,this.glow,this.dome)
  this.mirror=new MirrorTexture('wet asphalt',{width:640,height:360},scene,false)
  this.road.setTexture('reflection',this.mirror)
+ this.signals=junctions.flatMap((p,j)=>[false,true].flatMap(main=>{
+ const road=j===4?roads[main?1:2]:roads[main?0:j%2+1]
+ const anchor=road.at(road.nearest(p).s)
+ const pole=new Batch()
+ for(const s of [-1,1]){
+ const q=offset(anchor,9.9*s,-14*s)
+ pole.box([q.x,ground(q.x,q.z)+3,q.z],.14,6,.14,0x5a6576)
+ const r=offset(anchor,6*s,-14*s)
+ pole.box([(q.x+r.x)/2,ground(q.x,q.z)+6,(q.z+r.z)/2],4.36,.16,.16,0x536880,0,q.yaw)
+ pole.box([r.x,ground(q.x,q.z)+5.41,r.z],.74,1.45,.51,0x091322,0,q.yaw)
+ }
+ pole.mesh('traffic signal',scene,this.city)
+ return [false,true].map(on=>{
+ const light=new Batch()
+ for(const s of [-1,1]){
+ const q=offset(anchor,6*s,-14*s-.29*s)
+ light.box([q.x,ground(q.x,q.z)+(on?5.13:5.68),q.z],.42,.39,.12,on?0x3bff86:0xff1204,2,q.yaw)
+ }
+ return {j,main,on,mesh:light.mesh('lamp',scene,this.city)}
+ })
+ }))
  const gate=new Batch(),finish=new Batch()
  for(const side of [-1,1]){
  for(const m of [gate,finish]){
@@ -106,9 +129,10 @@ export class View {
  this.snap(cars[0])
  }
  snap(car:Car){this.heading=car.yaw;this.height=car.y}
- render(dt:number,cars:Car[],w:Weather,run?:Run,garage=false){
+ render(dt:number,cars:Car[],w:Weather,run?:Run,garage=false,cityTime=0){
  const c=cars[0],cam=this.camera,idx=garage?4:this.cameraIndex
  this.time+=dt
+ for(const l of this.signals)l.mesh.setEnabled(l.on===(run||garage?true:green(l.j,cityTime,l.main)))
  const vel=Math.abs(c.speed),t=this.time,grade=settings.quality
  const desired=c.yaw+(this.look?Math.PI:0)
  this.heading+=angle(desired-this.heading)*(1-Math.exp(-dt*(this.look?19:8.6)))
@@ -118,8 +142,8 @@ export class View {
  const anchor={x:c.x,z:c.z,yaw:dir}
  const pos=offset(anchor,idx===1?-.405:0,[-6.67-settings.offset,-.234,1.03,2.39,-this.zoom][idx])
  const high=[2.71+settings.offset*.21,1.062-c.build.height*.027,1.12,.49,1.98][idx]
- const look=offset(anchor,idx===4?-1.33:idx===1?-.405:0,[10,13,20,26,0][idx])
- const target=[.84,-.11,.47,1.15,.7][idx]+(idx===0?ground(look.x,look.z)-ground(c.x,c.z):idx<4?-c.pitch*10:0)
+ const look=offset(anchor,idx===4&&innerWidth>660?-1.33:idx===1?-.405:0,[10,13,20,26,0][idx])
+ const target=[.84,-.11,.47,1.15,innerWidth<=660?-.66:.7][idx]+(idx===0?ground(look.x,look.z)-ground(c.x,c.z):idx<4?-c.pitch*10:0)
  cam.position.set(pos.x,(idx===0?this.height:c.y)+high+c.impact*Math.sin(t*109)*.085,pos.z)
  cam.setTarget(new Vector3(look.x,c.y+target,look.z))
  cam.fov=idx===4?.83:settings.fov*Math.PI/180+this.speedFov+(idx===1?.07:0)

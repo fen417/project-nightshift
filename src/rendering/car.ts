@@ -32,15 +32,15 @@ function shell(b:Build){
  const body=new Batch(),glass=new Batch(),inside=new Batch(),labels=new Batch(),wheelIn=new Batch()
  const paint=RGB(b.paint),accent=RGB(b.accent)
  const shape=models[b.id].shape,hatch=shape==='hatch'||shape==='suv',muscle=shape==='fastback',supercar=shape==='sport',sedan=shape==='sedan'
- const roof=supercar?1.15:hatch?1.53:sedan?1.46:muscle?1.32:1.295
- const back=hatch?-1.69:sedan?-1.21:muscle?-1.36:-.86
+ const roof=shape==='gt'?1.22:shape==='suv'?1.68:supercar?1.19:hatch?1.53:sedan?1.46:muscle?1.32:1.295
+ const back=shape==='gt'?-1.11:hatch?-1.69:sedan?-1.21:muscle?-1.36:-.86
  const rear=hatch?-2.02:-2.265
  const rows=[rear,rear+.09,-1.95,-1.78,-1.64,-1.49,-1.34,-1.19,-1.04,-.9,-.72,-.18,.55,.9,1.04,1.19,1.34,1.49,1.64,1.78,1.98,2.17,2.25].sort((a,b)=>a-b)
  const rim=(z:number)=>Math.abs(Math.abs(z)-1.34)
  const section=(z:number,s:number):Point[]=>{
  const d=rim(z),arch=d<.42?.33+Math.sqrt(.42**2-d*d):.185
  const w=.945+.056*clamp(1-d*1.56)-clamp(Math.abs(z)-1.97)*.38+(b.body?.035:0)
- const h=(muscle?.946:supercar?.822:.907)-clamp(z-.59)*.044-clamp(z-1.85)*.29-clamp(-z-2.12)*.17
+ const h=(shape==='suv'?1.025:muscle?.946:supercar?.822:.907)-clamp(z-.59)*.044-clamp(z-1.85)*.29-clamp(-z-2.12)*.17
  const sc=h-arch
  return [[s*(w-.035),arch,z],[s*w,arch+sc*.21,z],[s*(w-.015),arch+sc*.65,z],[s*(w-.038),h-.058,z],[s*(w-.125),h-.008,z],[s*(w-.24),h+.012,z],[0,h+.017,z]]
  }

@@ -25,7 +25,7 @@ export class Game{
  static async init(){await R.init()}
  start(build:Build,event?:Event,garage=false){
  this.stop()
- const s=this.session=new Session(build,settings.mode,settings.weather,event)
+ const s=this.session=new Session(build,settings.mode,settings.weather,event,!garage&&!event)
  this.canvas.hidden=false
  this.view.quality();this.view.resize();this.view.use(s.cars)
  if(garage){this.state='garage';return}
@@ -34,6 +34,10 @@ export class Game{
  if(!this.muted)this.sound()
  this.audio?.start()
  this.previous=performance.now()
+ }
+ preview(b:Build){
+ if(this.state!=='garage'||!this.session)return
+ this.session.player.build=b;this.view.use(this.session.cars)
  }
  sound(){
  try{this.audio??=new Sound();this.audio.ctx.resume().catch(console.warn)}catch{this.toast('Звук недоступен')}
@@ -80,7 +84,7 @@ export class Game{
  if(!this.muted)this.audio?.update(s.player,s.cars,s.weather,input.gas,this.view.cameraIndex===1,s.countdown)
  if(s.run?.done){this.suspend();this.complete(s);return}
  }
- this.view.render(dt,s.cars,s.weather,s.run,garage)
+ this.view.render(dt,s.cars,s.weather,s.run,garage,s.time)
  }
  dispose(){this.stop();this.audio?.dispose();this.view.dispose()}
 }

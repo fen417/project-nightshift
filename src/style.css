@@ -33,9 +33,9 @@ header{top:5.1vh}footer{bottom:4.9vh}
 .streak{display:inline-block;transform:skew(-23deg);width:.56em;height:1.2em;background:var(--a);box-shadow:.79em 0 var(--a),1.57em 0 var(--a);margin-right:1.54em}
 .cityname{font-weight:900;font-style:italic;letter-spacing:.19em}
 .hero{position:absolute;top:18vh;left:var(--pad);animation:show .45s both}
-h1{font-size:min(8.36vw,14.4vh);font-weight:1000;line-height:.78;letter-spacing:-.075em;transform:skew(-13deg);margin:0 0 0 .112em;width:fit-content;font-stretch:expanded}
+h1{font-size:min(8.36vw,14.4vh);font-weight:1000;line-height:.78;letter-spacing:-.062em;transform:skew(-13deg);margin:0 0 0 .112em;width:fit-content;font-stretch:expanded}
 h1 span{display:block;color:var(--a);position:relative;margin-left:.012em}
-h1 span:after{content:"";display:inline-block;position:absolute;top:.067em;bottom:.014em;width:.081em;background:var(--a);box-shadow:.121em 0 #43ffe19e,.24em 0 #43ffe149;right:-.048em}
+h1 span:after{content:"";display:inline-block;position:absolute;top:.067em;bottom:.014em;width:.081em;background:var(--a);box-shadow:.121em 0 #43ffe19e,.24em 0 #43ffe149;right:-.046em}
 .menu{display:flex;flex-direction:column;align-items:stretch;width:min(24.2vw,42vh);min-width:268px;gap:.62vh;margin-top:6.1vh}
 .menu button,.primary,.ghost{height:6.27vh;min-height:35px;position:relative;font-size:clamp(.94rem,2.36vh,1.37rem);font-style:italic;font-weight:800;letter-spacing:.028em;gap:1.07em;text-shadow:0 2px 9px #020810;isolation:isolate}
 .menu button{padding:0 1.34em}
@@ -107,4 +107,56 @@ p{line-height:1.46;color:#ccdce8;margin:.75em 0}
  .radar{width:30vw;height:30vw}.dial{font-size:.54rem}
 }
 @media(max-height:565px){.menu{gap:0;margin-top:3.8vh}.menu button{min-height:0;height:7.9vh}.hero{top:14%}.bar{font-size:.8rem}.tools button{height:2.1rem}.keys{font-size:.68rem}h1{font-size:12vh}footer{bottom:2.4vh}#keys{font-size:.57rem}.panel.center{margin-top:5vh}}
+
+.title,.shop-title,.switch,.line,.districts,.tabs,.medals,.paints,.paints label{display:flex;align-items:center;justify-content:space-between}
+.title{margin:5.8vh 0 3.4vh;align-items:baseline}
+.districts,.tabs{border-bottom:1px solid var(--line);margin-bottom:2.4vh}
+.districts button,.tabs button{padding:1.8vh .72rem;font-weight:700;font-style:italic;flex:1;letter-spacing:.03em;border-bottom:3px solid transparent}
+.districts small{margin-left:.75rem}
+.chosen,.districts button:hover,.tabs button:hover,.line:hover b,.switch button:hover{color:var(--a)}
+.districts .chosen,.tabs .chosen{border-color:var(--a);background:linear-gradient(0deg,#20cace24,transparent)}
+.board,.options{display:grid;grid-template-columns:1fr 1.18fr 1fr;gap:3.6vw;align-items:start}
+.options{grid-template-columns:repeat(3,1fr)}
+.race-card{display:flex;flex-direction:column;gap:.4em;text-align:left;margin:.5rem 0;padding:1.73vh 1.2rem;width:100%;background:#13243798;border-left:3px solid var(--line)}
+.race-card span,.shop h3{display:flex;align-items:center;gap:.67rem;font-weight:800;font-style:italic;font-size:1.08rem}
+.race-card small{padding-left:2.4em;text-transform:none;color:var(--light)}
+.race-card:hover,.line:is(button):hover{background:#33546d80}
+.race-card.chosen{background:#0d545988;border-left-color:var(--a)}
+.message,.medals{font-size:.9rem;color:var(--light)}
+.message p{font-style:italic}
+.medals{justify-content:start;gap:.65rem;color:#ffc673}
+.map{position:relative;margin:auto 0;border-radius:50%;background:repeating-linear-gradient(0deg,#ffffff0d 0 1px,transparent 1px 32px),repeating-linear-gradient(90deg,#ffffff0d 0 1px,transparent 1px 32px),#081725a6;box-shadow:inset 0 0 6rem #081325}
+#citymap{width:100%;display:block}
+.north{position:absolute;top:6%;right:6%;color:#a9bdce;font:500 .85rem var(--mono)}
+.brief h2{font-size:2rem}
+.brief,.options section{background:#071322b8;padding:.3rem 1.28rem 1.44rem}
+.line{width:100%;min-height:2.68rem;text-transform:none;font-size:.94rem;border-bottom:1px solid var(--line);color:#bcd0df;gap:.34rem}
+.line b{color:#fff}
+.line small{margin-right:auto;color:var(--a)}
+.line select{background:#0e2434;padding:.36rem .5rem;border:1px solid var(--line);border-radius:2px}
+input{accent-color:var(--a);cursor:pointer}
+input[type=range]{max-width:41%;margin-left:auto}
+.line output{min-width:2.25rem;text-align:right;font:.8rem var(--mono)}
+input[type=checkbox]{width:1.24rem;height:1.24rem}
+.wide-btn{width:97%;margin:1.5rem 1.5% 0}
+.locked{color:#ffc69e}
+.shop{position:absolute;width:32%;min-width:335px;top:0;bottom:0;background:linear-gradient(100deg,#030c18f9,#071325ec);padding:4.7vh 2.6vw;overflow:auto;touch-action:pan-y;border-right:1px solid #82faff41}
+.shop-title{display:block;margin:4vh 0 1.68vh}
+.shop-title h2{font-size:2.19rem;overflow-wrap:anywhere}
+.shop-title em{font-weight:750;letter-spacing:.1em;font-size:.85em}
+.tabs button{font-size:.88rem;padding:.78em .36em}
+.shop .line{min-height:clamp(32px,5.0vh,3.5rem)}
+.switch{margin:1em 0}
+.switch button{display:grid;place-items:center;width:3rem;height:2.2rem;border:1px solid var(--line)}
+.paints{gap:1rem}
+.paints label{gap:.43rem;font-size:.88rem}
+.paints input{width:3.45rem;height:2.5rem;padding:0;border:none;background:none}
+.wallet,.rotate{position:absolute;right:var(--pad);background:#07121fe3;padding:.66rem 1.25rem;font-weight:750;top:5vh}
+.rotate{top:auto;bottom:5vh;font-weight:500;font-size:.86em}
+.epic{font-style:italic;font-size:1.5rem;font-weight:800;letter-spacing:.02em;color:var(--a)}
+@media(max-width:960px){
+.board{grid-template-columns:1fr 1fr;gap:1rem}.map{grid-column:2;grid-row:2;width:67%;margin:auto}.options{grid-template-columns:1fr 1fr}
+.districts{display:grid;grid-template-columns:1fr 1fr}.districts button{font-size:.84rem}
+}
+@media(max-width:660px){.board,.options{display:flex;flex-direction:column}.board>*,.options>*{width:100%}.board>.map{width:70%;order:3}.title{display:block}.title h2{margin:.25em 0}.shop{top:auto;width:100%;height:52%;min-width:0;padding:1rem}.shop-title{margin-top:.67rem}.rotate{display:none}.wallet{top:1rem;font-size:.8rem}.brief{order:1}.message{font-size:.9rem}}
 
