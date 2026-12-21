@@ -1,13 +1,47 @@
-import type {Input} from './physics'
-import type {Pose} from './roads'
-export const venues=[0,4,9]
-export interface Driver {id:string; model:number; ready:boolean}
-export interface Lobby {event:number; racers:Driver[]}
-export interface Command extends Input {seq:number; sent:number; reset?:boolean}
-export interface State extends Pose {
- id:string;speed:number;vx:number;vz:number;y:number;gear:number;rpm:number
- gate:number;pos:number;progress:number;done:boolean;failed:boolean;brake:boolean;time:number;sent:number
+import type { Input } from './physics'
+import type { Pose } from './roads'
+export const venues = [0, 4, 9]
+export interface Driver {
+  id: string
+  model: number
+  ready: boolean
 }
-export interface Snapshot {clock:number; countdown:number; states:State[]}
-export interface Result {id:string;pos:number;time:number;prize:number;failed:boolean}
-export const colors=['#dceaff','#ff6433','#377dff','#b677ff']
+export interface Lobby {
+  event: number
+  racers: Driver[]
+}
+export interface Command extends Input {
+  seq: number
+  sent: number
+  reset?: boolean
+}
+export interface State extends Pose {
+  id: string
+  speed: number
+  vx: number
+  vz: number
+  y: number
+  gear: number
+  rpm: number
+  gate: number
+  pos: number
+  progress: number
+  done: boolean
+  failed: boolean
+  brake: boolean
+  time: number
+  sent: number
+}
+export interface Snapshot {
+  clock: number
+  countdown: number
+  states: State[]
+}
+export interface Result {
+  id: string
+  pos: number
+  time: number
+  prize: number
+  failed: boolean
+}
+export const colors = ['#dceaff', '#ff6433', '#377dff', '#b677ff']

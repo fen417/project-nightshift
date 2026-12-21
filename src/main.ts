@@ -1,201 +1,353 @@
 import './style.css'
-import {network,lobby,podium} from './ui/network'
-import type {Link} from './client'
-import type {Game} from './game'
-import type {Session} from '../shared/session'
-import {models} from '../shared/catalog'
-import {events,type Event} from '../shared/race'
-import {loadCareer} from './career'
-import {board,mapFor} from './ui/career'
-import {Garage} from './ui/garage'
-import {options} from './ui/options'
-import {defaults,type Key,settings,write} from './settings'
-import {icon,clock,money} from './ui/icons'
-const ui=document.querySelector<HTMLElement>('#ui')!,canvas=document.querySelector<HTMLCanvasElement>('#game')!,back=document.querySelector<HTMLElement>('#back')!
-const alert=document.querySelector<HTMLElement>('#alert')!
-let link:Link|undefined
-let game:Game|undefined,muted=false,alarm=0,page='',lastEvent:Event|undefined
-function toast(s:string){
- alert.textContent=s;clearTimeout(alarm);alarm=window.setTimeout(()=>alert.textContent='',2050)
+import { network, lobby, podium } from './ui/network'
+import type { Link } from './client'
+import type { Game } from './game'
+import type { Session } from '../shared/session'
+import { models } from '../shared/catalog'
+import { events, type Event } from '../shared/race'
+import { loadCareer } from './career'
+import { board, mapFor } from './ui/career'
+import { Garage } from './ui/garage'
+import { options } from './ui/options'
+import { defaults, type Key, settings, write } from './settings'
+import { icon, clock, money } from './ui/icons'
+const ui = document.querySelector<HTMLElement>('#ui')!,
+  canvas = document.querySelector<HTMLCanvasElement>('#game')!,
+  back = document.querySelector<HTMLElement>('#back')!
+const alert = document.querySelector<HTMLElement>('#alert')!
+let link: Link | undefined
+let game: Game | undefined,
+  muted = false,
+  alarm = 0,
+  page = '',
+  lastEvent: Event | undefined
+function toast(s: string) {
+  alert.textContent = s
+  clearTimeout(alarm)
+  alarm = window.setTimeout(() => (alert.textContent = ''), 2050)
 }
-const career=loadCareer()
-let garage:Garage,binding:Key|undefined,selected=career.next
-function save(){if(!career.save())toast('Браузер не разрешил сохранить прогресс')}
-function campaign(i:number){
- page='career';selected=i;game?.stop();back.hidden=false;canvas.hidden=true
- screen(board(career,i));mapFor(i)
+const career = loadCareer()
+let garage: Garage,
+  binding: Key | undefined,
+  selected = career.next
+function save() {
+  if (!career.save()) toast('Браузер не разрешил сохранить прогресс')
 }
-function config(){page='config';screen(options())}
-function showGarage(){
- const old=ui.querySelector('.shop')?.scrollTop||0
- ui.innerHTML=garage.panel()
- ui.querySelector('.shop')!.scrollTop=old
- game!.preview(garage.draft)
+function campaign(i: number) {
+  page = 'career'
+  selected = i
+  game?.stop()
+  back.hidden = false
+  canvas.hidden = true
+  screen(board(career, i))
+  mapFor(i)
 }
-window.addEventListener('pagehide',save)
-ui.oninput=e=>{
- const input=e.target as HTMLInputElement,k=input.dataset.opt as keyof typeof settings
- if(input.dataset.color){
- garage.draft[input.dataset.color as 'paint'|'accent']=input.value
- game!.preview(garage.draft);return
- }
- if(!k)return
- const val=input.type==='checkbox'?input.checked:k==='mode'?input.value:Number(input.value)
- Object.assign(settings,{[k]:val})
- if(input.nextElementSibling)input.nextElementSibling.textContent=input.value
- write('settings',settings)
+function config() {
+  page = 'config'
+  screen(options())
 }
-ui.onchange=e=>{if((e.target as HTMLElement).dataset.color)showGarage()}
-const status=()=>`<div class="bar"><span class="wide">${icon('car')} ${models[career.build.id].name.toUpperCase()}</span><span><b class="tag">CR</b> ${career.p.credits.toLocaleString("ru-RU")}</span><span><b class="tag rp">RP</b> ${career.p.rep}</span></div>`
-const btn=(act:string,text:string,primary=false)=>`<button class="${primary?'primary':'ghost'}" data-act="${act}">${text}</button>`
-function screen(content:string,overlay=false){
- ui.innerHTML=`<div class="screen">${overlay?'':`<header><button class="icon" data-act="home">${icon('back')} Главное меню</button>${status()}</header>`}${content}</div>`
+function showGarage() {
+  const old = ui.querySelector('.shop')?.scrollTop || 0
+  ui.innerHTML = garage.panel()
+  ui.querySelector('.shop')!.scrollTop = old
+  game!.preview(garage.draft)
 }
-function home(){
- link?.leave();link=undefined
- if(page==='drive'||page==='pause'||page==='result')save()
- game?.stop()
- page='home';binding=undefined
- canvas.hidden=true;back.hidden=false
- const menu=[['career','flag','Карьера'],['free','map','Свободная езда'],['garage','car','Гараж'],['net','net','Сетевая игра'],['config','cfg','Настройки']] as const
- ui.innerHTML=`<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><span class="wide">${icon('rain')} 00:42</span></div>${status()}</header>
+window.addEventListener('pagehide', save)
+ui.oninput = (e) => {
+  const input = e.target as HTMLInputElement,
+    k = input.dataset.opt as keyof typeof settings
+  if (input.dataset.color) {
+    garage.draft[input.dataset.color as 'paint' | 'accent'] = input.value
+    game!.preview(garage.draft)
+    return
+  }
+  if (!k) return
+  const val = input.type === 'checkbox' ? input.checked : k === 'mode' ? input.value : Number(input.value)
+  Object.assign(settings, { [k]: val })
+  if (input.nextElementSibling) input.nextElementSibling.textContent = input.value
+  write('settings', settings)
+}
+ui.onchange = (e) => {
+  if ((e.target as HTMLElement).dataset.color) showGarage()
+}
+const status = () =>
+  `<div class="bar"><span class="wide">${icon('car')} ${models[career.build.id].name.toUpperCase()}</span><span><b class="tag">CR</b> ${career.p.credits.toLocaleString('ru-RU')}</span><span><b class="tag rp">RP</b> ${career.p.rep}</span></div>`
+const btn = (act: string, text: string, primary = false) =>
+  `<button class="${primary ? 'primary' : 'ghost'}" data-act="${act}">${text}</button>`
+function screen(content: string, overlay = false) {
+  ui.innerHTML = `<div class="screen">${overlay ? '' : `<header><button class="icon" data-act="home">${icon('back')} Главное меню</button>${status()}</header>`}${content}</div>`
+}
+function home() {
+  link?.leave()
+  link = undefined
+  if (page === 'drive' || page === 'pause' || page === 'result') save()
+  game?.stop()
+  page = 'home'
+  binding = undefined
+  toast('')
+  canvas.hidden = true
+  back.hidden = false
+  const menu = [
+    ['career', 'flag', 'Карьера'],
+    ['free', 'map', 'Свободная езда'],
+    ['garage', 'car', 'Гараж'],
+    ['net', 'net', 'Сетевая игра'],
+    ['config', 'cfg', 'Настройки'],
+  ] as const
+  ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><span class="wide">${icon('rain')} 00:42</span></div>${status()}</header>
  <div class="hero"><h1 aria-label="NIGHTSHIFT">NIGHT<span>SHIFT</span></h1>
- <nav class="menu">${menu.map(([k,i,n],j)=>`<button class="${j===0?'sel':''}" data-act="${k}">${icon(i)} ${n} ${icon('go')}</button>`).join('')}</nav></div>
+ <nav class="menu">${menu.map(([k, i, n], j) => `<button class="${j === 0 ? 'sel' : ''}" data-act="${k}">${icon(i)} ${n} ${icon('go')}</button>`).join('')}</nav></div>
  <footer><div class="keys"><kbd>↑</kbd><kbd>↓</kbd><span>Выбор</span><kbd>Enter</kbd><span>Открыть</span></div>
- <div class="tools"><button data-act="sound" title="Звук" aria-label="Звук">${icon(muted?'mute':'sound')}</button><button data-act="full" title="Во весь экран" aria-label="Во весь экран">${icon('full')}</button></div></footer>`
- ui.querySelectorAll<HTMLButtonElement>('.menu button').forEach(b=>{b.onpointerenter=()=>select(b as HTMLButtonElement)})
+ <div class="tools"><button data-act="sound" title="Звук" aria-label="Звук">${icon(muted ? 'mute' : 'sound')}</button><button data-act="full" title="Во весь экран" aria-label="Во весь экран">${icon('full')}</button></div></footer>`
+  ui.querySelectorAll<HTMLButtonElement>('.menu button').forEach((b) => {
+    b.onpointerenter = () => select(b as HTMLButtonElement)
+  })
 }
-function select(el:HTMLButtonElement){ui.querySelector('.sel')?.classList.remove('sel');el.classList.add('sel')}
-function finish(s:Session){
- page='result'
- const r=s.run!
- const {win,credits,rep,badge}=career.complete(r)
- save()
- selected=win?career.next:events.indexOf(r.event)
- screen(`<div class="panel center"><h3>${r.event.title}　/　${clock(s.time)}</h3><h2>${win?'Победа':r.failed?'Попробуй ещё':r.position+' место'}</h2><p>${money(credits)}　+${rep} RP</p><p class="epic">${badge||''}</p>
- <div class="actions">${btn('career','Карьера',win)}${btn('retry','Повторить',!win)} ${btn('home','Главное меню')}</div></div>`,true)
+function select(el: HTMLButtonElement) {
+  ui.querySelector('.sel')?.classList.remove('sel')
+  el.classList.add('sel')
 }
-function pause(){
- if(page!=='drive')return
- if(game?.link){home();return}
- game!.suspend();page='pause'
- screen(`<div class="panel center"><h3>${lastEvent?.title??'Свободная езда'}</h3><h2>Пауза</h2>
- <div class="actions">${btn('resume','Продолжить',true)}${btn('retry','Сначала')}${btn('home','В меню')}</div>
- <p>WASD / стрелки — управление, пробел — ручник, C — камера, Q — оглянуться, R — возврат на трассу</p></div>`,true)
+function finish(s: Session) {
+  page = 'result'
+  const r = s.run!
+  const { win, credits, rep, badge } = career.complete(r)
+  save()
+  selected = win ? career.next : events.indexOf(r.event)
+  screen(
+    `<div class="panel center"><h3>${r.event.title}　/　${clock(s.time)}</h3><h2>${win ? 'Победа' : r.failed ? 'Попробуй ещё' : r.position + ' место'}</h2><p>${money(credits)}　+${rep} RP</p><p class="epic">${badge || ''}</p>
+ <div class="actions">${btn('career', 'Карьера', win)}${btn('retry', 'Повторить', !win)} ${btn('home', 'Главное меню')}</div></div>`,
+    true,
+  )
 }
-async function play(event?:Event,garage=false){
- if(page==='loading')return
- lastEvent=event
- page='loading'
- ui.innerHTML='<div class="loading">ЗАГРУЗКА　//　ЛИОРА</div>'
- try{
- if(!game){
- const {Game}=await import('./game')
- await Game.init();game=new Game(ui,canvas,finish,pause,toast)
- }
- if(import.meta.env.DEV&&location.search==='?qa')Object.assign(window,{nightTest:game})
- game.muted=muted
- game.start(career.build,event,garage)
- back.hidden=true
- page=garage?'garage':'drive'
- if(garage)showGarage()
- }catch(error){
- console.error(error);home();toast('Не удалось запустить 3D. Проверьте поддержку WebGL 2 и перезагрузите страницу.')
- }
+function pause() {
+  if (page !== 'drive') return
+  if (game?.link) {
+    home()
+    return
+  }
+  game!.suspend()
+  page = 'pause'
+  screen(
+    `<div class="panel center"><h3>${lastEvent?.title ?? 'Свободная езда'}</h3><h2>Пауза</h2>
+ <div class="actions">${btn('resume', 'Продолжить', true)}${btn('retry', 'Сначала')}${btn('home', 'В меню')}</div>
+ <p>WASD / стрелки — управление, пробел — ручник, C — камера, Q — оглянуться, R — возврат на трассу</p></div>`,
+    true,
+  )
 }
-async function connect(create:boolean){
- const value=(id:string)=>(document.getElementById(id) as HTMLInputElement).value.trim()
- const address=value('endpoint'),code=value('code'),model=Number(value('model')),event=Number(value('venue'))
- if(!address||!create&&!code){toast('Укажите адрес сервера и код для входа');return}
- page='joining'
- screen('<div class="panel"><h2>Соединение…</h2></div>')
- try{
- const [{Link},{Game}]=await Promise.all([import('./client'),import('./game')])
- if(page!=='joining')return
- if(!game){await Game.init();game=new Game(ui,canvas,finish,pause,toast)}
- if(page!=='joining')return
- if(import.meta.env.DEV&&location.search==='?qa')Object.assign(window,{nightTest:game})
- game.muted=muted
- const l=link=new Link()
- await l.connect(address,create?'':code,model,event,{
- grid:(id,r,self)=>{page='lobby';screen(lobby(id,r,self))},
- start:s=>{back.hidden=true;page='drive';game!.online(s,l)},
- finish:(rows,self)=>{
- game!.stop();back.hidden=false;canvas.hidden=true;page='podium'
- screen(podium(rows,self))
- },
- disconnected:()=>{home();toast('Соединение потеряно')}
- })
- }catch(e){console.warn(e);if(page==='joining'){action('net');toast('Нет подключения. Проверьте адрес сервера и код комнаты.');(document.getElementById('endpoint') as HTMLInputElement).value=address}}
+async function play(event?: Event, garage = false) {
+  if (page === 'loading') return
+  lastEvent = event
+  page = 'loading'
+  ui.innerHTML = '<div class="loading">ЗАГРУЗКА　//　ЛИОРА</div>'
+  try {
+    if (!game) {
+      const { Game } = await import('./game')
+      await Game.init()
+      game = new Game(ui, canvas, finish, pause, toast)
+    }
+    if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
+    game.muted = muted
+    game.start(career.build, event, garage)
+    back.hidden = true
+    page = garage ? 'garage' : 'drive'
+    if (garage) showGarage()
+  } catch (error) {
+    console.error(error)
+    home()
+    toast('Не удалось запустить 3D. Проверьте поддержку WebGL 2 и перезагрузите страницу.')
+  }
 }
-function action(act:string){
- const [code,arg]=act.split('.')
- if(code==='event'){campaign(+arg);return}
- if(code==='run'){void play(events[+arg]);return}
- if(code==='bind'){binding=arg as Key;toast('Нажмите новую клавишу. Esc — отмена');return}
- if(page==='garage'&&act!=='home'){
- if(garage.act(code,arg)){save();showGarage()}else toast('Не хватает кредитов')
- return
- }
- switch(act){
- case 'net':page='net';screen(network(career.p.car));break
- case 'create':case 'join':void connect(act==='create');break
- case 'ready':link?.room?.send('ready');break
- case 'home':home();break
- case 'career':campaign(selected);break
- case 'free':void play();break
- case 'garage':garage=new Garage(career);void play(undefined,true);break
- case 'config':config();break
- case 'defaults':Object.assign(settings,structuredClone(defaults));write('settings',settings);config();break
- case 'pause':pause();break
- case 'resume':game?.resume();page='drive';break
- case 'retry':save();void play(lastEvent);break
- case 'sound':muted=!muted;ui.querySelector('[data-act=sound]')!.innerHTML=icon(muted?'mute':'sound');break
- case 'full':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>toast('Полный экран недоступен'));break
- }
+async function connect(create: boolean) {
+  const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value.trim()
+  const address = value('endpoint'),
+    code = value('code'),
+    model = Number(value('model')),
+    event = Number(value('venue'))
+  if (!address || (!create && !code)) {
+    toast('Укажите адрес сервера и код для входа')
+    return
+  }
+  page = 'joining'
+  screen('<div class="panel"><h2>Соединение…</h2></div>')
+  try {
+    const [{ Link }, { Game }] = await Promise.all([import('./client'), import('./game')])
+    if (page !== 'joining') return
+    if (!game) {
+      await Game.init()
+      game = new Game(ui, canvas, finish, pause, toast)
+    }
+    if (page !== 'joining') return
+    if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
+    game.muted = muted
+    const l = (link = new Link())
+    await l.connect(address, create ? '' : code, model, event, {
+      grid: (id, r, self) => {
+        page = 'lobby'
+        screen(lobby(id, r, self))
+      },
+      start: (s) => {
+        back.hidden = true
+        page = 'drive'
+        game!.online(s, l)
+      },
+      finish: (rows, self) => {
+        game!.stop()
+        back.hidden = false
+        canvas.hidden = true
+        page = 'podium'
+        screen(podium(rows, self))
+      },
+      disconnected: () => {
+        home()
+        toast('Соединение потеряно')
+      },
+    })
+  } catch (e) {
+    console.warn(e)
+    if (page === 'joining') {
+      action('net')
+      toast('Нет подключения. Проверьте адрес сервера и код комнаты.')
+      ;(document.getElementById('endpoint') as HTMLInputElement).value = address
+    }
+  }
 }
-ui.onclick=e=>{
- const act=(e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act
- if(act)action(act)
+function action(act: string) {
+  const [code, arg] = act.split('.')
+  if (code === 'event') {
+    campaign(+arg)
+    return
+  }
+  if (code === 'run') {
+    void play(events[+arg])
+    return
+  }
+  if (code === 'bind') {
+    binding = arg as Key
+    toast('Нажмите новую клавишу. Esc — отмена')
+    return
+  }
+  if (page === 'garage' && act !== 'home') {
+    if (garage.act(code, arg)) {
+      save()
+      showGarage()
+    } else toast('Не хватает кредитов')
+    return
+  }
+  switch (act) {
+    case 'net':
+      page = 'net'
+      screen(network(career.p.car))
+      break
+    case 'create':
+    case 'join':
+      void connect(act === 'create')
+      break
+    case 'ready':
+      link?.room?.send('ready')
+      break
+    case 'home':
+      home()
+      break
+    case 'career':
+      campaign(selected)
+      break
+    case 'free':
+      void play()
+      break
+    case 'garage':
+      garage = new Garage(career)
+      void play(undefined, true)
+      break
+    case 'config':
+      config()
+      break
+    case 'defaults':
+      Object.assign(settings, structuredClone(defaults))
+      write('settings', settings)
+      config()
+      break
+    case 'pause':
+      pause()
+      break
+    case 'resume':
+      game?.resume()
+      page = 'drive'
+      break
+    case 'retry':
+      save()
+      void play(lastEvent)
+      break
+    case 'sound':
+      muted = !muted
+      ui.querySelector('[data-act=sound]')!.innerHTML = icon(muted ? 'mute' : 'sound')
+      break
+    case 'full':
+      ;(document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen()
+      ).catch(() => toast('Полный экран недоступен'))
+      break
+  }
 }
-ui.onpointerdown=e=>{
- const el=e.target as HTMLElement,key=el.dataset.key
- if(!key||!game)return
- el.setPointerCapture(e.pointerId)
- if(key==='camera')game.camera()
- else if(key==='reset')game.reset()
- else game.controls.touch.add(key)
+ui.onclick = (e) => {
+  const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act
+  if (act) action(act)
 }
-ui.onpointercancel=ui.onpointerup=e=>{const key=(e.target as HTMLElement).dataset.key;if(key)game?.controls.touch.delete(key)}
-window.onkeydown=e=>{
- const k=e.code
- if(binding){
- e.preventDefault()
- if(k!=='Escape'){
- const old=(Object.keys(settings.keys) as Key[]).find(b=>settings.keys[b]===k)
- if(old)settings.keys[old]=settings.keys[binding]
- settings.keys[binding]=k;write('settings',settings);config()
- }
- binding=undefined;toast('');return
- }
- if(page==='drive'&&game){
- if(k==='Escape')pause()
- else if(!e.repeat&&k===settings.keys.camera)game.camera()
- else if(!e.repeat&&k===settings.keys.reset)game.reset()
- else game.controls.keys.add(k)
- if(!e.ctrlKey&&!e.altKey)e.preventDefault()
- return
- }
- if(e.repeat||page==='loading')return
- if(k==='Escape'){action(page==='pause'?'resume':'home');return}
- if(page==='home'&&['ArrowUp','ArrowDown','Enter'].includes(k)){
- const menu=[...ui.querySelectorAll<HTMLButtonElement>('.menu button')]
- const index=menu.findIndex(b=>b.classList.contains('sel'))
- if(k==='Enter')menu[index].click();else select(menu[(index+menu.length+(k==='ArrowUp'?-1:1))%menu.length])
- e.preventDefault()
- }
+ui.onpointerdown = (e) => {
+  const el = e.target as HTMLElement,
+    key = el.dataset.key
+  if (!key || !game) return
+  el.setPointerCapture(e.pointerId)
+  if (key === 'camera') game.camera()
+  else if (key === 'reset') game.reset()
+  else game.controls.touch.add(key)
 }
-window.onkeyup=e=>game?.controls.keys.delete(e.code)
-window.onblur=()=>{game?.controls.clear();if(!game?.link)pause()}
-window.onpagehide=e=>{if(!e.persisted)game?.dispose()}
+ui.onpointercancel = ui.onpointerup = (e) => {
+  const key = (e.target as HTMLElement).dataset.key
+  if (key) game?.controls.touch.delete(key)
+}
+window.onkeydown = (e) => {
+  const k = e.code
+  if (binding) {
+    e.preventDefault()
+    if (k !== 'Escape') {
+      const old = (Object.keys(settings.keys) as Key[]).find((b) => settings.keys[b] === k)
+      if (old) settings.keys[old] = settings.keys[binding]
+      settings.keys[binding] = k
+      write('settings', settings)
+      config()
+    }
+    binding = undefined
+    toast('')
+    return
+  }
+  if (page === 'drive' && game) {
+    if (k === 'Escape') pause()
+    else if (!e.repeat && k === settings.keys.camera) game.camera()
+    else if (!e.repeat && k === settings.keys.reset) game.reset()
+    else game.controls.keys.add(k)
+    if (!e.ctrlKey && !e.altKey) e.preventDefault()
+    return
+  }
+  if (e.repeat || page === 'loading') return
+  if (k === 'Escape') {
+    action(page === 'pause' ? 'resume' : 'home')
+    return
+  }
+  if (page === 'home' && ['ArrowUp', 'ArrowDown', 'Enter'].includes(k)) {
+    const menu = [...ui.querySelectorAll<HTMLButtonElement>('.menu button')]
+    const index = menu.findIndex((b) => b.classList.contains('sel'))
+    if (k === 'Enter') menu[index].click()
+    else select(menu[(index + menu.length + (k === 'ArrowUp' ? -1 : 1)) % menu.length])
+    e.preventDefault()
+  }
+}
+window.onkeyup = (e) => game?.controls.keys.delete(e.code)
+window.onblur = () => {
+  game?.controls.clear()
+  if (!game?.link) pause()
+}
+window.onpagehide = (e) => {
+  if (!e.persisted) game?.dispose()
+}
 home()

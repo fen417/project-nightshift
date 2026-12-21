@@ -1,78 +1,131 @@
-import {Car,idle,step,worldForCity,type Assist,type Input} from './physics'
-import {ring} from './roads'
-import {stock,type Build} from './catalog'
-import {Run,events,districts,autopilot,type Event} from './race'
-import {colors,type Driver} from './network'
-import {Traffic} from './traffic'
-import {Weather} from './weather'
-export class Session{
- world=worldForCity()
- traffic?:Traffic
- cars:Car[]=[];runs:Run[]=[];weather:Weather
- time=0;countdown=0;eliminated=0;lastElimination=0
- get player(){return this.cars[0]}
- get run():Run|undefined{return this.runs[0]}
- constructor(build:Build,mode:Assist,weather:number,public event?:Event,free=false){
- this.weather=new Weather(weather)
- const start=event?.start??0
- this.cars.push(new Car(this.world,build,ring.at(start),mode))
- if(free){this.traffic=new Traffic(this.world);this.cars.push(...this.traffic.drivers.map(a=>a.c))}
- if(!event)return
- this.countdown=3
- this.runs.push(new Run(event))
- const rivals=event.kind==='duel'?1:['sprint','circuit','knockout','highway'].includes(event.kind)?3:0
- for(let i=0;i<rivals;i++){
- const b=stock(i===0?districts[event.area].car:i===1?event.area:Math.min(5,event.area+1))
- b.paint=['#ff831d','#257aff','#ee2452'][i]
- b.wing=i===1?2:i===2?0:1
- this.cars.push(new Car(this.world,b,ring.at(start+6+i*5,[-3.7,2.8,-.6][i])))
- this.runs.push(new Run(event))
- }
- this.runs.forEach((r,i)=>{r.position=this.runs.length-i})
- }
- static grid(id:number,drivers:Driver[]){
- const event=events[id]
- const s=new Session(stock(drivers[0].model),'Balanced',2)
- s.event=event;s.countdown=4
- drivers.forEach((d,i)=>{
- const p=ring.at(event.start-6*Math.floor(i/2),i%2?2.63:-2.63)
- const b=stock(d.model);b.paint=colors[i]
- if(!i){s.player.reset(p);s.player.build.paint=b.paint}
- else s.cars.push(new Car(s.world,b,p))
- const r=new Run(event)
- r.position=i+1;s.runs.push(r)
- })
- return s
- }
- reset(i=0){
- const c=this.cars[i]
- c.reset(this.runs[i]?.respawn??ring.at(ring.nearest(c).s))
- if(this.runs[i])this.runs[i].stall=0
- }
- tick(input:Input,network?:Input[]){
- if(!network&&this.run?.done)return
- if(this.countdown>0){this.countdown=Math.max(0,this.countdown-step);return}
- this.time+=step
- this.weather.update(this.time,step)
- if(this.traffic){this.traffic.tick(this.time,step,this.player);this.player.before(input,this.weather.wet);this.world.step();this.player.after();return}
- this.cars.forEach((car,i)=>{
- const run=this.runs[i]
- if(!network&&i&&run.stall>3&&!run.done)this.reset(i)
- const control=network?network[i]:i===0?input:run.done?idle:autopilot(car,run,i-1,run.event.kind==='duel'?.98:[.67,.69,.71][i-1]+.057*run.event.area)
- car.before(control,this.weather.wet)
- })
- this.world.step()
- this.cars.forEach((c,i)=>{
- c.after()
- this.runs[i]?.tick(c,step)
- })
- if(!this.run)return
- const order=[...this.runs].sort((a,b)=>Number(a.failed)-Number(b.failed)||b.progress-a.progress||a.time-b.time)
- order.forEach((r,i)=>r.position=i+1)
- if(this.run.event.kind==='knockout'&&this.eliminated<3&&this.time-this.lastElimination>=21){
- const last=order[3-this.eliminated++];this.lastElimination=this.time
- last.failed=last.done=true
- }
- }
- dispose(){this.world.free()}
+import { Car, idle, step, worldForCity, type Assist, type Input } from './physics'
+import { ring } from './roads'
+import { stock, type Build } from './catalog'
+import { Run, events, districts, autopilot, type Event } from './race'
+import { colors, type Driver } from './network'
+import { Traffic } from './traffic'
+import { Weather } from './weather'
+export class Session {
+  world = worldForCity()
+  traffic?: Traffic
+  cars: Car[] = []
+  runs: Run[] = []
+  weather: Weather
+  time = 0
+  countdown = 0
+  eliminated = 0
+  lastElimination = 0
+  get player() {
+    return this.cars[0]
+  }
+  get run(): Run | undefined {
+    return this.runs[0]
+  }
+  constructor(
+    build: Build,
+    mode: Assist,
+    weather: number,
+    public event?: Event,
+    free = false,
+  ) {
+    this.weather = new Weather(weather)
+    const start = event?.start ?? 0
+    this.cars.push(new Car(this.world, build, (event?.route ?? ring).at(start), mode))
+    if (free) {
+      this.traffic = new Traffic(this.world)
+      this.cars.push(...this.traffic.drivers.map((a) => a.c))
+    }
+    if (!event) return
+    this.countdown = 3
+    this.runs.push(new Run(event))
+    const rivals =
+      event.kind === 'duel' ? 1 : ['sprint', 'circuit', 'knockout', 'highway'].includes(event.kind) ? 3 : 0
+    for (let i = 0; i < rivals; i++) {
+      const b = stock(
+        i === 0 ? districts[event.area].car : i === 1 ? event.area : Math.min(5, event.area + 1),
+      )
+      b.paint = ['#ff831d', '#257aff', '#ee2452'][i]
+      b.wing = i === 1 ? 2 : i === 2 ? 0 : 1
+      this.cars.push(new Car(this.world, b, ring.at(start + 6 + i * 5, [-4.8, 4.6, -2.2][i])))
+      this.runs.push(new Run(event))
+    }
+    this.runs.forEach((r, i) => {
+      r.position = this.runs.length - i
+    })
+  }
+  static grid(id: number, drivers: Driver[]) {
+    const event = events[id]
+    const s = new Session(stock(drivers[0].model), 'Balanced', 2)
+    s.event = event
+    s.countdown = 4
+    drivers.forEach((d, i) => {
+      const p = ring.at(event.start - 6 * Math.floor(i / 2), i % 2 ? 2.63 : -2.63)
+      const b = stock(d.model)
+      b.paint = colors[i]
+      if (!i) {
+        s.player.reset(p)
+        s.player.build.paint = b.paint
+      } else s.cars.push(new Car(s.world, b, p))
+      const r = new Run(event)
+      r.position = i + 1
+      s.runs.push(r)
+    })
+    return s
+  }
+  reset(i = 0) {
+    const c = this.cars[i]
+    c.reset(this.runs[i]?.respawn ?? ring.at(ring.nearest(c).s))
+    if (this.runs[i]) this.runs[i].stall = 0
+  }
+  tick(input: Input, network?: Input[]) {
+    if (!network && this.run?.done) return
+    if (this.countdown > 0) {
+      this.countdown = Math.max(0, this.countdown - step)
+      return
+    }
+    this.time += step
+    this.weather.update(this.time, step)
+    if (this.traffic) {
+      this.traffic.tick(this.time, step, this.player)
+      this.player.before(input, this.weather.wet)
+      this.world.step()
+      this.player.after()
+      return
+    }
+    this.cars.forEach((car, i) => {
+      const run = this.runs[i]
+      if (!network && i && run.stall > 3 && !run.done) this.reset(i)
+      const control = network
+        ? network[i]
+        : i === 0
+          ? input
+          : run.done
+            ? idle
+            : autopilot(
+                car,
+                run,
+                i - 1,
+                run.event.kind === 'duel' ? 0.98 : [0.67, 0.69, 0.71][i - 1] + 0.057 * run.event.area,
+              )
+      car.before(control, this.weather.wet)
+    })
+    this.world.step()
+    this.cars.forEach((c, i) => {
+      c.after()
+      this.runs[i]?.tick(c, step)
+    })
+    if (!this.run) return
+    const order = [...this.runs].sort(
+      (a, b) => Number(a.failed) - Number(b.failed) || b.progress - a.progress || a.time - b.time,
+    )
+    order.forEach((r, i) => (r.position = i + 1))
+    if (this.run.event.kind === 'knockout' && this.eliminated < 3 && this.time - this.lastElimination >= 21) {
+      const last = order[3 - this.eliminated++]
+      this.lastElimination = this.time
+      last.failed = last.done = true
+    }
+  }
+  dispose() {
+    this.world.free()
+  }
 }

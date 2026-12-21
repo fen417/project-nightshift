@@ -1,19 +1,41 @@
-export const vert=`
+export const vert = `
 precision highp float;
 attribute vec3 position,normal;
 attribute vec4 color;
 attribute vec2 uv;
-uniform mat4 world,worldViewProjection;
+uniform mat4 world,worldViewProjection,viewProjection;
+#ifdef INSTANCES
+attribute vec4 world0,world1,world2,world3;
+#endif
+#ifdef VEHICLE
+uniform vec4 damage;
+#endif
 varying vec3 P,N;
 varying vec4 C,clip;
 varying vec2 U;
 void main(){
- P=(world*vec4(position,1.)).xyz;
+ vec3 p=position;
+#ifdef VEHICLE
+ if(color.a<1.5||color.a>8.5){
+  float end=smoothstep(1.86,2.24,abs(p.z));
+  float dent=mix(damage.y,damage.x,step(0.,p.z));
+  p.z-=sign(p.z)*.075*end*dent*max(0.,1.-abs(p.y-.44)*2.);
+  p.x-=sign(p.x)*.047*smoothstep(.75,.95,abs(p.x))*(1.-smoothstep(.3,1.,abs(p.z)))*mix(damage.z,damage.w,step(0.,p.x));
+ }
+#endif
+#ifdef INSTANCES
+ mat4 instance=mat4(world0,world1,world2,world3);
+ P=(instance*vec4(p,1.)).xyz;
+ clip=gl_Position=viewProjection*vec4(P,1.);
+#else
+ P=(world*vec4(p,1.)).xyz;
+ clip=gl_Position=worldViewProjection*vec4(p,1.);
+#endif
  N=mat3(world)*normal;
  C=color;U=uv;
- clip=gl_Position=worldViewProjection*vec4(position,1.);
+
 }`
-const lib=`
+const lib = `
 precision highp float;
 varying vec3 P,N;
 varying vec4 C,clip;
@@ -45,7 +67,9 @@ float head(vec2 p){
  return smoothstep(1.8,4.,p.y)*(1.-smoothstep(.05,1.,abs(abs(p.x)-.78)/w))*exp(-max(0.,p.y)*.049);
 }
 `
-export const sky=lib+`
+export const sky =
+  lib +
+  `
 void main(){
  vec3 d=normalize(P-eye);
  vec2 s=d.xz/(max(.008,d.y+.07))*.77+time*.002;
@@ -59,9 +83,13 @@ void main(){
  gl_FragColor=vec4(mix(c,vec3(.19,.28,.36),climate.z*rim),1.);
 }
 `
-export const city=lib+`
+export const city =
+  lib +
+  `
 uniform sampler2D atlas;
+uniform vec4 spray;
 void main(){
+ if(C.a>6.5){gl_FragColor=texture2D(atlas,U);return;}
  float d=distance(P,eye);
  vec3 n=normalize(N),base=C.rgb;
  float lamp=pow(max(0.,sin(P.z*.19+P.x*.14)),8.);
@@ -84,13 +112,24 @@ void main(){
  else if(C.a>2.5&&C.a<3.5)c=texture2D(atlas,U).rgb*1.3;
  else if(C.a>3.5){
   vec2 f=U-.5;float r=length(f);
+  if(C.a>4.5){
+    float a=exp(-10.*r)+.32*exp(-4.*abs(f.x)-69.*abs(f.y));
+    if(C.a<5.5)gl_FragColor=vec4(base*a*(.36+spray.x*.84),1.);
+    else{
+      float mist=noise(U*6.+vec2(0.,time*-5.))*.4+noise(U*3.+vec2(time*.9,time*-3.))*.6;
+      gl_FragColor=vec4(base*mist*(1.-smoothstep(.1,.54,r))*spray.y,1.);
+    }
+    return;
+  }
   gl_FragColor=vec4(base*(.62*exp(-9.*r)+.54*exp(-180.*abs(f.y)-5.*abs(f.x)))*exp(-d*.007),1.);
   return;
  }
  c+=head(local(driver,P))*vec3(.61,.83,1.)*clamp(1.-abs(P.y-eye.y)*.16,0.,1.);
  gl_FragColor=vec4(mist(c,d),1.);
 }`
-export const asphalt=lib+`
+export const asphalt =
+  lib +
+  `
 uniform sampler2D reflection;
 uniform vec4 cars[8];
 uniform vec3 trim;
@@ -138,7 +177,9 @@ void main(){
  c*=.84+.16*onRoad;
  gl_FragColor=vec4(mist(c,d),1.);
 }`
-export const vehicle=lib+`
+export const vehicle =
+  lib +
+  `
 uniform vec4 signals;
 uniform vec4 damage;
 void main(){
@@ -168,7 +209,7 @@ void main(){
  c=c*(vec3(.28,.35,.44)*(.67+.33*n.y)+vec3(.23,.205,.18)*nl)+env*(.17+fres*.31)+spec*.61;
  }else if(C.a<2.5)c=c+env*(.39+fres*.6)+spec;
  else if(C.a<3.5)c=c*1.75;
- else if(C.a<4.5)c=c*(1.23+signals.x*1.75);
+ else if(C.a<4.5)c=c*(1.23+signals.x*1.75)+signals.x*vec3(.0,.16,.07);
  else if(C.a<5.5)c=c*(.17+signals.y*1.5);
  else if(C.a<6.5)c=c*(.14+signals.z*1.5);
  else if(C.a<7.5)c=c*(.14+signals.w*1.5);
@@ -176,9 +217,8 @@ void main(){
  else {
  float amount=C.a<9.5?damage.x:C.a<10.5?damage.y:C.a<11.5?damage.z:damage.w;
  float f=hash(floor(vec2(U.x*6.,U.y*49.+3.*sin(U.x*4.))));
- if(f>amount*.73||length(U-.5)>amount*.44+.12)discard;
+ if(amount<.01||f>amount*.73||length(U-.5)>amount*.44+.12)discard;
  c=vec3(.16,.18,.22)+.62*step(.5,hash(floor(U*81.)));
  }
  gl_FragColor=vec4(mist(c,d),1.);
 }`
-
