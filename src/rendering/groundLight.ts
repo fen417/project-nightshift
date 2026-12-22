@@ -6,7 +6,7 @@ import type { Pose } from '../../shared/roads'
 
 import { roofSize as span, roofLeft as left, roofBottom as bottom } from '../../shared/shelter'
 
-export const lightSize = 1280
+export const lightSize = 2304
 const size = lightSize,
   scale = size / span
 // One continuous atlas shared by every road. UVs do not restart where two

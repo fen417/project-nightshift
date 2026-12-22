@@ -6,8 +6,8 @@ import { models } from '../../shared/catalog'
 // does not expose a list of clients. One open lobby holds this ID. The
 // game channel retains its own invite code if the directory changes hands.
 const indexId =
-  'fen417-nightshift-public-lobbies-v1' + (import.meta.env?.DEV && location.search === '?qa' ? '-qa' : '')
-const label = 'liora-list-1'
+  'fen417-nightshift-public-lobbies-v2' + (import.meta.env?.DEV && location.search === '?qa' ? '-qa' : '')
+const label = 'liora-list-2'
 export const options = { secure: true, debug: 0, referrerPolicy: 'no-referrer' as const }
 export const roomPattern = /^[A-HJ-NP-Z2-9]{8}$/
 export type Listing = { code: string; event: number; model: number; players: number; ready: number }
@@ -56,7 +56,7 @@ function catalogue(peer: Peer, own: () => Listing) {
     for (const entry of slots.values()) if (entry.reader) send(entry.socket, rows)
   }
   peer.on('connection', (c) => {
-    const owner = c.peer.match(/^nightshift-1-([A-HJ-NP-Z2-9]{8})$/)?.[1]
+    const owner = c.peer.match(/^nightshift-2-([A-HJ-NP-Z2-9]{8})$/)?.[1]
     const reader = /^browse-[A-HJ-NP-Z2-9]{8}$/.test(c.peer)
     if (
       c.label !== label ||

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { areaOf, connections, distance, ground, roads } from '../shared/roads'
+import { areaOf, crossing, connections, distance, ground, roads } from '../shared/roads'
 import { bridges, tunnelStart, tunnelEnd } from '../shared/shelter'
 import { overpass, spanStreet, streetLamp } from '../src/rendering/fixtures'
 import { frontageLight } from '../src/rendering/blocks'
@@ -9,6 +9,7 @@ import { StreetLights } from '../src/rendering/streetLights'
 import { facilities } from '../shared/curbs'
 import { Batch } from '../src/rendering/geometry'
 import { junctionPaint, planSignals } from '../src/rendering/signals'
+import { shoulder } from '../src/rendering/scenery/shoulder'
 import { clearance, lot } from '../src/rendering/streetscape'
 import { landmarks, trainPose, viaduct } from '../src/rendering/landmarks'
 import { coast, streetDetail } from '../src/rendering/waterfront'
@@ -19,8 +20,8 @@ import { fascia, atlasTile } from '../src/rendering/cityAtlas'
 
 test('every incoming lane has a visible signal with a post clear of all road surfaces', () => {
   const signals = planSignals()
-  assert.equal(signals.length, 74)
-  assert.ok(connections.length <= 24, 'signalMask needs more than two float mantissas')
+  assert.equal(signals.length, 122)
+  assert.ok(connections.length <= 40, 'signalMask has two banks of 20 intersections')
   for (const s of signals) {
     assert.ok(clearance(s.post) > 0.43)
     const code = junctionPaint(signals, s.road, s.at - 26 * s.dir)
@@ -50,7 +51,7 @@ function checkStreetMesh(batch: Batch, label: string) {
     assert.ok(gap > -0.05, label + ' at ' + key + ' inside road by ' + (-gap).toFixed(3) + ' m')
   }
 }
-test('geometry along all fourteen streets stays off the driving surface, including slopes and junctions', () => {
+test('geometry along all twenty-two streets stays off the driving surface, including slopes and junctions', () => {
   const uses = new Set<string>()
   const found = new Set<number>()
   const light = new GroundLight()
@@ -80,7 +81,7 @@ test('geometry along all fourteen streets stays off the driving surface, includi
             uses.add(kind)
           }
         }
-        if (i % 16 === 0) dressing(b, ri, i, side, light)
+        if (ri < 14 && i % 16 === 0) dressing(b, ri, i, side, light)
         if (b.idx.length) checkStreetMesh(b, 'street ' + ri + ' m ' + i + ' side ' + side)
       }
   for (const kind of Object.keys(frontageLight)) assert.ok(uses.has(kind), kind + ' absent from city')
@@ -126,9 +127,10 @@ test('new lamps, market spans, industrial pipe racks and bridge supports leave t
   for (const [ri, road] of roads.entries()) {
     for (let i = 0; i < road.length; i += 4) {
       const b = new Batch()
-      streetDetail(b, light, ri, i)
+      if (ri < 14) streetDetail(b, light, ri, i)
+      else if (!crossing(road.at(i), 4)) for (const side of [-1, 1]) shoulder(b, halos, light, ri, i, side)
       if (spanStreet(b, halos, light, ri, i)) spans.set(ri, 1 + (spans.get(ri) ?? 0))
-      if (!(ri === 0 && i >= tunnelStart && i <= tunnelEnd) && i % 32 === 0) {
+      if (ri < 14 && !(ri === 0 && i >= tunnelStart && i <= tunnelEnd) && i % 32 === 0) {
         for (const side of [-1, 1]) streetLamp(b, halos, light, ri, i, side)
       }
       if (ri === 0 && bridges.includes(i)) {

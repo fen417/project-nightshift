@@ -3,6 +3,7 @@ import type { Input } from '../physics'
 import { clamp } from '../roads'
 
 export class Transmission {
+  manual = false
   gear = 1
   rpm = 900
   shifting = 0
@@ -11,9 +12,15 @@ export class Transmission {
   private directionLock = 0
   private idleTime = 0
   reset() {
+    this.manual = false
     this.gear = 1
     this.rpm = 900
     this.shifting = this.hold = this.directionLock = this.idleTime = 0
+    this.limiter = false
+  }
+  change(delta: 1 | -1, delay: number, level: number) {
+    this.gear += delta
+    this.shifting = Math.max(0.046, delay - level * 0.014)
     this.limiter = false
   }
   torque(dt: number, car: Model, level: number, signedSpeed: number, drivenSpeed: number, input: Input) {
@@ -25,7 +32,7 @@ export class Transmission {
     let g = this.gear
     // Brake to a standstill before engaging reverse. Brief braking while
     // manoeuvring and holding both pedals cannot switch the direction.
-    if (this.directionLock >= (reverse ? 0.12 : 0.26)) {
+    if (!this.manual && this.directionLock >= (reverse ? 0.12 : 0.26)) {
       g = reverse ? 1 : -1
       this.directionLock = 0
     }
@@ -34,7 +41,7 @@ export class Transmission {
     const ratio = (i: number) => gears[i - 1] ?? 2.7
     const coupled = Math.abs(drivenSpeed)
     const rpmAt = (i: number) => speed * 112 * ratio(i)
-    if (g > 0 && this.shifting <= 0 && this.hold <= 0) {
+    if (!this.manual && g > 0 && this.shifting <= 0 && this.hold <= 0) {
       if (rpmAt(g) > 6850 && g < gears.length) g++
       else if (g > 1 && rpmAt(g) < 3500 && rpmAt(g - 1) < 6550) g--
     }
@@ -48,7 +55,10 @@ export class Transmission {
     const pedal = g < 0 ? input.brake : input.gas
     const redline = g < 0 ? 5750 : 7510
     const freeRev = 900 + (this.shifting ? 950 : 1700) * pedal
-    const engineSpeed = 112 * ratio(g) * (coupled * 0.67 + speed * 0.33)
+    const engineSpeed =
+      112 *
+      ratio(g) *
+      (this.manual ? Math.min(coupled * 0.32 + speed * 0.68, speed + 1.4) : coupled * 0.67 + speed * 0.33)
     this.rpm += (clamp(Math.max(engineSpeed, freeRev), 850, redline + 140) - this.rpm) * 0.16
     if (this.rpm >= redline) this.limiter = true
     else if (this.rpm < redline - 180) this.limiter = false

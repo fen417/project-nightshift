@@ -3,12 +3,13 @@ import { clamp, mix, offset, roads, type Pose } from './roads'
 
 // Two independent quantities. Rainfall stops at the portal, but tyres carry
 // water several metres inside. A short overpass never dries like a tunnel.
+export const pipeBridges = [1372, 1715, 1954, 2140]
 export const bridges = [40, 336, 940, 1440, 1940]
 export const tunnelStart = 700,
   tunnelEnd = 828
-export const roofSize = 1600,
-  roofLeft = -672,
-  roofBottom = -720
+export const roofSize = 3328,
+  roofLeft = -1456,
+  roofBottom = -1568
 export const roofs = new Uint8Array(roofSize * roofSize * 2)
 function stamp(p: Pose, w: number, d: number, drainage: number) {
   const co = Math.cos(p.yaw),
@@ -35,6 +36,7 @@ for (let s = tunnelStart; s <= tunnelEnd; s += 4) {
   const inside = clamp(Math.min(s - tunnelStart, tunnelEnd - s) / 24)
   stamp(roads[0].at(s), 32, 5.4, 0.13 + 0.73 * inside * inside * (3 - 2 * inside))
 }
+for (const s of pipeBridges) stamp(roads[17].at(s), 40, 5.19, 0.19)
 for (const s of bridges) stamp(roads[0].at(s), 105, 11.3, 0.32)
 for (let s = 20; s < roads[2].length - 24; s += 4) stamp(roads[2].at(s + 2), 6, 5, 0.21)
 for (const y of hideouts) stamp(y.point, 8.65, 21.4, 0.45)

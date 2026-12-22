@@ -1,6 +1,7 @@
 import type { Input } from './physics'
 import type { Pose } from './roads'
-export const venues = [0, 4, 9, 12]
+export const courseVersion = 2
+export const venues = [0, 4, 9, 12, 17, 20, 21, 23, 26, 31]
 export interface Driver {
   id: string
   model: number
@@ -8,6 +9,7 @@ export interface Driver {
   ready: boolean
 }
 export interface Lobby {
+  courseVersion: number
   event: number
   racers: Driver[]
 }

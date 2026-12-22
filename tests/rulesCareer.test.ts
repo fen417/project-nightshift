@@ -1,6 +1,7 @@
 import { before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import R from '@dimforge/rapier3d-compat'
+import { raceDriver } from '../scripts/raceDriver'
 import { autopilot, events, kinds, type Kind } from '../shared/race'
 import { Session } from '../shared/session'
 import { idle } from '../shared/physics'
@@ -10,7 +11,7 @@ before(async () => {
   await R.init()
 })
 
-const slower: Partial<Record<Kind, number>> = { sprint: 0.65, circuit: 0.65, highway: 0.88, duel: 0.88 }
+const slower: Partial<Record<Kind, number>> = { sprint: 0.65, circuit: 0.65, highway: 0.57, duel: 0.88 }
 // Only driver inputs vary. Car dynamics, AI, gate order and rewards all run
 // through the same fixed-step code as the single-player game.
 function attempt(career: Career, id: number, fast: boolean) {
@@ -19,11 +20,11 @@ function attempt(career: Career, id: number, fast: boolean) {
   try {
     const r = s.run!
     const pace = fast ? 1.065 : (slower[e.kind] ?? 0.47)
-    for (let i = 0; i < 24000 && !r.done; i++) {
-      const input = autopilot(s.player, r, 3, pace)
-      if (fast && e.kind === 'drift' && Math.abs(input.steer) > 0.22 && i % 200 < 65 && s.player.speed > 12) {
-        input.hand = true
-        input.steer *= 1.4
+    for (let i = 0; i < Math.max(36000, e.length * 12) && !r.done; i++) {
+      const input = fast ? raceDriver(s.player, r, i, pace) : autopilot(s.player, r, 3, pace)
+      if (!fast && e.kind === 'drag') {
+        input.gas = 1
+        input.shift = 0
       }
       s.tick(input)
     }
@@ -36,7 +37,7 @@ function attempt(career: Career, id: number, fast: boolean) {
       assert.equal(r.gate, r.gates.length, e.title)
       assert.equal(r.time, r.splits.at(-1))
       if (e.kind === 'duel' || e.kind === 'circuit') {
-        assert.equal(r.laps.length, e.kind === 'duel' ? 2 : 1)
+        assert.equal(r.laps.length, e.laps ?? 1)
         assert.ok(Math.abs(r.laps.reduce((a, b) => a + b, 0) - r.time) < 1e-8)
       }
     }
@@ -46,7 +47,7 @@ function attempt(career: Career, id: number, fast: boolean) {
       assert.equal(s.eliminated, fast ? 3 : 1)
       assert.deepEqual(
         eliminated.map((q) => q.time),
-        fast ? [21, 42, 63] : [21],
+        fast ? [29, 58, 87] : [29],
       )
       assert.deepEqual(
         eliminated.map((q) => q.position),
@@ -73,7 +74,7 @@ function attempt(career: Career, id: number, fast: boolean) {
   }
 }
 
-test('all nine rules in one career: lose, retry, win, unlock and never pay twice', () => {
+test('all ten rules in one career: lose, retry, win, unlock and never pay twice', () => {
   const c = new Career()
   assert.equal(new Set(events.map((e) => e.kind)).size, Object.keys(kinds).length)
   for (const [i, e] of events.entries()) {
@@ -84,7 +85,10 @@ test('all nine rules in one career: lose, retry, win, unlock and never pay twice
     attempt(c, i, true)
     assert.equal(c.p.wins.length, i + 1)
   }
-  assert.equal(c.p.rep, 2080)
+  assert.equal(
+    c.p.rep,
+    events.reduce((s, e) => s + 100 + 20 * e.area, 0),
+  )
   assert.equal(c.p.races, events.length * 2)
   assert.ok(c.p.badges.includes('Свободный эфир'))
 })

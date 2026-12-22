@@ -7,7 +7,7 @@ const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 function ticket() {
   return Array.from(crypto.getRandomValues(new Uint8Array(8)), (v) => alphabet[v % alphabet.length]).join('')
 }
-const label = 'nightshift-1'
+const label = 'nightshift-2'
 const channel = (code: string) => label + '-' + code
 export const findRooms = (report: Parameters<typeof browse>[1]) => browse(ticket, report)
 

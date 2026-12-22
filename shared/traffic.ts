@@ -60,7 +60,7 @@ export class Traffic {
     let i = 0
     for (let ri = 0; ri < roads.length; ri++) {
       const road = roads[ri]
-      const count = Math.max(2, Math.round(road.length / 173))
+      const count = Math.max(2, Math.round(road.length / (ri < 14 ? 173 : 390)))
       for (let index = 0; index < count; index++, i++) {
         const dir = (index + ri) % 2 ? -1 : 1
         const s = startAt(ri, dir, (road.length * (index + 0.39)) / count)

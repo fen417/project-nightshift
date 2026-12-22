@@ -1,7 +1,8 @@
+import { dragPanel, dragKeys, shiftPanel } from './drag'
 import { phoneHUD, updatePhone } from './messages'
 import { chaseMarkup, drawPatrol, locateUnit, updatePolice } from './pursuit'
 import { policeUnit } from '../../shared/police/unit'
-import { districts, type Run } from '../../shared/race'
+import { eliminationSeconds, districts, type Run } from '../../shared/race'
 import type { Roam } from '../world/roam'
 import { escapePlace, places, starts, tint } from '../world/venues'
 import { metres, pointColor } from './cityMap'
@@ -158,7 +159,13 @@ export class HUD {
     private roam?: Roam,
     online = false,
   ) {
-    root.innerHTML = `<div class="hud">
+    const drag = !!session.run?.drag
+    const actions = drag
+      ? ['left', 'right', 'camera', 'shiftDown', 'shiftUp', 'brake', 'gas']
+      : ['left', 'right', 'camera', 'reset', 'hand', 'brake', 'gas']
+    const symbols = drag ? ['◀', '▶', 'C', '↓', '↑', '−', '+'] : ['◀', '▶', 'C', 'R', '▥', '−', '+']
+    root.innerHTML = `<div class="hud${drag ? ' drag' : ''}">
+ ${drag ? dragPanel() : ''}
  ${session.pursuit ? chaseMarkup() : ''}
  ${roam?.phone ? phoneHUD() : ''}
  <aside id="position"></aside><div id="split"></div>
@@ -169,8 +176,8 @@ export class HUD {
  <div class="radar"><canvas width="360" height="360" id="mini"></canvas></div>
  <div class="dial"><div id="assist"></div><div id="rpm"></div><b id="gear"></b><strong id="speed"></strong> КМ/Ч<div id="wear"></div></div>
  <section id="signal"></section><div id="advice"></div>
- <div id="keys"><kbd>${keyText('gas')}</kbd> Газ　<kbd>${keyText('brake')}</kbd> Тормоз　<kbd>${keyText('hand')}</kbd> Ручник　<kbd>${keyText('camera')}</kbd> Камера　<kbd>${keyText('reset')}</kbd> На трассу${online ? '' : `　<kbd>${keyText('photo')}</kbd> Фото`}</div>
- <div class="touch">${['left', 'right', 'camera', 'reset', 'hand', 'brake', 'gas'].map((k, i) => `<button data-key="${k}">${['◀', '▶', 'C', 'R', '▥', '−', '+'][i]}</button>`).join('')}</div>
+ <div id="keys">${drag ? dragKeys() : `<kbd>${keyText('gas')}</kbd> Газ　<kbd>${keyText('brake')}</kbd> Тормоз　<kbd>${keyText('hand')}</kbd> Ручник　<kbd>${keyText('camera')}</kbd> Камера　<kbd>${keyText('reset')}</kbd> На трассу${online ? '' : `　<kbd>${keyText('photo')}</kbd> Фото`}`}</div>
+ <div class="touch">${actions.map((k, i) => `<button data-key="${k}">${symbols[i]}</button>`).join('')}</div>
  <small id="stats"></small></div>`
     this.map = (this.el('mini') as HTMLCanvasElement).getContext('2d')!
     this.update(session)
@@ -285,7 +292,8 @@ export class HUD {
     if (this.roam) this.street(session, this.roam)
     if (session.pursuit) updatePolice(session.pursuit)
     if (this.roam?.phone) updatePhone(this.roam.phone, session.time)
-    if (r && e) {
+    if (r?.drag) shiftPanel(session)
+    else if (r && e) {
       const p = r.route.at(e.start + r.next),
         a = angle(Math.atan2(p.x - c.x, p.z - c.z) - c.yaw)
       if (!note && Math.abs(a) > 1.84) note = 'РАЗВОРОТ'
@@ -320,12 +328,22 @@ export class HUD {
       const split = this.el('split')
       let caption = '',
         color = ''
-      if (t && now - t < 2.4) {
+      if (r.drift?.remaining) {
+        caption =
+          'СЕРИЯ　+' +
+          Math.floor(r.drift.chain) +
+          '　×' +
+          r.drift.multiplier.toFixed(2).replace('.', ',') +
+          '　' +
+          r.drift.remaining.toFixed(1).replace('.', ',') +
+          ' С'
+        color = r.drift.remaining < 0.75 ? 'slow' : 'fast'
+      } else if (t && now - t < 2.4) {
         const prev = this.reference?.[r.gate - 1]
         if (e.kind === 'trap') {
           caption = 'РАДАР　' + Math.floor(r.traps.at(-1)!) + ' КМ/Ч'
           color = r.traps.at(-1)! >= e.target ? 'fast' : 'slow'
-        } else if (e.kind === 'duel' && r.gate === r.gates.length / 2) {
+        } else if (e.laps === 2 && r.laps[0] && r.gate === r.gates.length / 2) {
           caption = 'КРУГ　' + clock(r.laps[0])
         } else if (prev) {
           const gap = t - prev
@@ -356,12 +374,12 @@ export class HUD {
             ' / ' +
             e.target +
             ' КМ/Ч'
-          : e.kind === 'duel'
-            ? 'КРУГ　' + (r.progress >= ring.length ? 2 : 1) + ' / 2'
+          : e.laps === 2
+            ? 'КРУГ　' + (r.gate >= r.gates.length / 2 ? 2 : 1) + ' / 2'
             : ['drift', 'trap'].includes(e.kind)
               ? `${Math.floor(r.score)} / ${e.target} ${e.kind === 'trap' ? 'КМ/Ч' : 'ОЧК.'}`
               : e.kind === 'knockout' && session.eliminated < 3
-                ? `ВЫБЫВАНИЕ · ${Math.max(0, Math.ceil(21 - (now - session.lastElimination)))} С`
+                ? `ВЫБЫВАНИЕ · ${Math.max(0, Math.ceil(eliminationSeconds - (now - session.lastElimination)))} С`
                 : `ВОРОТА　${pad(r.gate)} / ${pad(r.gates.length)}`
       this.el('nav').innerHTML =
         `<div>${stat}</div><b><i style="transform:rotate(${a}rad)">↑</i> ${Math.round(Math.hypot(p.x - c.x, p.z - c.z))} М</b>`

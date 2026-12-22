@@ -1,6 +1,7 @@
 import { type Command, type Result, type Lobby, type Snapshot, type State } from '../shared/network'
 import type { Notice } from '../shared/host'
 import type { Transport, Request } from './multiplayer/transport'
+import { courseVersion } from '../shared/network'
 import { validFrame, validLobby, validPodium } from './multiplayer/validation'
 import { Session } from '../shared/session'
 import { angle, clamp, ground, mix } from '../shared/roads'
@@ -63,6 +64,10 @@ export class Link {
   receive(room: string, self: string, notice: Notice) {
     if (this.closed) return
     this.self = self
+    if ((notice.type === 'grid' || notice.type === 'start') && notice.body?.courseVersion !== courseVersion) {
+      this.disconnected('В этой комнате другая версия трасс. Обновите игру и сервер.')
+      return
+    }
     if (notice.type === 'grid') {
       if (!this.s && validLobby(notice.body, self)) this.callbacks.grid(room, notice.body, self)
     } else if (notice.type === 'start') {

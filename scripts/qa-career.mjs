@@ -37,16 +37,16 @@ try {
     const duel = i === 11 && process.argv.includes('--duel')
     if (duel) await driveKeyboard(page, 200000)
     const run = await page.evaluate(async () => {
-      const { autopilot } = await import('/shared/race.ts')
+      const { raceDriver } = await import('/scripts/raceDriver.ts')
       const s = window.nightTest.session
       const r = s.run
-      for (let j = Math.round((s.time + (3 - s.countdown)) * 100); !r.done && j < 24000; j++) {
+      for (
+        let j = Math.round((s.time + (3 - s.countdown)) * 100);
+        !r.done && j < Math.max(24000, r.event.length * 9);
+        j++
+      ) {
         const c = s.player
-        const input = autopilot(c, r, 3, 1.065)
-        if (r.event.kind === 'drift' && Math.abs(input.steer) > 0.22 && j % 200 < 65 && c.speed > 12) {
-          input.hand = true
-          input.steer *= 1.4
-        }
+        const input = raceDriver(c, r, j)
         s.tick(input)
         if (r.stall > 2) s.reset()
       }
@@ -72,13 +72,13 @@ try {
     if (last) await click('map')
   }
   await click('radio.11')
-  assert.equal(await page.locator('.broadcast nav button').count(), 20)
+  assert.equal(await page.locator('.broadcast nav button').count(), order.length + 4)
   assert.match(await page.locator('article').innerText(), /перв(ая|ую) песн/)
   await page.reload()
   const saved = await profile()
-  assert.equal(saved.wins.length, 16)
-  assert.ok(saved.distance > 15900 && saved.distance < 25000)
-  assert.equal(saved.rep, 2080)
+  assert.equal(saved.wins.length, order.length)
+  assert.ok(saved.distance > 78000 && saved.distance < 94400)
+  assert.equal(saved.rep, 4160)
   assert.equal(saved.cars.length, 4)
   assert.equal(saved.badges.at(-1), 'Свободный эфир')
   assert.ok(saved.bonuses.length >= 4)

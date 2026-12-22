@@ -12,6 +12,7 @@ export function nowPlaying(root: HTMLElement, title: string) {
   card.innerHTML =
     '<span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><div>Сейчас играет<strong></strong></div>'
   card.querySelector('strong')!.textContent = title
-  host.append(card)
+  const anchor = host.querySelector('#shift-panel') ?? host
+  anchor.append(card)
   window.setTimeout(() => card.remove(), 5000)
 }

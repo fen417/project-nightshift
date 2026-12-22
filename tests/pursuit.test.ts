@@ -35,7 +35,7 @@ test('a speeding ticket needs sustained visual contact, the patrol leaves the tr
   const { session, sim, c } = city()
   try {
     const first = sim.units[0]
-    assert.equal(sim.units.filter((u) => u.duty === 'patrol').length, 4)
+    assert.equal(sim.units.filter((u) => u.duty === 'patrol').length, 8)
     drive(c, ring.at(1), 24)
     for (let i = 0; i < 51; i++) session.tick(idle)
     assert.ok(!sim.active)

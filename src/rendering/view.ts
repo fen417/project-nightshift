@@ -23,7 +23,8 @@ import { buildCity, addLights } from './city'
 import { cityAtlas, sign } from './cityAtlas'
 import { Atmosphere } from './atmosphere'
 import { GroundLight } from './groundLight'
-import { raceStarts } from './raceStarts'
+import { dragStrip } from './dragStrip'
+import { gateTransform, raceStarts } from './raceStarts'
 import type { Roam } from '../world/roam'
 import { CarView } from './car'
 import { Batch } from './geometry'
@@ -37,7 +38,7 @@ import { green } from '../../shared/traffic'
 import type { Guidance } from '../../shared/roadGraph'
 import { angle, clamp, distance, ground, offset, connections, type Pose } from '../../shared/roads'
 import type { Weather } from '../../shared/weather'
-import type { Run } from '../../shared/race'
+import { type Run, type CourseGate, gateRadius } from '../../shared/race'
 import { settings } from '../settings'
 export { cameraNames } from './cameraRig'
 import { CabinInspection, CameraRig } from './cameraRig'
@@ -54,7 +55,9 @@ export class View {
   glow
   dome
   stream
+  private strip
   gate
+  private lastGate?: CourseGate
   finish
   radio = ''
   cameraIndex = 0
@@ -78,7 +81,7 @@ export class View {
   private lamps
   private registrationKey = ''
   private markings
-  private signalMask = new Vector2()
+  private signalMask = new Vector4(0, 0, 0, 0)
   private priorEffectMode = Effect.PersistentMode
   private trails
   private rain
@@ -154,10 +157,10 @@ export class View {
       finish = new Batch()
     for (const side of [-1, 1]) {
       for (const m of [gate, finish]) {
-        m.box([side * 9.53, 3.03, 0], 0.21, 6.05, 0.22, 0x00efdb, 2)
-        m.box([side * 9.53, 0.74, 0], 0.87, 1.47, 0.57, 0x112036)
+        m.box([side * gateRadius, 3.03, 0], 0.21, 6.05, 0.22, 0x00efdb, 2)
+        m.box([side * gateRadius, 0.74, 0], 0.87, 1.47, 0.57, 0x112036)
         for (let i = 0; i < 3; i++)
-          m.box([side * 9.53, 0.38 + i * 0.37, -0.31], 0.89, 0.19, 0.14, 0x18ffe5, 2)
+          m.box([side * gateRadius, 0.38 + i * 0.37, -0.31], 0.89, 0.19, 0.14, 0x18ffe5, 2)
       }
       gate.beam([side * 0.94, 5.94, 0], [0, 5.24, 0], 0.133, 0x01ffe1, 2)
     }
@@ -165,6 +168,7 @@ export class View {
     sign(finish, { x: 0, z: 0, yaw: 0 }, 5.9, 18.9, 15, 2.04)
     this.gate = gate.mesh('checkpoint', scene, this.city)
     this.finish = finish.mesh('finish', scene, this.city)
+    this.strip = dragStrip(scene, this.city)
     this.markers = raceStarts(scene, this.glow)
     this.exterior = scene.meshes.slice()
     this.camera.onProjectionMatrixChangedObservable.add((cam) => {
@@ -402,6 +406,7 @@ export class View {
         m.name !== 'tread' &&
         m.name !== 'tyre mist' &&
         m.name !== 'terrain' &&
+        m.name !== 'Рельеф' &&
         (garage || m.name !== 'rim') &&
         m.name !== 'dash' &&
         m.name !== 'interior mirror' &&
@@ -515,12 +520,13 @@ export class View {
       this.zoom += (this.focus[2] - this.zoom) * k
     }
     if (!garage) {
-      this.signalMask.set(0, 0)
+      this.signalMask.set(0, 0, 0, 0)
       for (let j = 0; j < connections.length; j++) {
-        if (run || green(j, cityTime, true)) this.signalMask.x += 1 << j
-        if (run || green(j, cityTime, false)) this.signalMask.y += 1 << j
+        const bit = 1 << (j % 20)
+        if (run || green(j, cityTime, true)) this.signalMask[j < 20 ? 'x' : 'z'] += bit
+        if (run || green(j, cityTime, false)) this.signalMask[j < 20 ? 'y' : 'w'] += bit
       }
-      this.city.setVector2('signalMask', this.signalMask)
+      this.city.setVector4('signalMask', this.signalMask)
     }
     const t = this.time,
       grade = settings.quality,
@@ -634,12 +640,13 @@ export class View {
       settings.windscreen && !garage,
     )
     this.lens.update(dt, garage, tunnelDepth(c.x, c.z), c.impact, rear && !photo ? aspect : 0, onGlass)
+    this.strip(garage ? undefined : run)
     this.arrows.forEach((a, i) => {
       const road = run?.route ?? guide?.path
       const progress = run?.progress ?? guide?.progress ?? 0
       const len = run?.event.length ?? guide?.path.length ?? 0
       const s = Math.floor(progress / 11) * 11 + 11 * (i + 1)
-      a.setEnabled(!cut && !photo && !replay && !!road && s < len && settings.guide)
+      a.setEnabled(!cut && !photo && !replay && !run?.drag && !!road && s < len && settings.guide)
       if (!road || !a.isEnabled()) return
       const p = road.at(s + (run?.event.start ?? 0))
       const q = offset(p, 0, 1)
@@ -647,15 +654,18 @@ export class View {
       a.rotation.set(ground(p.x, p.z) - ground(q.x, q.z), p.yaw, 0)
     })
     this.markers(c, photo || cut || roam?.pursuit?.active ? undefined : roam)
-    const finish = run && run.gate === run.gates.length - 1
-    this.gate.setEnabled(!photo && !replay && !!run && !finish)
+    const finish =
+      run && (run.drag ? run.event.length - run.progress < 320 : run.gate === run.gates.length - 1)
+    this.gate.setEnabled(!photo && !replay && !!run && !run.drag && !finish)
     this.finish.setEnabled(!photo && !!finish && !replay)
-    if (run && !replay && !photo) {
-      const p = run.route.at(run.event.start + run.next),
-        mesh = finish ? this.finish : this.gate
-      mesh.position.set(p.x, ground(p.x, p.z), p.z)
-      mesh.rotation.y = p.yaw
-    }
+    if (run && !replay && !photo && (finish || !run.drag)) {
+      const p = run.checkpoint(finish ? run.event.length : run.next)
+      if (this.lastGate !== p) {
+        const mesh = finish ? this.finish : this.gate
+        mesh.freezeWorldMatrix(gateTransform(p))
+        this.lastGate = p
+      }
+    } else this.lastGate = undefined
     this.engine._drawCalls.fetchNewFrame()
     this.scene.render()
     if (replay || dt === 0) return

@@ -25,6 +25,17 @@ export class Controls {
   keys = new Set<string>()
   padActions = [false, false, false, false, false, false]
   touch = new Set<string>()
+  // A tap can start and finish between render frames. Keep it until at least
+  // one fixed simulation step has received it.
+  private taps = new Set<string>()
+  press(code: string, touch = false) {
+    const names = touch ? this.touch : this.keys
+    if (!names.has(code)) this.taps.add(code)
+    names.add(code)
+  }
+  consumed() {
+    this.taps.clear()
+  }
   gamepad = currentPad
   active(key: Key) {
     if (this.keys.has(settings.keys[key]) || this.touch.has(key)) return true
@@ -36,14 +47,26 @@ export class Controls {
   clear() {
     this.keys.clear()
     this.touch.clear()
+    this.consumed()
   }
-  sample() {
+  sample(drag = false) {
     const pad = this.gamepad()
     const x = axisValue(pad?.axes[0] || 0, settings.dead)
     const btn = (i: number) => clamp(pad?.buttons[i]?.value || 0)
     const pedal = (i: number) => clamp((btn(i) - 0.035) / 0.965)
+    const pressed = (key: Key) =>
+      this.active(key) ||
+      (drag &&
+        (this.taps.has(key) ||
+          this.taps.has(settings.keys[key]) ||
+          (!!arrows[key] &&
+            this.taps.has(arrows[key]!) &&
+            !Object.values(settings.keys).includes(arrows[key]!))))
+    const shift: 1 | 0 | -1 =
+      pressed('shiftUp') || btn(5) > 0.5 ? 1 : pressed('shiftDown') || btn(4) > 0.5 ? -1 : 0
     return {
-      steer: clamp((+this.active('right') - +this.active('left') + x) * settings.sensitivity, -1, 1),
+      ...(drag ? { shift } : {}),
+      steer: clamp((+pressed('right') - +pressed('left') + x) * (drag ? 1 : settings.sensitivity), -1, 1),
       gas: Math.max(+this.active('gas'), pedal(7)),
       brake: Math.max(+this.active('brake'), pedal(6)),
       hand: this.active('hand') || btn(0) > 0.5,

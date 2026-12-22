@@ -4,7 +4,7 @@ export const streetLight = `
 uniform sampler2D atlas;
 uniform vec4 spray;
 uniform float streetRange;
-uniform vec2 signalMask;
+uniform vec4 signalMask;
 
 vec3 glazing(vec3 c,vec3 n,float d,bool home){
  vec2 grid = U*(home?vec2(.37,.2857):vec2(.54,.303));
@@ -98,6 +98,33 @@ void main(){
  if(k>6.5&&k<7.5){gl_FragColor=texture2D(atlas,U);return;}
  float d=distance(P,eye);
  vec3 n=normalize(N),base=C.rgb;
+ // Animated warning lamps, wind-bent chimney exhaust and hot scale are
+ // additive. Their geometry shares the skyline visibility bit.
+ if(k>30.5){
+   float cone=(1.-smoothstep(.01,1.,U.y))*exp(-.0048*d);
+   gl_FragColor=vec4(base*(.084+.048*noise(P.xz*.1+time*.48))*cone,1.);
+   return;
+ }
+ if(k>25.5 && k<26.5){
+   float pulse=.14+1.28*pow(max(0.,cos(time*4.3+P.y*.04)),7.);
+   gl_FragColor=vec4(base*pulse*exp(-8.*length(U-.5))*exp(-.002*d),1.);
+   return;
+ }
+ if(k>26.5 && k<27.5){
+   vec2 p=U*vec2(65.,18.)+vec2(-time*.93,-time*8.4);
+   vec2 id=floor(p);
+   vec2 uv=fract(p);
+   float spark=smoothstep(.87,.93,hash(id))*(1.-smoothstep(.0,.11,abs(uv.x-.52)))*(1.-smoothstep(0.,.49,abs(uv.y-.5)));
+   gl_FragColor=vec4(base*spark*(1.-U.y)*2.85*exp(-d*.008),1.);
+   return;
+ }
+ if(k>28.5 && k<29.5){
+   float n0=noise(U*vec2(3.,4.)+vec2(time*.17,-time*.31));
+   float plume=noise(U*vec2(9.,11.)+vec2(time*.21,-time*.68)+n0);
+   float body=1.-smoothstep(.09,.5,abs(U.x-.5+(n0-.5)*.52));
+   gl_FragColor=vec4(base*(.13+.17*plume)*body*(1.-smoothstep(.01,1.,U.y))*exp(-d*.0034),1.);
+   return;
+ }
  if(k>24.5&&k<25.5){
    float ray=exp(-8.*abs(U.x-.5))*(1.-smoothstep(.04,1.,U.y));
    float flash=.92+.08*sin(7.*time-9.*U.y);
@@ -153,13 +180,42 @@ void main(){
    float ripple=noise(P.xz*vec2(.6,3.1)+time*.27);
    float lights=pow(max(.0,cos((P.x+P.z*.44)*.38+ripple*2.)),6.);
    c=(airGlow*.25+vec3(.014,.053,.056))*(.73+ripple*.74)+mix(vec3(.059,.31,.28),vec3(.69,.27,.08),step(.39,noise(vec2(P.z*.12,4.))))*lights*ripple;
+   if(P.x< -1145.){
+     float glint=pow(max(0.,cos((P.z+ripple*6.)*1.5)),4.);
+     float zone=1.-smoothstep(27.,219.,abs(P.z-137.));
+     c=mix(c*.74,vec3(.084,.039,.11)+vec3(.91,.088,.353)*ripple*(.16+glint),zone);
+   }
  }else if(k>15.5&&k<16.5)c=texture2D(atlas,U).rgb*light;
  else if(k>16.5&&k<17.5){
    vec3 info=floor(C.rgb*255.+.5);
-   float word=mix(signalMask.y,signalMask.x,info.g);
-   float go=mod(floor(word/exp2(info.r)),2.);
+   vec2 words=info.r<20.?signalMask.xy:signalMask.zw;
+   float word=mix(words.y,words.x,info.g);
+   float go=mod(floor(word/exp2(mod(info.r,20.))),2.);
    c=mix(vec3(1.53,.054,.02),vec3(.086,1.51,.51),info.b)*(abs(go-info.b)<.5?1.:.057);
  }
+ if(k>29.5 && k<30.5){
+   c=base*(fillLight+.053)*(1.22-.49*noise(P.xz*.77+P.y*1.6));
+ }
+ if(k>17.5 && k<18.5)c=base*(.29+2.6*pow(max(0.,cos(time*4.3+P.y*.04)),7.));
+ if(k>18.5 && k<19.5){
+   float flicker=noise(U*vec2(5.5,2.6)-vec2(0.,time*2.2));
+   float flare=noise(U*vec2(17.,8.)-vec2(time*.5,time*4.3)+flicker);
+   float temp=(1.-U.y)*1.1+.57*flicker+.31*flare-.49*abs(U.x-.5);
+   c=mix(vec3(.25,.036,.009),base*1.46,smoothstep(.23,.86,temp));
+   c+=smoothstep(.84,1.62,temp)*vec3(1.,.71,.22);
+ }
+ if(k>19.5 && k<20.5){
+   vec3 e=normalize(eye-P);
+   float grazing=pow(1.-abs(dot(n,e)),3.);
+   float u=dot(vec2(n.z,-n.x),P.xz);
+   float window=noise(vec2(u*.16,P.y*.54));
+   c=base*(.53+.85*window+.17*cos(u*2.7+P.y*.2));
+   c+=airGlow*.72+vec3(.22,.29,.41)*grazing;
+ }
+ if(k>20.5 && k<21.5){
+   c+=base*(vec3(.06,.21,.15)+.12*(1.-abs(dot(n,normalize(eye-P)))));
+ }
+ if(k>27.5 && k<28.5)c=base*(1.1+.9*smoothstep(.79,.97,cos(P.z*.05+time*4.2)));
  if(k>21.5 && k<22.5)c=curtain(base,n,d);
  if(k>22.5 && k<23.5)c=masonry(c,d);
  if(k<1.5 || k>8.5 && k<14.5 || k>21.5){

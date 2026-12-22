@@ -10,8 +10,17 @@ import { locate, roads, angle } from '../shared/roads'
 function pass(id: number, v = 50) {
   const r = new Run(events[id])
   for (let s = 0; s < r.event.length + 2 && !r.done; s++) {
-    r.tick({ ...r.route.at(r.event.start + s), speed: v, lateral: 4, impact: 0 } as Car, 1 / v)
+    r.tick(
+      {
+        ...r.route.at(r.event.start + s, r.drag ? (s < 390 ? -6 : s < 685 ? 2 : 6) : 0),
+        speed: r.drag ? v + 9 : v,
+        lateral: 4,
+        impact: 0,
+      } as Car,
+      1 / v,
+    )
   }
+  if (r.drag) r.drag.perfect = 3
   return r
 }
 test('bonuses and captures apply once, even across export, profile import and retry', () => {
@@ -38,14 +47,14 @@ test('bonuses and captures apply once, even across export, profile import and re
     payout += retry.credits
     if (i === 1) {
       assert.equal(unread(c), 3)
-      assert.deepEqual(reward.unlocks, [3, 4, 5, 13])
+      assert.deepEqual(reward.unlocks, [3, 4, 5, 13, 19, 20, 21, 29])
     }
     if (i === 10) assert.deepEqual(reward.unlocks, [11])
   }
   assert.equal(c.p.bonuses.length, events.length)
-  assert.equal(c.p.topSpeed, 180)
-  assert.equal(transmissions(c).length, 20)
-  assert.equal(unread(c), 19)
+  assert.equal(c.p.topSpeed, 212)
+  assert.equal(transmissions(c).length, events.length + 4)
+  assert.equal(unread(c), events.length + 3)
 })
 test('missed goal stays claimable until the first qualifying victory', () => {
   const c = new Career()

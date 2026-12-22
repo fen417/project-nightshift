@@ -113,8 +113,8 @@ test('all legal movements wait behind the light, signal, complete the turn and c
         }
       }
     }
-    assert.equal(arms, 74)
-    assert.equal(moves, 168)
+    assert.equal(arms, 122)
+    assert.equal(moves, 264)
   })
 })
 

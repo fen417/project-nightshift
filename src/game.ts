@@ -304,16 +304,17 @@ export class Game {
         ]
         ;[3, 1, 9, 8, 5, 12].forEach((j, i) => {
           const b = !!pad.buttons[j]?.pressed
-          if (b && !this.controls.padActions[i]) actions[i]()
+          if (b && !this.controls.padActions[i] && !(s.run?.drag && j === 5)) actions[i]()
           this.controls.padActions[i] = b
         })
       }
       if (this.state !== 'driving' || !this.session) return
-      const input = this.controls.sample()
+      const input = this.controls.sample(!!s.run?.drag)
       // The simulated fall and collisions advance on the same slowed clock.
       // Steering stays live. The rig is restored immediately on skip.
       if (s.pursuit?.cut && input.hand) s.pursuit.skip()
       this.acc += dt * (s.pursuit?.cut ? 0.435 : 1)
+      if (this.acc >= step) this.controls.consumed()
       while (this.acc >= step) {
         if (this.link) this.link.predict(input)
         else {

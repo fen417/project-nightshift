@@ -585,7 +585,7 @@ ui.onpointerdown = (e) => {
   el.setPointerCapture(e.pointerId)
   if (key === 'camera') game.camera()
   else if (key === 'reset') game.reset()
-  else game.controls.touch.add(key)
+  else game.controls.press(key, true)
 }
 ui.onpointercancel = ui.onpointerup = (e) => {
   const key = (e.target as HTMLElement).dataset.key
@@ -671,7 +671,7 @@ window.onkeydown = (e) => {
     else if (!e.repeat && k === settings.keys.reset) game.reset()
     else if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && k === settings.keys.track)
       game.audio?.playlist.next()
-    else game.controls.keys.add(k)
+    else game.controls.press(k)
     if (!e.ctrlKey && !e.altKey) e.preventDefault()
     return
   }

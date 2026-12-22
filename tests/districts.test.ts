@@ -11,8 +11,8 @@ import { Roam } from '../src/world/roam'
 import { roads } from '../shared/roads'
 import { frameCrop } from '../src/rendering/photoCamera'
 
-test('all starts and the territory map agree, including the four new routes', () => {
-  assert.equal(starts.length, 16)
+test('all starts and the territory map agree, including all four outer districts', () => {
+  assert.equal(starts.length, 32)
   for (const p of starts) {
     const e = events[p.id]
     assert.equal(districtFor(p.point), e.area, p.label)

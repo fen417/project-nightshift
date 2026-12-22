@@ -10,12 +10,16 @@ import { Weather } from '../shared/weather'
 function drive(i: number, speed = 32, lateral = 4) {
   const r = new Run(events[i])
   for (let s = 0; s < r.event.length + 2 && !r.done; s++) {
-    const c = { ...r.route.at(r.event.start + s), speed, lateral } as Car
+    const c = {
+      ...r.route.at(r.event.start + s, r.drag ? (s < 390 ? -6 : s < 685 ? 2 : 6) : 0),
+      speed,
+      lateral,
+    } as Car
     r.tick(c, 1 / speed)
   }
   return r
 }
-test('nine rules, ordered gates, fail conditions and unlocks', () => {
+test('ten rules, ordered gates, fail conditions and unlocks', () => {
   const c = new Career()
   assert.equal(new Set(events.map((e) => e.kind)).size, Object.keys(kinds).length)
   const skip = new Run(events[0])
@@ -37,7 +41,7 @@ test('nine rules, ordered gates, fail conditions and unlocks', () => {
     }
     if (i === 9) assert.ok(!c.open(11))
   }
-  assert.equal(c.p.wins.length, 16)
+  assert.equal(c.p.wins.length, events.length)
   assert.equal(c.p.badges.at(-1), 'Свободный эфир')
   for (const i of [1, 2, 3, 5, 6, 8, 10]) assert.ok(drive(i, 11, 0).failed)
   assert.ok(c.select(6))

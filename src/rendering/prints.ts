@@ -25,10 +25,19 @@ export enum Print {
   Ferry,
   Copper,
   Glasshouse,
+  Mirage,
+  Telescope,
+  Vector,
+  Coke,
+  Pier,
+  Observatory,
+  Airport,
+  Mill,
 }
 
 export const shortTiles = [
-  4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 30, 31, 32, 33, 34, 35, 16, 17, 18, 1, 19, 20, 21,
+  4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 30, 31, 32, 33, 34, 35, 16, 17, 18, 1, 19, 20, 21, 22, 23, 24, 25, 0,
+  26, 28, 29,
 ]
 export const upright = (id: number) =>
   [Print.Eclipse, Print.Tide, Print.Hotel, Print.Cinema, Print.Vinyl, Print.Noodles].includes(id)
@@ -92,6 +101,59 @@ export function paintPrint(g: CanvasRenderingContext2D, id: Print) {
     mint = '#8fffe2'
   rect(0, 0, w, h, night)
   switch (id) {
+    case Print.Pier:
+      rect(0, 0, w, h, '#410f38')
+      glow(130, 88, '#eb2658', 120)
+      for (let j = 0; j < 3; j++) {
+        rect(10, 10 + 5 * j, 236, 2, cream)
+        rect(10, 117 - 5 * j, 236, 2, cream)
+      }
+      label('М И Р А Ж', 58, 47, cream, 'Georgia')
+      label('М О Р С К О Й   К Л У Б', 91, 16, '#93fff5')
+      break
+    case Print.Observatory:
+      rect(0, 0, w, h, '#062529')
+      for (let r = 12; r <= 44; r += 8) {
+        g.strokeStyle = mint
+        g.lineWidth = 2
+        g.beginPath()
+        g.arc(60, 63, r, 0.06, 5.29)
+        g.stroke()
+      }
+      circle(60, 63, 6, cream)
+      label('РТ • 112', 54, 41, mint, 'Oswald', 125, 179)
+      label('РАДИОГОРА', 90, 19, cream, 'Oswald', 126, 179)
+      break
+    case Print.Airport:
+      rect(0, 0, w, h, '#0d1a38')
+      for (let i = 0; i < 3; i++)
+        polygon(
+          [
+            [13, 33 + i * 18],
+            [42 + i * 9, 33 + i * 18],
+            [61 + i * 9, 47 + i * 18],
+            [23, 47 + i * 18],
+          ],
+          i === 0 ? cream : gold,
+        )
+      label('ВЕКТОР', 58, 43, cream, 'Oswald', 151, 167)
+      label('ТЕРМИНАЛ   02', 93, 18, gold, 'Oswald', 151, 167)
+      break
+    case Print.Mill:
+      rect(0, 0, w, h, '#331610')
+      for (let j = 0; j < 9; j++)
+        polygon(
+          [
+            [6 + j * 28, 9],
+            [18 + j * 28, 9],
+            [34 + j * 28, 23],
+            [22 + j * 28, 23],
+          ],
+          gold,
+        )
+      label('КОКСОХИМ', 59, 45, cream)
+      label('СТАН   •   04', 101, 24, gold)
+      break
     case Print.Aurora:
       rect(0, 0, w, h, '#381033')
       glow(129, 67, '#ac3450', 128)

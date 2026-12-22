@@ -5,6 +5,8 @@ import type { Material } from '@babylonjs/core/Materials/material'
 import type { Pose } from '../../shared/roads'
 export type Point = [number, number, number]
 export const RGB = (hex: string | number) => (typeof hex === 'number' ? hex : parseInt(hex.slice(1), 16))
+// Small height offsets keep coplanar road markings stable at intersections.
+export const roadLayer = (ri: number) => ri * 0.0025
 export const pt = (p: Pose, y: number, x = 0, z = 0): Point => [
   p.x + x * Math.cos(p.yaw) + z * Math.sin(p.yaw),
   y,
@@ -127,11 +129,13 @@ export class Batch {
   mesh(name: string, scene: Scene, mat: Material) {
     const data = new VertexData(),
       mesh = new Mesh(name, scene)
-    data.positions = this.pos
-    data.normals = this.norm
-    data.indices = this.idx
-    data.colors = this.col
-    data.uvs = this.uv
+    // Babylon keeps a CPU copy for context restoration. Keep the same
+    // precision as WebGL and release the expandable arrays after baking.
+    data.positions = new Float32Array(this.pos)
+    data.normals = new Float32Array(this.norm)
+    data.indices = this.pos.length / 3 < 65536 ? new Uint16Array(this.idx) : new Uint32Array(this.idx)
+    data.colors = new Float32Array(this.col)
+    data.uvs = new Float32Array(this.uv)
     data.applyToMesh(mesh)
     mesh.material = mat
     mesh.isPickable = false

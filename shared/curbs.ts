@@ -15,6 +15,10 @@ export const facilities = [
   { ri: 10, s: 456, side: 1, name: 'Марина', shop: true },
   { ri: 10, s: 1080, side: -1, name: 'Лотос', shop: false },
   { ri: 12, s: 336, side: -1, name: 'Медеплавильная', shop: true },
+  { ri: 14, s: 240, side: 1, name: 'Мираж', shop: false },
+  { ri: 15, s: 3600, side: 1, name: 'Радиомачта', shop: true },
+  { ri: 16, s: 240, side: -1, name: 'Вектор', shop: true },
+  { ri: 17, s: 2880, side: 1, name: 'Коксохим', shop: false },
 ]
 export function facilityAt(ri: number, s: number, side: number, len = 24) {
   return facilities.find((f) => f.ri === ri && f.side === side && Math.abs(f.s - s) < len)
@@ -26,6 +30,10 @@ export const hideouts = [
   { ri: 1, s: 384, side: -1, name: 'Двор типографии' },
   { ri: 3, s: 696, side: 1, name: 'Лесопилка' },
   { ri: 12, s: 480, side: -1, name: 'Сухой док' },
+  { ri: 14, s: 2328, side: -1, name: 'Двор мотеля' },
+  { ri: 15, s: 1872, side: -1, name: 'Измерительный пост' },
+  { ri: 16, s: 4200, side: 1, name: 'Ангар 9' },
+  { ri: 17, s: 1056, side: -1, name: 'Шлаковый тупик' },
 ].map((f) => ({ ...f, point: roads[f.ri].at(f.s, f.side * (roads[f.ri].halfWidth + 4.2)) }))
 export function yardAt(ri: number, s: number, side: number, len = 30) {
   return hideouts.find((y) => y.ri === ri && y.side === side && Math.abs(s - y.s) < len)

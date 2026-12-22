@@ -1,7 +1,7 @@
 import { Session } from './session'
 import { step, idle } from './physics'
 import { models, plateText } from './catalog'
-import { venues, type Command, type Snapshot, type Lobby, type Result } from './network'
+import { courseVersion, venues, type Command, type Snapshot, type Lobby, type Result } from './network'
 
 export type Notice =
   | { type: 'grid' | 'start'; body: Lobby }
@@ -40,7 +40,7 @@ export class RaceHost {
     event: number,
     private emit: (notice: Notice) => void,
   ) {
-    this.lobby = { event: venues.includes(event) ? event : venues[0], racers: [] }
+    this.lobby = { courseVersion, event: venues.includes(event) ? event : venues[0], racers: [] }
   }
   join(id: string, model: number, plate?: unknown) {
     if (
@@ -149,7 +149,11 @@ export class RaceHost {
     }
     this.emit({ type: 'frame', body: frame })
     if (!this.firstFinish && s.runs.some((r) => r.done && !r.failed)) this.firstFinish = s.time
-    if (s.runs.every((r) => r.done) || (this.firstFinish && s.time - this.firstFinish > 30) || s.time > 210) {
+    if (
+      s.runs.every((r) => r.done) ||
+      (this.firstFinish && s.time - this.firstFinish > 30) ||
+      s.time > Math.max(210, (s.event?.length ?? 0) / 15)
+    ) {
       this.ended = true
       const podium: Result[] = frame.states
         .map((d) => {

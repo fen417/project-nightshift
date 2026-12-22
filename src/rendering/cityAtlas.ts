@@ -56,14 +56,17 @@ const hues = [
   '#e5ffff',
 ]
 const district = ['#60eefa', '#ffbc68', '#d9acff', '#3beace']
-export const fascia = (id: number) => (id < 10 ? 16 + id : Print.Marina + id - 10)
+export const fascia = (id: number) =>
+  id < 10 ? 16 + id : id < 13 ? Print.Marina + id - 10 : Print.Mirage + id - 13
 export const atlasTile = (id: number) => (id >= Print.Astra ? shortTiles[id - Print.Astra] : id)
 const serviceAt = (id: number) =>
-  id >= Print.Marina && id <= Print.Smelter
-    ? facilities[10 + id - Print.Marina]
-    : id >= 16 && id < 26
-      ? facilities[id - 16]
-      : undefined
+  id >= Print.Mirage && id <= Print.Coke
+    ? facilities[13 + id - Print.Mirage]
+    : id >= Print.Marina && id <= Print.Smelter
+      ? facilities[10 + id - Print.Marina]
+      : id >= 16 && id < 26
+        ? facilities[id - 16]
+        : undefined
 function palette(id: number) {
   if (id < 16) return hues[id]
   const f = serviceAt(id)

@@ -1,0 +1,203 @@
+import { Batch, pt, type Point } from '../geometry'
+import { Front } from '../frontage'
+import type { GroundLight } from '../groundLight'
+import { clearance } from '../streetscape'
+import { crossing, angle, ground, offset, roads } from '../../../shared/roads'
+import { brass, bulb, circle, night, rail, steel } from './kit'
+import { facilityAt, yardAt } from '../../../shared/curbs'
+
+const apricot = 0xffad52,
+  soot = 0x453f42
+function palm(a: Front, i: number) {
+  const h = 9.6 + Math.sin(i * 1.76) * 1.95
+  const lean = 0.84 * Math.sin(i * 0.273)
+  a.b.beam(a.at(0, 0, 0), a.at(0.28 * lean, h * 0.61, 0), 0.38, 0x896047, 12)
+  a.b.beam(a.at(0.28 * lean, h * 0.61, 0), a.at(lean, h, 0), 0.285, 0x9e6b46, 12)
+  a.box(lean, h - 0.51, 0, 0.85, 1.46, 0.91, 0x735436)
+  for (let j = 0; j < 13; j++) {
+    const t = (j * circle) / 13 + i * 0.79
+    const length = 2.9 + 0.91 * Math.sin(j * 31.77 + i * 0.12)
+    const high = j % 3 === 1 ? 2.7 : 1.2
+    const p = (d: number, x: number, y: number) =>
+      a.at(
+        lean + d * length * Math.cos(t) - x * Math.sin(t),
+        h + y,
+        d * length * Math.sin(t) + x * Math.cos(t),
+      )
+    const spine = [
+      [0.01, 0.033, 0],
+      [0.29, 0.37, high * 0.88],
+      [0.67, 0.436, high],
+      [1.07, 0.009, high - 2.4],
+    ]
+    for (let k = 1; k < spine.length; k++) {
+      const [u, w, y] = spine[k - 1],
+        [v, r, z] = spine[k]
+      a.b.quad(p(u, -w, y), p(u, w, y), p(v, r, z), p(v, -r, z), [0x586f33, 0x94a14f, 0x374e28][(j + k) % 3])
+    }
+  }
+}
+function fir(a: Front, h: number, t: number) {
+  const tint = [0x233e38, 0x213a32, 0x1c3130, 0x385049][t % 4]
+  a.b.beam(a.at(0, -2, 0), a.at(0, h * 0.49, 0), 0.163, 0x583e2e)
+  for (let k = 0; k < 3; k++) {
+    const r = h * (0.226 - 0.04 * k),
+      y = h * (0.177 + 0.21 * k)
+    const edge = (j: number) =>
+      a.at(
+        r * Math.sin((circle * j) / 7 + t + k),
+        y + (j % 2) * r * 0.224,
+        r * Math.cos((circle * j) / 7 + t + k),
+      )
+    const tip = a.at(0, y + h * (0.51 - 0.049 * k), 0)
+    for (let j = 0; j < 7; j++) a.b.quad(edge(j), edge(j + 1), tip, tip, tint, 30)
+  }
+}
+function alps(a: Front, ri: number, s: number, side: number) {
+  const r = roads[ri],
+    seed = s + ri * 67 + side * 3
+  const z = Math.cos(seed * 0.472)
+  const bend = angle(r.at(s + 15).yaw - r.at(s - 15).yaw)
+  const uphill = ground(a.p.x, a.p.z) > ground(r.at(s).x, r.at(s).z)
+  if (ri === 15 || ri === 18 || ri === 19) {
+    const tree = offset(a.p, side * (7.52 + 3.23 * z), z * 3.6)
+    if (s % 12 === 0 && clearance(tree) > 3.31)
+      fir(new Front(a.b, tree), 9 + 4 * Math.sin(seed * 0.1) + z * 3, seed)
+    if (!(s % 24)) {
+      const p = offset(a.p, side * (26 + z * 8), 6)
+      if (clearance(p) > 8) {
+        const f = new Front(a.b, p)
+        fir(f, 12 + z * 6, seed + 32)
+        const q = offset(p, side * 5.31, -7)
+        if (clearance(q) > 4.8) fir(new Front(a.b, q), 15 - z * 6, seed + 45)
+      }
+    }
+  }
+  const cut = ri === 21 || uphill || bend * side > 0.085
+  if (!cut || ri === 19) return
+  const inland = ri === 21
+  const wall = (t: number) => {
+    const h = 4.1 + Math.cos(t * 0.039 + ri * 2) * 2.93 + Math.sin(t * 0.053) + (inland ? 3.3 : 1.2)
+    const shift = 3.8 + Math.cos(t * 1.72) * 0.88
+    const p = r.at(t, side * (r.halfWidth + shift))
+    const y = ground(p.x, p.z)
+    return [
+      pt(p, y - 1.6),
+      pt(p, y + h * 0.43, side * (1.1 + 0.45 * Math.sin(t))),
+      pt(p, y + 0.94 * h, side * 4.45),
+      pt(p, y + h * 0.68, side * 9.4),
+      pt(p, y - 3, side * 14.4),
+    ]
+  }
+  const from = wall(s),
+    to = wall(s + 4)
+  for (let j = 0; j < 4; j++) {
+    const shades = inland
+      ? [0x895640, 0x986953, 0x61443a, 0x684b38]
+      : [0x52605f, 0x67726e, 0x364946, 0x414f4e]
+    a.b.quad(from[j], to[j], to[j + 1], from[j + 1], shades[j], 14)
+  }
+}
+function lamp(a: Front, halo: Batch, light: GroundLight, side: number, ri: number) {
+  const coast = ri === 14,
+    steelworks = ri === 17 || ri === 20 || ri === 21
+  const chroma = coast ? 0xffc679 : ri === 15 || ri === 18 ? 0xb4ffc3 : steelworks ? 0xff973f : 0xb5dbff
+  const y = coast ? 5.72 : steelworks ? 8.8 : 8.34
+  const x = coast ? 0 : -side * 2.67
+  a.box(0, y / 2, 0, 0.152, y, 0.152, coast ? night : steel)
+  if (coast) {
+    a.box(0, 0.82, 0, 0.41, 1.64, 0.41, steel)
+    for (const z of [-1, 1]) {
+      a.b.beam(a.at(0, y, 0), a.at(0, y + 0.34, z * 0.49), 0.084, brass)
+      a.b.beam(a.at(0, y + 0.34, z * 0.49), a.at(0, y, z * 1.07), 0.08, brass)
+      a.box(0, y - 0.36, z * 1.07, 0.43, 0.57, 0.43, chroma, 2)
+      a.box(0, y - 0.08, z * 1.07, 0.72, 0.13, 0.72, night)
+      a.box(0, y - 0.72, z * 1.07, 0.34, 0.18, 0.34, brass)
+    }
+  } else {
+    a.b.beam(a.at(0, y - 0.7, 0), a.at(x * 0.61, y, 0), 0.1, rail)
+    a.box(x * 0.72, y, 0, 1.96, 0.18, 0.23, rail)
+    a.box(x, y - 0.13, 0, 0.9, 0.16, 1.41, steel)
+    a.box(x, y - 0.24, 0, 0.84, 0.096, 1.36, chroma, 2)
+    if (steelworks)
+      for (let i = 1; i <= 3; i++) a.box(0, i * 0.49, 0, 0.19, 0.23, 0.19, i % 2 ? brass : night)
+  }
+  bulb(halo, a.at(x, y - 0.32, 0), coast ? 2.3 : 3.34, chroma)
+  light.lamps.add(offset(a.p, x), a.y + y - 0.31, coast ? 2.6 : 1.55, 0.28, chroma)
+  light.spot(offset(a.p, x - side * 3.32), coast ? 13 : 17, 17.43, chroma, coast ? 0.87 : 0.74)
+}
+export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, s: number, side: number) {
+  const road = roads[ri]
+  if (s < 34 || s > road.length - 34 || yardAt(ri, s, side, 37) || facilityAt(ri, s, side, 37)) return
+  const coast = ri === 14 && s >= 856 && s <= 1808,
+    runway = ri === 16 && s >= 1600 && s < 3288
+  const p = road.at(s, side * (road.halfWidth + 1.16))
+  // The diverging approach on an oblique T can meet a guardrail even
+  // past the centre-line exclusion radius. Check both ends of each panel.
+  if (
+    crossing(p, 26) &&
+    (clearance(p) < 0.84 || clearance(road.at(s + 4, side * (road.halfWidth + 1.16))) < 0.84)
+  )
+    return
+  const a = new Front(b, p)
+  if (runway) {
+    if (s % 12) return
+    const ink = side > 0 ? 0x9462ff : 0xffac38
+    a.box(0, 0.24, 0, 0.46, 0.34, 0.43, steel)
+    a.box(0, 0.49, 0, 0.36, 0.27, 0.33, ink, 28)
+    bulb(halo, a.at(0, 0.53, 0), 1.62, ink)
+    light.spot(offset(p, -side * 1.5), 6.4, 6.45, ink, 0.91)
+    light.lamps.add(p, a.y + 0.58, 0.6, 0.33, ink)
+    return
+  }
+  if (ri === 14) {
+    if (coast && side < 0) {
+      if (s > 1336 && s < 1376) return
+      const railPost = offset(p, side * 5.13)
+      const f = new Front(b, railPost)
+      f.box(0, 0.72, 0, 0.7, 1.46, 0.7, 0xc8a88e)
+      f.box(0, 1.48, 0, 0.84, 0.12, 0.84, brass)
+      f.box(0.358, 0.72, 0, 0.045, 0.64, 0.23, 0xffb34c, 2)
+      for (const y of [0.414, 1.24]) f.box(0, y, 2, 0.136, 0.124, 4, steel)
+    } else if (s % 20 === 0) {
+      const tree = offset(p, side * (coast ? 3.86 : 6.14))
+      if ((tree.x > -1140 || tree.z > 730) && clearance(tree) > 3.3) {
+        const f = new Front(b, tree)
+        f.box(0, 0.443, 0, 2.51, 0.8, 3.5, 0xc8aba2)
+        f.box(0, 0.87, 0, 2.22, 0.21, 3.27, 0x364c2a)
+        palm(f, s + side)
+        light.spot(tree, 6.6, 7.4, 0xffb734, 0.55)
+      }
+    }
+    if ((s % 24 === 0 && side < 0) || (s % 48 === 12 && side > 0)) lamp(a, halo, light, side, ri)
+    return
+  }
+  const works = ri === 17 || ri === 20 || ri === 21
+  if (ri !== 16 && ri !== 17 && ri !== 20) alps(a, ri, s, side)
+  const e = road.at(s + 4, side * (road.halfWidth + 1.16))
+  const h = ground(e.x, e.z)
+  const end = (x: number, y: number): Point => pt(e, h + y, x * side)
+  const start = (x: number, y: number): Point => a.at(x * side, y, 0)
+  if (works || ri === 15) {
+    const ink = works ? (s % 12 === 0 ? brass : soot) : s % 8 === 0 ? 0x303947 : 0x889091
+    b.quad(start(-0.62, 0.05), end(-0.62, 0.05), end(-0.3, 0.87), start(-0.3, 0.87), ink)
+    b.quad(start(-0.3, 0.87), end(-0.3, 0.87), end(0.14, 0.87), start(0.14, 0.87), 0xa7aaac)
+    if (works && s % 12 === 0)
+      for (let i = 0; i < 4; i++)
+        b.quad(
+          a.at(-0.64 * side, 0.17, i + 0.1),
+          a.at(-0.64 * side, 0.17, i + 0.54),
+          a.at(-0.41 * side, 0.78, i + 0.92),
+          a.at(-0.41 * side, 0.78, i + 0.48),
+          night,
+        )
+  } else {
+    b.beam(start(0, 0.77), end(0, 0.77), 0.119, rail)
+    a.box(0, 0.45, 0, 0.14, 0.93, 0.14, steel)
+  }
+  if (s % 12 === 0) {
+    a.box(-side * 0.38, 0.86, 0, 0.14, 0.14, 0.36, works ? 0xffb023 : apricot, 2)
+    if (s % 36 === 0) light.spot(offset(p, -side * 1.05), 4.7, 6.9, works ? 0xff8220 : apricot, 0.39)
+  }
+  if (s % (works ? 48 : 64) === (side > 0 ? 0 : works ? 24 : 32)) lamp(a, halo, light, side, ri)
+}

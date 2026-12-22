@@ -3,7 +3,8 @@ import R from '@dimforge/rapier3d-compat'
 import { challenges } from '../shared/challenges'
 import { stock } from '../shared/catalog'
 import { Session } from '../shared/session'
-import { events, autopilot } from '../shared/race'
+import { raceDriver } from './raceDriver'
+import { events } from '../shared/race'
 import { Career } from '../src/career'
 import type { Assist } from '../shared/physics'
 
@@ -13,35 +14,19 @@ function tour(mode?: Assist) {
   // order, carrying damage and credits between events for each driver.
   const career = mode ? new Career() : undefined
   for (const [id, e] of events.entries()) {
-    const model = Math.min(6, 2 * e.area)
+    const model = mastery && id === 14 ? 5 : Math.min(6, 2 * e.area)
     if (career) assert.ok(career.open(id) && career.select(model), e.title)
     const b = career?.build ?? stock(model)
-    if (mastery && [6, 8].includes(id))
-      Object.assign(b.mods, { tires: 3, springs: 2, brakes: 2, engine: 2, turbo: 2 })
-    const pace = mastery ? (({ 2: 1.2, 6: 1.24, 8: 0.98 } as Record<number, number>)[id] ?? 1.065) : 1.065
-    const s = new Session(
-      b,
-      mode ?? (mastery && id === 5 ? 'Simulation' : 'Balanced'),
-      mastery && [2, 6, 8].includes(id) ? 0 : 5,
-      e,
-    )
+    const tuned = mastery && [2, 6, 14, 20, 23, 28].includes(id)
+    if (tuned) Object.assign(b.mods, { tires: 3, springs: 2, brakes: 2, engine: 2, turbo: 2 })
+    const pace = tuned ? 1.2 : 1.065
+    const s = new Session(b, mode ?? 'Balanced', tuned ? 0 : 5, e)
     const run = s.run!
     let max = 0,
       resets = 0
-    for (let i = 0; i < 24000 && !run.done; i++) {
+    for (let i = 0; i < Math.max(24000, e.length * 9) && !run.done; i++) {
       const c = s.player
-      const input = autopilot(c, run, 3, pace)
-      if (
-        mastery &&
-        ((id === 2 && run.progress > 532) || (id === 6 && run.progress > 675 && run.progress < 945))
-      ) {
-        input.gas = 1
-        input.brake = 0
-      }
-      if (e.kind === 'drift' && Math.abs(input.steer) > 0.22 && i % 200 < 65 && c.speed > 12) {
-        input.hand = true
-        input.steer *= 1.4
-      }
+      const input = raceDriver(c, run, i, pace)
       s.tick(input)
       max = Math.max(max, Math.abs(c.speed * 3.6))
       if (run.stall > 2) {

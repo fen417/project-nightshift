@@ -56,6 +56,10 @@ const home = [
   { ri: 3, s: 710, dir: 1 },
   { ri: 4, s: 515, dir: -1 },
   { ri: 10, s: 872, dir: 1 },
+  { ri: 14, s: 1130, dir: 1 },
+  { ri: 15, s: 2310, dir: -1 },
+  { ri: 16, s: 1420, dir: 1 },
+  { ri: 17, s: 1800, dir: -1 },
 ]
 const shotLength = 0.87
 export class Pursuit {
@@ -143,7 +147,7 @@ export class Pursuit {
     this.road = closest(player)
     this.limit = roads[this.road.ri].speedLimit
     this.lastSeen = { x: player.x, z: player.z, yaw: player.yaw }
-    this.units = [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 4].map(
+    this.units = [...home.map(() => 0), 0, 0, 1, 1, 2, 2, 2, 3, 4].map(
       (tier, id) => new Unit(player.world, player, id, tier),
     )
     this.cars = this.units.map((u) => u.car)

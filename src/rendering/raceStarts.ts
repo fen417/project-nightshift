@@ -1,11 +1,41 @@
+import { Matrix } from '@babylonjs/core/Maths/math.vector'
 import type { Scene } from '@babylonjs/core/scene'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { distance, ground, roads, type Pose } from '../../shared/roads'
-import { events, finale } from '../../shared/race'
+import { events, finale, type CourseGate, gateRadius } from '../../shared/race'
 import { starts } from '../world/venues'
 import { capturedColor, crewColors } from '../world/teams'
 import type { Roam } from '../world/roam'
-import { Batch, pt, RGB } from './geometry'
+import { Batch, pt, RGB, roadLayer } from './geometry'
+
+// Align the feet with both verges independently. Shear only the crossbeam
+// in the vertical plane so the two posts stay upright on a banked road.
+export function gateTransform(p: CourseGate) {
+  const s = Math.sin(p.yaw),
+    c = Math.cos(p.yaw)
+  const scale = p.halfWidth / gateRadius
+  const foot = (side: number) => ground(p.x + side * c * p.halfWidth, p.z - side * s * p.halfWidth)
+  const left = foot(-1),
+    right = foot(1)
+  return Matrix.FromValues(
+    scale * c,
+    (right - left) / (2 * gateRadius),
+    -scale * s,
+    0,
+    0,
+    1,
+    0,
+    0,
+    s,
+    0,
+    c,
+    0,
+    p.x,
+    (left + right) * 0.5 + roadLayer(p.ri),
+    p.z,
+    1,
+  )
+}
 
 // Prebuild a few light ribbons rather than placing collision geometry at
 // junctions. Inside and outside edges follow the bank of the street.

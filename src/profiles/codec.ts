@@ -5,12 +5,16 @@ import { clamp, roads } from '../../shared/roads'
 
 import { contracts, depots, stamp } from '../world/venues'
 
+import { courseVersion } from '../../shared/network'
 export const fresh = () => ({
   credits: 6500,
   rep: 0,
   car: 0,
   cars: [stock()],
   wins: [] as number[],
+  courseVersion,
+  previousRecords: {} as Record<number, number>,
+  previousScores: {} as Record<number, number>,
   records: {} as Record<number, number>,
   bonuses: [] as number[],
   scores: {} as Record<number, number>,
@@ -141,13 +145,25 @@ export function decodeProfile(data: unknown): Profile | null {
     return message.test(key) && /^\d\d?$/.test(id) && Number(id) < events.length
   })
   p.bonuses = list(data.bonuses, events.length - 1).filter((i) => p.wins.includes(i))
-  if (object(data.scores)) {
+  // Short courses had the same event ids. Keep their PBs out of the new
+  // comparison clock, without deleting the driver's original results.
+  const sameCourses = data.courseVersion === p.courseVersion
+  const oldTimes = sameCourses ? data.previousRecords : data.records,
+    oldScores = sameCourses ? data.previousScores : data.scores
+  for (const i of p.wins) {
+    if (i >= 16) continue
+    const t = object(oldTimes) ? scalar(oldTimes[i], 0, 0, 86400) : 0
+    const score = object(oldScores) ? scalar(oldScores[i], 0, 0, 1e7) : 0
+    if (t) p.previousRecords[i] = t
+    if (score) p.previousScores[i] = score
+  }
+  if (sameCourses && object(data.scores)) {
     for (const i of p.wins) {
       const score = scalar(data.scores[i], 0, 0, 1e7)
       if (score) p.scores[i] = score
     }
   }
-  if (object(data.records)) {
+  if (sameCourses && object(data.records)) {
     for (const i of p.wins) {
       const t = scalar(data.records[i], 0, 0, 86400)
       if (!t) continue

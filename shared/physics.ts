@@ -9,6 +9,7 @@ import { angle, clamp, ground, offset, surface, type Pose } from './roads'
 import { dimensions, tune, wheelRadius, wheelSites, type Build, type Model } from './catalog'
 export const step = 1 / 100
 export interface Input {
+  shift?: -1 | 0 | 1
   gas: number
   brake: number
   steer: number

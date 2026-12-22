@@ -7,18 +7,30 @@ import { drawPatrol } from './pursuit'
 import { pin, places, tint, type Place } from '../world/venues'
 import { capturedColor, crewColors, ownerColor, seals } from './career'
 
-const midX = 120,
-  midZ = 52,
+const midX = 200,
+  midZ = 64,
   tilt = 0.91
 export function overview() {
   return { x: midX, z: midZ, zoom: 1 }
 }
 export type MapView = ReturnType<typeof overview>
 const labels = [
-  [-309, 60],
-  [255, 420],
-  [665, 3],
-  [-38, -305],
+  [-850, 170],
+  [190, 810],
+  [1300, 120],
+  [30, -961],
+]
+// Real world-space anchors. Show labels only when there is room between
+// pins and district controls. A click here still drops a normal GPS pin.
+const landmarks: [number, number, string][] = [
+  [-1210, 137, 'Пирс «Мираж»'],
+  [-1109, 1080, 'Маяк'],
+  [155, 1272, 'Радиогора'],
+  [1038, 1432, 'Ветропарк'],
+  [1462, 107, 'Вектор'],
+  [1004, -918, 'Градирни'],
+  [230, -1319, 'Коксохим'],
+  [-912, -952, 'Карьер'],
 ]
 const poly = (points: number[][]) => {
   const p = new Path2D()
@@ -66,6 +78,7 @@ function geometry() {
           plots.closePath()
         }
       }
+  water.rect(-2600, -542, 1450, 1280)
   water.rect(112, -418, 97, 208)
   return { plots, streets, water, contours: boundaries.map(poly), seals: seals.map((d) => new Path2D(d)) }
 }
@@ -92,7 +105,9 @@ export function drawTerritories(
   const crewLabels = Array.from(chart.querySelectorAll<HTMLButtonElement>('.district-name'))
   // Street labels are alternate shortcuts. Never cover a junction marker
   // or a map control just to make room for one.
-  const chrome = Array.from(chart.querySelectorAll<HTMLElement>('.compass, .atlas-key, .chart-zoom'))
+  const chrome = Array.from(
+    chart.querySelectorAll<HTMLElement>('.compass, .atlas-key, .chart-zoom, .race-filter'),
+  )
   type Box = Point & { w: number; h: number }
   let occupiedUI: Box[] = []
   let pinWidth = 0
@@ -142,9 +157,9 @@ export function drawTerritories(
   const render = () => {
     if (!w || !h) return
     const dpr = canvas.width / w
-    scale = Math.min(w / 1630, h / (1350 * tilt)) * view.zoom
-    const limitX = Math.max(0, 855 - (w / scale) * 0.45),
-      limitZ = Math.max(0, 687 - (h / (scale * tilt)) * 0.45)
+    scale = Math.min(w / 3180, h / (3110 * tilt)) * view.zoom
+    const limitX = Math.max(0, 1640 - (w / scale) * 0.45),
+      limitZ = Math.max(0, 1620 - (h / (scale * tilt)) * 0.45)
     view.x = clamp(view.x, midX - limitX, midX + limitX)
     view.z = clamp(view.z, midZ - limitZ, midZ + limitZ)
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -185,7 +200,7 @@ export function drawTerritories(
       g.fillStyle = '#0c111b'
       g.fill(p)
       const [x, z] = labels[i]
-      const gradient = g.createRadialGradient(x, z, 8, x, z, 620)
+      const gradient = g.createRadialGradient(x, z, 8, x, z, 1180)
       gradient.addColorStop(0, ink + (active ? '8a' : '5c'))
       gradient.addColorStop(0.7, ink + (active ? '48' : '2b'))
       gradient.addColorStop(1, ink + '19')
@@ -200,9 +215,9 @@ export function drawTerritories(
       g.fill(data.plots)
       if (!r.career.areaOpen(i)) {
         const hatch = new Path2D()
-        for (let k = -75; k <= 75; k++) {
-          hatch.moveTo(k * 24 - 750, -750)
-          hatch.lineTo(k * 24 + 750, 750)
+        for (let k = -150; k <= 150; k++) {
+          hatch.moveTo(k * 24 - 1700, -1700)
+          hatch.lineTo(k * 24 + 1700, 1700)
         }
         stroke(hatch, '#05091736', 6)
       }
@@ -223,8 +238,8 @@ export function drawTerritories(
     g.setLineDash([15, 8])
     for (let i = -3; i < 4; i++) {
       const waterline = new Path2D()
-      waterline.moveTo(-703 + i * 9, -47)
-      waterline.quadraticCurveTo(-789 + i * 9, 172, -655 + i * 12, 327)
+      waterline.moveTo(-1200 + i * 9, -520)
+      waterline.quadraticCurveTo(-1320 + i * 9, 138, -1204 + i * 12, 710)
       stroke(waterline, '#83cdc735', 1.18 / scale)
     }
     g.setLineDash([])
@@ -239,7 +254,27 @@ export function drawTerritories(
       stroke(selected, color, 6.1 / scale)
       g.shadowBlur = 0
       stroke(selected, '#fff8dd', 1.49 / scale)
-      const finish = (current.route ?? ring).at(current.start + current.length)
+      const route = current.route ?? ring
+      const span = Math.min(current.length, route.length)
+      const spacing = Math.max(170, 92 / scale)
+      for (let j = spacing * 0.55; j < span - spacing * 0.14; j += spacing) {
+        const p = route.at(current.start + j)
+        g.save()
+        g.translate(p.x, p.z)
+        g.rotate(-p.yaw)
+        g.scale(1 / scale, 1 / scale)
+        const arrow = poly([
+          [0, 7],
+          [5.5, -5],
+          [0, -2],
+          [-5.5, -5],
+        ])
+        g.fillStyle = '#fff3df'
+        stroke(arrow, '#071222', 1.99)
+        g.fill(arrow)
+        g.restore()
+      }
+      const finish = route.at(current.start + current.length)
       g.beginPath()
       g.arc(finish.x, finish.z, 5 / scale, 0, Math.PI * 2)
       g.fillStyle = '#fff'
@@ -290,9 +325,9 @@ export function drawTerritories(
         occupied.every((o) => gap(q, o) >= d)
       if (!fits(at)) {
         const phase = ((p.id % 8) * Math.PI) / 4
-        for (let k = 0; k < 60; k++) {
-          const a = phase + (Math.PI * k) / 6
-          const dist = d * (0.53 + Math.floor(k / 12) * 0.54)
+        for (let k = 0; k < 230; k++) {
+          const a = phase + 2.399963 * k
+          const dist = d * (0.56 * Math.sqrt(k + 1))
           const q = { x: truePos.x + dist * Math.cos(a), y: truePos.y + dist * Math.sin(a) }
           if (!fits(q)) continue
           at = q
@@ -317,7 +352,7 @@ export function drawTerritories(
       // Search outwards from the seal, preferring small vertical shifts.
       // Keep the label inside its own polygon even on the tall phone chart.
       let at: Point | undefined
-      const limit = Math.min(5, Math.floor((215 * scale) / 19))
+      const limit = Math.min(7, Math.floor((460 * scale) / 19))
       for (let n = 0; n <= limit && !at; n++) {
         for (let j = 0; j < (n === 0 ? 1 : 12); j++) {
           const a = (Math.PI * (3 + j)) / 6
@@ -349,6 +384,35 @@ export function drawTerritories(
         el.style.top = at.y + 'px'
         taken.push({ ...at, w: edge, h: 13 })
       }
+    }
+    if (view.zoom >= 1.55) {
+      g.save()
+      g.font = '600 11px "Exo 2 Variable", sans-serif'
+      g.textBaseline = 'middle'
+      g.textAlign = 'center'
+      for (const [x, z, name] of landmarks) {
+        const q = toScreen({ x, z }),
+          width = g.measureText(name.toUpperCase()).width * 0.5 + 8
+        if (
+          q.x < width + 2 ||
+          q.x > w - width - 2 ||
+          q.y < 15 ||
+          q.y > h - 25 ||
+          intersects(q, width, 17) ||
+          occupied.some(
+            (o) =>
+              Math.abs(o.x - q.x) < width + pinWidth * 0.57 && Math.abs(o.y - q.y) < 18 + pinWidth * 0.58,
+          )
+        )
+          continue
+        g.fillStyle = '#08141fe0'
+        g.fillRect(q.x - width, q.y - 8, width * 2, 17)
+        g.fillStyle = '#cae7f5'
+        g.fillText(name.toUpperCase(), q.x, q.y + 1)
+        g.fillRect(q.x - 2, q.y - 14, 4, 4)
+        taken.push({ ...q, w: width, h: 13 })
+      }
+      g.restore()
     }
     g.save()
     g.translate(player.x, player.y)
@@ -390,7 +454,7 @@ export function drawTerritories(
   const zoom = (amount: number, p: Point = { x: w / 2, y: h / 2 }) => {
     if (!scale) return
     const pos = toWorld(p)
-    const next = clamp(view.zoom * amount, 1, 3.8)
+    const next = clamp(view.zoom * amount, 1, 8)
     view.x = pos.x + ((view.x - pos.x) * view.zoom) / next
     view.z = pos.z + ((view.z - pos.z) * view.zoom) / next
     view.zoom = next
@@ -441,7 +505,7 @@ export function drawTerritories(
   const controls = chart.querySelectorAll<HTMLButtonElement>('[data-scale]')
   for (const b of controls)
     b.onclick = () => {
-      if (b.dataset.scale === 'start') Object.assign(view, { zoom: 2.1, x: dest.point.x, z: dest.point.z })
+      if (b.dataset.scale === 'start') Object.assign(view, { zoom: 4.2, x: dest.point.x, z: dest.point.z })
       else if (b.dataset.scale === 'reset') Object.assign(view, overview())
       else return zoom(Number(b.dataset.scale))
       render()

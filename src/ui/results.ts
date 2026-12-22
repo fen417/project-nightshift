@@ -12,8 +12,17 @@ const kmh = (v: number, target?: number) =>
 export function metric(r: Run) {
   const e = r.event
   switch (e.kind) {
+    case 'drag':
+      return (
+        row('Старт', r.drag?.launch ? 'Идеальный' : 'Обычный') +
+        row('Идеальные переключения', (r.drag?.perfect ?? 0) + ' / ' + (r.drag?.shifts ?? 0)) +
+        row('Скорость на финише', r.failed ? '—' : kmh(r.finishSpeed))
+      )
     case 'drift':
-      return row('Дрифт', Math.floor(r.score) + ' / ' + e.target + ' очк.')
+      return (
+        row('Дрифт', Math.floor(r.score) + ' / ' + e.target + ' очк.') +
+        row('Лучшая серия', Math.floor(r.drift?.best ?? 0) + ' очк.')
+      )
     case 'trap':
       return (
         row('Средняя на радарах', kmh(r.score, e.target)) +
@@ -43,7 +52,7 @@ function districtsWon(c: Career, area: number, captured: boolean) {
     const points = vertices.map(([x, z]) => x + ',' + -z).join(' ')
     return `<polygon points="${points}" fill="${color}" fill-opacity="${focus ? 1 : c.controls(id) ? 0.76 : 0.24}" class="${focus && captured ? 'transfer' : ''}" style="--from:${crewColors[id]}" stroke="${focus ? '#fff' : '#071122'}" stroke-width="24"/>`
   })
-  return `<svg class="result-map" viewBox="-647 -686 1540 1274" stroke-linejoin="round" aria-hidden="true">${tiles.join('')}</svg>`
+  return `<svg class="result-map" viewBox="-1360 -1630 3140 3150" stroke-linejoin="round" aria-hidden="true">${tiles.join('')}</svg>`
 }
 export function finishScreen(s: Session, c: Career, prize: ReturnType<Career['complete']>, watch = false) {
   const r = s.run!,
@@ -56,6 +65,12 @@ export function finishScreen(s: Session, c: Career, prize: ReturnType<Career['co
   const reason = r.failed
     ? (
         {
+          drag:
+            r.drag?.failure === 'engine'
+              ? 'Перегрев двигателя'
+              : r.drag?.failure === 'traffic'
+                ? 'Столкновение со встречной машиной'
+                : 'Столкновение с ограждением',
           knockout: 'Ты выбыл из гонки',
           time: 'Время вышло',
           checkpoint: 'Время вышло',

@@ -58,8 +58,23 @@ async function gameplay() {
   await p.waitForFunction(() => nightTest.roam?.destination?.label === 'Первая смена')
   await key('m')
   await p.waitForSelector('#street-map')
-  assert.equal(await p.locator('.spot').count(), 16)
+  assert.equal(await p.locator('.spot').count(), 32)
   assert.equal(await p.locator('.territories button').count(), 4)
+  for (const [kind, count] of Object.entries({ drift: 4, drag: 3, checkpoint: 4, sprint: 5, circuit: 5 })) {
+    await p.selectOption('.race-filter', kind)
+    assert.equal(await p.locator('.spot').count(), count)
+    assert.equal(await p.locator('.stage-choices button').count(), count)
+    assert.ok(
+      await p.evaluate(async (k) => {
+        const { events } = await import('/shared/race.ts')
+        return [...document.querySelectorAll('.spot')].every(
+          (p) => events[Number(p.dataset.place)].kind === k,
+        )
+      }, kind),
+    )
+  }
+  await p.selectOption('.race-filter', '')
+  assert.equal(await p.locator('.spot').count(), 32)
   await go('sector.1')
   assert.ok(await p.isDisabled(act('route')))
   await go('sector.0')
@@ -202,7 +217,7 @@ async function gameplay() {
   await p.waitForSelector('#street-map')
   await p.close()
   console.log(
-    'Registration, 16 starts at 5 viewport sizes, GPS, photo controls, territory transfer and city return',
+    'Registration, 32 starts at 5 viewport sizes, GPS, photo controls, territory transfer and city return',
   )
 }
 async function rooms() {

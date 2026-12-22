@@ -21,7 +21,11 @@ try {
   // This trip is driven entirely through keyboard input on the street.
   await press('m')
   await page.waitForSelector('#street-map')
-  await click('spot.16')
+  const [depot, shop, order] = await page.evaluate(async () => {
+    const { depots, jobs, numberOf } = await import('/src/world/venues.ts')
+    return [depots[0], depots[1], jobs[0]].map(numberOf)
+  })
+  await click('spot.' + depot)
   await click('route')
   await page.waitForSelector('#route-beacon')
   await page.keyboard.down('w')
@@ -57,7 +61,7 @@ try {
   await page.waitForFunction(() => nightTest.roam.gps.guide?.remaining > 50)
   await click('map')
   await page.setViewportSize({ width: 390, height: 844 })
-  await click('spot.29')
+  await click('spot.' + order)
   assert.ok(
     await page.evaluate(() => {
       const el = document.querySelector('.screen')
@@ -86,13 +90,13 @@ try {
       name,
     )
   }
-  await at(29)
+  await at(order)
   await press('e')
   await page.waitForFunction(() => !!nightTest.roam.delivery)
   await press('m')
   await page.waitForSelector('[data-act="abandon"]')
   await press('Escape')
-  await at(17)
+  await at(shop)
   await click('use')
   await page.waitForFunction(() => nightTest.roam.pending?.kind === 'shop' && !nightTest.roam.delivery)
   const coords = () => page.evaluate(() => [nightTest.session.player.x, nightTest.session.player.z])

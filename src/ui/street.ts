@@ -1,3 +1,4 @@
+import { events, type Kind } from '../../shared/race'
 import type { Roam } from '../world/roam'
 import { yards, contracts, places, starts, type Place } from '../world/venues'
 import type { Pose } from '../../shared/roads'
@@ -10,6 +11,7 @@ import { mapPanel } from './cityMap'
 
 export class StreetUI {
   private view = overview()
+  private mode?: Kind
   private claims = new WeakMap<Career['p'], number>()
   claim(c: Career, area: number) {
     this.claims.set(c.p, area)
@@ -51,7 +53,23 @@ export class StreetUI {
         ? roam.destination
         : (at ?? roam.destination ?? roam.phone?.target ?? roam.pending ?? starts[roam.career.next]))
     if (chosen.kind === 'race' && roam.available(chosen)) roam.career.p.selected = chosen.id
-    this.screen(mapPanel(roam, chosen, car), true)
+    if (fresh || chosen.kind !== 'race' || events[chosen.id].kind !== this.mode) this.mode = undefined
+    this.screen(mapPanel(roam, chosen, car, this.mode), true)
+    const select = document.querySelector<HTMLSelectElement>('.race-filter')
+    if (select)
+      select.onchange = () => {
+        this.mode = (select.value as Kind) || undefined
+        const matches = starts.filter((p) => events[p.id].kind === this.mode)
+        const next =
+          matches.find((p) => p === chosen) ??
+          matches.find((p) => roam.available(p) && !roam.career.p.wins.includes(p.id)) ??
+          matches.find((p) => roam.available(p)) ??
+          matches[0] ??
+          chosen
+        this.view = overview()
+        this.show(g, next)
+        document.querySelector<HTMLSelectElement>('.race-filter')?.focus({ preventScroll: true })
+      }
     this.release = drawTerritories(
       roam,
       car,
@@ -118,6 +136,7 @@ export class StreetUI {
     }
     if (!['map', 'stop'].includes(page)) return false
     if (code === 'sector' && page === 'map' && !r.delivery) {
+      this.mode = undefined
       const group = rounds(+arg)
       const id = group.find((i) => r.career.open(i) && !r.career.p.wins.includes(i)) ?? group[0]
       if (id !== undefined) {

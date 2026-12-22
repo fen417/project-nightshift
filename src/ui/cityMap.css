@@ -529,9 +529,34 @@
 .claim-line.closed {
   color: #ffc48d;
 }
+.street-chart .race-filter {
+  position: absolute;
+  z-index: 3;
+  top: 0.65rem;
+  right: 0.65rem;
+  color: #e4ecf9;
+  border: 1px solid #849cbd66;
+  font-size: clamp(11px, 0.86rem, 15px);
+  padding: 0.38rem 0.54rem;
+  background: #07111fe8;
+  min-width: 0;
+  width: auto;
+  max-width: 48%;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.stage-choices button small {
+  font: 700 0.7rem var(--mono);
+  color: inherit;
+  line-height: 1.2;
+}
+.course-location {
+  color: #a1b7c9;
+  font-size: 0.75rem;
+}
 .stage-choices {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(var(--choices, 8), minmax(0, 1fr));
   gap: 0.25rem;
 }
 .stage-choices button {
@@ -546,13 +571,17 @@
   gap: 0.22rem;
   font-size: 1rem;
 }
-.stage-choices button span {
-  font-size: 0.64rem;
-  text-transform: none;
-  line-height: 1.1;
-  font-weight: 600;
+
+.stage-choices button svg:first-child {
+  width: 1.1em;
+  height: 1.1em;
 }
-.stage-choices button svg:last-child {
+.stage-choices button small + svg {
+  width: 0.74rem;
+  height: 0.74rem;
+  color: var(--a);
+}
+.stage-choices button svg + svg {
   position: absolute;
   top: 0.19rem;
   right: 0.23rem;
@@ -829,9 +858,7 @@
     width: 2.48rem;
     height: 2.37rem;
   }
-  .stage-choices button span {
-    display: none;
-  }
+
   .route-dock {
     padding: 0.58rem;
   }
@@ -919,10 +946,7 @@
   .stage-choices button {
     padding: 0.4rem 0;
   }
-  .stage-choices button span {
-    display: block;
-    font-size: 0.65rem;
-  }
+
   .atlas-detail p {
     margin: 0.4rem 0;
   }

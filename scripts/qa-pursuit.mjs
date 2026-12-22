@@ -105,11 +105,15 @@ try {
   await key('n')
   await key('m')
   await p.waitForSelector('#street-map')
-  assert.equal(await p.locator('.spot').count(), 19)
+  assert.equal(await p.locator('.spot').count(), 35)
   assert.ok((await saved()).wanted > 0)
   await go('spot.0')
   assert.equal(await p.locator('[data-act="run.0"]').count(), 0)
-  await go('spot.38')
+  const yard = await p.evaluate(async () => {
+    const { yards, numberOf } = await import('/src/world/venues.ts')
+    return numberOf(yards[0])
+  })
+  await go('spot.' + yard)
   await go('route')
   await p.waitForFunction(() => nightTest.roam?.destination?.kind === 'hideout')
   await p.evaluate(async () => {
@@ -179,7 +183,7 @@ try {
   assert.equal(await p.locator('.sms-key').count(), 0)
   assert.equal(
     await p.evaluate(() => nightTest.session.pursuit.units.filter((u) => u.duty === 'patrol').length),
-    4,
+    8,
   )
   // Use the same mixer on a stationary free-drive fixture to exercise
   // the longer handovers without depending on a specific police AI route.

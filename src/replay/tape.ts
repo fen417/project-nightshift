@@ -22,7 +22,8 @@ const weatherFields = ['wet', 'rain', 'cloud', 'fog'] as const
 const stride = carFields.length + 5 + 4 * 7
 const base = 8
 const interval = 4
-const capacity = 1 + Math.round(360 / step / interval)
+const capacity = (s: Session) =>
+  1 + Math.round(clamp((s.event?.length ?? 0) / 15, 360, 850) / step / interval)
 
 export class Tape {
   private frames: Float32Array
@@ -32,8 +33,8 @@ export class Tape {
   private tick = 0
   private max: number
   readonly vehicles: number
-  constructor(s: Session, limit = capacity) {
-    this.max = Math.max(2, Math.min(capacity, Math.round(limit)))
+  constructor(s: Session, limit = capacity(s)) {
+    this.max = Math.max(2, Math.min(capacity(s), Math.round(limit)))
     this.vehicles = s.cars.length
     this.row = base + this.vehicles * stride
     this.frames = new Float32Array(this.row * this.max)

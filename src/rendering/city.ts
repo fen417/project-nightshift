@@ -1,6 +1,13 @@
 import { bridges, tunnelEnd, tunnelStart } from '../../shared/shelter'
 import type { Scene } from '@babylonjs/core/scene'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import { visible, type Landscape } from './scenery/kit'
+import { shoulder } from './scenery/shoulder'
+import { mirage } from './scenery/mirage'
+import { observatory } from './scenery/observatory'
+import { airfield } from './scenery/airfield'
+import { foundry } from './scenery/foundry'
+import { connections } from './scenery/links'
 import { coast, streetDetail } from './waterfront'
 import { sign } from './cityAtlas'
 import { frontageLight } from './blocks'
@@ -12,7 +19,7 @@ import { drawSignal, junctionPaint, planSignals } from './signals'
 import { overpass, spanStreet, streetLamp } from './fixtures'
 import { dressing, parking } from './pavement'
 import { axis, landmarks, trainBody, trainPose, viaduct } from './landmarks'
-import { Batch, pt, type Point } from './geometry'
+import { Batch, pt, roadLayer, type Point } from './geometry'
 import { curbs, edge, facilityAt, yardAt } from '../../shared/curbs'
 import { crossing, areaOf, ground, offset, roads, type Pose } from '../../shared/roads'
 
@@ -32,15 +39,25 @@ export function buildCity(
   const dome = horizon.mesh('sky', scene, sky)
   dome.infiniteDistance = true
   const near: ReturnType<Batch['mesh']>[] = []
-  const farMesh = (b: Batch, name: string) => {
-    // Preserve the distant silhouette independently from local street detail.
-    for (let i = 3; i < b.col.length; i += 4) b.col[i] += 32
-    b.mesh(name, scene, city).freezeWorldMatrix()
+  const distant = new Map<ReturnType<Batch['mesh']>, number>()
+  const farMesh = (b: Batch, name: string, glow = false, reach = 660) => {
+    const m = visible(b).mesh(name, scene, glow ? lights : city)
+    distant.set(m, reach)
+    near.push(m)
   }
-  for (let x = -816; x < 944; x += 16)
-    for (let z = -688; z < 768; z += 16) {
+  // Split the terrain into independent tiles. Off-camera scenery can leave
+  // the draw list without changing the 16 m tessellation along a tile seam.
+  for (let x0 = -1536; x0 < 1888; x0 += 384)
+    for (let z0 = -1536; z0 < 1728; z0 += 384) {
+      const tile = new Batch()
       const f = (a: number, b: number): Point => [a, terrainPoint(a, b), b]
-      terrain.quad(f(x, z), f(x + 16, z), f(x + 16, z + 16), f(x, z + 16), 0x152339)
+      for (let x = x0; x < x0 + 384; x += 16)
+        for (let z = z0; z < z0 + 384; z += 16) {
+          const color =
+            z > 732 ? 0x233a35 : z < -660 ? 0x4b3830 : x > 860 ? 0x333647 : x < -849 ? 0x36253c : 0x152339
+          tile.quad(f(x, z), f(x + 16, z), f(x + 16, z + 16), f(x, z + 16), color)
+        }
+      farMesh(tile, 'Рельеф', false, 900)
     }
   backdrop(far)
   coast(far)
@@ -54,11 +71,18 @@ export function buildCity(
     [97, 221, -438, -196, -4.5],
     [-114, 590, -696, -529, -3.4],
     [-856, -583, -304, 534, -4.9],
+    [-1540, -1140, -550, 745, -1.77],
   ]) {
     terrain.quad([x1, y, z1], [x2, y, z1], [x2, y, z2], [x1, y, z2], 0x082031, 15)
   }
   farMesh(terrain, 'terrain')
   farMesh(far, 'skyline')
+  const landscape: Landscape = { scene, city, lights, light, far: farMesh }
+  const wheelAtPier = mirage(landscape)
+  observatory(landscape)
+  const takeoff = airfield(landscape)
+  foundry(landscape)
+  const lighthouse = connections(landscape)
   const signals = planSignals()
   roads.forEach((road, ri) => {
     const width = road.halfWidth
@@ -66,7 +90,10 @@ export function buildCity(
     // balance between smooth, cool bitumen and older, warmer patchwork.
     const surface =
       (Math.round(width * 10) << 16) |
-      ([32, 24, 106, 119, 206, 153, 174, 118, 220, 164, 89, 184, 224, 77][ri] << 8)
+      ([
+        32, 24, 106, 119, 206, 153, 174, 118, 220, 164, 89, 184, 224, 77, 48, 113, 18, 224, 146, 91, 192, 210,
+      ][ri] <<
+        8)
     const n = Math.ceil(road.length / 2)
     let floor = new Batch()
     for (let i = 0; i < n; i++) {
@@ -75,7 +102,7 @@ export function buildCity(
       const sample = (s: number, k: number) => {
         const x = k === 0 ? 0 : k === 3 ? edge(ri, s, 1) : k === -3 ? edge(ri, s, -1) : (width * k) / 3
         const q = road.at(s, x)
-        return pt(q, base(q) + ri * 0.0025)
+        return pt(q, base(q) + roadLayer(ri))
       }
       const k = junctionPaint(signals, ri, (a + b) / 2)
       if (i && i % 96 === 0) {
@@ -112,7 +139,8 @@ export function buildCity(
         if (start < chunk || start >= chunk + 128) continue
         const A = (x: number, h: number) => pt(a, base(a) + h, x * side),
           B = (x: number, h: number) => pt(b, base(b) + h, x * side)
-        const sidewalk = areaOf(ri, start) === 2 || onBridge(ri, start) ? 2.4 : 6.8
+        const sidewalk =
+          ri === 14 ? 7.2 : ri >= 15 ? 2.08 : areaOf(ri, start) === 2 || onBridge(ri, start) ? 2.4 : 6.8
         if (!crossing(a, 2) && !crossing(b, 2) && !facilityAt(ri, start + 2, side, 12))
           geo.quad(A(0, 0.12), A(sidewalk, 0.12), B(sidewalk, 0.12), B(0, 0.12), 0x556277, 10, sidewalk, 4)
         geo.quad(A(-0.05, -0.2), A(-0.05, 0.16), B(-0.05, 0.16), B(-0.05, -0.2), 0xa0abb7)
@@ -130,12 +158,14 @@ export function buildCity(
           tint = tints[area]
         const atJunction = crossing(p, 4)
         spanStreet(geo, bloom, light, ri, i)
-        streetDetail(geo, light, ri, i)
+        if (ri < 14) streetDetail(geo, light, ri, i)
         for (const side of [-1, 1]) {
           const safe = !atJunction && !yardAt(ri, i, side) && !facilityAt(ri, i, side, 27)
-          if (safe && i % 16 === 0) dressing(geo, ri, i, side, light)
+          if (safe && ri >= 14) shoulder(geo, bloom, light, ri, i, side)
+          if (safe && ri < 14 && i % 16 === 0) dressing(geo, ri, i, side, light)
           const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
-          if (i % 32 === 0 && !tunnel && !yardAt(ri, i, side)) streetLamp(geo, bloom, light, ri, i, side)
+          if (ri < 14 && i % 32 === 0 && !tunnel && !yardAt(ri, i, side))
+            streetLamp(geo, bloom, light, ri, i, side)
           if (i % 24 === 0) {
             const kind = lot(geo, ri, i, side)
             const front = offset(p, side * (width + 2.77))
@@ -237,19 +267,22 @@ export function buildCity(
   const spans = near.map((m) => {
     m.freezeWorldMatrix()
     const box = m.getBoundingInfo().boundingBox
-    return { m, lo: box.minimumWorld, hi: box.maximumWorld }
+    return { m, lo: box.minimumWorld, hi: box.maximumWorld, far: distant.get(m) }
   })
   return (p: Pose, range: number, t: number) => {
+    wheelAtPier(p.x, p.z, t)
+    takeoff(p.x, p.z, t)
+    lighthouse(p.x, p.z, t)
     cars.forEach((m, index) => {
       const q = trainPose(t, index)
       m.position.set(q.x, q.y, q.z)
       m.rotation.y = q.yaw
       m.setEnabled(Math.hypot(q.x - p.x, q.z - p.z) < range + 18)
     })
-    for (const { m, lo, hi } of spans) {
+    for (const { m, lo, hi, far } of spans) {
       const dx = Math.max(0, lo.x - p.x, p.x - hi.x)
       const dz = Math.max(0, lo.z - p.z, p.z - hi.z)
-      const reach = m.material === asphalt ? range + 65 : range + 12
+      const reach = far ?? (m.material === asphalt ? range + 65 : range + 12)
       const enabled = dx * dx + dz * dz < reach * reach
       if (m.isEnabled() !== enabled) m.setEnabled(enabled)
     }

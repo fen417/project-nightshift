@@ -178,7 +178,7 @@ export class Dispatcher {
       }
     } else if (s.observed && s.now >= this.commentary) {
       this.commentary = s.now + 10 + Math.random() * 6
-      if (s.street !== this.previous) {
+      if (s.street !== this.previous && recordings['north.street.' + s.street]) {
         this.previous = s.street
         this.add('north', ['north.street.' + s.street], 'street', 2, 3)
       } else if (s.nearestDistance < 8) this.say('north', 'pin', 2, 2, 20)

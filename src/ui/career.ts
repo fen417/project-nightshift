@@ -18,6 +18,7 @@ export const seals = [
 export const crest = (i: number) =>
   `<svg class="crew-seal" viewBox="0 0 64 52" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="${seals[i]}"/></svg>`
 const drawings: Record<Kind, string> = {
+  drag: 'M4 21 7 3m13 18L17 3M12 20V5m-4 5 4-5 4 5m-7 5 3-3 3 3',
   sprint: 'M3 6h9l-3-3m3 3L9 9M3 12h17l-4-4m4 4-4 4M3 18h9l-3-3m3 3-3 3',
   circuit: 'M8 6h8a6 6 0 1 1 0 12H8A6 6 0 0 1 8 6m2-3 4 3-4 3m4 6-4 3 4 3',
   time: 'M6 9a8 8 0 1 1 0 9m6-12V3m-3 0h6m-2 11 4-4M3 12h5m-6 3h4',
@@ -47,7 +48,25 @@ export function territoryStrip(c: Career, focus: number) {
     })
     .join('')
 }
-export function raceBrief(c: Career, id: number) {
+const raceArea: Record<number, string> = {
+  16: 'Бульвар Мираж',
+  17: 'Мираж · Марина',
+  18: 'Мираж · Мыс Семи Ветров',
+  19: 'Радиогорный перевал',
+  20: 'Радиогора · Высотное шоссе',
+  21: 'Радиогорный перевал',
+  22: 'Вектор · Взлётная полоса',
+  23: 'Аэродром Вектор',
+  24: 'Вектор · Сосновый кряж',
+  25: 'Коксохим · печи',
+  26: 'Коксохим · Старый карьер',
+  27: 'Старый карьер',
+  28: 'Марина · Мираж',
+  29: 'Мыс Семи Ветров · Мираж',
+  30: 'Высотное шоссе · Радиогора',
+  31: 'Все четыре района',
+}
+export function raceBrief(c: Career, id: number, mode?: Kind) {
   const e = events[id],
     d = districts[e.area],
     win = c.p.wins.includes(id),
@@ -69,10 +88,11 @@ export function raceBrief(c: Career, id: number) {
         : wins === 1
           ? 'Выиграйте ещё один новый заезд'
           : 'Для захвата нужны две разные победы'
-  const badges = rounds(e.area)
+  const options = mode ? events.flatMap((race, i) => (race.kind === mode ? [i] : [])) : rounds(e.area)
+  const badges = options
     .map(
       (i) =>
-        `<button class="${i === id ? 'chosen' : ''}" data-act="event.${i}" aria-label="${events[i].title}" title="${events[i].title}" aria-pressed="${i === id}">${raceIcon(i)}<span>${kinds[events[i].kind]}</span>${c.p.wins.includes(i) ? icon('check') : !c.open(i) ? icon('lock') : ''}</button>`,
+        `<button class="${i === id ? 'chosen' : ''}" data-act="event.${i}" aria-label="${events[i].title} · ${kinds[events[i].kind]}" title="${events[i].title} · ${kinds[events[i].kind]}" aria-pressed="${i === id}">${mode ? `<small>${(events[i].length / 1000).toFixed(1).replace('.', ',')} км</small>` : raceIcon(i)}${c.p.wins.includes(i) ? icon('check') : !c.open(i) ? icon('lock') : ''}</button>`,
     )
     .join('')
   const score = c.p.scores[id]
@@ -83,11 +103,12 @@ export function raceBrief(c: Career, id: number) {
     <span>${taken ? 'Ваша команда' : league[e.area] + ' · ' + d.rival}</span></div>
   </section>
   <div class="claim-line ${!open ? 'closed' : ''}">${!open ? icon('lock') : taken ? icon('check') : icon('flag')}<span>${hint}</span></div>
-  <nav class="stage-choices" aria-label="Гонки района">${badges}</nav>
-  <div class="event-name"><h3>${kinds[e.kind]}　/　${Math.round(e.length)} м ${win ? '　✓' : ''}</h3><h2>${e.title}</h2></div>
+  <nav class="stage-choices" style="--choices:${options.length}" aria-label="${mode ? kinds[mode] : 'Гонки района'}">${badges}</nav>
+  <div class="event-name"><h3>${kinds[e.kind]}　/　${Math.round(e.length)} м ${win ? '　✓' : ''}</h3><h2>${e.title}</h2><small class="course-location">${e.laps === 2 ? '2 круга · ' : ''}${raceArea[id] ?? d.name}</small></div>
   <p class="assignment">${goal(e)}</p>
   <div class="prize-row"><div><small>Приз</small><strong>${money(win ? Math.floor(e.reward * 0.32) : e.reward)}</strong></div>
   <div><small>Рекорд</small><strong>${last ? clock(last) : '—'}</strong></div></div>
+  ${c.p.previousRecords[id] ? `<div class="line">Короткая трасса · архив<b>${clock(c.p.previousRecords[id])}${c.p.previousScores[id] ? ' · ' + Math.floor(c.p.previousScores[id]) + (e.kind === 'trap' ? ' км/ч' : ' очк.') : ''}</b></div>` : ''}
   ${score ? `<div class="line">Лучший результат<b>${Math.floor(score)} ${e.kind === 'trap' ? 'км/ч' : 'очк.'}</b></div>` : ''}
   <div class="extra ${got ? 'complete' : ''}"><div><b>${bonus.name}</b><span>${got ? icon('check') + ' Получено' : '+' + money(bonus.prize)}</span></div><p>${bonus.goal} · Только за победу</p></div>
   <div class="rival-strip">${crest(e.area)} <span><b>${d.rival}</b> · ${models[d.car].name}<small>${d.bio}</small></span></div>

@@ -1,3 +1,4 @@
+import { shiftWindow, remaining, convoy, type Closure } from '../shared/drag'
 import type { Pursuit } from '../shared/police/pursuit'
 import { PoliceAudio } from './audio/police'
 import type { Car } from '../shared/physics'
@@ -20,6 +21,8 @@ export interface SoundFrame {
 }
 
 export class Sound extends Mixer {
+  private shiftCue = 0
+  private warned?: Closure
   private response?: PoliceAudio
   readonly motor = new Motor(this)
   readonly city = new CityAudio(this)
@@ -77,6 +80,7 @@ export class Sound extends Mixer {
     this.playlist.resetPursuit()
     this.levels(true)
     this.lastCue = -1
+    this.warned = undefined
     this.motor.start()
     this.city.reset()
     this.score.start()
@@ -110,9 +114,40 @@ export class Sound extends Mixer {
       frame.clock,
       !!frame.pursuit,
     )
-    this.motor.update(c, gas, cabin, countdown, frame.reverse ?? 0, wet, enclosed, bridge, !!frame.hand)
+    this.motor.update(
+      c,
+      gas,
+      cabin,
+      frame.run?.drag ? 0 : countdown,
+      frame.reverse ?? 0,
+      wet,
+      enclosed,
+      bridge,
+      !!frame.hand,
+    )
     if (this.playlist.update(countdown, frame.pursuit)) this.score.update(c.speed, area, countdown, frame.run)
     else this.score.rest()
+    if (frame.run?.drag && countdown === 0 && c.gear < c.spec.gears.length) {
+      if (c.rpm >= shiftWindow[0] && !c.gearbox.shifting && this.shiftCue !== c.gear) {
+        this.cue(1088, 0.16, 0.088, 1260)
+        this.shiftCue = c.gear
+      } else if (c.rpm < shiftWindow[0] - 540) this.shiftCue = 0
+    } else this.shiftCue = 0
+    const r = frame.run
+    const hazard = r?.drag?.closure
+    if (
+      r?.drag &&
+      hazard?.vehicle &&
+      this.warned !== hazard &&
+      hazard.lanes.includes(r.drag.lane) &&
+      remaining(hazard, r.progress, r.time) < (c.speed + convoy[hazard.vehicle].speed) * 2.7
+    ) {
+      // A low two-note horn stays distinct from the high upshift cue.
+      this.warned = hazard
+      const now = this.ctx.currentTime
+      for (const pitch of [311, 392])
+        this.note(this.buses.ui, now, pitch, 0.072, 0.37, pitch * 0.96, 'triangle', 0.028, 0.115)
+    }
     const count = Math.ceil(countdown)
     if (count !== this.lastCue) {
       this.lastCue = count

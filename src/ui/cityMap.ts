@@ -1,6 +1,6 @@
 import './cityMap.css'
 import { areaOf, roadNames, type Pose } from '../../shared/roads'
-import { districts, events, finale } from '../../shared/race'
+import { districts, events, finale, type Kind, kinds } from '../../shared/race'
 import { closest, routeSegments } from '../../shared/roadGraph'
 import {
   category,
@@ -50,7 +50,7 @@ export function pointColor(r: Roam, p: Place) {
     return r.career.p.wins.includes(p.id) ? capturedColor : ownerColor(r.career, events[p.id].area)
   return tint[p.kind]
 }
-function details(r: Roam, p: Place) {
+function details(r: Roam, p: Place, mode?: Kind) {
   if (r.delivery) {
     const spec = contracts[r.delivery.id]
     return `<h3>Заказ в пути</h3><h2>${spec.name}</h2><p>${spec.cargo}</p>
@@ -58,7 +58,7 @@ function details(r: Roam, p: Place) {
     <div class="line">Остановка<b>${r.delivery.cargo} / ${spec.route.length - 1}</b></div>
     <h3>Пункт доставки</h3><h2>${p.label}</h2><p>${p.detail}</p>`
   }
-  if (p.kind === 'race') return raceBrief(r.career, p.id)
+  if (p.kind === 'race') return raceBrief(r.career, p.id, mode)
   const head = `<h3>${zone(p)} · ${roadNames[p.ri]}</h3><h2>${p.label}</h2><p>${p.detail}</p>`
   if (p.kind === 'job') {
     const j = contracts[p.id]
@@ -88,11 +88,11 @@ function details(r: Roam, p: Place) {
       : `<p>Быстрый ремонт кузова без поездки в мастерскую.</p><div class="line">Ремонт<b>${money(repair(r.career.build))}</b></div>`)
   )
 }
-export function mapPanel(r: Roam, p: Place, player: Pose) {
+export function mapPanel(r: Roam, p: Place, player: Pose, mode?: Kind) {
   const c = r.career,
     a = area(p),
     messages = unread(c)
-  const groups = filtered(p.kind)
+  const groups = filtered(p.kind).filter((q) => !mode || q.kind !== 'race' || events[q.id].kind === mode)
   const travel = routeSegments(closest(player, r.road), p).reduce((n, s) => n + s.length, 0)
   const dist = travel < 12 ? 'Рядом' : metres(travel)
   const racing = p.kind === 'race'
@@ -142,6 +142,14 @@ export function mapPanel(r: Roam, p: Place, player: Pose) {
         <canvas id="street-map" aria-label="Территории Лиоры. Нажмите на дорогу, чтобы поставить отметку."></canvas>
         ${r.delivery ? '' : districts.map((d, i) => `<button tabindex="-1" class="district-name" style="--team:${ownerColor(c, i)}" data-act="sector.${i}">${d.name}</button>`).join('')}
         ${pins}
+        ${
+          racing && !r.delivery
+            ? `<select class="race-filter" aria-label="Режим гонки">
+          <option value="">Все режимы · ${events.length}</option>
+          ${(Object.keys(kinds) as Kind[]).map((kind) => `<option value="${kind}" ${kind === mode ? 'selected' : ''}>${kinds[kind]} · ${events.filter((e) => e.kind === kind).length}</option>`).join('')}
+        </select>`
+            : ''
+        }
         <span class="compass"><i></i>N</span>
         <div class="chart-zoom"><button data-scale="1.37" aria-label="Увеличить">+</button><button data-scale="reset" data-ratio aria-label="Показать весь город">100%</button><button data-scale="0.73" aria-label="Уменьшить">−</button>
         <button data-scale="start" aria-label="Показать точку">${icon('target')}</button></div>
@@ -151,7 +159,7 @@ export function mapPanel(r: Roam, p: Place, player: Pose) {
     </div>
     <article>
       <div class="atlas-detail ${racing ? 'racing' : ''}">
-      ${details(r, p)}
+      ${details(r, p, mode)}
       ${list ? '<nav class="street-scroll">' + list + '</nav>' : ''}
       </div>
       <div class="route-dock">

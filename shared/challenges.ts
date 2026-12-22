@@ -10,7 +10,7 @@ const clean = (r: Run) => r.hits === 0 && r.resets === 0
 // Indexed by event id. Every bonus requires a win and is awarded once per profile.
 export const challenges: BonusGoal[] = [
   { name: 'Хрупкий груз', goal: 'Без ударов и возврата на трассу', prize: 800, qualifies: clean },
-  { name: 'Ночная доставка', goal: 'Уложиться в 48 секунд', prize: 900, qualifies: (r) => r.time <= 48 },
+  { name: 'Ночная доставка', goal: 'Уложиться в 65 секунд', prize: 900, qualifies: (r) => r.time <= 65 },
   {
     name: 'В фокусе',
     goal: 'Пройти последний радар быстрее 120 км/ч',
@@ -23,12 +23,12 @@ export const challenges: BonusGoal[] = [
     prize: 1200,
     qualifies: (r) => r.limit - r.time >= 10,
   },
-  { name: 'Чистая линия', goal: 'Пройти круг без ударов и возврата', prize: 1600, qualifies: clean },
+  { name: 'Чистая линия', goal: 'Пройти оба круга без ударов и возврата', prize: 1600, qualifies: clean },
   {
     name: 'Дымовая завеса',
-    goal: 'Набрать 850 очков в заносах',
+    goal: 'Набрать 1480 очков в заносах',
     prize: 1500,
-    qualifies: (r) => r.score >= 850,
+    qualifies: (r) => r.score >= 1480,
   },
   { name: 'В отсечку', goal: 'Разогнаться до 175 км/ч', prize: 1800, qualifies: (r) => r.peak >= 175 },
   {
@@ -39,22 +39,22 @@ export const challenges: BonusGoal[] = [
   },
   {
     name: 'Сухая траектория',
-    goal: 'Уложиться в 53 с без ударов и возврата',
+    goal: 'Уложиться в 73 с без ударов и возврата',
     prize: 1800,
-    qualifies: (r) => r.time <= 53 && clean(r),
+    qualifies: (r) => r.time <= 73 && clean(r),
   },
-  { name: 'Мимо кранов', goal: 'Уложиться в 44 секунды', prize: 2100, qualifies: (r) => r.time <= 44 },
+  { name: 'Мимо кранов', goal: 'Уложиться в 71 секунду', prize: 2100, qualifies: (r) => r.time <= 71 },
   {
     name: 'Красная вспышка',
-    goal: 'Средняя скорость на радарах от 124 км/ч',
+    goal: 'Средняя скорость на радарах от 110 км/ч',
     prize: 2150,
-    qualifies: (r) => r.score >= 124,
+    qualifies: (r) => r.score >= 110,
   },
   {
     name: 'Две частоты',
-    goal: 'Оба круга быстрее 76 секунд каждый',
+    goal: 'Оба круга быстрее 95 секунд каждый',
     prize: 3600,
-    qualifies: (r) => r.laps.length === 2 && r.laps.every((t) => t < 76),
+    qualifies: (r) => r.laps.length === 2 && r.laps.every((t) => t < 95),
   },
   { name: 'Чистый причал', goal: 'Без ударов и возврата на трассу', prize: 1250, qualifies: clean },
   {
@@ -65,15 +65,91 @@ export const challenges: BonusGoal[] = [
   },
   {
     name: 'Альпинист',
-    goal: 'Уложиться в 41 секунду без возврата',
+    goal: 'Уложиться в 57 секунд без возврата',
     prize: 2100,
-    qualifies: (r) => r.time <= 41 && !r.resets,
+    qualifies: (r) => r.time <= 57 && !r.resets,
   },
   {
     name: 'Докер',
     goal: 'Средняя скорость на радарах от 115 км/ч',
     prize: 2300,
     qualifies: (r) => r.score >= 115,
+  },
+  {
+    name: 'Зелёная волна старта',
+    goal: 'Два идеальных повышения передачи',
+    prize: 1350,
+    qualifies: (r) => (r.drag?.perfect ?? 0) >= 2,
+  },
+  { name: 'Билет на двоих', goal: 'Выиграть без ударов и возврата', prize: 1900, qualifies: clean },
+  {
+    name: 'Минута прилива',
+    goal: 'Сохранить 15 секунд до отключения',
+    prize: 1600,
+    qualifies: (r) => r.limit - r.time >= 15,
+  },
+  { name: 'Белый шум', goal: 'Набрать 3500 очков в заносах', prize: 2100, qualifies: (r) => r.score >= 3500 },
+  {
+    name: 'Связь с вышкой',
+    goal: 'Уложиться в 110 секунд без возврата',
+    prize: 2250,
+    qualifies: (r) => r.time <= 110 && !r.resets,
+  },
+  {
+    name: 'Нулевая помеха',
+    goal: 'Пройти длинный круг без ударов и возврата',
+    prize: 3000,
+    qualifies: clean,
+  },
+  { name: 'Отрыв от земли', goal: 'Разогнаться до 205 км/ч', prize: 2350, qualifies: (r) => r.peak >= 205 },
+  {
+    name: 'Без пересадок',
+    goal: 'Пройти круг за 165 секунд без возврата',
+    prize: 3200,
+    qualifies: (r) => r.time <= 165 && !r.resets,
+  },
+  {
+    name: 'Лётное окно',
+    goal: 'Оставить не менее 12 секунд',
+    prize: 2450,
+    qualifies: (r) => r.limit - r.time >= 12,
+  },
+  {
+    name: 'На грани',
+    goal: 'Три идеальных повышения передачи',
+    prize: 2700,
+    qualifies: (r) => (r.drag?.perfect ?? 0) >= 3,
+  },
+  { name: 'Без окалины', goal: 'Финишировать без ударов и возврата', prize: 3250, qualifies: clean },
+  {
+    name: 'Чёрная полоса',
+    goal: 'Набрать 2900 очков в заносах',
+    prize: 2850,
+    qualifies: (r) => r.score >= 2900,
+  },
+  {
+    name: 'К берегу',
+    goal: 'Средняя скорость за заезд от 94 км/ч',
+    prize: 1700,
+    qualifies: (r) => (3.6 * r.event.length) / r.time >= 94,
+  },
+  {
+    name: 'Ночной дозор',
+    goal: 'Оставить на таймере 30 секунд',
+    prize: 2450,
+    qualifies: (r) => r.limit - r.time >= 30,
+  },
+  {
+    name: 'Затяжной спуск',
+    goal: 'Набрать 3850 очков в заносах',
+    prize: 2700,
+    qualifies: (r) => r.score >= 3850,
+  },
+  {
+    name: 'Город за ночь',
+    goal: 'Замкнуть большое кольцо без возврата на трассу',
+    prize: 7500,
+    qualifies: (r) => r.resets === 0,
   },
 ]
 export const styles = [

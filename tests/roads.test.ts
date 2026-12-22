@@ -11,8 +11,8 @@ before(async () => {
   await R.init()
 })
 test('connected street graph, all waypoints and driveable shoulders', () => {
-  assert.equal(roads.length, 14)
-  assert.ok(roads.reduce((d, r) => d + r.length, 0) > 10000)
+  assert.equal(roads.length, 22)
+  assert.ok(roads.reduce((d, r) => d + r.length, 0) > 29400)
   for (const [id, c] of connections.entries()) {
     assert.ok(exits(id).length >= 3)
     for (const port of c) assert.ok(distance(port.road.at(port.s), junctions[id]) < 0.05, 'node ' + id)
@@ -52,7 +52,7 @@ test('bidirectional navigation between all streets, short way around wrap, rerou
       }
       comparisons++
     }
-  assert.equal(comparisons, 196)
+  assert.equal(comparisons, roads.length ** 2)
   const gps = new GPS()
   gps.target({ ri: 0, s: 5 })
   gps.update(roads[0].at(-9), 0)

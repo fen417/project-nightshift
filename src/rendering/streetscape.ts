@@ -144,6 +144,7 @@ export function lot(b: Batch, ri: number, i: number, side: number) {
     service(b, model, facilities.indexOf(stop))
     return 'venue'
   }
+  if (ri >= 14) return
   if (ri === 0 && i >= 1632 && i <= 1800) return
   if ((ri === 5 && i >= 538 && side < 0) || (ri === 0 && i >= 214 && i < 314 && side < 0)) return
   if (roads.some((r) => r !== road && r.nearest(q).d < 31)) return
@@ -242,7 +243,7 @@ export function backdrop(b: Batch) {
     if (j % 4 === 1) a.box(0, h - 0.69, 0, w + 0.31, 0.25, w + 0.31, 0xff895b, 2)
   }
   for (let row = 0; row < 3; row++) {
-    const outer = 1240 + row * 104
+    const outer = 2180 + row * 128
     const spot = (i: number, h: number, r: number) => pt({ x: 225, z: 0, yaw: (i * Math.PI) / 64 }, h, 0, r)
     let height = 50
     for (let i = -64; i < 64; i++) {
@@ -268,8 +269,19 @@ const pads = facilities.map((f) => {
 })
 export function terrainPoint(x: number, z: number) {
   const rim = Math.min(x - 100, 218 - x, -199 - z, z + 435)
-  const basin = Math.min(-z - 534, 580 - x, x + 98)
-  const cut = Math.max(0, Math.min(1, Math.max(rim, basin, Math.min(-589 - x, z + 293, 516 - z)) / 25))
+  const basin = Math.min(-z - 534, 580 - x, x + 98, z + 695)
+  const cut = Math.max(
+    0,
+    Math.min(
+      1,
+      Math.max(
+        rim,
+        basin,
+        Math.min(-589 - x, x + 852, z + 293, 516 - z),
+        Math.min(-1146 - x, z + 546, 736 - z),
+      ) / 25,
+    ),
+  )
   let base = ground(x, z) - 0.66 - 14 * cut
   for (const pad of pads)
     if ((x - pad.x) ** 2 + (z - pad.z) ** 2 < 30 ** 2) base = Math.min(base, pad.y - 0.5)

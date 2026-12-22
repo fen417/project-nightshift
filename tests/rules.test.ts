@@ -1,8 +1,33 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Run, events, standings } from '../shared/race'
+import { Drift, Run, events, standings } from '../shared/race'
 import { Road } from '../shared/roads'
 import type { Car } from '../shared/physics'
+
+test('drift chains reward fresh metres only, cap at x3 and break after a gap, reversing or a hit', () => {
+  const drift = new Drift()
+  const car = { lateral: 4, impact: 0 } as Car
+  const step = (metres = 1, forward = 20) => drift.tick(car, 0.05, metres, forward)
+  assert.equal(step(), 8)
+  for (let i = 1; i < 80; ++i) step()
+  assert.equal(drift.multiplier, 3)
+  assert.equal(step(), 24)
+  assert.equal(step(0), 0)
+  const best = drift.chain
+  for (let i = 1; i < 49; ++i) step(0)
+  assert.equal(drift.chain, best)
+  for (let i = 0; i < 2; ++i) step(0)
+  assert.equal(drift.multiplier, 1)
+  assert.equal(drift.chain, 0)
+  assert.equal(step(100), 8)
+  assert.equal(step(1, -1), 0)
+  assert.equal(drift.chain, 0)
+  step()
+  car.impact = 0.2
+  assert.equal(step(), 0)
+  assert.equal(drift.chain, 0)
+  assert.equal(drift.best, best)
+})
 
 // A straight section makes the exact crossing instant and lateral offset known.
 const straight = new Road(
@@ -56,7 +81,7 @@ test('radar scores accept an exact average and reject a genuinely slower pass', 
     false,
   )
   for (const difference of [0, 0.01]) {
-    const r = new Run({ ...events[2], route, start: 0 })
+    const r = new Run({ ...events[2], route, start: 0, length: 664 })
     for (const kmh of [92, 58, 83, 47, 63, 55, 91, 59, 109 - difference]) {
       r.tick({ ...route.at(r.next), speed: kmh / 3.6, lateral: 0, impact: 0 } as Car, 3)
     }
@@ -89,8 +114,8 @@ test('the finish order uses valid gates, then the crossing instant within a simu
 })
 
 test('checkpoint extensions at 17.00 and 20.35 seconds count, an overdue gate never awards a split', () => {
-  const r = race(3, 240),
-    late = race(3, 240)
+  const r = race(3, 240, 17),
+    late = race(3, 240, 17)
   for (const run of [r, late]) {
     for (let i = 1; i <= 1700; i++) sample(run, (80 * i) / 1700)
     assert.equal(run.limit, 20.35)
@@ -109,7 +134,7 @@ test('checkpoint extensions at 17.00 and 20.35 seconds count, an overdue gate ne
 
 test('time trial and highway limits include the exact target, but no extra tick', () => {
   for (const [id, limit] of [
-    [1, 56],
+    [1, events[1].target],
     [6, 9],
   ]) {
     for (const extra of [0, 0.01]) {

@@ -247,6 +247,17 @@ void main(){
  float dashed=repeatStroke(s-1.9,9.,1.9,footprint.y);
  float white=max(multi*line*dashed,stripe(x-edge,.112,footprint.x));
  float yellow=stripe(x-.14,.063,footprint.x);
+ // The long apron and the promenade use the same four stripes as
+ // the staging lights. The runway has threshold bars and a white axis.
+ if((P.x>1525. && abs(P.z)<834.) || (P.x< -1103. && P.z> -353. && P.z<580.) ||
+    (P.z< -1250. && P.x> -513. && P.x<518.)){
+   white=max(stripe(x-4.,.076,footprint.x)*dashed,stripe(x-edge,.108,footprint.x));
+   if(P.x>1525.){
+     float bars=repeatStroke(x-.91,1.58,.44,footprint.x)*stripe(abs(P.z)-762.,9.,footprint.y);
+     white=max(white,max(bars*onRoad,stripe(x,.18,footprint.x)*repeatStroke(s,22.,5.,footprint.y)));
+     yellow=0.;
+   }
+ }
  white*=openRoad;
  yellow*=openRoad;
  if(ahead<32.){
