@@ -144,7 +144,7 @@ try {
     const g = nightTest,
       s = g.session
     s.player.reset(hideouts[3].point)
-    for (let i = 0; i < 800 && s.pursuit.phase !== 'search'; i++) s.tick(idle)
+    for (let i = 0; i < 2350 && s.pursuit.phase !== 'search'; i++) s.tick(idle)
     g.view.snap(s.player)
   })
   await p.waitForSelector('#pursuit[data-mode="search"]')

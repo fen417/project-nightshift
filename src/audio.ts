@@ -69,6 +69,24 @@ export class Sound extends Mixer {
   cue(f = 660, level = 0.14, life = 0.125, end = f * 0.66, type: OscillatorType = 'sine', vol = 1) {
     this.note(this.buses.ui, this.ctx.currentTime, f, level * vol, life, end, type, 0.004, 0.18)
   }
+  finishCue(win: boolean) {
+    const t = this.ctx.currentTime,
+      ui = this.buses.ui
+    this.playlist.pause()
+    this.clear()
+    for (const bus of [this.buses.engine, this.buses.world, this.buses.music]) {
+      bus.gain.cancelScheduledValues(t)
+      bus.gain.setTargetAtTime(0, t, 0.056)
+    }
+    this.hit(ui, t, 4100, 0.21, 0.08, 1.2)
+    this.hit(ui, t + 0.038, 1450, 0.14, 0.37, 0.67)
+    this.note(ui, t, 142, 0.34, 0.55, 38, 'sine', 0.005, 0.075)
+    if (win) {
+      this.note(ui, t + 0.084, 330, 0.126, 0.69, 330, 'triangle', 0.019)
+      this.note(ui, t + 0.16, 494, 0.126, 0.8, 494, 'sine', 0.014)
+      this.note(ui, t + 0.21, 659, 0.095, 1.04, 659, 'sine', 0.021)
+    }
+  }
   message() {
     const t = this.ctx.currentTime
     this.note(this.buses.ui, t, 987.77, 0.147, 0.198, 988, 'sine', 0.008)
@@ -86,6 +104,7 @@ export class Sound extends Mixer {
     this.score.start()
   }
   seek(car: Car, gas: number) {
+    this.levels(true)
     this.clear()
     this.playlist.resetPursuit()
     this.lastCue = 0

@@ -60,7 +60,9 @@ uniform sampler2D street;
   `
 #ifdef PHOTO
 uniform vec4 corrections,stock,focus;
+#ifndef STREET_DEPTH
 uniform sampler2D sceneDepth;
+#endif
 // Reconstruct eye-space distances from the exact opaque pass. A tap on
 // the sharp foreground must not bleed into the circle of a distant lamp.
 float depthAt(vec2 uv) {
@@ -114,8 +116,13 @@ vec3 onGlass(vec4 src){
 }
 vec3 compress(vec3 c){
  // A smooth shoulder above middle grey leaves the night blacks intact.
- vec3 top=max(c-.59,0.);
- return min(c,vec3(.59))+top/(1.+top*2.36);
+ float peak=max(.0001,max(c.r,max(c.g,c.b)));
+ float high=max(0.,peak-.61);
+ float mapped=min(peak,.61)+high/(1.+2.56*high);
+ vec3 individual=max(c-.61,0.);
+ // Retain neon hue as a channel approaches the shoulder; white bulbs
+ // and neutral interior trim remain neutral.
+ return mix(min(c,vec3(.61))+individual/(1.+2.56*individual),c*(mapped/peak),.68);
 }
 void main(){
  vec4 src=texture2D(ORIGINAL,vUV);
@@ -217,7 +224,6 @@ export class Lens {
     // Use a sampleable single-sample main depth rather than an extra scene pass or
     // driver-dependent multisample depth resolve. FXAA remains present for all profiles.
     this.screenDepth =
-      !photo &&
       (contact || reflect) &&
       this.hdr &&
       this.engine.webGLVersion >= 2 &&
@@ -279,6 +285,7 @@ export class Lens {
       (bloom ? '#define BLOOM\n' : '') +
         (this.screenDepth
           ? '#define STREET_DEPTH\n' +
+            (grade === 3 ? '#define STREET_ULTRA\n' : '') +
             (reflect ? '#define STREET_REFLECTION\n' : '') +
             (contact ? '#define STREET_OCCLUSION\n' : '')
           : '') +
@@ -342,7 +349,7 @@ export class Lens {
   update(dt: number, garage: boolean, tunnel: number, impact: number, rearRatio: number, glass: boolean) {
     this.streetEnabled = !garage
     this.gain += ((garage ? 1.04 : 1.04 + 0.11 * tunnel) - this.gain) * (1 - Math.exp(-dt * 2.3))
-    this.halo = (garage ? 0.059 : 0.105) * (this.hdr ? 1 : 1.25)
+    this.halo = (garage ? 0.059 : 0.084) * (this.hdr ? 1 : 1.25)
     this.impact = impact
     this.rearRatio = rearRatio
     this.glass = glass

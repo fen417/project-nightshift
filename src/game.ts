@@ -150,6 +150,7 @@ export class Game {
     })
   }
   async start(build: Build, event?: Event, garage = false, profile?: Profile, roam?: Roam, spawn?: Pose) {
+    const arrival = roam && spawn && this.session?.run?.done ? this.session : undefined
     this.stop()
     this.profile = profile
     this.roam = roam
@@ -162,6 +163,10 @@ export class Game {
       !garage && !event,
       spawn,
     ))
+    if (arrival) {
+      s.weather = arrival.weather
+      s.weatherStart = arrival.time
+    }
     if (roam && s.traffic) {
       roam.pursuit = s.pursuit = new Pursuit(s.player, s.traffic, roam.career.p.wanted)
       s.cars.push(...s.pursuit.cars)
@@ -171,7 +176,8 @@ export class Game {
     this.view.resize()
     this.view.inspect(false)
     this.view.use(s.cars, garage, s.pursuit)
-    await this.view.prepare(s.cars, s.weather, s.run, garage)
+    await this.view.prepare(s.cars, s.weather, s.run, garage, () => this.session === s)
+    if (this.session !== s) return
     if (event && !garage) this.tape = new Tape(s)
     this.previousModel = JSON.stringify({ ...build, plate: '' })
     if (garage) {
@@ -239,18 +245,31 @@ export class Game {
     this.audio?.silence()
     this.acc = 0
   }
-  suspend() {
+  suspend(finish = false) {
     // The room authority is independent of this local overlay. Release held input, not the seat.
     this.link?.neutral()
     this.state = 'pause'
     this.controls.clear()
-    this.audio?.silence()
+    if (finish && !this.muted) {
+      const r = this.session!.run!
+      this.audio?.finishCue(!r.failed && r.position === 1)
+    } else this.audio?.silence()
+  }
+  finishFrame() {
+    const s = this.session
+    if (this.state !== 'pause' || !s?.run?.done || this.link || this.film) return
+    this.view.render(0, s.cars, s.weather, s.run, false, s.time, undefined, {
+      shot: -1,
+      timestamp: this.view.clock,
+    })
   }
   resume() {
     if (!this.session) return
     this.controls.clear()
     const pad = this.controls.gamepad()
-    drivePadButtons.forEach((button, i) => { this.controls.padActions[i] = !!pad?.buttons[button]?.pressed })
+    drivePadButtons.forEach((button, i) => {
+      this.controls.padActions[i] = !!pad?.buttons[button]?.pressed
+    })
     this.hud = new HUD(
       this.ui,
       this.session,
@@ -371,7 +390,7 @@ export class Game {
           },
         )
       if (!this.link && s.run?.done) {
-        this.suspend()
+        this.suspend(true)
         this.complete(s)
         return
       }

@@ -4,6 +4,7 @@ import { Front } from './frontage'
 import type { GroundLight } from './groundLight'
 import { type Batch, type Point, pt } from './geometry'
 import { Print } from './prints'
+import { freighterEnds } from './scenery/coastalLogistics'
 
 const bronze = 0xb47746,
   ivory = 0xf4d191,
@@ -60,6 +61,7 @@ function yacht(a: Front, i: number) {
 }
 
 export function coast(b: Batch) {
+  freighterEnds(b)
   for (let i = 0; i < 12; i++) {
     const z = -74 + i * 28
     const p = { x: -648 + Math.sin(i) * 5, z, yaw: 0.91 + 0.19 * Math.sin(i) }
@@ -242,36 +244,28 @@ function boardwalk(a: Front, j: number) {
   }
 }
 
-export function coastUse(a: Front, ri: number, i: number, side: number, seed: number) {
+export function coastKind(ri: number, i: number, side: number, seed: number) {
   const j = i / 24
   if (ri === 10) {
-    if (side === -1 && i >= 336 && i <= 672) {
-      boardwalk(a, j)
-      return 'promenade'
-    }
-    if (i < 928 && j % 3 !== 0) {
-      terrace(a, j + Number(side > 0))
-      return 'terrace'
-    }
-    if (i >= 936 && i < 1440 && j % 2 === Number(side > 0)) {
-      garden(a, j)
-      return 'coppice'
-    }
+    if (side === -1 && i >= 336 && i <= 672) return 'promenade'
+    if (i < 928 && j % 3 !== 0) return 'terrace'
+    if (i >= 936 && i < 1440 && j % 2 === Number(side > 0)) return 'coppice'
   }
   if (ri === 13 || (ri === 10 && i >= 960 && i <= 1430 && seed % 4 === 0)) {
-    if ((j + Number(side > 0)) % 4 === 1) {
-      glasshouse(a)
-      return 'palmhouse'
-    }
-    if (j % 2 === 0 || side < 0) {
-      garden(a, j)
-      return 'coppice'
-    }
+    if ((j + Number(side > 0)) % 4 === 1) return 'palmhouse'
+    if (j % 2 === 0 || side < 0) return 'coppice'
   }
-  if (ri === 11 && j % 4 === Number(side > 0)) {
-    terrace(a, j)
-    return 'terrace'
-  }
+  if (ri === 11 && j % 4 === Number(side > 0)) return 'terrace'
+}
+
+export function coastUse(a: Front, ri: number, i: number, side: number, seed: number) {
+  const kind = coastKind(ri, i, side, seed)
+  const j = i / 24
+  if (kind === 'promenade') boardwalk(a, j)
+  if (kind === 'terrace') terrace(a, j + Number(ri === 10 && side > 0))
+  if (kind === 'coppice') garden(a, j)
+  if (kind === 'palmhouse') glasshouse(a)
+  return kind
 }
 
 export function streetDetail(b: Batch, light: GroundLight, ri: number, i: number) {

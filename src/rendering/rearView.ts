@@ -10,6 +10,15 @@ export class RearView {
   readonly camera
   readonly texture
   private enabled = false
+  private aim = new Vector3()
+  private tier = 0
+  quality(tier: number) {
+    if (tier === this.tier) return
+    this.tier = tier
+    const width = [4, 288, 448, 640][tier]
+    this.texture.resize({ width, height: tier ? (width * 9) / 32 : 4 })
+    this.texture.refreshRate = tier === 3 ? 1 : 2
+  }
   constructor(private scene: Scene) {
     this.camera = new FreeCamera('looking back', new Vector3(0, 1, 0), scene)
     this.camera.minZ = 0.3
@@ -17,7 +26,7 @@ export class RearView {
     this.camera.fov = 0.432
     const t = (this.texture = new RenderTargetTexture(
       'rear glass',
-      { width: 448, height: 126 },
+      { width: 4, height: 4 },
       scene,
       false,
       false,
@@ -49,7 +58,7 @@ export class RearView {
     const p = offset(c, 0, -2.12),
       look = offset(c, 0, -24)
     this.camera.position.set(p.x, c.y + 1.31, p.z)
-    this.camera.setTarget(new Vector3(look.x, ground(look.x, look.z) + 0.525, look.z))
+    this.camera.setTarget(this.aim.set(look.x, ground(look.x, look.z) + 0.525, look.z))
   }
 }
 

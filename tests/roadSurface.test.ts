@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { roadNames, roads } from '../shared/roads'
 import { roadSurfaceTag, PavementFamily } from '../src/rendering/roadSurface'
 import { Batch } from '../src/rendering/geometry'
-import { asphalt, vert, sky } from '../src/rendering/shaders'
+import { asphalt, vert, sky, city } from '../src/rendering/shaders'
 import { fallingRainFragment, fallingRainVertex } from '../src/rendering/rain'
 import { fieldVertex, fieldFragment } from '../src/rendering/weatherField'
 
@@ -41,7 +41,7 @@ test('all 22 canonical roads have a bounded per-vertex pavement tag; junction al
 // Optional, capture-free, validate the real exported shader plus its actual attributes
 // and sampler/quality uniforms on a WebGL 2 implementation. No readPixels/screenshots.
 test(
-  'road, sky, rain and atmospheric field link on WebGL2',
+  'city, road, sky, rain and atmospheric field link on WebGL2',
   { skip: !process.env.NIGHTSHIFT_ROAD_GL },
   async () => {
     const { chromium } = await import('playwright-core')
@@ -52,7 +52,13 @@ test(
       // in a fresh browser realm, outside Node's module scope.
       await page.evaluate('globalThis.__name = (fn) => fn')
       for (const [vertexSource, fragmentSource, expected] of [
-        [vert, asphalt, ['roadTier', 'reflection', 'groundLight', 'overhangs']],
+        ['#define DISTRICT\n' + vert, city, ['probeTex', 'environmentTier', 'mirrorCut', 'streetRange']],
+        [
+          '#define DISTRICT\n#define INSTANCES\n#define THIN_INSTANCES\n' + vert,
+          city,
+          ['probeTex', 'streetRange'],
+        ],
+        [vert, asphalt, ['roadTier', 'aggregateTex', 'probeTex', 'reflection', 'groundLight', 'overhangs']],
         [vert, sky, ['weatherTier', 'climate']],
         [fallingRainVertex, fallingRainFragment, ['flow', 'viewport', 'overhangs']],
         [fieldVertex, fieldFragment, ['weather', 'groundLight', 'overhangs']],

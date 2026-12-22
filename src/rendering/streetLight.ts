@@ -2,6 +2,7 @@
 // and skyline. Buildings and props use one material for the main and mirror views.
 export const streetLight = `
 uniform sampler2D atlas;
+varying float detailRadius;
 uniform vec4 spray;
 uniform float streetRange;
 uniform vec4 signalMask;
@@ -32,7 +33,7 @@ vec3 glazing(vec3 c,vec3 n,float d,bool home){
  float sheen=1.-abs(dot(view,n));
  float skyline=smoothstep(.08,.38,ray.y+.085*sin(ray.x*19.));
  vec3 spec=airGlow*.54*(.48+.87*skyline)*(.31+sheen);
- vec3 window=airGlow*.263+glass*glow+spec;
+ vec3 window=airGlow*.263+roomBox(glass*glow,f,id,view,n,d,lit)+spec;
  float mullion=1.-smoothstep(.009,.019+alias.x,abs(f.x-.599));
  window*=1.-.58*mullion*(1.-smoothstep(.045,.29,alias.x));
  float edge=smoothstep(.88,.99,f.x)*.045;
@@ -94,10 +95,16 @@ vec3 shopWindow(vec3 n,float d){
 }
 
 void main(){
+ if(dot(vec4(P,1.),mirrorCut)<-.025)discard;
  float k=mod(C.a+.125,32.)-.125;
  if(k>6.5&&k<7.5){gl_FragColor=texture2D(atlas,U);return;}
  float d=distance(P,eye);
- vec3 n=normalize(N),base=C.rgb;
+ vec3 n=N*inversesqrt(max(.000001,dot(N,N))),base=C.rgb;
+ float dissolve=0.;
+ if(detailRadius>.5){
+   dissolve=smoothstep(detailRadius*.82,detailRadius,length((eye-P).xz));
+   if(dissolve>0. && dissolve>=hash(floor(gl_FragCoord.xy)))discard;
+ }
  // Animated warning lamps, wind-bent chimney exhaust and hot scale are
  // additive. Their geometry shares the skyline visibility bit.
  if(k>30.5){
@@ -131,8 +138,12 @@ void main(){
    gl_FragColor=vec4(base*ray*flash*(1.-smoothstep(92.,134.,d)),1.);
    return;
  }
- float fade=streetRange>.5 && C.a<31.5?smoothstep(.76,1.,length((eye-P).xz)/streetRange):0.;
- if(fade>.0 && fade>=hash(floor(gl_FragCoord.xy)))discard;
+ bool proxy=C.a>=127.5 && C.a<159.5;
+ float fade=streetRange>.5 && (C.a<31.5||proxy)?smoothstep(.76,1.,length((eye-P).xz)/streetRange):0.;
+ if(proxy){
+   if(fade<=0.||fade<hash(floor(gl_FragCoord.xy)))discard;
+   fade=0.;
+ }else if(fade>.0 && fade>=hash(floor(gl_FragCoord.xy)))discard;
  float lamp=pow(max(0.,sin(P.z*.19+P.x*.14)),8.);
  vec3 light=fillLight+vec3(.29,.15,.07)*lamp;
  vec3 c=base*light*(.62+.42*abs(n.y)+.17*abs(n.z));
@@ -161,30 +172,36 @@ void main(){
    float upper=fract(U.y*16./3.);
    c=leaf.rgb*(fillLight*.84+vec3(.15,.18,.067)+.24*upper+lamp*.21);
  }else if(k>9.5&&k<10.5){
-   vec2 grid=fract(P.xz*.78);
+   float coast=step(P.x,-660.)*step(-490.,P.z);
+   bool along=U.y<0., kerb=along&&U.x<0., soil=along&&U.x>12.;
+   vec2 block=along?vec2(U.x,-U.y-1.):P.xz;
+   block*=kerb?vec2(.01,.75):mix(vec2(1.56,2.76),vec2(1.52),coast);
+   float aa=clamp(max(fwidth(block.x),fwidth(block.y)),.006,.43);
+   if(!kerb)block.x+=.5*mod(floor(block.y),2.)*(1.-coast);
+   vec2 grid=fract(block);
    vec2 cut=min(grid,1.-grid);
-   float slab=smoothstep(.003,.025,min(cut.x,cut.y));
+   float slab=mix(smoothstep(.0,.022+aa,kerb?cut.y:min(cut.x,cut.y)),.95,smoothstep(.06,.28,aa));
+   float irregular=(hash(floor(block))-.5)*(1.-smoothstep(19.,66.,d));
+   c*=vec3(.98,1.,1.)+coast*vec3(.26,.071,-.055)+.13*irregular;
    float border=smoothstep(.0,1.3,U.x)*(1.-smoothstep(4.6,6.6,U.x));
-   c*=mix(.58,1.,slab)*(.61+.23*border);
-   c+=airGlow*.85*(.45+.55*lamp)*border*climate.x;
+   if(soil){
+     float grit=noise(P.xz*2.81)-.5;
+     float moss=noise(P.xz*.57);
+     c=mix(c*.76,vec3(.094,.115,.077),smoothstep(.24,.74,moss)*smoothstep(12.,14.,U.x));
+     c*=1.+grit*.26*(1.-smoothstep(15.,48.,d));
+   }else {
+     c*=mix(.67,1.,slab)*(kerb?.94:.70+.19*border);
+     c+=airGlow*.65*(.45+.55*lamp)*border*climate.x;
+   }
  }else if(k>10.5&&k<11.5){
-   float flutes=cos(U.x*25.);
+   float flutes=cos(U.x*25.)*(1.-smoothstep(.026,.18,fwidth(U.x)));
    c*=(1.31+.27*flutes)*(.66+.34*smoothstep(0.,.62,U.y));
    c*=.78+.27*noise(P.xz*3.4+P.y*.29);
  }else if(k>11.5&&k<12.5){
-   c*=1.+.24*cos(P.y*31.);
+   c*=1.+.19*cos(P.y*31.)*(1.-smoothstep(.023,.155,fwidth(P.y)));
    c+=vec3(.026,.037,.05)*(1.-smoothstep(0.,.21,fract(P.y*4.7)));
  }else if(k>13.5&&k<14.5){
    c*=.43+.76*noise(P.xz*.21+P.y*.28)+.32*noise(P.xz*2.1+P.y*1.3);
- }else if(k>14.5&&k<15.5){
-   float ripple=noise(P.xz*vec2(.6,3.1)+time*.27);
-   float lights=pow(max(.0,cos((P.x+P.z*.44)*.38+ripple*2.)),6.);
-   c=(airGlow*.25+vec3(.014,.053,.056))*(.73+ripple*.74)+mix(vec3(.059,.31,.28),vec3(.69,.27,.08),step(.39,noise(vec2(P.z*.12,4.))))*lights*ripple;
-   if(P.x< -1145.){
-     float glint=pow(max(0.,cos((P.z+ripple*6.)*1.5)),4.);
-     float zone=1.-smoothstep(27.,219.,abs(P.z-137.));
-     c=mix(c*.74,vec3(.084,.039,.11)+vec3(.91,.088,.353)*ripple*(.16+glint),zone);
-   }
  }else if(k>15.5&&k<16.5)c=texture2D(atlas,U).rgb*light;
  else if(k>16.5&&k<17.5){
    vec3 info=floor(C.rgb*255.+.5);
@@ -218,14 +235,28 @@ void main(){
  if(k>27.5 && k<28.5)c=base*(1.1+.9*smoothstep(.79,.97,cos(P.z*.05+time*4.2)));
  if(k>21.5 && k<22.5)c=curtain(base,n,d);
  if(k>22.5 && k<23.5)c=masonry(c,d);
- if(k<1.5 || k>8.5 && k<14.5 || k>21.5){
+ if(k<1.5 || k>8.5 && k<14.5 || k>21.5 && k<24.5){
    vec4 incident=irradiance(P);
    float fadeHeight=1.-smoothstep(2.,13.,abs(P.y-eye.y));
    c+=strobes()*(base*.31+.12)*(1.-smoothstep(4.,12.,P.y));
    c+=incident.rgb*(.082+base*.32)*fadeHeight;
    c*=1.-incident.a*.69*fadeHeight;
+   if(environmentTier>.5 && d<130. && k<24.5){
+     float paint=step(23.5,k);
+     float metal=paint*.76+step(10.5,k)*(1.-step(11.5,k))*.4;
+     float glass=step(.5,k)*(1.-step(1.5,k))+step(12.5,k)*(1.-step(13.5,k))+step(21.5,k)*(1.-step(22.5,k));
+     float wet=climate.x*max(.11,abs(n.y));
+     float rough=clamp(.79-.48*metal-.55*glass-.28*wet,.19,.94);
+     vec3 v=(eye-P)/max(d,.001);
+     vec3 lit=finishSurface(c,n,v,base,rough,metal,d,incident);
+     c=mix(c,lit,(1.-smoothstep(84.,130.,d))*(.61+metal*.42));
+     if(P.z< -1140. && abs(P.x)<500.){
+       float heat=exp(-abs(abs(P.x)-211.)*.041-abs(P.z+1310.)*.032);
+       c+=heat*(.57+.22*sin(time*3.72)+.19*noise(vec2(time*4.3,P.y*.14)))*vec3(.43,.094,.019)*base;
+     }
+   }
  }
  c+=head(local(driver,P))*vec3(.81,.87,.95)*clamp(1.-abs(P.y-eye.y)*.16,0.,1.);
- gl_FragColor=vec4(mist(c,d+fade*142.),1.);
+ gl_FragColor=vec4(mist(c,d)+shaftLight((P-eye)/max(.001,d),d),1.);
 }
 `

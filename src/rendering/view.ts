@@ -4,20 +4,19 @@ import { policeUnit } from '../../shared/police/unit'
 import { Effect } from '@babylonjs/core/Materials/effect'
 import { TyreTrails } from './tyreTrails'
 import { Rain } from './rain'
-import { roofMap } from './roofMap'
+import { roofMap, roofTextureSize } from './roofMap'
 import { localWet, shelter, tunnelDepth } from '../../shared/shelter'
 import '@babylonjs/core/Meshes/instancedMesh'
 import { Engine } from '@babylonjs/core/Engines/engine'
 import { Scene } from '@babylonjs/core/scene'
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
-import { Plane } from '@babylonjs/core/Maths/math.plane'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture'
 import { Lens } from './lens'
 import type { PhotoCamera } from './photoCamera'
 import { effectiveGraphics } from '../graphicsProfile'
-import { displayScale, firstRunTier } from './renderBudget'
+import { displayScale, firstRunTier, adaptScale } from './renderBudget'
 import { LocalCarShadow } from './localCarShadow'
 import { worldBudgets } from './detailStream'
 import '@babylonjs/core/Rendering/renderingManager'
@@ -25,7 +24,11 @@ import { city, vehicle, vert, sky, asphalt } from './shaders'
 import { buildCity, addLights } from './city'
 import { cityAtlas, sign } from './cityAtlas'
 import { Atmosphere } from './atmosphere'
-import { GroundLight } from './groundLight'
+import { SurfaceResources } from './surfaceResources'
+import { HarbourWater } from './harbourWater'
+import { OpaqueOrder } from './opaqueOrder'
+import { ReflectionSet } from './reflectionSet'
+import { GroundLight, atlasSize } from './groundLight'
 import { dragStrip } from './dragStrip'
 import { gateTransform, raceStarts } from './raceStarts'
 import type { Roam } from '../world/roam'
@@ -81,7 +84,25 @@ export class View {
   private arrows
   private atlas
   private skyLight = new Atmosphere()
+  private surfaceMaps: SurfaceResources
+  private water: HarbourWater
+  private clipMirror = Vector4.Zero()
+  private frontSet: ReflectionSet
+  private rearSet: ReflectionSet
+  private renderEye = Vector3.Zero()
+  private climate = new Vector4()
+  private driverPose = new Vector4()
+  private unlit = Vector4.Zero()
+  private shadows = new Array<number>(32).fill(0)
+  private neon = [
+    Vector3.Zero(),
+    new Vector3(0, 0.79, 1),
+    new Vector3(1, 0.04, 0.46),
+    new Vector3(0.43, 1, 0.03),
+  ]
   private groundLight
+  private cover
+  private bakedLight: GroundLight
   private lamps
   private registrationKey = ''
   private markings
@@ -111,6 +132,7 @@ export class View {
   private adapt = 0
   private gfx = effectiveGraphics(settings)
   private scale = 1
+  private order = new OpaqueOrder()
   private baseScale = 1
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, {
@@ -137,12 +159,13 @@ export class View {
     const scene = (this.scene = new Scene(this.engine))
     scene.skipPointerMovePicking = true
     scene.autoClear = false
+    scene.setRenderingOrder(0, this.order.compare)
     this.camera = new FreeCamera('driver', new Vector3(0, 2, -7), scene)
     // A cockpit bank followed by a high shot must not leave the old up
     // vector cached when roll returns to zero and yaw keeps changing.
     this.camera.updateUpVectorFromRotation = true
     this.camera.minZ = 0.045
-    this.camera.maxZ = 2300
+    this.camera.maxZ = 4300
     this.dome = this.material(sky)
     this.city = this.material(city)
     this.road = this.material(asphalt)
@@ -152,19 +175,26 @@ export class View {
     this.city.setTexture('atlas', atlas)
     this.glow.setTexture('atlas', atlas)
     addLights(this.glow)
-    const light = new GroundLight()
-    this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome, light)
+    this.gfx = effectiveGraphics(settings)
+    const limit = this.engine.getCaps().maxTextureSize
+    const light = (this.bakedLight = new GroundLight(atlasSize(this.gfx.environment, limit)))
+    this.water = new HarbourWater(scene, atlas, (target) => this.bindMirror(target))
+    this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome, light, this.water.material)
+    this.surfaceMaps = new SurfaceResources(scene, this.road, this.city, light.lamps, atlas)
+    this.glow.setTexture('probeTex', atlas)
+    for (const m of [this.city, this.road]) m.setArray4('lightBars', light.lamps.data)
     this.groundLight = light.texture(scene)
     this.lamps = light.lamps
     for (const material of [this.city, this.road, this.glow])
       material.setTexture('groundLight', this.groundLight)
-    this.mirror = new MirrorTexture('wet asphalt', { width: 640, height: 360 }, scene, false)
+    this.mirror = new MirrorTexture('wet asphalt', { width: 4, height: 4 }, scene, false)
+    this.bindMirror(this.mirror)
     this.road.setTexture('reflection', this.mirror)
     this.road.setTexture('carShadow', this.atlas)
-    const cover = roofMap(scene)
+    const cover = (this.cover = roofMap(scene, roofTextureSize(this.gfx.environment, limit)))
     this.road.setTexture('overhangs', cover)
     this.rain = new Rain(scene, cover, this.groundLight)
-    this.trails = new TyreTrails(scene)
+    this.trails = new TyreTrails(scene, this.groundLight)
     const chevron = new Batch()
     for (const side of [-1, 1])
       chevron.quad([0, 0, 0.76], [side * 1.03, 0, -0.12], [side * 1.03, 0, -0.76], [0, 0, 0.09], 0x1abbb7, 2)
@@ -202,12 +232,15 @@ export class View {
       )
     })
     this.rear = new RearView(scene)
+    this.rear.texture.setRenderingOrder(0, this.order.compare)
+    this.frontSet = new ReflectionSet(scene, this.mirror)
+    this.rearSet = new ReflectionSet(scene, this.rear.texture)
+    this.rear.texture.onBeforeRenderObservable.add(() => this.water.material.setFloat('rearPass', 1))
+    this.rear.texture.onAfterRenderObservable.add(() => this.water.material.setFloat('rearPass', 0))
     this.stream.onReflectionChange((mesh, add) => {
-      for (const list of [this.mirror.renderList, this.rear.texture.renderList]) {
-        if (!list) continue
-        const i = list.indexOf(mesh)
-        if (add && i < 0) list.push(mesh)
-        if (!add && i >= 0) list.splice(i, 1)
+      for (const set of [this.frontSet, this.rearSet]) {
+        if (add) set.include(mesh)
+        else set.exclude(mesh)
       }
     })
     this.rear.texture.onBeforeRenderObservable.add(() => this.road.setFloat('mirrors', 0))
@@ -218,10 +251,25 @@ export class View {
     this.quality()
     window.addEventListener('resize', this.resize)
   }
+  private bindMirror(target: MirrorTexture) {
+    target.setRenderingOrder(0, this.order.compare)
+    target.onBeforeRenderObservable.add(() => {
+      const plane = target.mirrorPlane
+      const { x, y, z } = plane.normal
+      this.clipMirror.set(x, y, z, plane.d)
+      const eye = this.camera.position
+      const step = 2 * (eye.x * x + eye.y * y + eye.z * z + plane.d)
+      this.renderEye.set(eye.x - step * x, eye.y - step * y, eye.z - step * z)
+    })
+    target.onAfterRenderObservable.add(() => {
+      this.clipMirror.set(0, 0, 0, 0)
+      this.renderEye.copyFrom(this.camera.position)
+    })
+  }
   private flare() {
     const m = this.material(city, true)
     addLights(m)
-    m.setTexture('atlas', this.atlas)
+    m.setTexture('atlas', this.atlas).setTexture('probeTex', this.atlas)
     m.setTexture('groundLight', this.groundLight)
     return m
   }
@@ -229,7 +277,17 @@ export class View {
     const m = new ShaderMaterial(
       'Liora',
       this.scene,
-      { vertexSource: fragment === vehicle ? '#define VEHICLE\n' + vert : vert, fragmentSource: fragment },
+      {
+        vertexSource:
+          fragment === vehicle
+            ? '#define VEHICLE\n' + vert
+            : fragment === city
+              ? '#define DISTRICT\n' + vert
+              : fragment === sky
+                ? '#define SKY\n' + vert
+                : vert,
+        fragmentSource: fragment,
+      },
       {
         attributes: ['position', 'uv', 'normal', 'color'],
         uniforms: [
@@ -264,12 +322,18 @@ export class View {
           'shadowOrigin',
           'weatherTier',
           'signalMask',
+          'probeCells',
+          'hasAggregate',
+          'environmentTier',
+          'airTier',
+          'covered',
+          'mirrorCut',
         ],
         samplers:
           fragment === city
-            ? ['atlas', 'groundLight']
+            ? ['atlas', 'groundLight', 'probeTex']
             : fragment === asphalt
-              ? ['reflection', 'groundLight', 'overhangs', 'carShadow']
+              ? ['reflection', 'groundLight', 'overhangs', 'carShadow', 'aggregateTex', 'probeTex']
               : fragment === vehicle
                 ? ['livery', 'groundLight', 'district', 'backView']
                 : [],
@@ -277,6 +341,7 @@ export class View {
       },
     )
     m.backFaceCulling = false
+    if (fragment === city || fragment === vehicle) m.setVector4('mirrorCut', this.clipMirror)
     return m
   }
   inspect(enabled: boolean) {
@@ -329,7 +394,7 @@ export class View {
       window.devicePixelRatio || 1,
       Math.min(this.engine.getCaps().maxTextureSize, this.engine.getCaps().maxRenderTextureSize),
     )
-    this.scale = min + Math.max(0, this.scale - this.baseScale)
+    this.scale = min * Math.max(1, this.scale / this.baseScale)
     this.baseScale = min
     const limit = this.engine.getCaps()
     const maxSize = Math.min(limit.maxTextureSize, limit.maxRenderTextureSize)
@@ -347,13 +412,43 @@ export class View {
     this.engine.resize()
     this.lens.configure(settings.quality, photo)
   }
+  private rebindLight(tier: number) {
+    const limit = this.engine.getCaps().maxTextureSize
+    const light = atlasSize(tier, limit),
+      cover = roofTextureSize(tier, limit)
+    const oldLight = this.groundLight,
+      oldCover = this.cover
+    if (this.bakedLight.size !== light) {
+      this.bakedLight.resize(light)
+      this.groundLight = this.bakedLight.texture(this.scene)
+      // Quality transitions are rare. Rebind all car variants including
+      // the dashboard, spray and the currently hidden garage in one pass.
+      for (const m of this.scene.materials) {
+        if (m instanceof ShaderMaterial && m.hasTexture(oldLight))
+          m.setTexture('groundLight', this.groundLight)
+      }
+    }
+    if (oldCover.getSize().width !== cover) {
+      this.cover = roofMap(this.scene, cover)
+      this.road.setTexture('overhangs', this.cover)
+    }
+    if (this.cover !== oldCover || this.groundLight !== oldLight)
+      this.rain.surfaces(this.cover, this.groundLight)
+    if (this.groundLight !== oldLight) oldLight.dispose()
+    if (this.cover !== oldCover) oldCover.dispose()
+  }
   quality() {
     const g = (this.gfx = effectiveGraphics(settings)),
       q = g.mirrors
     if (this.localShadow && this.localShadow.quality !== g.shadow + 1) this.clearLocalShadow()
+    this.rebindLight(g.environment)
+    this.rear.quality(q)
+    this.surfaceMaps.set(g)
+    if (g.mirrors < 2) this.water.release()
+    this.city.setFloat('environmentTier', g.environment)
     this.road.setFloat('roadTier', g.asphalt)
     this.road.setFloat('wetSSR', Number(g.ssr))
-    for (const mat of [this.dome, this.city, this.glow]) mat.setFloat('weatherTier', g.particles)
+    for (const mat of [this.dome, this.city, this.glow, this.road]) mat.setFloat('weatherTier', g.particles)
     this.scale = this.baseScale
     this.resize()
     const targets = this.scene.customRenderTargets,
@@ -398,7 +493,7 @@ export class View {
     this.vehicles.forEach((v) => v.dispose())
     this.vehicles = cars.map((c, i) => {
       const display = !i ? this.material(city) : undefined
-      display?.setTexture('groundLight', this.groundLight)
+      display?.setTexture('groundLight', this.groundLight).setTexture('probeTex', this.atlas)
       return new CarView(
         this.scene,
         c.build,
@@ -408,8 +503,10 @@ export class View {
         this.flare(),
         !i || cars.length <= 4
           ? (body, glass) => {
-              this.mirror.renderList?.push(body, glass)
-              if (i) this.rear.texture.renderList?.push(body, glass)
+              for (const mesh of [body, glass]) {
+                this.frontSet.include(mesh)
+                if (i) this.rearSet.include(mesh)
+              }
             }
           : undefined,
         !i || cars.length <= 4 ? this.material(vehicle, true) : undefined,
@@ -461,19 +558,23 @@ export class View {
         m.name !== 'steering',
     )
     this.rear.setCars(this.vehicles[0].root)
+    this.frontSet.reset()
+    this.rearSet.reset()
     this.snap(cars[0])
   }
   // Keep the loading screen up while the GPU links the first visible
   // programs. No simulation ticks or countdown elapse during these frames.
-  async prepare(cars: Car[], weather: Weather, run: Run | undefined, garage: boolean) {
+  async prepare(cars: Car[], weather: Weather, run: Run | undefined, garage: boolean, current = () => true) {
     const until = performance.now() + 4000
     const surface = garage ? this.workshop!.floor : this.road
     do {
+      if (!current() || this.scene.isDisposed) return
       this.render(0, cars, weather, run, garage)
       if (
         this.vehicles[0].mat.getEffect()?.isReady() &&
         surface.getEffect()?.isReady() &&
-        (garage || this.city.getEffect()?.isReady())
+        (garage || this.city.getEffect()?.isReady()) &&
+        this.lens.ready
       )
         break
       await new Promise(requestAnimationFrame)
@@ -532,14 +633,10 @@ export class View {
     }
     this.closeTraffic.add(pick)
     this.vehicles[pick].requestDetail(cars[pick].build, (body, glass) => {
-      for (const list of [this.mirror.renderList, this.rear.texture.renderList]) {
-        if (!list) continue
+      for (const set of [this.frontSet, this.rearSet]) {
         for (const mesh of [body, glass]) {
-          list.push(mesh)
-          mesh.onDisposeObservable.addOnce(() => {
-            const at = list.indexOf(mesh)
-            if (at !== -1) list.splice(at, 1)
-          })
+          set.include(mesh)
+          mesh.onDisposeObservable.addOnce(() => set.exclude(mesh))
         }
       }
     })
@@ -559,7 +656,17 @@ export class View {
       cam = this.camera,
       photo = this.photo,
       cut = this.response?.pursuit.cut,
-      idx = photo ? (photo.cabin ? 1 : 4) : garage ? (this.inspection ? 1 : 4) : cut ? 0 : this.cameraIndex
+      idx = photo
+        ? photo.cabin
+          ? 1
+          : 4
+        : garage
+          ? this.inspection
+            ? 1
+            : 4
+          : cut || replay?.shot === -1
+            ? 0
+            : this.cameraIndex
     this.time = replay?.timestamp ?? this.time + dt
     if (garage && this.focus && !photo) {
       const k = 1 - Math.exp(-7.5 * dt)
@@ -586,7 +693,10 @@ export class View {
       this.rig.position(cam, c, idx, this.look, dt, t, this)
       if (garage) this.inspection?.position(cam, c, this.inspectMode)
       if (cut) this.response?.cutscene(cam)
-      if (replay && run) this.rig.replay(cam, c, run, replay.shot)
+      if (replay && run) {
+        if (replay.shot === -1) this.rig.finish(cam, cars, run)
+        else this.rig.replay(cam, c, run, replay.shot)
+      }
     }
     if (!garage) {
       const range = worldBudgets[grade].range
@@ -594,17 +704,24 @@ export class View {
       this.city.setFloat('streetRange', range)
       this.glow.setFloat('streetRange', range)
     }
-    const plane = (this.mirror.mirrorPlane = new Plane(0, 1, 0, -ground(c.x, c.z)))
+    this.water.update(cam.position.x, cam.position.z, garage ? 0 : this.gfx.mirrors, this.mirror)
+    const plane = this.mirror.mirrorPlane
+    plane.normal.set(0, 1, 0)
+    plane.d = -ground(c.x, c.z)
     plane.normal.x = (ground(c.x - 1, c.z) - ground(c.x + 1, c.z)) * 0.5
     plane.normal.z = (ground(c.x, c.z - 1) - ground(c.x, c.z + 1)) * 0.5
     plane.d -= plane.normal.x * c.x + plane.normal.z * c.z
-    if (garage) plane.normal.set(0, 1, 0)
+    if (garage) {
+      plane.normal.set(0, 1, 0)
+      plane.d = 0
+    }
     plane.normalize()
     this.skyLight.update(cam.position.x, cam.position.z, garage)
-    const climate = new Vector4(w.wet, w.rain, w.fog, w.cloud),
-      driver = new Vector4(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw))
+    const climate = this.climate.set(w.wet, w.rain, w.fog, w.cloud),
+      driver = this.driverPose.set(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw))
     this.lamps.update(c, !garage && grade > 0)
-    const shadows: number[] = []
+    const shadows = this.shadows
+    shadows.length = 0
     if (cars.length > 4) this.trafficDetail(cars, this.gfx.traffic)
     this.vehicles.forEach((v, i) => {
       const other = cars[i],
@@ -637,34 +754,37 @@ export class View {
     while (shadows.length < 32) shadows.push(-5000, 0, 0, 1)
     if (!garage && this.gfx.shadow > 0 && this.engine.getCaps().maxRenderTextureSize >= 512) {
       this.localShadow ??= new LocalCarShadow(this.scene, this.road, this.gfx.shadow + 1)
-      this.localShadow.update(cars, this.vehicles)
+      this.localShadow.update(cars, this.vehicles, grade)
     } else if (this.localShadow) this.clearLocalShadow()
     const lamps = this.response?.update()
-    const off = Vector4.Zero()
-    for (const m of [
-      this.dome,
-      this.city,
-      this.road,
-      this.glow,
-      ...this.vehicles.flatMap((v) => (v.pane ? [v.mat, v.fx, v.pane] : [v.mat, v.fx])),
-    ]) {
+    const off = this.unlit
+    this.renderEye.copyFrom(cam.position)
+    const covered = garage ? 0 : shelter(cam.position.x, cam.position.z)
+    const illuminate = (m: ShaderMaterial) => {
+      m.setFloat('airTier', garage ? 0 : this.gfx.particles)
+      m.setFloat('covered', covered)
       m.setVector4('beaconA', lamps?.[0] ?? off)
       m.setVector4('beaconB', lamps?.[1] ?? off)
-      m.setVector3('eye', cam.position)
+      m.setVector3('eye', this.renderEye)
       m.setVector4('climate', climate)
       m.setVector3('airGlow', this.skyLight.haze)
       m.setVector3('fillLight', this.skyLight.fill)
       m.setVector4('driver', driver)
       m.setFloat('time', t)
     }
+    illuminate(this.dome)
+    illuminate(this.city)
+    illuminate(this.road)
+    illuminate(this.glow)
+    illuminate(this.water.material)
+    for (const v of this.vehicles) {
+      illuminate(v.mat)
+      illuminate(v.fx)
+      if (v.pane) illuminate(v.pane)
+    }
     this.trails.draw(t)
     this.road.setArray4('cars', shadows)
-    const trim = [
-      Vector3.Zero(),
-      new Vector3(0, 0.79, 1),
-      new Vector3(1, 0.04, 0.46),
-      new Vector3(0.43, 1, 0.03),
-    ][c.build.neon]
+    const trim = this.neon[c.build.neon]
     this.road.setVector3('trim', trim)
     if (garage && this.workshop) {
       this.workshop.setNight(this.night)
@@ -727,14 +847,14 @@ export class View {
         this.lastGate = p
       }
     } else this.lastGate = undefined
+    this.order.move(cam.position.x, cam.position.z)
     this.engine._drawCalls.fetchNewFrame()
     this.scene.render()
     if (replay || dt === 0) return
     this.average += (dt * 1000 - this.average) * 0.03
     if (!photo && settings.resolution === 0 && settings.adaptive && t - this.adapt > 2) {
       this.adapt = t
-      const k = this.average > 21 ? 0.13 : this.average < 15 ? -0.06 : 0
-      const value = clamp(this.scale + k, this.baseScale, Math.max(this.baseScale, 1.92))
+      const value = adaptScale(settings.quality, this.baseScale, this.scale, this.average)
       if (this.scale !== value) this.engine.setHardwareScalingLevel((this.scale = value))
     }
   }
@@ -747,6 +867,7 @@ export class View {
   dispose() {
     this.clearLocalShadow()
     window.removeEventListener('resize', this.resize)
+    this.water.release()
     this.lens.dispose()
     this.scene.dispose()
     this.engine.dispose()

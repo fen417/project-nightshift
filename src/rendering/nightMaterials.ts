@@ -1,0 +1,83 @@
+import { directions, probeLeft, probeSouth, probeSpan } from './surfaceBake'
+
+export const probeLibrary = `
+uniform sampler2D probeTex;
+uniform float probeCells, environmentTier, weatherTier;
+vec4 incidentProbe(vec2 p, vec3 ray){
+ if(probeCells<1.)return vec4(0.);
+ float border=.501/probeCells;
+ vec2 uv=clamp((p-vec2(${probeLeft}.,${probeSouth}.))/${probeSpan}.,border,1.-border);
+ float a=atan(ray.z,ray.x+.00001)*(${directions}./6.2831853)+${directions}.;
+ vec2 rows=(uv.y+mod(floor(a)+vec2(0.,1.),${directions}.))/${directions}.;
+ vec4 v=mix(texture2D(probeTex,vec2(uv.x,rows.x)),texture2D(probeTex,vec2(uv.x,rows.y)),fract(a));
+ v.rgb*=.37+.63*exp(-abs(ray.y-.18)*3.7);
+ return v;
+}
+// Single-scattering approximation for the short, down-facing light columns.
+// Integrate a Gaussian along the visible eye segment, clipped by its actual endpoint.
+vec3 shaftLight(vec3 dir,float distanceToSurface){
+ if(weatherTier<1.5||lightBars[0].w<.01)return vec3(0.);
+ vec3 sum=vec3(0.);
+ float moisture=.16+climate.z*1.4+climate.y*.72;
+ for(int j=0;j<12;j+=3){
+   if(j>3 && weatherTier<2.5)break;
+   vec4 bar=lightBars[j], lamp=lightBars[j+2];
+   vec3 v=bar.xyz-eye;
+   float t=clamp(dot(v,dir),0.,distanceToSurface);
+   vec3 delta=v-dir*t;
+   float h=delta.y, radius=1.09+.32*clamp(h,0.,8.);
+   float crossSection=dot(delta.xz,delta.xz)/(radius*radius);
+   float cut=smoothstep(-.7,.55,h)*(1.-smoothstep(4.,9.,h))*smoothstep(0.,2.,t);
+   float integral=exp(-1.6*crossSection)*cut*smoothstep(-1.6,2.4,distanceToSurface-dot(v,dir));
+   sum+=lamp.rgb*lamp.w*integral;
+ }
+ return sum*(.082*moisture);
+}
+`
+
+export const surfaceLighting = `
+// GGX distribution, Schlick Fresnel and Smith masking for a finite moonlit key.
+// The game stores display-referred albedo. Convert to/from approximate linear light here.
+vec3 finishSurface(vec3 diffuse,vec3 n,vec3 v,vec3 albedo,float rough,float metal,float d, vec4 ambient){
+ float nv=abs(dot(n,v));
+ n*=dot(n,v)<0.?-1.:1.;
+ vec3 l=normalize(vec3(.39,.38,.9)), h=normalize(l+v);
+ float nl=max(0.,dot(n,l)),nh=max(0.,dot(n,h)),hv=max(0.,dot(h,v));
+ float a2=sq(rough*rough);
+ float D=a2/(3.14159*sq(max(.003,sq(nh)*(a2-1.)+1.)));
+ float k=sq(rough+1.)*.125;
+ float G=nl*nv/max(.001,mix(nl,1.,k)*mix(nv,1.,k));
+ vec3 f0=mix(vec3(.04),albedo*albedo,metal);
+ vec3 F=f0+(1.-f0)*pow(1.-min(1.,hv),5.);
+ vec3 spec=F*(D*G*nl/max(.001,4.*nv*nl));
+ vec3 ray=reflect(-v,n);
+ vec4 env=incidentProbe(P.xz,ray);
+ vec3 result=diffuse*diffuse*(1.-.56*metal)+min(spec,vec3(.82))*vec3(.116,.145,.18)*(1.-climate.w*.8);
+ vec3 bounce=(airGlow*.25+env.rgb*.44)*(f0+(.07+.34*metal)*pow(1.-min(1.,nv),4.));
+ result+=bounce*bounce+albedo*albedo*env.a*.033;
+ if(d<30. && lightBars[0].w>.0 && (metal>.1||rough<.58)){
+   vec3 localSpec=paintLights(P,n,ray,albedo,rough);
+   result+=localSpec*localSpec*(.023+.17*metal)*(1.-smoothstep(16.,30.,d));
+ }
+ return sqrt(max(result,vec3(0.)))*(1.-.13*ambient.a);
+}
+// Recess, occluded side walls and venetian slats at varying depths in an
+// upper-floor window. The view ray enters a unit room and intersects its first wall.
+vec3 roomBox(vec3 original,vec2 f,vec2 id,vec3 view,vec3 n,float d, float lit){
+ if(environmentTier<1.5||d>96.)return original;
+ vec2 p=(f-vec2(.55,.575))*vec2(2.24,3.15);
+ vec2 dir=-vec2(dot(view,vec3(n.z,0.,-n.x)),view.y)*vec2(1.,1.28)/max(.15,abs(dot(n,view)));
+ vec2 depth=(1.-p*sign(dir))/max(abs(dir),vec2(.001));
+ float back=.63+.34*hash(id+3.);
+ float hit=max(0.,min(back,min(depth.x,depth.y)));
+ vec2 q=p+dir*hit;
+ float wall=step(hit,back-.001);
+ float cornice=smoothstep(.65,.94,q.y);
+ float lamp=exp(-7.*length(q-vec2(hash(id+43.)-.5,.58)))*step(.45,hash(id+16.));
+ float blind=(1.-smoothstep(.30,.48,abs(q.x-.39)))*step(q.y,-.16)*step(.28,hash(id+4.));
+ float trim=smoothstep(.82,.99,max(abs(p.x),abs(p.y)));
+ vec3 light=original*(.98-.34*wall-.35*blind-.27*trim+.18*cornice);
+ light+=vec3(1.,.77,.48)*lamp*lit*.72;
+ return mix(original,light,1.-smoothstep(59.,96.,d));
+}
+`

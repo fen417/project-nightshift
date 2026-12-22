@@ -7,6 +7,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
  * retain the engine's own frustum/material/ancestor checks. */
 export class CityMeshCandidates {
   private fixed = new WeakSet<AbstractMesh>()
+  private tracked = new WeakSet<AbstractMesh>()
   private slots = new Map<AbstractMesh, number>()
   private current = { data: [] as AbstractMesh[], length: 0 }
   private insert = (m: AbstractMesh) => {
@@ -30,17 +31,27 @@ export class CityMeshCandidates {
     this.fixed.add(m)
     this.remove(m)
   }
+  private watch(m: AbstractMesh) {
+    if (this.fixed.has(m) || this.tracked.has(m) || m.isDisposed()) return
+    this.tracked.add(m)
+    if (m.isEnabled()) this.insert(m)
+    // Deactivated traffic has many children. Babylon propagates one change
+    // through the hierarchy when a vehicle enters/leaves the active radius.
+    m.onEffectiveEnabledStateChangedObservable.add((enabled) => {
+      if (!this.fixed.has(m)) enabled ? this.insert(m) : this.remove(m)
+    })
+  }
   visible(m: AbstractMesh, on: boolean) {
     if (on) this.insert(m)
     else this.remove(m)
     m.setEnabled(on)
   }
   constructor(scene: Scene) {
-    for (const mesh of scene.meshes) this.insert(mesh)
+    for (const mesh of scene.meshes) this.watch(mesh)
     // Babylon notifies new meshes asynchronously. register() executes immediately
     // for static batches, isDisposed() filters old events from a rapid restart.
     const added = scene.onNewMeshAddedObservable.add((m) => {
-      if (!this.fixed.has(m)) this.insert(m)
+      this.watch(m)
     })
     const removed = scene.onMeshRemovedObservable.add(this.remove)
     const old = scene.getActiveMeshCandidates

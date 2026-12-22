@@ -15,6 +15,7 @@ vec3 streetPoint(vec2 uv,float z){
  return vec3((uv*2.-1.-streetProjection.zw)*z/streetProjection.xy,z);
 }
 float blockSample(vec2 uv, vec3 p, vec3 n){
+ if(any(lessThan(uv,vec2(.0)))||any(greaterThan(uv,vec2(1.))))return 0.;
  float z=streetZ(uv);
  vec3 v=streetPoint(uv,z)-p;
  float len=length(v);
@@ -36,34 +37,66 @@ vec3 streetDepthEffects(vec4 src){
  const vec2 d1=vec2(.924,.383),d2=vec2(-.383,.924);
  float ao=blockSample(vUV+d1*radius,p,n)+blockSample(vUV-d1*radius,p,n)+
           blockSample(vUV+d2*radius,p,n)+blockSample(vUV-d2*radius,p,n);
- c*=1.-min(.21,.125*ao)*(1.-smoothstep(52.,106.,z));
+ #ifdef STREET_ULTRA
+ // A second, tighter ring for the tyre contact and an outer diagonal ring
+ // for building reveals. Fixed azimuths keep the occlusion stable in motion.
+ vec2 ex=vec2(radius.x*.46,0.),ey=vec2(0.,radius.y*.46);
+ vec2 q1=vec2(.63,.78)*radius*1.62,q2=vec2(-.78,.63)*radius*1.62;
+ float inner=blockSample(vUV+ex,p,n)+blockSample(vUV-ex,p,n)+
+             blockSample(vUV+ey,p,n)+blockSample(vUV-ey,p,n);
+ float outer=blockSample(vUV+q1,p,n)+blockSample(vUV-q1,p,n)+
+             blockSample(vUV+q2,p,n)+blockSample(vUV-q2,p,n);
+ ao=.51*ao+.41*inner+.27*outer;
+ #endif
+ c*=1.-min(.235,.125*ao)*(1.-smoothstep(52.,106.,z));
 #endif
 #ifdef STREET_REFLECTION
  // Only wet tagged tarmac with an upward-facing normal. Car glazing can carry
  // alpha too; a horizontal road-normal check avoids accidental wall reflections.
  if(src.a>=.757 && src.a<.923 && dot(groundUp,n)>.66 && z<76.){
    vec3 ray=reflect(normalize(p),n);
-   float previous=-1.;
-   for(int k=0;k<11;k++){
+   float previous=-1.,last=0.;
+   #ifdef STREET_ULTRA
+   const int steps=19;
+   #else
+   const int steps=10;
+   #endif
+   for(int k=0;k<steps;k++){
      float j=float(k)+1.;
-     vec3 target=p+n*.084+ray*(.27*j+.115*j*j);
+     float advance=.205*j+.088*j*j;
+     vec3 target=p+n*.084+ray*advance;
      if(target.z<.32)break;
      vec2 uv=(target.xy/target.z*streetProjection.xy+streetProjection.zw)*.5+.5;
      if(any(lessThan(uv,vec2(.006)))||any(greaterThan(uv,vec2(.994))))break;
      float delta=target.z-streetZ(uv);
      float slack=.20+.04*j;
-     if(previous<0. && delta>=0. && delta<slack){
+     if(previous<0. && delta>=0.){
+       #ifdef STREET_ULTRA
+       float hi=advance,lo=last;
+       for(int refine=0;refine<4;refine++){
+         float mid=(lo+hi)*.5;
+         vec3 q=p+n*.084+ray*mid;
+         vec2 sampleUV=(q.xy/max(.32,q.z)*streetProjection.xy+streetProjection.zw)*.5+.5;
+         float diff=q.z-streetZ(sampleUV);
+         if(diff<0.)lo=mid;
+         else { hi=mid; uv=sampleUV; delta=diff; }
+       }
+       slack=.16+.02*j;
+       #endif
+       if(delta>=slack)break;
        vec4 tap=texture2D(ORIGINAL,uv);
        // A second road sample is not a reflection of a foreground object.
        if(tap.a>.95){
          float edge=smoothstep(0.,.105,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
          float fres=pow(1.-abs(dot(normalize(-p),n)),2.);
          float mask=clamp((.93-src.a)*5.8,.0,1.);
-         c=mix(c,c*.70+min(tap.rgb,vec3(2.3))*.53,edge*(.19+.48*fres)*mask);
+         float confidence=(1.-smoothstep(slack*.48,slack,delta))*(1.-smoothstep(48.,76.,z));
+         c=mix(c,c*.70+min(tap.rgb,vec3(2.3))*.53,edge*(.19+.48*fres)*mask*confidence);
        }
        break;
      }
      previous=delta;
+     last=advance;
    }
  }
 #endif

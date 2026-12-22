@@ -1,3 +1,7 @@
+import type { Parcel } from './urbanPlan'
+import { streetArchitecture } from './urbanArchitecture'
+import { stationWorks, viaductWorks, carriage } from './urbanTransit'
+import { meridian, siteDetail } from './meridian'
 import { cityLife } from './urbanLife'
 import { ground, roads, type Pose } from '../../../shared/roads'
 import { Front } from '../frontage'
@@ -13,7 +17,7 @@ const iron = 0x283a40,
 const ivory = 0xffdfac,
   wood = 0x74503c
 const folio = [0xc38a51, 0x918391, 0x3e7a73, 0x9c4b45, 0x998e62, 0x566e89]
-type District = Pick<Landscape, 'detail'>
+type District = Pick<Landscape, 'detail'> & Partial<Pick<Landscape, 'far' | 'light'>>
 export interface CityPlot {
   p: Pose
   width: number
@@ -22,6 +26,7 @@ export interface CityPlot {
   road: number
   station: number
   side: number
+  parcel?: Parcel
 }
 const joint = (a: Front, b: Point, c: Point, size: number, color: number) =>
   a.b.beam(a.at(...b), a.at(...c), size, color)
@@ -36,7 +41,7 @@ function gallery(a: Front, cx: number, w: number, variant: number, fine: boolean
   if (!fine) {
     // Real projecting display: open eye-line, opaque back, jamb returns and two distances of merchandise.
     a.panel(cx, 1.94, -0.175, w, 3.48, ink)
-    for (const end of [-1, 1]) a.box(cx + end * w * 0.5, 1.98, -0.86, 0.18, 3.66, 1.56, bronze)
+    for (const end of [-1, 1]) a.box(cx + end * w * 0.5, 1.98, -0.86, 0.18, 3.66, 1.92, bronze)
     a.box(cx, 0.4, -0.86, w, 0.37, 1.6, wood)
     a.box(cx, 3.58, -0.86, w, 0.23, 1.62, ink)
     a.box(cx, 3.447, -0.97, w * 0.69, 0.035, 0.22, ivory, 2)
@@ -44,8 +49,8 @@ function gallery(a: Front, cx: number, w: number, variant: number, fine: boolean
     for (const end of [-1, 1]) a.box(cx + end * w * 0.23, 2.02, -1.57, 0.07, 3.04, 0.085, bronze)
     a.box(cx, 2.91, -1.57, w, 0.08, 0.082, bronze)
     if (isCafe) {
-      a.box(cx, 1.19, -0.92, w * 0.82, 0.66, 0.63, wood)
-      a.box(cx, 1.55, -0.93, w * 0.88, 0.08, 0.72, stone)
+      a.box(cx, 1.049, -1.124, w * 0.82, 0.92, 0.46, wood)
+      a.box(cx, 1.55, -1.124, w * 0.88, 0.08, 0.5, stone)
       for (const dx of [-0.32, 0.31]) {
         const xp = cx + dx * w
         a.box(xp, 2.88, -0.71, 0.05, 1.1, 0.05, iron)
@@ -102,6 +107,7 @@ function gallery(a: Front, cx: number, w: number, variant: number, fine: boolean
       for (let i = 0; i < 4; i++)
         a.panel(cx, 2.74 - i * 0.124, -0.23, w * (i % 2 ? 0.18 : 0.23), 0.025, 0xdfcca1)
     } else {
+      if (isBooks) a.box(cx, 1.187, -1.017, w * 0.765, 0.068, 0.63, wood)
       for (let j = 0; j < 6; j++) {
         const xp = cx + (j - 2.5) * w * 0.127
         a.box(xp, 1.47, -1.04, 0.32, 0.5, 0.07, folio[(j + variant) % folio.length])
@@ -142,6 +148,7 @@ function escape(a: Front, x: number, levels: number) {
   }
 }
 function roof(a: Front, p: CityPlot, fine: boolean) {
+  if (p.kind === 'conservatory') return
   const top =
     p.kind === 'hotel'
       ? Math.max(39, p.height) + 2.055
@@ -159,7 +166,7 @@ function roof(a: Front, p: CityPlot, fine: boolean) {
                   ? 14.255
                   : p.height + 0.425
   const cx = p.kind === 'frontage' || p.kind === 'bazaar' ? p.width * 0.36 : -p.width * 0.255
-  const z = p.kind === 'parkade' ? 4.5 : p.kind === 'cinema' ? 13.9 : 11.6
+  const z = p.kind === 'loft' ? 21.61 : p.kind === 'parkade' ? 4.5 : p.kind === 'cinema' ? 13.9 : 11.6
   if (!fine) {
     const isTall = p.kind === 'hotel' || (p.height > 43 && p.kind === 'studio')
     if (isTall) {
@@ -179,8 +186,8 @@ function roof(a: Front, p: CityPlot, fine: boolean) {
       for (const dx of [-0.52, 0.52]) a.box(cx + dx, top + 1.29, z, 0.77, 0.1, 2.37, iron)
       a.box(cx, top + 0.51, z + 2.15, 0.78, 0.61, 1.73, zinc)
     }
-  } else if (!['hotel', 'studio'].includes(p.kind)) {
-    for (let i = 0; i < 7; i++) a.box(cx, top + 0.85, z - 1.49, 1.58, 0.039, 0.05, zinc)
+  } else if (p.kind !== 'hotel' && !(p.height > 43 && p.kind === 'studio')) {
+    for (let i = 0; i < 7; i++) a.box(cx, top + 0.49 + i * 0.102, z - 1.49, 1.58, 0.039, 0.05, zinc)
   }
 }
 // Chamfered metal/stone oriel. Opaque inset glazing, independent reveals and a real sill give the
@@ -247,14 +254,17 @@ function porchFurniture(a: Front, p: CityPlot) {
   const x = -p.side * p.width * 0.405
   // Meter and letter box are wall-mounted, clear of sidewalks and launch/gas areas.
   a.box(x, 1.39, -0.64, 0.6, 0.84, 0.4, 0x385d55)
+  a.box(x, 1.51, -0.12, 0.44, 0.27, 0.72, iron, 88)
   a.panel(x, 1.62, -0.862, 0.42, 0.056, 0x192c2c)
   a.box(x, 1.81, -0.62, 0.64, 0.08, 0.5, 0x496b60)
   a.box(x + 0.82, 2.18, -0.44, 0.36, 0.54, 0.19, 0x596563)
   a.panel(x + 0.82, 2.23, -0.548, 0.21, 0.16, 0x273631)
+  a.box(x + 0.82, 2.16, -0.077, 0.16, 0.14, 0.62, iron, 88)
   joint(a, [x + 0.82, 1.93, -0.39], [x + 0.82, 0.42, -0.39], 0.033, zinc)
 }
 
 function facade(a: Front, p: CityPlot, tier: number) {
+  streetArchitecture(a, p, tier)
   const slot = p.station / 24,
     variant = (slot + p.road + (p.side > 0 ? 1 : 0)) % 3
   if (tier === 1) {
@@ -368,13 +378,15 @@ function station(b: Batch, s: number, side: number, fine: boolean) {
       b.beam(rt(t, 6.05 * side, 4.51), rt(t + 4, 6.05 * side, 4.51), 0.096, zinc)
     } else {
       // Platform edge lamps and independent benches follow each local tangent, even through bends.
-      if (t === s - 8 || t === s + 8) {
+      if (t === s - 8 || t === s + 4) {
         a.box(4.59 * side, 1.08, 0, 0.5, 0.11, 2.6, wood)
         a.box(4.82 * side, 1.37, 0, 0.08, 0.49, 2.6, wood)
         for (const z of [-0.87, 0.87]) a.box(4.61 * side, 0.8, z, 0.42, 0.42, 0.11, iron)
       }
-      b.beam(rt(t, 5.81 * side, 1.75), rt(t + 4, 5.81 * side, 1.75), 0.045, zinc)
-      a.box(5.81 * side, 1.16, 0, 0.068, 1.18, 0.068, iron)
+      if (t < s + 8) {
+        b.beam(rt(t, 5.81 * side, 1.75), rt(t + 4, 5.81 * side, 1.75), 0.045, zinc)
+        a.box(5.81 * side, 1.16, 0, 0.068, 1.18, 0.068, iron)
+      }
       if (t === s) {
         // Hanging two-sided sign, one face for each approach to the platform.
         a.box(4.1 * side, 3.66, 0, 1.65, 0.72, 0.12, iron)
@@ -456,6 +468,7 @@ export function trainTrimBody() {
     a.box(0, 3.9, z, 1.45, 0.3, 2.42, zinc)
     for (let i = 0; i < 6; i++) a.box(0, 4.075, z - 0.81 + i * 0.32, 1.13, 0.04, 0.12, iron)
   }
+  carriage(a)
   return b
 }
 export function registerCityDetail(l: District) {
@@ -473,6 +486,7 @@ export function registerCityDetail(l: District) {
         reach: tier === 1 ? 260 : 105,
         build(b) {
           railway(b, n, end, tier === 3)
+          viaductWorks(b, n, end, tier === 3)
         },
       })
   }
@@ -492,29 +506,18 @@ export function registerCityDetail(l: District) {
         reach: tier === 1 ? 310 : 168,
         build(b) {
           station(b, s, dir, tier === 2)
+          stationWorks(b, s, dir, tier === 2)
           if (tier === 1) stationStair(b, s, dir)
         },
       })
   }
   return (p: CityPlot) => {
-    const { road, station, side, kind } = p
-    if (![0, 1, 2, 5, 6, 9, 11, 13].includes(road)) return
-    const n = Math.floor(station / 24)
-    const hero =
-      kind === 'cinema' || kind === 'hotel' || kind === 'terminal' || kind === 'studio' || kind === 'loft'
-    if (
-      !hero &&
-      ((n + road + (side > 0 ? 3 : 0)) % 4 !== 0 ||
-        !['frontage', 'arcade', 'parkade', 'bazaar'].includes(kind))
-    )
-      return
+    const { road, station } = p
+    if (road < 0 || road >= 14) return
+    if (p.kind === 'worksite' && l.far && l.light) meridian({ far: l.far, light: l.light }, p)
+    // Share a batch per 96 m run, including the links between the old city and
+    // the outer districts. The lot callback excludes all yards, woods and piers.
     for (const tier of [1, 2, 3] as const) {
-      if (
-        tier === 2 &&
-        !['cinema', 'hotel', 'terminal', 'studio', 'loft', 'frontage', 'parkade'].includes(kind)
-      )
-        continue
-      if (tier === 3 && !['studio', 'loft', 'frontage', 'arcade', 'bazaar', 'hotel'].includes(kind)) continue
       const id = 'liora-' + road + '-' + Math.floor(station / 96) + '-' + tier
       const list = sections.get(id)
       if (list) {
@@ -528,14 +531,19 @@ export function registerCityDetail(l: District) {
         id,
         x: roadPoint.x,
         z: roadPoint.z,
-        radius: 68,
+        radius: 74,
         minTier: tier,
         reach: tier === 1 ? 285 : tier === 2 ? 165 : 85,
         build(b) {
           for (const lot of plots) {
+            const start = b.pos.length
             const front = new Front(b, lot.p)
-            facade(front, lot, tier)
-            cityLife(front, lot, tier)
+            if (lot.kind === 'worksite') siteDetail(front, tier)
+            else {
+              facade(front, lot, tier)
+              cityLife(front, lot, tier)
+            }
+            lot.parcel?.conform(b, start)
           }
         },
       })

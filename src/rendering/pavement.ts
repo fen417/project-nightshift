@@ -46,6 +46,59 @@ function kiosk(a: Front, ad: number) {
   a.box(0, 3.05, 0, 1.74, 0.06, 0.28, 0x84e5ff, 2)
 }
 
+// All three modules use the existing street furniture bays. They face
+// the kerb and share the block's material, atlas and draw call.
+function streetServices(a: Front, district: number, slot: number) {
+  const seam = 0x202f3e,
+    trim = 0x94a1a3
+  if (district === 9 || slot === 2) {
+    // Vermilion letter chute and a bank of parcel lockers.
+    const red = district === 9 ? 0xe25035 : 0xab4043
+    a.box(-0.94, 0.77, 0, 0.54, 1.41, 0.55, red)
+    a.box(-0.94, 1.43, 0, 0.609, 0.135, 0.63, red)
+    a.panel(-0.94, 1.25, -0.284, 0.429, 0.092, seam)
+    a.box(-0.94, 1.32, -0.302, 0.46, 0.049, 0.12, trim)
+    a.panel(-0.94, 0.96, -0.284, 0.307, 0.17, 0xffdfad)
+    a.box(0.78, 1.11, 0.09, 1.89, 2.04, 0.8, seam)
+    a.box(0.78, 2.16, 0, 2.034, 0.11, 1.051, 0x53686f)
+    for (let i = 0; i < 4; i++) {
+      const x = 0.09 + 0.46 * i
+      for (let j = 0; j < 5; j++)
+        a.panel(
+          x,
+          0.386 + 0.38 * j,
+          -0.32,
+          0.435,
+          0.352,
+          i === 0 && j > 1 ? red : j % 2 ? 0x647486 : 0x526276,
+        )
+      a.panel(x + 0.166, 1.144, -0.331, 0.055, 1.817, 0x353f4c)
+    }
+    a.panel(0.053, 1.515, -0.334, 0.26, 0.204, 0xffe394, 2)
+    a.box(0.78, 2.091, -0.399, 1.72, 0.034, 0.064, 0xffe2a7, 2)
+  } else if (slot === 8) {
+    for (const x of [-0.7, 0.7]) {
+      for (const d of [-1, 1]) a.box(x + 0.436 * d, 0.216, 0.18, 0.15, 0.218, 0.225, seam)
+      a.box(x, 0.695, 0, 1.103, 0.865, 0.87, 0x354547, 12)
+      a.box(x, 1.134, 0, 1.148, 0.101, 0.926, x < 0 ? 0x287b76 : 0x3d6083)
+      a.box(x, 1.058, -0.466, 0.415, 0.053, 0.11, seam)
+      a.panel(x, 0.763, -0.444, 0.278, 0.219, trim)
+      for (const d of [-1, 1]) a.panel(x + 0.389 * d, 0.939, -0.444, 0.123, 0.092, 0xcc9350)
+    }
+  } else {
+    a.box(0, 0.212, 0, 2.43, 0.305, 0.921, 0x727277)
+    for (const d of [-1, 1]) {
+      const x = d * 0.532
+      a.box(x, 0.975, 0, 1.043, 1.26, 0.74, 0x576665, 88)
+      a.panel(x, 1, -0.382, 0.93, 1.087, 0x798582)
+      a.box(x - d * 0.36, 1.044, -0.408, 0.037, 0.23, 0.061, seam, 88)
+      for (let i = 0; i < 4; i++) a.panel(x, 0.588 + 0.048 * i, -0.394, 0.578, 0.021, 0x353d41)
+    }
+    a.box(0, 1.615, 0, 2.231, 0.074, 0.874, 0x364950, 88)
+    a.panel(-0.526, 1.316, -0.396, 0.275, 0.158, 0xffc849)
+  }
+}
+
 export function dressing(b: Batch, ri: number, s: number, side: number, light: GroundLight) {
   const r = roads[ri]
   const p = r.at(s, side * (r.halfWidth + 2.35))
@@ -76,6 +129,9 @@ export function dressing(b: Batch, ri: number, s: number, side: number, light: G
   } else if (i % 6 === 0) {
     bench(a)
     light.spot(p, 4.6, 2.3, 0, 0, 0.65)
+  } else if (ri === 9 || ((ri === 1 || ri === 5 || ri === 10 || ri === 13) && (i + ri + side) % 5 < 3)) {
+    streetServices(a, ri, i % 12)
+    light.spot(p, 3.38, 2.16, 0, 0, 0.52)
   } else {
     p.yaw += side * 0.82
     kiosk(a, [4, 6, 8, 31, 5, 10, 12][Math.floor(i / 2) % 7])

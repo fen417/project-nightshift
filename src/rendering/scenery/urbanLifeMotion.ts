@@ -1,7 +1,13 @@
 // SIMD-friendly vertex treatment for a small number of city props. No custom texture, draw, or per-prop frame update.
 // Ordinary batches never enter the branch. Raw marker 70 becomes 102 in visible streamed chunks.
 export const cityLifeVertex = `
-if (color.a > 101.5 && color.a < 102.5 && (uv.y > 8191. || uv.y < -8191.)) {
+if(C.a>102.5&&C.a<103.5&&uv.y< -8192.){
+  vec2 centre=vec2(uv.x,uv.y+16384.);
+  float t=mod(time*.51,6.2831853);
+  p.xz=centre+mat2(cos(t),sin(t),-sin(t),cos(t))*(p.xz-centre);
+  C.a=32.;
+}
+if (C.a > 101.5 && C.a < 102.5 && (uv.y > 8191. || uv.y < -8191.)) {
   if (uv.y > 16383.) {
     // Lift heights have a few seconds of dwell on both landings; x is a small per-building phase.
     float level = smoothstep(.19,.81,.5-.5*cos(time*.235+uv.x));

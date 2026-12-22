@@ -5,6 +5,9 @@ import { Print } from '../prints'
 import { base, brass, bulb, circle, duct, lathe, plaque, rail, steel, type Landscape } from './kit'
 import { registerLittoralStops } from './coastalConnectors'
 import { registerHarbour } from './coastalPort'
+import { balconies, resortLots, veranda } from './coastalResort'
+import { gatehouse, registerPromenade } from './coastalPromenade'
+import { lanternRoom, seawall } from './coastalHeadland'
 export { registerQuayLot } from './coastalPort'
 
 // NIGHTSHIFT coast: all additions decorate real 0.17 property footprints.  No
@@ -56,24 +59,6 @@ function portal(a: Front, id: number) {
         )
   }
 }
-function streetBalcony(a: Front, id: number) {
-  const c = neon[id % 4]
-  for (const s of [-1, 1])
-    for (let storey = 0; storey < (id % 4 === 0 ? 2 : 1); storey++) {
-      const x = s * 9.1,
-        y = 11.8 + storey * 3.18,
-        half = 3.42
-      a.box(x, y, 0.12, 2 * half, 0.4, 2.86, stone)
-      a.box(x, y + 0.31, -1.15, 2 * half, 0.56, 0.24, id % 3 === 1 ? jade : blush)
-      a.box(x, y + 1.04, -1.19, 2 * half, 0.11, 0.11, brass)
-      for (const side of [-1, 1]) {
-        a.box(x + side * (half - 0.12), y + 0.55, 0.18, 0.17, 1.07, 2.87, stone)
-        rib(a, [x + side * 2.1, y - 0.21, -1.07], [x + side * 2.1, y - 0.91, 0.86], 0.14, 0x9b8275)
-      }
-      for (let j = -2; j <= 2; j++) a.box(x + j * 1.28, y + 0.74, -1.18, 0.064, 0.61, 0.067, brass)
-      if (storey === 0) a.panel(x, y - 0.08, -1.327, 2 * half - 0.22, 0.066, c, 2)
-    }
-}
 function bench(a: Front, x: number, z: number, yaw = 0) {
   const p = a.at(x, 0, z),
     f = base(a.b, p[0], p[2], a.p.yaw + yaw, p[1])
@@ -87,19 +72,19 @@ function bench(a: Front, x: number, z: number, yaw = 0) {
 // Feathered, wind-bent leaves: the shaded central fold and cut leaflet
 // silhouettes stay readable at car height; no alpha quads or new atlas.
 function balconyPalm(a: Front, x: number, id: number) {
-  const h = 7.4 + Math.sin(id * 1.1) * 0.82,
+  const h = 7.54 + Math.sin(id * 1.1) * 0.66,
     z = -4.5,
     lean = 0.78 * Math.sin(id * 1.7)
   const p = (v: number): Point => a.at(x + lean * v * v, 0.93 + h * v, z + 0.18 * v)
-  duct(a.b, p(0), p(0.58), 0.235, 0x80664f, 7, 12)
+  duct(a.b, p(-0.08), p(0.58), 0.235, 0x80664f, 7, 12)
   duct(a.b, p(0.58), p(1), 0.19, 0x967858, 7, 12)
   const tip = p(1)
-  for (let j = 0; j < 10; j++) {
-    const theta = (j * circle) / 10 + id * 0.81
-    const r = 2.28 + Math.sin(j * 2.73 + id) * 0.65,
-      crest = 1.02 + (j % 3) * 0.29
+  for (let j = 0; j < 16; j++) {
+    const theta = j * 2.39996 + id * 0.81
+    const r = 2.28 + Math.sin(j * 2.73 + id) * 0.62 - j * 0.041,
+      crest = 0.65 + j * 0.107
     const at = (t: number, w: number, lift = 0): Point => {
-      const zoff = crest * Math.sin(t * Math.PI) - 0.67 * t * t + lift
+      const zoff = crest * Math.sin(t * Math.PI * 0.91) + (j * 0.112 - 1.29) * t * t + lift
       return [
         tip[0] + r * t * Math.cos(theta) - w * Math.sin(theta),
         tip[1] + zoff,
@@ -111,7 +96,7 @@ function balconyPalm(a: Front, x: number, id: number) {
       const u = k / 5,
         v = (k + 1) / 5,
         w = 0.09 * (1 - u) + 0.012
-      a.b.quad(at(u, -w), at(u, w), at(v, w * 0.85), at(v, -w * 0.85), col)
+      a.b.quad(at(u, -w), at(u, w), at(v, w * 0.85), at(v, -w * 0.85), col, 30, 1, v - u, 0, u)
       for (const s of [-1, 1]) {
         const width = (0.35 + 0.22 * Math.sin((u + 0.11) * Math.PI)) * (1 - u * 0.6)
         a.b.quad(
@@ -120,6 +105,11 @@ function balconyPalm(a: Front, x: number, id: number) {
           at(Math.min(1.03, v + 0.08), s * width, -width * 0.6),
           at(u + 0.12, s * width * 0.49, -0.08),
           s < 0 ? col : 0x3b5741,
+          30,
+          1,
+          v - u,
+          0,
+          u,
         )
       }
     }
@@ -216,6 +206,7 @@ function ticketRoom(a: Front, x: number, label: Print) {
 }
 function pierDressing(b: Batch, glow: Batch) {
   const a = base(b, -1210, 137, 0, 2.16)
+  gatehouse(b)
   for (const side of [-1, 1]) {
     // Historic lanterns and slatted benches on the existing pier surface.
     for (const x of [-51, -39, 39, 51]) {
@@ -293,26 +284,19 @@ function sagLine(b: Batch, p: Point, q: Point, sag: number, width: number, color
   }
 }
 export function registerCoast(ctx: Pick<Landscape, 'detail'>) {
-  // Use the original 1917 property sequence to keep fittings on the real
-  // foundations even though the remaster sector is constructed lazily.
-  const pick = random(1917)
-  for (let i = 0; i < 15; i++) {
-    const z = -292 + i * 60,
-      main = i % 4 === 0,
-      w = main ? 53 : 34 + pick() * 18
-    pick()
-    pick() // hotel height; back-tower floor count
+  for (const lot of resortLots) {
+    const { id: i, z, width: w } = lot
     ctx.detail({
       id: 'mirage-foyer-' + i,
       x: -1101,
       z,
-      radius: 25,
+      radius: 33,
       minTier: 1,
       reach: 195,
       build(b) {
         const a = base(b, -1100, z, Math.PI / 2)
         portal(a, i)
-        streetBalcony(a, i)
+        balconies(a, lot)
       },
     })
     ctx.detail({
@@ -326,9 +310,22 @@ export function registerCoast(ctx: Pick<Landscape, 'detail'>) {
         const a = base(b, -1100, z, Math.PI / 2)
         balconyPalm(a, w * 0.31 * (i % 2 ? -1 : 1), i)
         bench(a, -w * 0.31 * (i % 2 ? -1 : 1), -6.34)
-        const x = (i % 2 ? -1 : 1) * 7
-        if (i % 3 === 1) a.blade(x, 5.91, -1.86, 1.29, 3.7, Print.Cinema)
-        if (i % 3 === 2) a.blade(x, 5.91, -1.86, 1.29, 3.7, Print.Noodles)
+        if (i % 3 && !lot.main) {
+          const x = (i % 2 ? -1 : 1) * (w * 0.5 - 2.96)
+          a.box(x, 7.18, -1.81, 0.18, 0.19, 1.78, brass, 88)
+          a.blade(x, 6.6, -2.6, 1.29, 3.7, i % 3 === 1 ? Print.Cinema : Print.Noodles)
+        }
+      },
+    })
+    ctx.detail({
+      id: 'mirage-veranda-' + i,
+      x: -1102,
+      z,
+      radius: 24,
+      minTier: 3,
+      reach: 107,
+      build(b) {
+        veranda(base(b, -1100, z, Math.PI / 2), lot)
       },
     })
   }
@@ -336,7 +333,7 @@ export function registerCoast(ctx: Pick<Landscape, 'detail'>) {
     id: 'mirage-pier-promenade',
     x: -1210,
     z: 137,
-    radius: 68,
+    radius: 70,
     minTier: 1,
     reach: 265,
     build: pierDressing,
@@ -362,6 +359,7 @@ export function registerCoast(ctx: Pick<Landscape, 'detail'>) {
     reach: 250,
     build: launches,
   })
+  registerPromenade(ctx)
   registerLittoralStops(ctx)
   registerHarbour(ctx)
   registerCape(ctx)
@@ -423,6 +421,17 @@ function registerCape(ctx: Pick<Landscape, 'detail'>) {
     },
   })
   ctx.detail({
+    id: 'cape-optics',
+    x: -1109,
+    z: 1080,
+    radius: 11,
+    minTier: 2,
+    reach: 308,
+    build(b) {
+      lanternRoom(base(b, -1109, 1080, 0.57))
+    },
+  })
+  ctx.detail({
     id: 'cape-stratified-shore',
     x: -1109,
     z: 1080,
@@ -432,9 +441,10 @@ function registerCape(ctx: Pick<Landscape, 'detail'>) {
     build(b) {
       const a = base(b, -1109, 1080, 0.57),
         gen = random(2418)
+      seawall(a)
       for (let j = 0; j < 22; j++) {
         const t = (j * circle) / 22 + 0.11 * gen(),
-          r = 38 + gen() * 26
+          r = 45 + gen() * 19
         const x = Math.cos(t) * r,
           z = Math.sin(t) * r
         // Embed inclined, weathered clasts in the conical old headland.

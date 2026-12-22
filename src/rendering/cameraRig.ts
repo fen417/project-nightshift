@@ -78,6 +78,46 @@ export class CameraRig {
     this.height = car.y
     this.speedFov = this.forward = this.lean = 0
   }
+  // Compose the final physics pose. Try the kerb-free side first and avoid
+  // putting the camera in another finisher, even on a four-wide drag strip.
+  finish(cam: FreeCamera, cars: Car[], run: Run) {
+    const c = cars[0]
+    const road = run.route
+    const near = road.nearest(c)
+    const sign = near.lane > 0 ? -1 : 1
+    let score = -Infinity
+    for (const [x, z, h] of [
+      [3.87, 4.76, 1.24],
+      [-3.87, 4.76, 1.24],
+      [3.42, -5.08, 1.52],
+      [-3.42, -5.08, 1.52],
+      [1.3, 4.37, 3.35],
+      [1.13, -4.54, 3.42],
+    ]) {
+      const p = offset(c, x * sign, z)
+      const gutter = road.halfWidth - road.nearest(p).d
+      let value = Math.min(gutter, 1.6) + (z > 0 ? 1.4 : 0) - h * 0.55
+      const dx = p.x - c.x,
+        dz = p.z - c.z
+      for (let j = 1; j < cars.length; j++) {
+        const q = cars[j],
+          ox = q.x - c.x,
+          oz = q.z - c.z
+        const t = clamp((ox * dx + oz * dz) / (dx * dx + dz * dz), 0.14, 1)
+        if (h * t < 1.73 && Math.hypot(ox - dx * t, oz - dz * t) < 2.19) value -= 9
+      }
+      if (value <= score) continue
+      score = value
+      cam.position.set(p.x, ground(p.x, p.z) + h, p.z)
+      cam.setTarget(this.aim.set(c.x, c.y + (c.spec.shape === 'suv' ? 0.92 : 0.71), c.z))
+      cam.rotation.z = -Math.sign(x * sign * z) * 0.048
+    }
+    const aspect = innerWidth / innerHeight
+    const range = Vector3.Distance(cam.position, this.aim)
+    const [width, length] = dimensions[c.spec.shape]
+    const span = Math.hypot(width * 2.05, length * 4.76)
+    cam.fov = 2 * Math.atan(Math.max(3.15, (span * 0.89) / Math.min(aspect, 1.93)) / range)
+  }
   replay(cam: FreeCamera, c: Car, run: Run, shot: number) {
     if (shot === 1 || shot >= 4) return
     const route = run.route,

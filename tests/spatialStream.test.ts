@@ -112,5 +112,7 @@ test('presets cap real 3D pixels without upscaling cost or changing the UI viewp
   assert.equal(firstRunTier('Intel(R) UHD Graphics 610', 8192), 0)
   assert.equal(firstRunTier('AMD Radeon Vega 8', 8192), 1)
   assert.equal(firstRunTier('NVIDIA GeForce GTX 1050', 8192), 1)
-  assert.equal(firstRunTier('NVIDIA GeForce RTX 3070', 8192), 2)
+  assert.equal(firstRunTier('NVIDIA GeForce RTX 3070', 8192), 3)
+  assert.equal(firstRunTier('NVIDIA GeForce RTX 3070 Laptop GPU', 8192), 2)
+  assert.equal(firstRunTier('NVIDIA GeForce RTX 2060', 8192), 2)
 })

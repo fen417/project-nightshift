@@ -1,4 +1,5 @@
 import { registerFoundryDetail } from './foundryDetail'
+import { blastTop } from './worksProcess'
 import { pipeBridges } from '../../../shared/shelter'
 import { Batch, type Point } from '../geometry'
 import type { Front } from '../frontage'
@@ -62,6 +63,7 @@ function furnace(ctx: Landscape, p: number) {
   const b = new Batch(),
     glow = new Batch(),
     a = base(b, p, -1319, Math.PI)
+  blastTop(a)
   a.box(0, 21.5, 21, 51, 46, 37, soot, 11)
   a.box(0, 19.2, 1.7, 31, 37, 1, night)
   for (const y of [8.1, 23.47]) {
@@ -84,14 +86,25 @@ function furnace(ctx: Landscape, p: number) {
   for (const x of [-22, -15, 15, 22]) girder(a, x, 47, -2.5, 4.1)
   for (const y of [3.1, 16, 32, 43]) {
     a.box(0, y, -3.42, 55, 0.67, 5.66, steel)
-    for (let i = -26; i <= 26; i += 2) a.box(i, y + 1.12, -6.09, 0.12, 1.58, 0.12, brass)
-    for (const h of [0.84, 1.81]) a.box(0, y + h, -6.09, 54, 0.12, 0.12, brass, h > 1 ? 2 : 0)
+    const opening = y === 3.1 ? 20.64 : y === 16 ? 22.96 : Infinity
+    for (let i = -26; i <= 26; i += 2)
+      if (Math.abs(i - opening) > 1.09) a.box(i, y + 1.12, -6.09, 0.12, 1.58, 0.12, brass)
+    for (const h of [0.84, 1.81]) {
+      const span = (from: number, to: number) =>
+        a.box((from + to) / 2, y + h, -6.09, to - from, 0.12, 0.12, brass, h > 1 ? 2 : 0)
+      if (Number.isFinite(opening)) {
+        span(-27, opening - 1.04)
+        span(opening + 1.04, 27)
+      } else span(-27, 27)
+    }
   }
   plaque(a, 0, 38.73, -3.84, 21.3, 6.09, Print.Mill)
   for (const side of [-1, 1]) {
     cylinder(a, side * 41, 9, side === 1 ? 53 : 64, 12)
     duct(b, a.at(0, 46, 12), a.at(side * 42, 46, 12), 2.39, rust)
   }
+  // Dark graded service apron joins the foundry wall to the verge.
+  a.box(0, -0.68, -11.33, 106, 1.32, 27.47, 0x514a45)
   const pose = { x: p, z: -1295, yaw: Math.PI / 2 }
   ctx.light.spot(pose, 35, 63, hot, 1.81)
   ctx.light.lamps.add({ ...pose, z: -1317 }, a.y + 5.82, 23, 2.45, flame)
@@ -133,6 +146,7 @@ function bridge(ctx: Landscape, s: number) {
   for (const side of [-1, 1]) {
     girder(a, side * 15.75, 12.72, 0, 3.46)
     a.box(side * 15.75, 1.07, 0, 4.3, 2.13, 2.8, steel)
+    a.box(side * 15.75, -0.59, 0, 4.83, 1.41, 3.51, 0x827469)
     for (let j = -2; j <= 2; j++) a.box(side * 15.75 + j * 0.79, 1.11, -1.42, 0.39, 1.19, 0.11, 0xf5a13a, 2)
     duct(
       b,
@@ -143,7 +157,14 @@ function bridge(ctx: Landscape, s: number) {
       12,
     )
     for (let x = -36; x <= 36; x += 6)
-      duct(b, a.at(x, 11 + side, side * 1.95), a.at(x + 0.39, 11 + side, side * 1.95), 1.26, steel)
+      duct(b, a.at(x, 11 + side, side * 1.95), a.at(x + 0.39, 11 + side, side * 1.95), 1.26, steel, 10, 88)
+    for (const end of [-1, 1]) {
+      const x = end * 42.56,
+        z = side * 1.95
+      duct(b, a.at(x, 11 + side, z), a.at(x, -1.13, z), 1.16, rust, 10, 88)
+      duct(b, a.at(x, 4.4, z), a.at(x, 4.94, z), 1.46, rail, 10, 88)
+      a.box(x, 0.23, z, 3.16, 2.59, 3.27, 0x786959)
+    }
     a.box(0, 8.24, side * 2, 38, 0.69, 0.73, steel)
     for (let x = -18; x < 18; x += 4)
       b.beam(a.at(x, 8.4, side * 2), a.at(x + 2.1, 10.08, side * 2), 0.13, brass)
@@ -176,11 +197,17 @@ export function foundry(ctx: Landscape) {
     a.box(9, 11, 29, 140, 29, 42, 0x674942, 11)
     for (let j = -5; j < 6; j++) {
       a.panel(j * 11, 20, 7.72, 9.96, 4.2, 0xc66b36, 20)
-      a.box(j * 11, 14, -41, 0.62, 29, 0.62, steel)
+      for (const side of [-1, 1]) a.box(j * 11, 12, -41 + side * 1.71, 0.42, 27.2, 0.51, steel, 88)
+      for (let k = 0; k < 3; k++) a.box(j * 11, 17.81 + k * 3, -41, 0.46, 0.24, 4.41, rail, 88)
     }
     for (let j = 0; j < 3; j++) {
       duct(b, a.at(-74, 19 + j * 3, -41), a.at(74, 19 + j * 3, -41), 1.1, [rust, soot, copper][j])
-      for (let k = -7; k <= 7; k++) a.box(k * 10, 17 + j * 3, -41, 0.46, 0.59, 3.9, rail)
+      for (const side of [-1, 1]) {
+        const at = side * (67 + j * 3.1)
+        duct(b, a.at(at, 19 + j * 3, -41), a.at(at, 19 + j * 3, 14), 1.11, j === 2 ? copper : rust, 10, 88)
+        duct(b, a.at(at, 19 + j * 3, 14), a.at(at, -1.26, 14), 1.12, rust, 10, 88)
+        duct(b, a.at(at, 19 + j * 3, -34), a.at(at, 19 + j * 3, -33.47), 1.31, rail, 10, 88)
+      }
     }
     ctx.far(b, 'Коксохим · газоочистка', false, 740)
     ctx.far(glow, 'Коксохим · пар', true, 718)

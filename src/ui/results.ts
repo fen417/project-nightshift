@@ -54,7 +54,13 @@ function districtsWon(c: Career, area: number, captured: boolean) {
   })
   return `<svg class="result-map" viewBox="-1360 -1630 3140 3150" stroke-linejoin="round" aria-hidden="true">${tiles.join('')}</svg>`
 }
-export function finishScreen(s: Session, c: Career, prize: ReturnType<Career['complete']>, watch = false) {
+export function finishScreen(
+  s: Session,
+  c: Career,
+  prize: ReturnType<Career['complete']>,
+  watch = false,
+  story = false,
+) {
   const r = s.run!,
     e = r.event,
     id = events.indexOf(e),
@@ -137,8 +143,8 @@ export function finishScreen(s: Session, c: Career, prize: ReturnType<Career['co
     </section>
   </div>
   <div class="actions">
-  <button class="${win ? 'primary' : 'ghost'}" data-act="cruise">В город ${icon('go')}</button>
-  <button class="${win ? 'ghost' : 'primary'}" data-act="retry">Повторить</button>
+  <button class="${story || win ? 'primary' : 'ghost'}" data-act="cruise">${story ? 'Продолжить в городе' : 'В город'} ${icon('go')}</button>
+  <button class="${story || win ? 'ghost' : 'primary'}" data-act="retry">Повторить</button>
   ${watch ? `<button class="ghost" data-act="watch">${icon('play')} Смотреть заезд</button>` : ''}
   <button class="ghost" data-act="career">Карта карьеры</button>
   <button class="ghost" data-act="garage">Гараж</button>

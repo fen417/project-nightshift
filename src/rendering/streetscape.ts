@@ -1,6 +1,10 @@
 import { yardAt, facilityAt, facilityModel, facilities, edge } from '../../shared/curbs'
 import { areaOf, offset, ground, random, roads, type Pose } from '../../shared/roads'
-import { coastUse } from './waterfront'
+import { Parcel } from './scenery/urbanPlan'
+import { siteFence } from './scenery/meridian'
+import { gully } from './scenery/windViaduct'
+import { quayFoundation } from './scenery/coastalPort'
+import { coastKind, coastUse } from './waterfront'
 import { blockUse, feature } from './blocks'
 import type { CityPlot } from './scenery/urbanDetail'
 import { Front, frontage, service } from './frontage'
@@ -20,6 +24,7 @@ export function clearance(p: Pose) {
 }
 
 function freight(a: Front, seed: number) {
+  quayFoundation(a, false)
   const pick = random(seed)
   const paints = [0xb95144, 0x316381, 0xa17134, 0x537b78, 0x616a7a, 0x9b4134]
   const depth = pick() > 0.6 ? 2 : 1
@@ -43,6 +48,7 @@ function freight(a: Front, seed: number) {
 }
 
 function crane(a: Front) {
+  quayFoundation(a, true)
   const orange = 0xde7331
   const pale = 0xe3af60
   for (const x of [-7.8, 7.8]) {
@@ -90,6 +96,72 @@ function grove(a: Front, seed: number, rock: boolean) {
   }
   a.box(0, -0.54, -9, 25, 1.51, 2.55, 0x424b5a, 14)
 }
+
+// Determine eligibility before emitting any batch. Adjacent blocks may be built
+// independently or in reverse order, so their final footprint must already be fixed.
+function proposal(ri: number, i: number, side: number, q: Pose) {
+  const road = roads[ri],
+    area = areaOf(ri, i)
+  if (ri >= 14) return
+  if (ri === 0 && i >= 1632 && i <= 1800) return
+  if ((ri === 5 && i >= 538 && side < 0) || (ri === 0 && i >= 214 && i < 314 && side < 0)) return
+  if (roads.some((r) => r !== road && r.nearest(q).d < 31)) return
+  // A bent inside shoulder can intersect a footprint even if its centre is clear.
+  if ([-11, 0, 11].some((x) => clearance(offset(q, x, -13.7)) < 1.4)) return
+  const index = i / 12 + Number(side > 0)
+  let seed = Math.imul(137 * ri + index + 3, 0x45d9f3b)
+  seed = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b)
+  const pick = random(seed)
+  const residential = ri === 5 || ri === 9 || ri === 13 || ri === 10
+  const height =
+    ri === 6 || ri === 11
+      ? 10 + pick() * 7
+      : residential
+        ? 13 + pick() * 19
+        : area === 0
+          ? 35 + pick() * 77
+          : 12 + pick() * 23
+  const w = 19 + pick() * 3.6
+  const coastal = coastKind(ri, i, side, seed)
+  const kind = coastal ?? blockUse(ri, i, side, area)
+  const urban = area < 2 && !coastal
+  const width = urban ? w + (kind === 'loft' || kind === 'arcade' ? 2.22 : 1.05) : 20.6
+  const parcel =
+    urban || coastal === 'terrace' || coastal === 'palmhouse'
+      ? new Parcel(offset(q, 0, -12.31), width, urban ? 24.72 : 20.35)
+      : undefined
+  return { seed, index, w, height, parcel }
+}
+const key = (ri: number, i: number, side: number) => ri * 100000 + i * 2 + Number(side > 0)
+function planLots() {
+  const lots = new Map<number, NonNullable<ReturnType<typeof proposal>>>()
+  const reserved: Parcel[] = []
+  for (let ri = 0; ri < 14; ri++) {
+    const road = roads[ri]
+    for (let i = 0; i < road.length; i += 24)
+      for (const side of [-1, 1]) {
+        const q = road.at(i, side * (road.halfWidth + 18.5))
+        q.yaw += (side * Math.PI) / 2
+        const yard = yardAt(ri, i, side, 0.1)
+        if (yard) {
+          reserved.push(new Parcel({ ...yard.point, yaw: q.yaw }, 22.2, 11.5, true))
+          continue
+        }
+        if (facilityAt(ri, i, side, 0.1)) {
+          reserved.push(new Parcel(offset(facilityModel(ri, i, side), 0, -10.94), 23.25, 23.5, true))
+          continue
+        }
+        const record = proposal(ri, i, side, q)
+        if (!record) continue
+        lots.set(key(ri, i, side), record)
+        if (record.parcel) reserved.push(record.parcel)
+      }
+  }
+  for (let i = 0; i < reserved.length; i++) for (let j = 0; j < i; j++) reserved[i].fit(reserved[j])
+  return { lots, reserved }
+}
+let plan: ReturnType<typeof planLots> | undefined
+const layout = () => (plan ??= planLots())
 
 // All roadside content is laid out once from the shared road graph. A block can
 // always be rebuilt alone: its random sequence does not depend on previous ones.
@@ -145,21 +217,19 @@ export function lot(b: Batch, ri: number, i: number, side: number, onUrbanLot?: 
     service(b, model, facilities.indexOf(stop))
     return 'venue'
   }
-  if (ri >= 14) return
-  if (ri === 0 && i >= 1632 && i <= 1800) return
-  if ((ri === 5 && i >= 538 && side < 0) || (ri === 0 && i >= 214 && i < 314 && side < 0)) return
-  if (roads.some((r) => r !== road && r.nearest(q).d < 31)) return
-  // A bent inside shoulder can intersect a footprint even if its centre is clear.
-  if ([-11, 0, 11].some((x) => clearance(offset(q, x, -13.7)) < 1.4)) return
-  const index = i / 12 + Number(side > 0)
-  let seed = Math.imul(137 * ri + index + 3, 0x45d9f3b)
-  seed = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b)
+  const record = layout().lots.get(key(ri, i, side))
+  if (!record) return
+  const { index, seed, parcel } = record
+  const first = b.pos.length
   const pick = random(seed)
   const a = new Front(b, q)
   const use = blockUse(ri, i, side, area)
   const edgePlot = () => new Front(b, offset(q, 0, -12.31))
   const coastal = coastUse(edgePlot(), ri, i, side, seed)
-  if (coastal) return coastal
+  if (coastal) {
+    parcel?.conform(b, first)
+    return coastal
+  }
   if (area === 2) {
     // Keep the sight lines from the two hairpins to the relay and dome open.
     if (ri === 3 && ((side < 0 && i >= 576 && i <= 672) || (side > 0 && i >= 480 && i <= 552))) {
@@ -195,22 +265,22 @@ export function lot(b: Batch, ri: number, i: number, side: number, onUrbanLot?: 
     freight(a, seed)
     return 'port'
   }
-  const residential = ri === 5 || ri === 9 || ri === 13 || ri === 10
-  const height =
-    ri === 6 || ri === 11
-      ? 10 + pick() * 7
-      : residential
-        ? 13 + pick() * 19
-        : area === 0
-          ? 35 + pick() * 77
-          : 12 + pick() * 23
-  const w = 19 + pick() * 3.6
-  onUrbanLot?.({ p: offset(q, 0, -12.31), width: w, height, kind: use ?? 'frontage', road: ri, station: i, side })
-  if (use && use !== 'bazaar') {
-    feature(edgePlot(), w, height, use, ri, i, side)
-    return use
-  }
-  frontage(b, q, w, height, 24, ri, area, seed + 51, index)
+  const { height, w } = record
+  const works = ri === 2 && i === 336 && side === 1
+  onUrbanLot?.({
+    p: offset(q, 0, -12.31),
+    width: w,
+    height,
+    kind: works ? 'worksite' : (use ?? 'frontage'),
+    road: ri,
+    station: i,
+    side,
+    parcel,
+  })
+  if (works) siteFence(edgePlot())
+  else if (use && use !== 'bazaar') feature(edgePlot(), w, height, use, ri, i, side)
+  else frontage(b, q, w, height, 24, ri, area, seed + 51, index)
+  parcel?.conform(b, first)
   return use ?? 'frontage'
 }
 
@@ -218,7 +288,14 @@ export function lot(b: Batch, ri: number, i: number, side: number, onUrbanLot?: 
 // the waterfront. The horizon is present even with the smallest street radius.
 export function backdrop(b: Batch) {
   const pick = random(603)
-  for (let i = 0; i < 455; i++) {
+  const occupied = layout().reserved.slice()
+  const space = (p: Pose, w: number, d: number) => {
+    const site = new Parcel(offset(p, 0, -d * 0.5), w, d)
+    if (occupied.some((other) => other.overlap(site) > -0.5)) return false
+    occupied.push(site)
+    return true
+  }
+  for (let i = 0; i < 760; i++) {
     const p = { x: pick() * 960 - 285, z: pick() * 950 - 519, yaw: 0 }
     if (p.x > -93 && p.x < 42 && p.z > 186 && p.z < 337) continue
     if (p.x > 540 || p.z < -390 || (p.z < -228 && p.x > 82 && p.x < 216) || clearance(p) < 42) continue
@@ -226,10 +303,26 @@ export function backdrop(b: Batch) {
     const w = 15 + pick() * 22,
       d = 17 + pick() * 18,
       h = 12 + pick() * (tall ? 105 : 29)
+    const mast = tall && pick() > 0.68
+    if (!space(p, w, d)) continue
     const a = new Front(b, p)
-    a.box(0, h * 0.5 - 4, 0, w, h + 8, d, 0x20314a, 1)
-    a.box(0, h + 0.75, 0, w * 0.73, 1.72, d * 0.81, dark)
-    if (tall && pick() > 0.68) {
+    const step = tall && i % 3 ? Math.floor((h * 0.22) / 3.4) * 3.4 : 0
+    a.box(
+      0,
+      (h - step) * 0.5 - 4,
+      0,
+      w,
+      h - step + 8,
+      d,
+      [0x20314a, 0x594641, 0x413846, 0x2c3c42][i % 4],
+      i % 3 === 1 ? 22 : 1,
+    )
+    if (step) {
+      a.box(0, h - step * 0.5, 0, w * 0.78, step + 0.1, d * 0.82, 0x45616b, 1)
+      a.box(0, h - step - 0.43, 0, w + 0.16, 0.24, d + 0.16, i % 2 ? 0xcd8c55 : 0x4f9aaf, 2)
+    }
+    a.box(0, h + 0.75, 0, w * 0.63, 1.72, d * 0.71, dark)
+    if (mast) {
       a.box(0, h + 4, 0, 0.34, 8, 0.34, 0x355074)
       a.box(0, h + 8, 0, 0.68, 0.69, 0.68, 0xff313b, 2)
     }
@@ -240,6 +333,7 @@ export function backdrop(b: Batch) {
     const a = new Front(b, p)
     const h = 11 + pick() * (p.z > 380 ? 25 : 46)
     const w = 17 + pick() * 17
+    if (!space(p, w + 0.4, w + 0.4)) continue
     a.box(0, h * 0.5 - 2, 0, w, h + 4, w, j % 2 ? 0x573d46 : 0x534342, j % 3 ? 13 : 1)
     a.box(0, h + 0.7, 0, w * 0.86, 1.6, w * 0.75, dark)
     if (j % 4 === 1) a.box(0, h - 0.69, 0, w + 0.31, 0.25, w + 0.31, 0xff895b, 2)
@@ -247,12 +341,15 @@ export function backdrop(b: Batch) {
   for (let row = 0; row < 3; row++) {
     const outer = 2180 + row * 128
     const spot = (i: number, h: number, r: number) => pt({ x: 225, z: 0, yaw: (i * Math.PI) / 64 }, h, 0, r)
-    let height = 50
+    // Reuse the first peak at the seam. Interleaved ridges share an overlapping
+    // foot, so the sky cannot shine through from the high pass or in photo mode.
+    const seam = 50 + row * 43
+    let height = seam
     for (let i = -64; i < 64; i++) {
-      const h = 47 + pick() * 74 + Math.max(0, Math.sin(i * 0.085)) * 124 + row * 43
+      const h = i === 63 ? seam : 47 + pick() * 74 + Math.max(0, Math.sin(i * 0.085)) * 124 + row * 43
       b.quad(
-        spot(i, -60, outer),
-        spot(i + 1, -60, outer),
+        spot(i, -96, outer - 145),
+        spot(i + 1, -96, outer - 145),
         spot(i + 1, h, outer + 37),
         spot(i, height, outer + 37),
         0x2e4157,
@@ -284,7 +381,7 @@ export function terrainPoint(x: number, z: number) {
       ) / 25,
     ),
   )
-  let base = ground(x, z) - 0.66 - 14 * cut
+  let base = ground(x, z) - 0.66 - 14 * cut - gully(x, z)
   for (const pad of pads)
     if ((x - pad.x) ** 2 + (z - pad.z) ** 2 < 30 ** 2) base = Math.min(base, pad.y - 0.5)
   return base

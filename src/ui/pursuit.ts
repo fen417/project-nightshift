@@ -142,13 +142,13 @@ export function updatePolice(s: Pursuit) {
         : s.level === 5
           ? 1
           : (s.heat % 100) / 100
-  const remain = Math.ceil((s.searchTime - s.searching) / (s.hiding ? 5 : 1))
+  const remain = s.remaining
   const task = caught
     ? 'Вырвись из окружения'
     : search
       ? (s.hiding ? 'Оставайся здесь' : 'Не попадайся на глаза') + ' · ' + remain + ' с'
       : s.unseen > 0
-        ? 'Вне поля зрения'
+        ? 'Вне поля зрения · ' + remain + ' с'
         : divisions[s.level - 1].name + ' · оторвись от хвоста'
   set('police-task', task)
   find('pursuit-fill').style.transform = 'scaleX(' + clamp(progress) + ')'

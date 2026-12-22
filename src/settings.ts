@@ -167,7 +167,7 @@ export function restoreSettings(data: Settings) {
   // Legacy 0.18 profiles with disabled effects retain their actual appearance and become editable.
   if (
     !s.customActive &&
-    ((s.quality >= 2 && (!s.contactShade || !s.carShadows)) || (s.quality === 3 && !s.wetReflection))
+    ((s.quality >= 2 && (!s.contactShade || !s.wetReflection)) || (s.quality >= 1 && !s.carShadows))
   ) {
     s.customRecipe = namedGraphics(s.quality)
     s.customRecipe.ao &&= s.contactShade

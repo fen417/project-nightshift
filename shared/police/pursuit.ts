@@ -62,6 +62,7 @@ const home = [
   { ri: 17, s: 1800, dir: -1 },
 ]
 const shotLength = 0.87
+const escapeScale = 3
 export class Pursuit {
   readonly units: Unit[]
   readonly objects = streetItems()
@@ -84,6 +85,7 @@ export class Pursuit {
   nearest?: Unit
   nearestDistance = Infinity
   lastSeen: Pose
+  private sweep?: Pose
   notice = ''
   transmission = ''
   readonly signals: Dispatch[] = []
@@ -128,10 +130,23 @@ export class Pursuit {
     return this.cut ? clamp((this.now - this.cut.at) / shotLength) : 0
   }
   get searchTime() {
-    return 9 + this.level * 2
+    return escapeScale * (9 + this.level * 2)
   }
   get loseTime() {
-    return 2.6 + this.level * 0.46
+    return escapeScale * (2.6 + this.level * 0.46 + (this.reported ? 2 : 0))
+  }
+  get searchRate() {
+    return this.hiding ? 5 : 1
+  }
+  get remaining() {
+    return Math.max(
+      0,
+      Math.ceil(
+        this.phase === 'search'
+          ? (this.searchTime - this.searching) / this.searchRate
+          : this.loseTime - this.unseen,
+      ),
+    )
   }
   get unitCount() {
     return this.units.filter((u) => u.duty === 'chase' || u.duty === 'block').length
@@ -218,7 +233,22 @@ export class Pursuit {
     this.say(reason, 3.4)
   }
   private remember() {
-    this.lastSeen = { x: this.player.x, z: this.player.z, yaw: this.player.yaw }
+    this.sweep = undefined
+    const p = this.lastSeen
+    p.x = this.player.x
+    p.z = this.player.z
+    p.yaw = this.player.yaw
+  }
+  // Once sight is broken the lead unit checks the last known direction of
+  // travel. A turn behind cover still works. No target follows a hidden car.
+  private extrapolate() {
+    if (Math.abs(this.activeSpeed) < 6) return
+    const { ri, s } = closest(this.lastSeen)
+    const road = roads[ri]
+    const dir = Math.sign(this.activeSpeed * Math.cos(this.lastSeen.yaw - road.at(s).yaw))
+    const along = s + dir * clamp(Math.abs(this.activeSpeed) * 3.2, 24, 135)
+    this.sweep = road.at(road.loop ? mod(along, road.length) : clamp(along, 3, road.length - 3))
+    if (dir < 0) this.sweep.yaw = angle(this.sweep.yaw + Math.PI)
   }
   private close(busted: boolean) {
     const level = this.level,
@@ -585,9 +615,10 @@ export class Pursuit {
       if (before < this.level) this.escalate()
     } else {
       this.sight = undefined
+      if (this.unseen === 0) this.extrapolate()
       this.unseen += step
       this.activeSpeed = 0
-      if (this.phase === 'pursuit' && this.unseen >= this.loseTime + (this.reported ? 2 : 0)) {
+      if (this.phase === 'pursuit' && this.unseen >= this.loseTime) {
         this.phase = 'search'
         this.emit('search')
         this.say('Оторвался · спрячься под зелёной крышей')
@@ -605,7 +636,7 @@ export class Pursuit {
       return
     }
     if (this.phase === 'search') {
-      this.searching += step * (this.hiding ? 5 : 1)
+      this.searching += step * this.searchRate
       if (this.searching >= this.searchTime) this.close(false)
     } else if (this.observed || this.reported || this.unseen < 0.32) {
       if (this.now >= this.dispatchAt && this.now >= this.standByUntil) this.reinforce()
@@ -637,7 +668,7 @@ export class Pursuit {
         }
         c.before(u.steer(this.now, dest, 10, this.moving, 0), wet)
       } else {
-        const target = this.sight ? this.player : this.lastSeen
+        const target = this.sight ? this.player : role % 2 === 0 && this.sweep ? this.sweep : this.lastSeen
         c.before(u.steer(this.now, target, this.activeSpeed, this.moving, role++), wet)
       }
     }

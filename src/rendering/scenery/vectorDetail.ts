@@ -1,3 +1,5 @@
+import { parkedHeight } from './vectorFlight'
+import { apronHeight as apron, concourse, serviceEngine } from './vectorConcourse'
 import { registerApproachPockets } from './airIndustryApproach'
 import type { Front } from '../frontage'
 import type { Batch } from '../geometry'
@@ -5,9 +7,10 @@ import { base, circle, duct, night, rail, steel, type Landscape } from './kit'
 
 // The apron, road and aircraft positions are canonical. These are visual-only
 // detail recipes, built on demand. An empty apron on Low stays empty.
-const apron = 24.39
 const warm = 0xffcd88,
   white = 0xc4cbd0,
+  indigo = 0x343565,
+  amber = 0xc59953,
   coolGlass = 0x306074
 function wheel(a: Front, x: number, y: number, z: number, r: number) {
   duct(a.b, a.at(x - 0.13, y, z), a.at(x + 0.13, y, z), r, night, 8)
@@ -49,25 +52,32 @@ function tractor(a: Front) {
   a.box(0, 2.85, 0, 0.27, 0.28, 0.28, 0xff870e, 18)
 }
 function gate(b: Batch, z: number, number: number) {
-  const a = base(b, 1658, z, Math.PI / 2, apron)
-  // The existing A-series bridge on the concourse points west.
-  // An offset luffing end section folds onto the front port door.
-  a.box(-4.35, 5.96, -23.15, 4.55, 0.34, 5.14, steel)
-  a.box(-4.35, 8.09, -23.15, 4.62, 0.25, 5.14, white)
-  for (const s of [-1, 1]) {
-    a.box(-4.35 + s * 2.21, 7.03, -23.15, 0.1, 1.82, 5.12, coolGlass, 20)
-    for (let n = 0; n < 4; n++) {
-      const zz = -20.7 - n * 1.46
-      a.box(-4.35 + s * 2.33, 7.04, zz, 0.1, 2.18, 0.11, rail)
-      if (n < 3)
-        b.beam(a.at(-4.35 + s * 2.33, 6.01, zz), a.at(-4.35 + s * 2.33, 8.02, zz - 1.46), 0.072, white)
+  // A rotated end cabin lines up with the actual port-side door at x=1630.48.
+  // The glazed elbow crosses the final 6 m and the concertina seals towards -Z.
+  const bridge = base(b, 1630.48, z, 0, apron)
+  bridge.box(3.17, 3.58, 6, 9.55, 0.28, 3.54, steel, 88)
+  bridge.box(3.17, 6.36, 6, 9.62, 0.25, 3.61, white)
+  for (const side of [-1, 1]) {
+    const q = 6 + side * 1.68
+    bridge.box(2.74, 4.99, q, 8.38, 2.57, 0.13, coolGlass, 20)
+    for (let k = 0; k < 5; k++) {
+      const x = -1.44 + k * 2.04
+      bridge.box(x, 5, q + side * 0.14, 0.14, 2.61, 0.16, rail, 88)
+      if (k < 4)
+        b.beam(bridge.at(x, 3.64, q + side * 0.14), bridge.at(x + 2.04, 6.27, q + side * 0.14), 0.066, white)
     }
+    bridge.box(side * 1.22, 4.9, 3.14, 0.14, 2.74, 2.33, steel)
+    for (let k = 0; k < 6; k++)
+      bridge.box(side * 1.32, 4.93, 2.1 + k * 0.38, 0.17, 2.77, 0.15, k % 2 ? rail : night)
   }
-  for (let n = 0; n < 5; n++) {
-    const zz = -25.89 - n * 0.31
-    a.box(-4.35, 8.02, zz, 4.62, 0.22, 0.18, n % 2 ? rail : steel)
-    for (const s of [-1, 1]) a.box(-4.35 + s * 2.18, 6.96, zz, 0.19, 2.13, 0.18, n % 2 ? rail : steel)
-  }
+  bridge.box(0, 6.32, 3.1, 2.81, 0.22, 2.34, rail)
+  bridge.box(0, 3.58, 3.1, 2.81, 0.24, 2.34, night)
+  bridge.box(-1.56, 5, 6, 0.24, 2.66, 3.38, indigo, 11)
+  bridge.box(0, 2.1, 6, 0.68, 3.15, 0.68, rail, 88)
+  bridge.box(0, 0.64, 6, 1.04, 0.64, 2.6, amber)
+  for (const end of [-1, 1]) wheel(bridge, 0, 0.55, 6 + end * 0.95, 0.55)
+  for (let k = 0; k <= number; k++)
+    bridge.box(-1.72, 5, 6 + (k - number / 2) * 0.54, 0.12, 1.41, 0.24, warm, 2)
   // Docked dollies stand outside both the wing envelope and the driving lane.
   const apronCrew = base(b, 1590, z + 19, number % 2 ? 0.07 : -0.12, apron)
   tractor(apronCrew)
@@ -75,7 +85,7 @@ function gate(b: Batch, z: number, number: number) {
   cart(apronCrew, -7.89, 0x8e9083)
 }
 function jetDetails(b: Batch, z: number) {
-  const a = base(b, 1618, z, Math.PI * 0.49, apron + 4.16)
+  const a = base(b, 1618, z, Math.PI / 2, apron + parkedHeight)
   for (const s of [-1, 1]) {
     // Swept flap join, three separated track fairings and cockpit eyebrow.
     for (let i = 0; i < 3; i++) {
@@ -106,12 +116,24 @@ function jetDetails(b: Batch, z: number) {
       )
     }
     duct(b, a.at(s * 6, -1.62, 4), a.at(s * 6, -1.62, 4.37), 0.24, rail, 8)
-    for (const zz of [-3.36, 12.37]) {
-      const xx = zz > 0 ? 0.31 : 3
-      b.beam(a.at(s * xx, -1.42, zz + 1.04), a.at(s * xx, -3.3, zz), 0.085, rail)
+    // Escape hatches, pilot side window gaskets and exterior pitot heads.
+    for (const exit of [-8.48, 12.48]) {
+      for (const edge of [-1, 1]) {
+        a.box(2.074 * s, 0.2, exit + 0.53 * edge, 0.054, 1.79, 0.079, rail, 88)
+        a.box(2.074 * s, 0.2 + edge * 0.87, exit, 0.054, 0.07, 1.03, rail, 88)
+      }
+      a.box(s * 2.08, -0.02, exit - 0.13, 0.045, 0.083, 0.27, 0xf4b163)
     }
-    a.box(1.98 * s, 0.1, 12.48, 0.071, 1.55, 0.72, 0x74838a)
-    a.box(2.03 * s, 0.52, 12.48, 0.043, 0.36, 0.3, 0x34434d, 20)
+    b.beam(a.at(s * 1.87, 0.11, 14.34), a.at(s * 1.66, 0.03, 16.85), 0.046, rail, 88)
+    b.beam(a.at(s * 1.78, 0.08, 15.49), a.at(s * 1.58, 1.13, 15.35), 0.051, rail, 88)
+    b.beam(a.at(s * 1.39, -0.46, 17.3), a.at(s * 1.42, -0.58, 18.44), 0.06, rail, 88)
+    // Intake rim seam and cone cap.
+    for (let j = 0; j < 8; j++) {
+      const v = (k: number) =>
+        a.at(s * 6 + 0.24 * Math.cos((k * circle) / 8), -1.62 + 0.24 * Math.sin((k * circle) / 8), 4.37)
+      const tip = a.at(s * 6, -1.62, 4.47)
+      b.quad(v(j), v(j + 1), tip, tip, 0xb0b7bd, 88)
+    }
   }
 }
 function lounge(b: Batch, j: number) {
@@ -141,6 +163,7 @@ function lounge(b: Batch, j: number) {
 function hangar(b: Batch) {
   const a = base(b, 1668, -333, Math.PI / 2, apron),
     w = 23
+  serviceEngine(a)
   // Back, side walls and folded roof form a true open maintenance bay.
   a.box(0, 8.01, 25, 46, 16.3, 0.78, 0x6c777c, 11)
   a.box(0, 0.09, 12, 46, 0.22, 26.12, 0x5b6061)
@@ -245,6 +268,7 @@ function controlBay(b: Batch) {
   b.box(mast, 0.18, 3.73, 0.18, rail)
 }
 export function registerVectorDetail(ctx: Pick<Landscape, 'detail'>) {
+  concourse(ctx)
   registerApproachPockets(ctx, 'vector')
   ctx.detail({
     id: 'vector-service-parking',

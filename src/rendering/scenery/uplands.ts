@@ -2,22 +2,13 @@ import { type Pose, ground, angle, areaOf, crossing, offset, random, roads } fro
 import { facilityAt, yardAt } from '../../../shared/curbs'
 import { Batch, type Point } from '../geometry'
 import { Front } from '../frontage'
-import { clearance, terrainPoint } from '../streetscape'
+import { clearance } from '../streetscape'
+import { ridgeSilhouettes, terrainBed as bed } from './taigaTerrain'
+import { roadsideGroundCover } from './taigaVerge'
+import { hillDeck, timberShell, timberJoinery } from './taigaLodge'
 import { circle, duct, type Landscape } from './kit'
 
-// The rendered ground uses a regular 16 m mesh with the SW–NE diagonal.
-// Sample the exact triangles, not the analytical field (or the vehicle road surface).
-function bed(x: number, z: number) {
-  const i = Math.floor(x / 16) * 16,
-    j = Math.floor(z / 16) * 16
-  const u = (x - i) / 16,
-    v = (z - j) / 16
-  const a = terrainPoint(i, j),
-    c = terrainPoint(i + 16, j + 16)
-  return u > v
-    ? a * (1 - u) + terrainPoint(i + 16, j) * (u - v) + c * v
-    : a * (1 - v) + terrainPoint(i, j + 16) * (v - u) + c * u
-}
+export { bed as terrainBed }
 
 type SiteKind = 'wood' | 'cut' | 'cabin' | 'lookout' | 'quarry' | 'yard' | 'drain'
 interface Site {
@@ -123,6 +114,21 @@ export function uplandSites(): Site[] {
     add(21, s, side, k, s * 13)
   for (const s of [225, 387, 856, 991]) if (areaOf(3, s) === 2) add(3, s, -1, 'wood', s * 3)
   return out
+}
+// Called only during the fixed shoulder bake. The same keep-outs protect all
+// detail tiers from trees through the dome walls, rockfall net and roof eaves.
+let exclusions: number[][] | undefined
+export function pineAllowed(p: Pose) {
+  if (!exclusions) {
+    exclusions = campus.slice()
+    for (const site of uplandSites()) {
+      if (site.kind === 'wood' || site.ri === 21) continue
+      const r = site.kind === 'drain' ? 4.15 : site.kind === 'cut' ? 20 : site.kind === 'lookout' ? 9 : 13
+      exclusions.push([site.p.x, site.p.z, r])
+    }
+  }
+  for (const [x, z, r] of exclusions) if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) return false
+  return true
 }
 const pine = [0x263b38, 0x364d42, 0x405648, 0x344940],
   birch = [0x465844, 0x53694d, 0x3b5345, 0x627254]
@@ -369,6 +375,7 @@ function lodge(b: Batch, s: Site, detail: boolean) {
       ),
     ) + 0.22
   if (!detail) {
+    timberShell(a, top, s.seed === 315)
     a.box(0, (low + top) / 2 - 0.12, 0, w * 2 + 0.24, top - low + 0.24, d * 2 + 0.24, 0x626562, 14)
     a.box(0, top + 1.7, 0, w * 2, 3.4, d * 2, timber, 12)
     for (const side of [-1, 1]) {
@@ -384,7 +391,15 @@ function lodge(b: Batch, s: Site, detail: boolean) {
         8,
         5.2,
       )
-      for (const z of [-d, d]) tr(b, p(side * w, 3.38, z), p(0, 5.43, z), p(0, 3.38, z), 0x6e6250, 12)
+      for (const z of [-d, d])
+        b.quad(
+          p(side * w, 3.38, z),
+          p(side * w, 5.69 - (2.3 * w) / (w + 0.58), z),
+          p(0, 5.69, z),
+          p(0, 3.38, z),
+          0x6e6250,
+          12,
+        )
     }
     return
   }
@@ -395,8 +410,6 @@ function lodge(b: Batch, s: Site, detail: boolean) {
     duct(b, a.at(x, top + 3.34, d + 0.39), a.at(x, top + 0.09, d + 0.39), 0.075, zinc, 6)
   }
   for (const x of [-2.65, -0.63]) {
-    a.box(x, top + 1.92, -d - 0.07, 1.73, 1.45, 0.15, 0x283936)
-    a.panel(x, top + 1.9, -d - 0.16, 1.42, 1.18, 0xab8b50, 20)
     a.box(x, top + 1.9, -d - 0.2, 0.086, 1.24, 0.08, timber)
     a.box(x, top + 1.86, -d - 0.21, 1.51, 0.071, 0.08, timber)
   }
@@ -404,6 +417,7 @@ function lodge(b: Batch, s: Site, detail: boolean) {
   a.box(2.84, top + 1.12, -d - 0.23, 0.12, 0.08, 0.14, zinc)
   a.box(-2.95, top + 4.75, 1.85, 0.62, 2.31, 0.64, 0x676258, 11)
   a.box(-2.95, top + 5.96, 1.85, 0.81, 0.15, 0.81, zinc)
+  timberJoinery(a, top, s.seed === 315)
 }
 function lookout(b: Batch, s: Site) {
   const a = base(b, s.p),
@@ -417,6 +431,7 @@ function lookout(b: Batch, s: Site) {
         ),
       ) + 0.2
   a.box(0, top - 0.11, 0, 11, 0.22, 4.06, 0x67625a, 12)
+  hillDeck(a, top, s.ri === 19)
   for (const x of [-4.92, -2.48, 0, 2.48, 4.92]) {
     const q = offset(s.p, x, 1.86),
       lo = bed(q.x, q.z) - a.y - 0.22
@@ -539,6 +554,8 @@ function loader(b: Batch, s: Site) {
   )
 }
 export function uplands(ctx: Pick<Landscape, 'detail' | 'far'>) {
+  ridgeSilhouettes(ctx)
+  roadsideGroundCover(ctx, pineAllowed)
   for (const s of uplandSites()) {
     const register = (suffix: string, minTier: 1 | 2 | 3, reach: number, build: (b: Batch) => void) =>
       ctx.detail({

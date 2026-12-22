@@ -2,11 +2,29 @@ import { roads, type Pose } from '../../../shared/roads'
 import { Front } from '../frontage'
 import type { Batch, Point } from '../geometry'
 import { base, bulb, circle, duct, lathe, rail, steel, type Landscape } from './kit'
+import { gantryEquipment, lifeboats, liftTruck } from './coastalLogistics'
 
 const oxide = 0xb06543,
   ivory = 0xd5c9ac,
   amber = 0xffba73,
   basalt = 0x373f48
+
+// A 66 cm drop to the terrain becomes a full quay wall at the basin cut.
+// Root this slab down past the lowest possible water plane. The footprint
+// stays inside the stock plot, including its road-facing loading strip.
+export function quayFoundation(a: Front, crane: boolean) {
+  const half = crane ? 9.88 : 10.28
+  const rear = crane ? 9.28 : 0.36
+  const mouth = crane ? -6.8 : -10.94
+  const rim = (j: number, y: number) => a.at(j === 0 || j === 3 ? -half : half, y, j < 2 ? mouth : rear)
+  const edge = (j: number, y: number) => rim(j % 4, y)
+  const floor = crane ? 0 : 0.052
+  a.b.quad(rim(0, floor), rim(1, floor), rim(2, floor), rim(3, floor), 0x685f56, 10, 2 * half, rear - mouth)
+  for (let j = 0; j < 4; j++) {
+    const span = j % 2 ? rear - mouth : 2 * half
+    a.b.quad(edge(j, -16), edge(j + 1, -16), edge(j + 1, floor), edge(j, floor), 0x606468, 23, span, 16)
+  }
+}
 function warp(b: Batch, p: Point, q: Point, sag: number, r: number) {
   let v = p
   for (let j = 1; j <= 6; j++) {
@@ -135,15 +153,17 @@ function deckhouse(b: Batch) {
 }
 function capstan(b: Batch) {
   const a = base(b, 247, -581, Math.PI, -3.4)
+  lifeboats(a)
   for (const [x, z, y] of [
     [-73, 0, 10.53],
     [-65, 3.3, 10.18],
     [43.1, -4.1, 9.25],
   ]) {
-    a.box(x, y + 0.13, z, 3.2, 0.42, 2.7, basalt)
-    lathe(a, x, z, y + 0.28, y + 0.62, 1.12, 1.15, 0x996c4d, 0, 12)
-    lathe(a, x, z, y + 0.62, y + 1.63, 0.74, 0.67, 0x8c7967, 0, 12)
-    lathe(a, x, z, y + 1.63, y + 1.82, 0.98, 0.99, 0xbd9368, 0, 12)
+    a.box(x, y - 0.122, z, 3.2, 0.923, 2.7, basalt, 88)
+    lathe(a, x, z, y + 0.28, y + 0.62, 1.12, 1.15, 0x996c4d, 88, 12)
+    lathe(a, x, z, y + 0.62, y + 1.63, 0.74, 0.67, 0x8c7967, 88, 12)
+    lathe(a, x, z, y + 1.63, y + 1.82, 0.98, 0.99, 0xbd9368, 88, 12)
+    lathe(a, x, z, y + 1.82, y + 1.86, 0.99, 0.001, 0xa67448, 88, 12)
   }
   for (const x of [53, 60])
     for (const s of [-1, 1]) {
@@ -240,7 +260,10 @@ export function registerQuayLot(
       minTier: 2,
       reach: 225,
       build(b, g) {
-        craneWorks(new Front(b, p), g)
+        const plot = new Front(b, p)
+        craneWorks(plot, g)
+        const serial = i / 48 + ri + side
+        gantryEquipment(plot, serial % 3 !== 0, serial)
       },
     })
   else
@@ -252,7 +275,10 @@ export function registerQuayLot(
       minTier: 3,
       reach: 100,
       build(b) {
-        handling(new Front(b, p), i)
+        const plot = new Front(b, p)
+        handling(plot, i)
+        const serial = i / 24 + ri + side
+        if (serial % 4 === 1) liftTruck(plot, serial % 8 === 1)
       },
     })
 }

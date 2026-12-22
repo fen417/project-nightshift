@@ -22,6 +22,7 @@ attribute vec2 uv;
 uniform mat4 viewProjection;
 uniform vec3 eye;
 uniform vec4 flow,viewport,driver;
+uniform vec4 climate;
 varying vec2 U;
 varying vec3 light;
 ` +
@@ -29,9 +30,14 @@ varying vec3 light;
   lightLibrary +
   `
 void main(){
- vec3 extent=vec3(38.,19.,38.);
  float seed=fract(position.z*572.58+position.y*742.43);
- vec3 wind=vec3(1.46+seed*.83,-9.3-seed*4.7,-.76);
+ float rank=fract(position.x*391.9+position.z*23.07);
+ // A second, deeper shell catches the lamps ahead of the driver. The inner
+ // distribution keeps its density and phase across preset and rain changes.
+ float farBand=step(.795,fract(position.y*541.41+position.x*89.2))*step(1.5,climate.y);
+ float reach=mix(19.,32.,farBand);
+ vec3 extent=vec3(2.,1.,2.)*reach;
+ vec3 wind=vec3(1.46+seed*.83,-7.8-seed*5.6,-.76);
  // Integrated gust displacement and its velocity. Multiplying a changing gust by
  // absolute time creates huge speed spikes late in a race/replay.
  float gustPhase=.43*flow.x+.71*sin(flow.x*.09)+position.x*.43;
@@ -44,38 +50,61 @@ void main(){
  vec2 relative=p.xz-driver.xy;
  float along=dot(driver.zw,relative);
  float side=dot(vec2(driver.w,-driver.z),relative);
- vec2 coverAt=cover(p.xz);
- float hit=smoothstep(1.7,3.4,along)*(1.-smoothstep(.76,1.93+.14*along,abs(side)));
- float fade=smoothstep(1.16,2.74,radius)*(1.-smoothstep(11.3,18.99,radius));
- fade*=1.-smoothstep(7.2,9.48,abs(delta.y));
+ float fade=smoothstep(1.26,2.9,radius)*(1.-smoothstep(.66,1.,radius/reach));
+ fade*=1.-smoothstep(.37,.498,abs(delta.y)/reach);
+ fade*=1.-farBand*(1.-smoothstep(8.,14.,radius));
  fade*=1.-(1.-smoothstep(1.04,1.33,abs(side)))*(1.-smoothstep(2.27,2.67,abs(along)));
- fade*=1.-coverAt.r;
- float strength=flow.y*(.62+.38*flow.y);
- vec3 ray=(wind-vec3(flow.z,0.,flow.w))*(.012+.014*seed);
+ // Drizzle contains fewer drops. Selection is stable for each seed, so a
+ // changing shower never resamples the whole volume at once.
+ fade*=smoothstep(rank-.09,rank+.09,.15+.94*flow.y);
+ vec3 velocity=wind-vec3(flow.z,0.,flow.w);
+ float shutter=(.012+.012*seed)/(1.+.0085*length(flow.zw));
+ vec3 ray=velocity*shutter;
  vec4 start=viewProjection*vec4(p,1.);
  vec4 end=viewProjection*vec4(p+ray,1.);
+ U=uv;
+ if(fade<.001||start.w<.38||end.w<.38){
+   gl_Position=vec4(2.,2.,2.,1.);
+   light=vec3(0.);
+   return;
+ }
+ // Limit projected streaks, especially in a 300 km/h approach to the camera.
+ // Check the *whole* ray in world space before extruding the ribbon. A wet
+ // road can continue under the canopy even though the sky is fully closed.
+ float screenLength=length((end.xy/end.w-start.xy/start.w)*vec2(viewport.x/viewport.y,1.));
+ float fraction=min(1.,.117/max(.00001,screenLength));
+ ray*=fraction;
+ end=mix(start,end,fraction);
+ float roof=cover(p.xz).x;
+ if(climate.y>.5)roof=max(roof,cover(p.xz+ray.xz).x);
+ fade*=1.-roof;
+ if(fade<.001){gl_Position=vec4(2.,2.,2.,1.);light=vec3(0.);return;}
  vec2 line=(end.xy*start.w-start.xy*end.w)*viewport.xy;
  float l=length(line);
  vec2 normal=vec2(-line.y,line.x)/max(.0001,l);
  vec4 clip=mix(start,end,uv.y);
- clip.xy+=normal*(uv.x*2.-1.)*(1.36+seed*.93)*viewport.zw*clip.w;
+ float width=clamp(viewport.y/1080.,.87,1.61)*(.98+seed*.78)*mix(1.,.85,farBand);
+ clip.xy+=normal*(uv.x*2.-1.)*width*viewport.zw*clip.w;
  gl_Position=clip;
- if(fade<.001||start.w<.38||end.w<.38){
-   gl_Position=vec4(2.,2.,2.,1.);
-   light=vec3(0.);
- }else{
-   vec3 sky=vec3(.415,.568,.764);
-   vec3 lamps=irradiance(p).rgb;
-   light=(sky+lamps*.86+vec3(.54,.72,1.)*hit)*fade*strength*(.27+.26*seed);
- }
- U=uv;
+ float h=p.y-climate.x;
+ float head=smoothstep(1.7,3.4,along)*(1.-smoothstep(.54,1.13+.14*max(0.,along),abs(abs(side)-.77)));
+ head*=1.-smoothstep(.27,.61+.061*max(0.,along),abs(h-.64));
+ float tail=smoothstep(1.7,2.32,-along)*(1.-smoothstep(2.43,6.,-along))*
+            (1.-smoothstep(.1,.69,abs(abs(side)-.78)))*(1.-smoothstep(.18,.58,abs(h-.83)));
+ vec3 sky=vec3(.345,.412,.507)*(.95+.25*climate.z);
+ vec3 lamps=irradiance(p).rgb;
+ float exposure=(.28+.72*flow.y)*(.18+.24*seed);
+ // Preserve readability in chase view by allowing only the local light
+ // sources to punch through long, fast-moving streaks.
+ light=(sky+lamps*.87+vec3(.61,.79,1.)*head+vec3(.43,.046,.018)*tail)*fade*exposure;
 }`
 export const fallingRainFragment = `
 precision highp float;
 varying vec2 U;
 varying vec3 light;
 void main(){
- float f=(1.-abs(U.x*2.-1.))*(1.-abs(U.y*2.-1.));
+ float waist=1.-abs(U.x*2.-1.);
+ float f=waist*waist*smoothstep(.0,.14,U.y)*(1.-smoothstep(.22,1.,U.y));
  gl_FragColor=vec4(light*f,1.);
 }`
 
@@ -84,6 +113,14 @@ export class Rain {
   readonly material: ShaderMaterial
   private allocated = 0
   private field: LocalWeather
+  private flow = new Vector4()
+  private driver = new Vector4()
+  private viewport = new Vector4()
+  private climate = new Vector4()
+  surfaces(roof: RawTexture, light: RawTexture) {
+    this.field.surfaces(roof, light)
+    this.material.setTexture('groundLight', light).setTexture('overhangs', roof)
+  }
   private resize(n: number) {
     if (this.allocated === n) return
     const rng = random(49298),
@@ -96,7 +133,12 @@ export class Rain {
         y = rng(),
         z = rng(),
         j = i * 4
-      for (let k = 0; k < 4; k++) positions.set([x, y, z], (j + k) * 3)
+      for (let k = 0; k < 4; k++) {
+        const a = (j + k) * 3
+        positions[a] = x
+        positions[a + 1] = y
+        positions[a + 2] = z
+      }
       uvs.set([0, 0, 1, 0, 1, 1, 0, 1], i * 8)
       indices.set([j, j + 1, j + 2, j, j + 2, j + 3], i * 6)
     }
@@ -121,13 +163,14 @@ export class Rain {
       { vertexSource: fallingRainVertex, fragmentSource: fallingRainFragment },
       {
         attributes: ['position', 'uv'],
-        uniforms: ['viewProjection', 'eye', 'driver', 'flow', 'viewport'],
+        uniforms: ['viewProjection', 'eye', 'driver', 'flow', 'viewport', 'climate'],
         samplers: ['overhangs', 'groundLight'],
         needAlphaBlending: true,
       },
     ))
     mat.backFaceCulling = false
     mat.alphaMode = Constants.ALPHA_ADD
+    mat.disableDepthWrite = true
     mat.setTexture('overhangs', cover)
     mat.setTexture('groundLight', illumination)
     m.material = mat
@@ -142,7 +185,7 @@ export class Rain {
     fog = 0,
     outdoor = true,
   ) {
-    this.field.update(eye, time, rain, wet, fog, quality, outdoor)
+    this.field.update(eye, time, rain, wet, fog, quality, outdoor, c)
     const falling = outdoor && rain > 0.018
     const count = rainBudget[quality]
     if (this.allocated > count && !falling) {
@@ -157,10 +200,13 @@ export class Rain {
       h = engine.getRenderHeight()
     const sn = Math.sin(c.yaw),
       cs = Math.cos(c.yaw)
-    const v = { x: sn * c.speed + cs * c.lateral, z: cs * c.speed - sn * c.lateral }
     this.material.setVector3('eye', eye)
-    this.material.setVector4('flow', new Vector4(time, rain, v.x, v.z))
-    this.material.setVector4('driver', new Vector4(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw)))
-    this.material.setVector4('viewport', new Vector4(w, h, 1 / w, 1 / h))
+    this.material.setVector4(
+      'flow',
+      this.flow.set(time, rain, sn * c.speed + cs * c.lateral, cs * c.speed - sn * c.lateral),
+    )
+    this.material.setVector4('driver', this.driver.set(c.x, c.z, sn, cs))
+    this.material.setVector4('climate', this.climate.set(c.y ?? 0, quality, fog, wet))
+    this.material.setVector4('viewport', this.viewport.set(w, h, 1 / Math.max(w, 1), 1 / Math.max(h, 1)))
   }
 }

@@ -2,7 +2,8 @@ import { Batch, type Point } from '../geometry'
 import { Print } from '../prints'
 import { gondolaFinish } from './pierGondola'
 import { Front } from '../frontage'
-import { random } from '../../../shared/roads'
+import { resortLots, resortShell } from './coastalResort'
+import { landing, seaWall } from './coastalPromenade'
 import { base, brass, bulb, circle, duct, night, plaque, steel, visible, type Landscape } from './kit'
 
 const rose = 0xff476d,
@@ -28,32 +29,41 @@ function marquee(a: Front, ink: number) {
   }
   for (const s of [-1, 1]) a.box(12 * s, 6.76, -1, 0.22, 2.55, 2.3, sand)
 }
-function hotel(a: Front, index: number, w: number, tall: number, main: boolean) {
+function hotel(a: Front, lot: (typeof resortLots)[number]) {
+  const { id: index, width: w, height: tall, main } = lot
   const ink = colors[index % 4],
     color = [0xcea386, 0xe7cbb4, 0xebbd94, 0xd5b7ab][index % 4]
   const half = w / 2
-  a.box(0, tall / 2 - 1, 14, w, tall + 2, 26, color, 13)
+  resortShell(a, lot, color, ink)
   a.box(0, 5.24, 3.8, w, 11.04, 7.6, color)
   for (const side of [-1, 1]) {
     const x = side * (half - 2)
-    a.box(x, 6.52, 0, 3.87, 13.04, 2, color)
-    a.box(x, 12.83, 0, 4.25, 0.37, 2.36, ink, 2)
-    a.box(x, 7, -1.05, 0.22, 11, 0.1, peach, 2)
+    a.box(x, 5.24, 0, 3.87, 10.48, 2, color)
+    a.box(x, 10.54, 0, 4.25, 0.29, 2.36, ink, 2)
+    a.box(x, 5.45, -1.05, 0.22, 9.82, 0.1, peach, 2)
     for (const y of [8.2, 8.82, 9.44]) a.panel(side * (half * 0.5 + 2), y, -0.08, half - 7, 0.16, ink, 2)
     a.box(half * 0.71 * side, tall + 1, 11, w * 0.25, 2.05, 15, 0x645961)
   }
-  for (let x = -half + 5; x < half - 4; x += 3.38) {
-    a.panel(x, 2.81, -0.12, 3.05, 5.41, index % 3 === 1 ? 0x75655f : 0xc0844e, 20)
-    a.panel(x, 3.98, -0.15, 3.11, 0.18, night)
-    a.panel(x, 2.7, -0.18, 0.13, 5.4, night)
-    a.panel(x + 1.49, 2.72, -0.19, 0.11, 5.4, brass)
-    a.panel(x, 5.39, -0.19, 2.93, 0.095, peach, 2)
+  for (const side of [-1, 1]) {
+    const inner = main ? 5.81 : 4.52
+    const pane = half - inner - 4
+    const x = side * (inner + pane * 0.5)
+    a.label(x, 2.31, -0.12, pane, 4.3, [48, 42, 40, 46, 38][(index + (side > 0 ? 2 : 0)) % 5], 8)
+    a.panel(x, 4.91, -0.12, pane, 0.81, index % 3 === 1 ? 0x75655f : 0xc0844e, 20)
+    a.panel(x, 4.47, -0.15, pane, 0.18, night)
+    const count = Math.ceil(pane / 2.8)
+    for (let j = 0; j <= count; j++) {
+      const u = side * (inner + (j * pane) / count)
+      a.box(u, 2.73, -0.18, 0.14, 5.4, 0.21, j % 2 ? night : brass, 88)
+    }
+    a.panel(x, 5.39, -0.19, pane, 0.095, peach, 2)
   }
+  if (!main) a.panel(0, 2.62, -0.14, 9.04, 5.16, 0xb58161, 20)
   if (main) {
     for (let j = -2; j <= 2; j++) {
       const h = tall + 4.2 - 3.5 * Math.abs(j)
-      a.box(j * 2.31, h / 2, 2, 2.37, h, 4.78, color)
-      a.box(j * 2.31, h * 0.5 + 3.9, -0.46, 0.29, h - 8.05, 0.1, pale, 2)
+      a.box(j * 2.31, h / 2, 2, 2.31, h, 4.78, color)
+      a.box(j * 2.31, h * 0.5 + 3.9, -0.46, 0.29, h - 8.05, 0.1, j % 2 ? pale : rose, 2)
       a.box(j * 2.31, h, -0.16, 2.29, 0.46, 4.2, brass)
     }
     marquee(a, ink)
@@ -61,7 +71,8 @@ function hotel(a: Front, index: number, w: number, tall: number, main: boolean) 
   } else {
     a.box(0, 6.15, -1.23, w - 5, 1.02, 2.9, 0x613d4c)
     for (const h of [5.8, 6.57]) a.box(0, h, -2.71, w - 5, 0.136, 0.116, ink, 2)
-    plaque(a, 0, 8.56, -0.17, 10, 3.47, index % 2 ? Print.Aurora : Print.Grand)
+    a.box(0, 8.56, -0.647, 10.15, 3.54, 0.224, night)
+    plaque(a, 0, 8.56, -0.776, 10, 3.47, index % 2 ? Print.Aurora : Print.Grand)
     for (let i = -1; i <= 1; i++) {
       const y = tall - Math.abs(i) * 1.43
       a.box(i * 3, y * 0.5 + 4, 0.42, 2.9, y - 7, 1.95, color)
@@ -70,25 +81,22 @@ function hotel(a: Front, index: number, w: number, tall: number, main: boolean) 
   }
 }
 function boulevard({ far, light }: Landscape) {
-  const pick = random(1917)
-  for (let i = 0; i < 15; i++) {
-    const z = -292 + 60 * i,
-      color = colors[i % 4],
+  for (const lot of resortLots) {
+    const { id: i, z, width: w, levels } = lot
+    const color = colors[i % 4],
       b = new Batch()
     const a = base(b, -1100, z, Math.PI / 2)
-    const main = i % 4 === 0
-    const w = main ? 53 : 34 + pick() * 18
-    hotel(a, i, w, main ? 21 + pick() * 14 : 13 + pick() * 9, main)
+    seaWall(b, i)
+    hotel(a, lot)
     for (const side of [-1, 1]) {
       a.box(side * w * 0.31, 0.198, -4.5, 7.72, 0.42, 1.42, 0xcdac94)
       a.box(side * w * 0.31, 0.62, -4.5, 7.43, 0.54, 1.24, 0x334530)
     }
-    a.box(0, -0.22, -5.17, 60, 0.59, 10.5, 0xae9188, 10)
+    a.box(0, -0.505, -5.17, 60, 1.16, 10.5, 0xae9188, 10)
     const p = { x: -1116, z, yaw: 0 }
     light.spot(p, 20, 39, color, 1.08)
     light.lamps.add({ ...p, x: -1104 }, 6.82, 26, 0.46, color)
     light.lamps.add({ ...p, x: -1101 }, 3.71, 32, 0.53, peach)
-    const levels = 4 + Math.floor(pick() * 13)
     a.box(0, levels * 1.89 - 3, 68, 41, levels * 3.78 + 6, 33, 0xc28c87, 13)
     for (let l = 0; l < levels; l++)
       a.box(0, (l + 1) * 3.78, 68, 44, 0.54, 36, l % 4 ? color : 0xe7caa2, l % 4 ? 0 : 2)
@@ -105,7 +113,7 @@ function pier(ctx: Landscape) {
   const a = base(b, -1210, 137, 0, 2.1)
   a.box(-5, -0.77, 0, 135, 1.45, 59, 0x76605e)
   a.box(-5, -0.08, 0, 136, 0.23, 60, 0xab815c)
-  a.box(65, -0.88, 0, 12, 1.22, 17, 0x816954)
+  landing(b)
   for (const side of [-1, 1]) {
     for (let x = -70; x <= 60; x += 10) {
       for (const z of [12, 28]) duct(b, a.at(x, -9, side * z), a.at(x, -0.9, side * z), 0.69, 0x35303b, 7)
@@ -145,14 +153,25 @@ function pier(ctx: Landscape) {
       for (let k = 0; k < 3; k++) {
         const t = j + k / 3
         for (const r of [51, 54])
-          rotor.beam(v(t, r, s * 2.6), v(t + 1 / 3, r, s * 2.6), 0.18, r === 51 ? rose : pale, 2)
+          rotor.beam(
+            v(t, r, s * 2.6),
+            v(t + 1 / 3, r, s * 2.6),
+            0.18,
+            r === 51 ? 0xc375cc : j % 4 === 0 ? aqua : pale,
+            k === 1 ? 28 : 2,
+          )
         rotor.beam(v(t, 51, s * 2.6), v(t + 1 / 3, 54, s * 2.6), 0.115, sand)
       }
-      rotor.beam(v(j, 2, s * 4.56), v(j, 54, s * 2.6), 0.149, j % 3 ? rose : pale, 2)
+      rotor.beam(v(j, 2, s * 4.56), v(j, 54, s * 2.6), 0.149, j % 3 ? 0xad62c7 : rose, 2)
       rotor.beam(v(j, 5, s * 4.56), v(j + 1, 51, s * 2.6), 0.062, brass)
     }
     rotor.beam(v(j, 53, -2.65), v(j, 53, 2.65), 0.18, steel)
     rotor.beam(v(j, 4.41, 5), v(j + 1, 4.41, 5), 0.36, pale, 2)
+    rotor.beam(v(j, 4.41, -5), v(j + 1, 4.41, -5), 0.36, pale, 2)
+    // The cabin sweep reaches radius 49.3 at the zenith. Cross ties stay
+    // entirely inside that annulus, with gussets outside the cabin sides.
+    rotor.beam(v(j, 47, 2.91), v(j + 1, 47, -2.91), 0.098, brass, 88)
+    for (const s of [-1, 1]) rotor.beam(v(j, 47, s * 2.91), v(j + 1 / 3, 51, s * 2.6), 0.126, steel, 88)
   }
   for (const side of [-1, 1]) {
     for (const z of [-1, 1]) {

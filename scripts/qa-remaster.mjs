@@ -1,5 +1,6 @@
 // Synthetic **camera path**, not a claim of playtesting or a HUD/physics racing speed.
 // Metadata only: never invokes a screenshot, screen recording, downloads, or public signaling.
+import { routeSurvey } from './route-survey.mjs'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import { spawnSync } from 'node:child_process'
@@ -48,6 +49,9 @@ const server = await createServer({
 const profiles = (process.env.NS_PROFILES || '0,3').split(',').map(Number)
 const frames = Number(process.env.NS_FRAMES || 120)
 const warmup = Number(process.env.NS_WARMUP || 22)
+const laps = Number(process.env.NS_LAPS || 0)
+const speed = Number(process.env.NS_KMH || 300)
+assert.ok(Number.isInteger(laps) && laps >= 0 && laps <= 4 && speed >= 100 && speed <= 320 && warmup > 0)
 const scenes = [
   ['Liora', 0, 140],
   ['NorthRail', 9, 220],
@@ -63,7 +67,11 @@ const scenes = [
 let browser
 try {
   await server.listen()
-  browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome', headless: true })
+  browser = await chromium.launch({
+    channel: process.env.CHANNEL || 'chrome',
+    headless: true,
+    args: ['--enable-precise-memory-info'],
+  })
   for (const grade of profiles) {
     const dims = process.env.NS_SIZE
       ? process.env.NS_SIZE.split('x').map(Number)
@@ -89,7 +97,9 @@ try {
     await page.click('[data-act="free"]')
     await page.waitForFunction(
       () =>
-        window.nightTest?.view.vehicles[0]?.exterior && window.nightTest.view.scene.getActiveIndices() > 0,
+        window.nightTest?.state === 'driving' &&
+        window.nightTest.view.vehicles[0]?.exterior &&
+        window.nightTest.view.scene.getActiveIndices() > 0,
       {},
       { timeout: 120000 },
     )
@@ -147,6 +157,12 @@ try {
         viewport: [innerWidth, innerHeight],
         render: [v.engine.getRenderWidth(), v.engine.getRenderHeight()],
         gpuTimerAvailable: !!ext,
+        maxTextureSize: v.engine.getCaps().maxTextureSize,
+        maxAnisotropy: v.engine.getCaps().maxAnisotropy,
+        floatRender: !!v.engine.getCaps().textureHalfFloatRender,
+        groundLight: v.groundLight.getSize().width,
+        roofMap: v.cover?.getSize().width,
+        chrome: navigator.userAgent,
         programs: v.engine._compiledEffects ? Object.keys(v.engine._compiledEffects).length : null,
         passes: v.lens.streetEffects || null,
       }
@@ -161,7 +177,18 @@ try {
           ...meta,
         }),
     )
-    for (const [name, ri, s] of scenes) {
+    if (laps) {
+      const network = await page.evaluate(routeSurvey, { laps, speed, warmup })
+      assert.equal(network.runs.length, laps)
+      for (const lap of network.runs) {
+        assert.equal(lap.segments.length, 22)
+        assert.ok(lap.meanFps > 0 && lap.maxDraw > 0 && lap.maxActiveTriangles > 0)
+        if (grade === 0) assert.equal(lap.peakObservedDetailBytes, 0)
+      }
+      console.log('NETWORK ' + JSON.stringify({ quality: grade, ...network }))
+      if (errors.length) throw Error(JSON.stringify(errors.slice(0, 6)))
+    }
+    for (const [name, ri, s] of laps ? [] : scenes) {
       const result = await page.evaluate(
         async ({ ri, s, frames, warmup }) => {
           const { view: v, session: game } = window.nightTest,
@@ -199,6 +226,11 @@ try {
           const stats = v.stream.stats?.()
           return {
             meanFps: f(1000 / mean(intervals)),
+            meanDraw: f(mean(draw)),
+            meanActiveTriangles: Math.round(mean(tri)),
+            aggregate: v.surfaceMaps?.gravel?.getSize().width || 0,
+            probes: v.surfaceMaps?.lighting?.getSize().width || 0,
+            glError: v.engine._gl.getError(),
             onePercentLowFps: f(1000 / slow),
             meanMs: f(mean(intervals)),
             p95Ms: f(intervals[Math.ceil(0.95 * n) - 1]),
@@ -218,6 +250,11 @@ try {
         { ri, s, frames, warmup },
       )
       assert.ok(result.meanFps > 0 && result.maxDraw > 0 && result.maxActiveTriangles > 0)
+      assert.equal(result.glError, 0)
+      if (!baseline) {
+        assert.equal(result.aggregate, [0, 256, 512, 1024][grade])
+        assert.equal(result.probes, [0, 48, 96, 192][grade])
+      }
       if (grade === 0 && result.resident)
         assert.equal(result.resident.resident, 0, 'Low allocated district detail')
       console.log('SAMPLE ' + JSON.stringify({ quality: grade, name, frames, ...result }))

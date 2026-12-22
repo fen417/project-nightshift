@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import R from '#rapier'
 import { ring, offset, distance, roads, type Pose } from '../shared/roads'
 import { stock, models, dimensions } from '../shared/catalog'
-import { idle, type Car } from '../shared/physics'
+import { idle, step, type Car } from '../shared/physics'
 import { hideouts, edge } from '../shared/curbs'
 import { Pursuit } from '../shared/police/pursuit'
 import { structures, puncture, inYard } from '../shared/police/sites'
@@ -85,11 +85,13 @@ test('a collapsed gantry disables pursuit cars, then a hidden car loses the sear
       c.reset(h.point)
       assert.equal(inYard(c), h)
     }
-    const until = session.time + 10
+    const lostAt = session.time
+    const until = session.time + 36
     while (sim.active && session.time < until) {
       session.tick(idle)
       roam.update(c, session.time)
     }
+    assert.ok(session.time - lostAt >= 14, 'even a yard requires breaking contact, then losing the search')
     assert.equal(sim.phase, 'quiet')
     assert.equal(sim.cut, undefined)
     assert.equal(career.p.escapes, 1)
@@ -99,6 +101,34 @@ test('a collapsed gantry disables pursuit cars, then a hidden car loses the sear
     roam.update(c, session.time)
     assert.equal(career.p.credits, paid)
     assert.equal(career.p.wanted, 0)
+  } finally {
+    session.dispose()
+  }
+})
+
+test('all five levels require three times the former escape interval and a sighting resets both clocks', () => {
+  const { session, sim, c } = city(1)
+  try {
+    const witness = sim.units.find((u) => u.siren)!
+    witness.place(offset(c, 0, -12), 0, 0, 'chase')
+    session.tick(idle)
+    assert.ok(sim.observed)
+    for (let n = 1; n <= 5; n++) {
+      sim.heat = (n - 1) * 100 + 1
+      assert.ok(Math.abs(sim.loseTime - 3 * (2.6 + n * 0.46)) < 0.001)
+      assert.equal(sim.searchTime, 3 * (9 + 2 * n))
+    }
+    sim.heat = 1
+    for (const unit of sim.units) if (unit.siren) unit.set('reserve', 0)
+    for (let i = 0; i < Math.ceil(11 / step); i++) session.tick(idle)
+    assert.equal(sim.phase, 'search')
+    assert.ok(sim.remaining >= 31 && sim.remaining <= 32)
+    witness.place(offset(c, 0, -10), 0, session.time, 'chase')
+    for (let i = 0; i < Math.ceil(0.2 / step); i++) session.tick(idle)
+    assert.equal(sim.phase, 'pursuit')
+    assert.equal(sim.unseen, 0)
+    assert.equal(sim.searching, 0)
+    assert.equal(sim.remaining, 10)
   } finally {
     session.dispose()
   }

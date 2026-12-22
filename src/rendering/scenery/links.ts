@@ -15,6 +15,8 @@ import {
 } from './kit'
 import { clearance } from '../streetscape'
 import { ground, offset, random, roads } from '../../../shared/roads'
+import { turbineSites, windViaduct } from './windViaduct'
+import { benches, quarryCentre, quarryDetail } from './worksQuarry'
 import { Print } from '../prints'
 import { sign } from '../cityAtlas'
 
@@ -54,14 +56,7 @@ function cape(ctx: Landscape) {
 function turbines(ctx: Landscape) {
   const b = new Batch(),
     a = base(b, 0, 0, 0, 0)
-  for (const [x, z] of [
-    [804, 1517],
-    [977, 1501],
-    [1132, 1486],
-    [1292, 1348],
-    [1397, 1278],
-    [1372, 1564],
-  ]) {
+  for (const [x, z] of turbineSites) {
     const h = ground(x, z)
     lathe(a, x, z, h - 3, h + 70, 3.7, 1.5, 0xb7bec2, 0, 9)
     a.box(x, h + 70, z, 9, 4.71, 4.24, 0xe4e3e2)
@@ -93,18 +88,16 @@ function turbines(ctx: Landscape) {
 
 function quarry(ctx: Landscape) {
   const b = new Batch(),
-    a = base(b, -912, -952, -0.21)
-  for (let i = 0; i < 5; i++) {
-    const r = 42 - i * 7
-    lathe(a, 0, 0, i * 5, (i + 1) * 5, r + 3, r, 0x8c6241, 14, 11)
-    lathe(a, 0, 0, (i + 1) * 5, (i + 1) * 5 + 0.1, r, r - 6, 0xce9861, 0, 11)
-  }
+    a = base(b, quarryCentre.x, quarryCentre.z, quarryCentre.yaw)
+  benches(a)
+  quarryDetail(ctx)
   for (const x of [-61, 58]) {
-    for (const side of [-1, 1]) {
-      a.b.beam(a.at(x + side * 8, 0, 0), a.at(x + side * 3, 32, 0), 0.81, brass)
-      for (let i = 0; i < 4; i++)
-        a.b.beam(a.at(x + side * (7 - i), 8 * i, 0), a.at(x - side * (6 - i), 8 * (i + 1), 0), 0.18, rail)
-    }
+    for (const z of [-7.81, 7.81])
+      for (const sign of [-1, 1]) {
+        a.b.beam(a.at(x + sign * 7.81, -1.9, z), a.at(x + sign * 7.81, 31, z), 0.46, steel)
+        a.b.beam(a.at(x + sign * 7.81, 14, z), a.at(x + sign * 1.76, 29.6, z), 0.26, brass)
+        a.box(x + sign * 7.81, 0.18, z, 2.28, 2.49, 2.28, 0x6b655c)
+      }
     a.box(x, 33, 0, 16, 6, 14, brass, 11)
     a.box(x, 35, 0, 16.3, 1.46, 14.3, 0xffbf5a, 20)
   }
@@ -129,10 +122,23 @@ function cooling(ctx: Landscape) {
   ]) {
     const a = base(b, x, z)
     const radius = (i: number) => 24 + (i - 7) ** 2 * 0.376
-    for (let i = 0; i < 10; i++)
+    // The three towers share a profile but sit on sloping ground.
+    // Tie the ring to a deep footing and leave air beneath the shell.
+    lathe(a, 0, 0, -5.6, 2.87, 44.67, 44.67, 0x79736c, 0, 22)
+    lathe(a, 0, 0, 2.87, 2.88, 44.67, 0.02, 0x393635, 0, 22)
+    lathe(a, 0, 0, 8.51, 9, radius(1) + 0.79, radius(1) + 0.79, steel, 88, 22)
+    for (let j = 0; j < 22; j++) {
+      const p = (n: number, r: number, y: number) =>
+        a.at(Math.cos((n * circle) / 22) * r, y, Math.sin((n * circle) / 22) * r)
+      for (const s of [-1, 1]) b.beam(p(j, 42, 2.66), p(j + s * 0.5, radius(1) - 0.32, 9.2), 0.48, 0x959087)
+      if (!(j % 2)) b.box(p(j, radius(1) + 0.84, 8.62), 1.95, 0.34, 0.95, 0xffb466, 2)
+    }
+    for (let i = 1; i < 10; i++)
       lathe(a, 0, 0, i * 9, (i + 1) * 9, radius(i), radius(i + 1), 0x9a8d82, 11, 22)
     lathe(a, 0, 0, 90, 92, radius(10) + 1, radius(10) + 1, steel, 0, 22)
-    for (const side of [-1, 1]) towerLight(a, glow, side * 26.3, 92, 0)
+    lathe(a, 0, 0, 92, 92.01, radius(10) + 1, radius(10) - 0.93, rail, 88, 22)
+    lathe(a, 0, 0, 92.01, 84, radius(10) - 0.93, radius(10) - 2.6, 0x464646, 0, 22)
+    for (const side of [-1, 1]) towerLight(a, glow, side * 27.95, 92, 0)
     for (const side of [-1, 1])
       glow.quad(
         a.at(-24, 90, side * -12),
@@ -177,6 +183,16 @@ function approaches(ctx: Landscape) {
         } else if (works) {
           const a = base(b, p.x, p.z, p.yaw),
             h = 8 + pick() * 15
+          // Keep generic sheds out of the dedicated crushing plant,
+          // benches and vehicle yards without changing the random sequence.
+          if (
+            ri === 21 &&
+            (Math.hypot(p.x - quarryCentre.x, p.z - quarryCentre.z) < 112 ||
+              Math.hypot(p.x + 1198, p.z + 965) < 51 ||
+              Math.hypot(p.x + 1027, p.z + 885) < 51 ||
+              Math.hypot(p.x + 1009, p.z + 1056) < 39)
+          )
+            continue
           a.box(0, h * 0.5 - 3, 0, 36, h + 6, 39, 0x7f5750, 11)
           a.box(0, h - 2, 0, 36.6, 2.7, 39.5, 0xd2682e, 20)
           for (const z of [-11, 8]) a.box(0, h + 0.43, z, 37, 1, 8, 0x433939)
@@ -185,6 +201,7 @@ function approaches(ctx: Landscape) {
           if (p.x < -1140 || (p.z > 960 && p.x > 1321)) continue
           const h = coastal ? 15 + pick() * 39 : 10 + pick() * 8
           const a = base(b, p.x, p.z, p.yaw)
+          if (ri === 16 && Math.hypot(p.x - 1048, p.z + 729) < 72) continue
           a.box(0, h * 0.5 - 3, 0, 34, h + 6, 33, coastal ? 0xbda285 : 0x5e6582, coastal ? 13 : 11)
           a.box(0, h - 1, 0, 34.6, coastal ? 0.61 : 1.76, 33.5, coastal ? 0xff9669 : 0x71add7, 2)
           a.box(0, h + 0.95, 0, 35, 0.78, 34, steel)
@@ -221,6 +238,7 @@ function approaches(ctx: Landscape) {
 }
 export function connections(ctx: Landscape) {
   turbines(ctx)
+  windViaduct(ctx)
   quarry(ctx)
   cooling(ctx)
   approaches(ctx)

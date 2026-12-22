@@ -18,6 +18,7 @@ export function firstRunTier(renderer: string, textureLimit: number, defaultTier
   if (textureLimit < 4096 || /(?:UHD|HD) Graphics (?:6[01]0|50[05])\b|SwiftShader|llvmpipe/i.test(renderer))
     return 0
   if (/(?:Vega\s*8|GTX\s*1050|Intel.*(?:Iris|UHD))/i.test(renderer)) return 1
+  if (textureLimit >= 8192 && /RTX\s*(?:[345]0[789]0|[45]060 Ti)\b(?!.*Laptop)/i.test(renderer)) return 3
   return defaultTier
 }
 export function renderScale(quality: number, width: number, height: number, maxSize: number) {
@@ -32,6 +33,15 @@ export function sceneSamples(quality: number, pixels: number, supported: readonl
     if (pixels * samples <= 8_380_000 && supported.includes(samples)) return samples
   }
   return 1
+}
+// Use ratios so 720p still has headroom on a 1440p/4K desktop. Hysteresis
+// keeps scaling from oscillating when a driver crosses an overpass.
+export function adaptScale(quality: number, base: number, current: number, averageMs: number) {
+  const slow = [32, 23, 19.5, 19.5][quality]
+  const fast = [24, 17.5, 15, 15][quality]
+  const step = averageMs > slow ? 0.105 : averageMs < fast ? -0.0525 : 0
+  const limit = [1.39, 1.32, 1.26, 1.21][quality]
+  return Math.max(base, Math.min(base * limit, current + base * step))
 }
 export const resolutionNames = [
   'По профилю',

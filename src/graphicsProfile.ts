@@ -8,11 +8,11 @@ export function namedGraphics(t: number) {
     asphalt: t,
     particles: t,
     mirrors: t,
-    shadow: t < 2 ? 0 : t - 1,
+    shadow: t === 0 ? 0 : t === 3 ? 2 : 1,
     bloom: t > 0,
     fxaa: true,
     ao: t >= 2,
-    ssr: t === 3,
+    ssr: t >= 2,
   }
 }
 export type GraphicsRecipe = ReturnType<typeof namedGraphics>

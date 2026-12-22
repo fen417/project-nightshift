@@ -23,6 +23,7 @@ import { changeGraphics, syncGraphics } from './ui/graphicsOptions'
 import { options } from './ui/options'
 import { defaults, type Key, settings, write } from './settings'
 import { icon } from './ui/icons'
+import { holdFinish, streetCountdown } from './ui/arrival'
 import { finishScreen } from './ui/results'
 import { radio, transmissions } from './ui/radio'
 const ui = document.querySelector<HTMLElement>('#ui')!,
@@ -195,6 +196,8 @@ function screen(content: string, overlay = false, backToRace = false) {
   ui.innerHTML = `<div class="screen">${overlay ? '' : `<header><button class="icon" data-act="${backToRace ? 'pause-menu' : 'home'}">${icon('back')} ${backToRace ? 'К паузе' : 'Главное меню'}</button>${status()}</header>`}${content}</div>`
 }
 function home() {
+  endHold?.()
+  endCountdown?.()
   story = false
   street.close()
   cancelSearch()
@@ -232,15 +235,26 @@ function select(el: HTMLButtonElement) {
   el.classList.add('sel')
 }
 let standings = ''
-function finish(s: Session) {
+let endHold: (() => void) | undefined, endCountdown: (() => void) | undefined
+function showStandings() {
+  if (page !== 'arrival') return
+  endHold?.()
+  endHold = undefined
+  game?.audio?.silence()
   page = 'result'
+  screen(standings, true)
+  if (story) endCountdown = streetCountdown(ui, () => action('cruise'))
+}
+function finish(s: Session) {
+  page = 'arrival'
   const r = s.run!
   const prize = career.complete(r)
   if (prize.captured) street.claim(career, r.event.area)
   career.p.street = addressFor(s.player)
   save()
-  standings = finishScreen(s, career, prize, game?.replayable)
-  screen(standings, true)
+  standings = finishScreen(s, career, prize, game?.replayable, story)
+  toast('')
+  endHold = holdFinish(ui, canvas, s, () => game?.finishFrame(), showStandings)
 }
 function channel(index?: number) {
   street.close()
@@ -282,7 +296,9 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, m
   if (game?.roam) save()
   lastEvent = event
   page = 'loading'
-  ui.innerHTML = '<div class="loading">ЗАГРУЗКА　//　ЛИОРА</div>'
+  if (!event && !garage && spawn && game?.session?.run?.done) {
+    ui.innerHTML = '<div class="arrival-release"></div>'
+  } else ui.innerHTML = '<div class="loading">ЗАГРУЗКА　//　ЛИОРА</div>'
   try {
     if (!game) {
       const { Game } = await import('./game')
@@ -387,6 +403,14 @@ async function connect(create: boolean, chosen?: string) {
   }
 }
 function action(act: string) {
+  if (page === 'arrival') {
+    if (act === 'standings') showStandings()
+    return
+  }
+  if (page === 'result') {
+    endCountdown?.()
+    endCountdown = undefined
+  }
   const [code, arg] = act.split('.')
   if (page === 'photo') {
     if (act === 'photo.exit') {
@@ -449,7 +473,13 @@ function action(act: string) {
     return
   }
   if (act === 'cruise' && (page === 'result' || page === 'pause')) {
-    const pos = page === 'pause' && game?.session ? lanePose(addressFor(game.session.player)) : streetSpawn()
+    const car = game?.session?.player
+    const pos =
+      car && page === 'result' && story
+        ? { x: car.x, z: car.z, yaw: car.yaw }
+        : page === 'pause' && car
+          ? lanePose(addressFor(car))
+          : streetSpawn()
     void play(undefined, false, pos)
     return
   }
@@ -635,6 +665,23 @@ window.onkeydown = (e) => {
     return
   }
   const plain = !e.ctrlKey && !e.altKey && !e.metaKey
+  if (page === 'arrival') {
+    if (plain && ['Enter', 'Space', 'Escape'].includes(k)) {
+      if (!e.repeat) showStandings()
+      e.preventDefault()
+    }
+    return
+  }
+  if (
+    page === 'result' &&
+    story &&
+    plain &&
+    (k === 'Escape' || (k === 'Enter' && !ui.contains(document.activeElement)))
+  ) {
+    if (!e.repeat) action('cruise')
+    e.preventDefault()
+    return
+  }
   if (page === 'photo') {
     if (k === 'Escape' || (plain && k === settings.keys.photo)) {
       e.preventDefault()
@@ -766,7 +813,9 @@ const closePad = menuPad(
   ui,
   () => (binding ? 'binding' : page),
   () => {
-    if (page === 'config' && settingsReturn === 'pause') action('pause-menu')
+    if (page === 'arrival') showStandings()
+    else if (page === 'result' && story) action('cruise')
+    else if (page === 'config' && settingsReturn === 'pause') action('pause-menu')
     else if (page === 'photo') action('photo.exit')
     else if (page === 'replay') action('film.exit')
     else if (page === 'profiles') profiles.back()
@@ -784,6 +833,8 @@ const closePad = menuPad(
   },
 )
 window.onpagehide = (e) => {
+  endCountdown?.()
+  if (!e.persisted) endHold?.()
   if (game?.roam && game.session) save()
   cancelSearch()
   if (!e.persisted) street.close()

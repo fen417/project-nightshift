@@ -3,6 +3,7 @@ import type { Front } from '../frontage'
 import { Print } from '../prints'
 import { ground } from '../../../shared/roads'
 import { uplands } from './uplands'
+import { trackingRing, accessBridge, controlRoom, domeTrack, ridgeInstruments } from './taigaMechanical'
 import {
   base,
   bulb,
@@ -100,15 +101,20 @@ function dish(a: Front, halo: Batch) {
   hut.panel(0, 1.8, -8.61, 33, 2.3, 0x578d83, 20)
   plaque(hut, 0, 6.9, -8.76, 22, 6.05, Print.Observatory)
 }
-function dome(a: Front, glow: Batch, x: number, h: number, z: number, r: number) {
-  const lat = (j: number, i: number) => {
+function domePoint(a: Front, x: number, h: number, z: number, r: number) {
+  return (j: number, i: number) => {
     const angle = ((j + i * 0.5) * circle) / 16,
       t = (i * Math.PI) / 12
     const w = Math.max(0.005, r * Math.cos(t))
     return a.at(x + w * Math.cos(angle), h + r * 0.88 + r * Math.sin(t), z + w * Math.sin(angle))
   }
+}
+function dome(a: Front, glow: Batch, x: number, h: number, z: number, r: number) {
+  const lat = domePoint(a, x, h, z, r)
   lathe(a, x, z, h, h + r * 0.84, r * 0.95, r * 0.81, rail, 11)
+  lathe(a, x, z, h + r * 0.71, h + r * 0.71, r * 0.83, r * 0.91, steel, 88)
   lathe(a, x, z, h + r * 0.71, h + r * 0.77, r * 0.91, r * 0.91, mint, 2)
+  lathe(a, x, z, h + r * 0.77, h + r * 0.78, r * 0.91, r * 0.96, steel, 88)
   lathe(a, x, z, h + r * 0.78, h + r * 0.89, r * 0.96, r, steel)
   for (let j = 0; j < 16; j++)
     for (let i = 0; i < 6; i++) {
@@ -119,7 +125,6 @@ function dome(a: Front, glow: Batch, x: number, h: number, z: number, r: number)
       const tint = [0xd4dbda, 0xa3b5be, 0xb5c5cc, 0xb9bebb, 0x99a6af][(i * 3 + j * j) % 5]
       a.b.quad(p, q, u, u, tint)
       a.b.quad(q, v, u, u, i % 2 ? quartz : 0xc7d5d3)
-      if (r > 15) a.b.beam(p, u, 0.044, steel)
     }
   towerLight(a, glow, x, h + r * 1.88 + 0.41, z)
 }
@@ -134,6 +139,8 @@ function truss(ctx: Pick<Landscape, 'detail' | 'far'>) {
       reach,
       build: (b) => fn(base(b, 155, 1272, -2.1)),
     })
+  recipe('azimuth', 2, 323, trackingRing)
+  recipe('service', 3, 294, accessBridge)
   recipe('back-ring', 1, 461, (a) => {
     const { rim } = reflector(a),
       b = a.b
@@ -194,6 +201,19 @@ function truss(ctx: Pick<Landscape, 'detail' | 'far'>) {
     [481, 1251, -0.59, 13],
   ]) {
     ctx.detail({
+      id: 'uplands-optics-plant-' + x,
+      x,
+      z,
+      radius: 54,
+      minTier: 3,
+      reach: 261,
+      build(b) {
+        const a = base(b, x, z, yaw)
+        controlRoom(a, top)
+        domeTrack(a, top)
+      },
+    })
+    ctx.detail({
       id: 'uplands-optics-' + x,
       x,
       z,
@@ -203,6 +223,9 @@ function truss(ctx: Pick<Landscape, 'detail' | 'far'>) {
       build: (b) => {
         const a = base(b, x, z, yaw),
           r = 25
+        const lat = domePoint(a, 2, top, 8, r)
+        for (let i = 0; i < 6; i++)
+          for (let j = 0; j < 16; j++) b.beam(lat(j, i), lat(j, i + 1), 0.048, steel, 88)
         // Retractable sheet panels sit between two guide rails; the feet extend through
         // the faceted outer shell. No disconnected, perfectly circular floating cage.
         const on = (side: number, t: number, clear = 0.45) =>
@@ -241,6 +264,7 @@ function truss(ctx: Pick<Landscape, 'detail' | 'far'>) {
 
 export function observatory(ctx: Pick<Landscape, 'detail' | 'far'>) {
   uplands(ctx)
+  ridgeInstruments(ctx)
   truss(ctx)
   const core = new Batch(),
     halo = new Batch()

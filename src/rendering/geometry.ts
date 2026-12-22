@@ -1,3 +1,5 @@
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer'
+import { ToHalfFloat } from '@babylonjs/core/Misc/halfFloat'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import type { Scene } from '@babylonjs/core/scene'
@@ -13,6 +15,33 @@ export const pt = (p: Pose, y: number, x = 0, z = 0): Point => [
   p.z - x * Math.sin(p.yaw) + z * Math.cos(p.yaw),
 ]
 export const plus = (a: Point, b: Point): Point => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+const palette = Uint16Array.from({ length: 256 }, (_, i) => ToHalfFloat(i / 255))
+const tags = Uint16Array.from({ length: 256 }, (_, i) => ToHalfFloat(i))
+
+// Pack only world meshes. UVs also carry metre coordinates, so keep their
+// precision at the outer edge of the city. Road stations and detail tags can exceed 2048 and
+// must not be rounded to a half float.
+export function packedNormals(normals: number[]) {
+  const buf = new Int8Array((normals.length / 3) * 4)
+  for (let i = 0, j = 0; i < normals.length; i += 3, j += 4) {
+    buf[j] = Math.round(normals[i] * 127)
+    buf[j + 1] = Math.round(normals[i + 1] * 127)
+    buf[j + 2] = Math.round(normals[i + 2] * 127)
+  }
+  return buf
+}
+export function packedPalette(colors: number[]) {
+  const buf = new Uint16Array(colors.length)
+  for (let i = 0; i < colors.length; i += 4) {
+    const tag = colors[i + 3]
+    for (let j = i; j < i + 3; j++) {
+      const value = colors[j]
+      buf[j] = palette[Math.round(value * 255)] ?? ToHalfFloat(value)
+    }
+    buf[i + 3] = tags[tag] ?? ToHalfFloat(tag)
+  }
+  return buf
+}
 export class Batch {
   pos: number[] = []
   col: number[] = []
@@ -126,17 +155,37 @@ export class Batch {
         this.norm[i + 2] = z / n
       }
   }
-  mesh(name: string, scene: Scene, mat: Material) {
+  mesh(name: string, scene: Scene, mat: Material, packing?: 'static' | 'precise') {
     const data = new VertexData(),
       mesh = new Mesh(name, scene)
     // Babylon keeps a CPU copy for context restoration. Keep the same
     // precision as WebGL and release the expandable arrays after baking.
     data.positions = new Float32Array(this.pos)
-    data.normals = new Float32Array(this.norm)
+    const engine = scene.getEngine()
+    const pack = packing && 'webGLVersion' in engine && Number(engine.webGLVersion) >= 2
+    if (!pack) data.normals = new Float32Array(this.norm)
     data.indices = this.pos.length / 3 < 65536 ? new Uint16Array(this.idx) : new Uint32Array(this.idx)
-    data.colors = new Float32Array(this.col)
+    if (!pack || packing === 'precise') data.colors = new Float32Array(this.col)
     data.uvs = new Float32Array(this.uv)
     data.applyToMesh(mesh)
+    if (pack) {
+      mesh.setVerticesBuffer(
+        new VertexBuffer(engine, packedNormals(this.norm), VertexBuffer.NormalKind, {
+          stride: 4,
+          size: 3,
+          type: VertexBuffer.BYTE,
+          normalized: true,
+        }),
+      )
+      if (packing === 'static')
+        mesh.setVerticesBuffer(
+          new VertexBuffer(engine, packedPalette(this.col), VertexBuffer.ColorKind, {
+            stride: 4,
+            size: 4,
+            type: VertexBuffer.HALF_FLOAT,
+          }),
+        )
+    }
     mesh.material = mat
     mesh.isPickable = false
     mesh.hasVertexAlpha = false

@@ -1,12 +1,13 @@
 import { Batch, type Point } from '../geometry'
 import { Print } from '../prints'
-import { vectorFlight } from './vectorFlight'
+import { axleCorrection, parkedHeight, vectorFlight } from './vectorFlight'
+import { flightSurfaces } from './vectorMechanisms'
 import { registerVectorDetail } from './vectorDetail'
+import { apronHeight as apron } from './vectorConcourse'
 import {
   base,
   bulb,
   circle,
-  duct,
   lathe,
   night,
   plaque,
@@ -21,7 +22,6 @@ const white = 0xd6dfe9,
   indigo = 0x343565,
   honey = 0xffba5c,
   ice = 0x53e3ff
-const apron = 24.39
 function tower(ctx: Landscape) {
   const b = new Batch(),
     glow = new Batch(),
@@ -61,6 +61,7 @@ function tower(ctx: Landscape) {
     [99.3, 103, 2.8, 1.6, night, 0],
   ])
     lathe(a, 0, 0, h, hh, r, rr, color, k)
+  lathe(a, 0, 0, 102.9, 106, 0.41, 0.27, rail, 88)
   towerLight(a, glow, 0, 106, 0)
   const scanner = new Batch()
   scanner.box([0, 0, 0], 8.56, 0.78, 0.91, white)
@@ -88,26 +89,50 @@ function terminal(ctx: Landscape) {
     a.box(x, 12, 2.01, 0.22, 24, 0.47, night)
     if (j % 3 === 0) a.box(x, 3, 1.9, 6.62, 4.5, 1.5, 0xc6a977, 20)
   }
-  // Folded plate roof with cantilevered tips above the glass curtain wall.
+  // Eleven barrel vaults with luminous, cantilevered ribs over the departures deck.
   for (let j = 0; j < 11; j++) {
     const l = j * 24 - 132,
       r = l + 24,
       m = l + 12
-    const tip = a.at(m, 33, -12),
-      rear = a.at(m, 30, 65)
-    for (const x of [l, r]) {
-      const low = a.at(x, 22.25, -0.8)
-      b.quad(low, tip, rear, a.at(x, 23, 65), j % 2 ? 0xb9844e : 0xeaaf64, 11, 14, 70)
-      b.quad(low, tip, a.at(m, 22, 2.6), a.at(x, 22, 2.6), 0xd19447, 20)
-      b.beam(low, tip, 0.53, 0x6f5540)
-      b.beam(tip, rear, 0.47, white)
-      b.beam(a.at(x, 22.14, -0.91), a.at(m, 32.76, -12.13), 0.124, honey, 2)
-      b.beam(a.at(m, 15, 1), a.at(x, 22.21, 0), 0.21, steel)
+    const arch = (i: number, z: number, lift = 0) => {
+      const t = (Math.PI * i) / 10
+      return a.at(m - 12 * Math.cos(t), 23.3 + 10.8 * Math.sin(t) + lift, z)
     }
-    b.beam(a.at(m, 0, 1), a.at(m, 30, 0), 0.4, 0xb6b8c3)
+    for (let i = 0; i < 10; i++) {
+      const x = (k: number) => m - 12 * Math.cos((Math.PI * k) / 10)
+      b.quad(
+        arch(i, -11),
+        arch(i + 1, -11),
+        arch(i + 1, 65),
+        arch(i, 65),
+        j % 3 ? 0x936d4c : 0xbd905a,
+        11,
+        3.6,
+        76,
+      )
+      const lower = (k: number) => a.at(x(k), 22.2, 2.47)
+      for (const z of [2.47, 65.08])
+        b.quad(
+          a.at(x(i), 22.2, z),
+          a.at(x(i + 1), 22.2, z),
+          arch(i + 1, z),
+          arch(i, z),
+          z < 3 ? 0xe1ad6d : 0x676983,
+          z < 3 ? 20 : 0,
+        )
+      b.beam(arch(i, -11), arch(i + 1, -11), 0.34, 0x856543, 88)
+      b.beam(arch(i, -11.36, -0.11), arch(i + 1, -11.36, -0.11), 0.095, honey, 2)
+      if (i) b.beam(lower(i), arch(i, 2.47), 0.1, steel)
+    }
+    for (const x of [l, r]) {
+      b.beam(a.at(m, 15, 1), a.at(x, 22.21, 0), 0.21, steel)
+      b.beam(a.at(m, 19, 1), a.at(x, 23.3, -11), 0.29, 0xb3b8c5, 88)
+    }
+    b.beam(a.at(l, 23.24, -11), a.at(l, 23.24, 65), 0.35, steel)
+    b.beam(a.at(m, 0, 1), a.at(m, 22.53, 0), 0.4, 0xb6b8c3)
     a.box(m, 6.61, -4, 23.17, 0.62, 11.62, rail)
     a.box(m, 6.6, -9.88, 23.17, 0.16, 0.24, 0xffc477, 2)
-    bulb(glow, a.at(l, 22, -0.98), 6.3, honey)
+    bulb(glow, a.at(l, 23.4, -11.46), 5.6, honey)
     if (!(j % 3)) plaque(a, m, 13.34, 1.53, 19, 5.8, Print.Airport)
     if (j % 2 === 0) ctx.light.lamps.add({ x: 1597, z: 285 - m, yaw: 0 }, apron + 6.66, 18, 0.55, honey)
   }
@@ -116,9 +141,9 @@ function terminal(ctx: Landscape) {
     const p = base(b, 1658, z, Math.PI / 2, apron)
     p.box(0, 6.22, 24, 62, 12.54, 47, rail, 11)
     p.box(0, 9, 0, 59, 3.3, 1, 0x948a7d, 20)
-    p.box(-6, 6, -9, 5.2, 4.4, 24.6, white, 11)
-    p.box(-6, 6, -10, 5.4, 2.32, 23.2, indigo)
-    p.box(-6, 2, -19, 0.88, 4.31, 0.88, rail)
+    p.box(-6, 5.09, -9, 4.3, 3.02, 24.6, white, 11)
+    p.box(-6, 5.12, -10, 4.42, 1.91, 23.2, indigo)
+    p.box(-6, 1.85, -19, 0.95, 3.76, 0.95, rail, 88)
   }
   ctx.far(b, 'Вектор · терминал № 2')
   ctx.far(glow, 'Вектор · тёплые фермы', true)
@@ -181,7 +206,7 @@ export function airplane() {
       [18.9 * s, 0.32, -5.53],
       indigo,
     )
-    b.box([19.29 * s, 0.786, -5.19], 0.2, 0.26, 0.35, s === 1 ? 0x43ffac : 0xff1934, 18)
+    b.box([19.08 * s, 0.786, -5.19], 0.2, 0.26, 0.35, s === 1 ? 0x43ffac : 0xff1934, 18)
     b.box([s * 0.127, 3.24, -17.15], 0.13, 4.7, 2.4, indigo)
     b.quad(
       [s * 0.215, 0.97, -10],
@@ -199,18 +224,50 @@ export function airplane() {
       2,
     )
     b.box([s * 6, -0.64, 2.9], 0.53, 1.41, 1.55, rail)
-    duct(b, [s * 6, -1.62, 0.41], [s * 6, -1.62, 4.31], 1.23, white)
-    duct(b, [s * 6, -1.62, 4.31], [s * 6, -1.62, 4.56], 1.27, rail)
-    duct(b, [s * 6, -1.62, 4.56], [s * 6, -1.62, 3.64], 1.086, night)
-    b.box([s * 6, -1.62, 3.6], 2.2, 2.2, 0.22, night)
-    b.box([1.97 * s, 0.39, 1.72], 0.123, 0.87, 24.25, indigo)
-    for (let i = 0; i < 27; i++)
-      b.box([s * 2.03, 0.42, i * 0.88 - 9.79], 0.066, 0.31, 0.2, i % 5 === 1 ? 0x614238 : 0xffcd8b, 2)
-    for (const z of [12.37, -3.33]) {
-      const x = z > 0 ? 0.31 : 3
-      b.box([s * x, -2.08, z], 0.21, 3.43, 0.21, rail)
-      duct(b, [s * x - 0.23, -3.66, z], [s * x + 0.23, -3.66, z], 0.5, night, 7)
+    // Closed rolled intake, annular bypass and tapered exhaust plug.
+    const profile = [
+      [-0.86, 0, steel],
+      [-0.48, 0.49, steel],
+      [-0.09, 0.67, night],
+      [0.26, 0.71, rail],
+      [0.26, 0.85, night],
+      [1.46, 1.23, white],
+      [4.31, 1.23, white],
+      [4.57, 1.17, rail],
+      [4.54, 1.07, 0xb5c4ce],
+      [3.64, 1.01, steel],
+      [3.64, 0, night],
+    ]
+    const fan = (j: number, i: number): Point => {
+      const [z, r] = profile[i],
+        t = (circle * j) / 14
+      return [s * 6 + Math.cos(t) * r, -1.62 + Math.sin(t) * r, z]
     }
+    for (let j = 0; j < 14; j++)
+      for (let i = 1; i < profile.length; i++)
+        b.quad(
+          fan(j, i),
+          fan(j + 1, i),
+          fan(j + 1, i - 1),
+          fan(j, i - 1),
+          profile[i][2],
+          i === 5 || i === 6 ? 0 : 88,
+        )
+    b.box([1.97 * s, 0.39, 1.72], 0.123, 0.87, 24.25, indigo)
+    for (let i = 0; i < 25; i++) {
+      const z = i * 0.88 - 9.79,
+        x = 2.05 * s
+      b.quad(
+        [x, 0.25, z - 0.13],
+        [x, 0.25, z + 0.13],
+        [x, 0.6, z + 0.13],
+        [x, 0.6, z - 0.13],
+        i % 5 === 1 ? 0x614238 : 0xffcd8b,
+        2,
+      )
+    }
+    b.box([s * 1.983, 0.21, 12.48], 0.105, 1.76, 0.96, 0x74838a, 88)
+    b.box([s * 2.05, 0.52, 12.48], 0.047, 0.34, 0.31, 0x34434d, 20)
   }
   b.box([0, 8.32, -18.63], 0.41, 0.26, 0.28, 0xff241f, 18)
   b.box([0, -0.49, 20], 0.33, 0.32, 0.13, 0xffffba, 2)
@@ -220,8 +277,23 @@ function apronLights(ctx: Landscape) {
   for (const d of [-1, 1]) {
     const b = new Batch(),
       glow = new Batch()
-    b.box([1578, apron - 0.34, d * 418], 419, 0.65, 838, 0x535462)
-    b.box([1411, apron - 0.026, d * 415], 63, 0.047, 829, 0x282c38)
+    b.box([1578, apron - 0.33, d * 418], 419, 0.66, 836, 0x535462)
+    b.box([1411, apron - 0.026, d * 415], 63, 0.094, 830, 0x282c38)
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 7; j++)
+        b.box([1411 + side * (3.4 + j * 3.73), apron + 0.064, d * 756], 1.94, 0.041, 34, 0xb8bdc3)
+      for (const z of [540, 608, 676])
+        b.box([1411 + side * 15.4, apron + 0.066, d * z], 3.2, 0.044, 19.2, 0xc6c8c4)
+      for (let j = 0; j < 6; j++)
+        b.box(
+          [1411 + side * (2.5 + j * 4.47), apron + 0.085, d * 782],
+          0.53,
+          0.13,
+          0.84,
+          d > 0 ? 0xf95235 : 0x72d6b2,
+          2,
+        )
+    }
     for (let i = 0; i < 27; i++) {
       const z = d * (i * 30 + 10)
       b.box([1411, apron + 0.065, z], 0.64, 0.03, 13, white)
@@ -230,7 +302,7 @@ function apronLights(ctx: Landscape) {
         bulb(glow, [x, apron + 0.31, z], 1.82, 0xffb644)
       }
       if (i % 4 === 1) {
-        const x = d > 0 ? 1494 : 1587
+        const x = d > 0 ? 1486 : 1580
         b.box([x, apron + 12, z], 0.32, 24, 0.32, rail)
         b.box([x, apron + 24, z], 3.78, 0.92, 1.19, steel)
         for (let j = -1; j <= 1; j++) b.box([x + j * 1.24, apron + 24, z], 0.98, 0.74, 1.21, white, 2)
@@ -246,21 +318,32 @@ export function airfield(ctx: Landscape) {
   terminal(ctx)
   apronLights(ctx)
   const radar = tower(ctx)
-  const jet = visible(airplane()).mesh('Вектор · вылет', ctx.scene, ctx.city)
+  const shell = visible(airplane()).mesh('Вектор · стоянка', ctx.scene, ctx.city)
+  const jet = shell.createInstance('Вектор · вылет')
   const parked = Array.from({ length: 4 }, (_, i) => {
-    const q = jet.createInstance('Вектор · стоянка')
-    q.position.set(1618, apron + 4.16, 83 - i * 71)
-    q.rotation.y = Math.PI * 0.49
+    const q = i ? shell.createInstance('Вектор · стоянка') : shell
+    q.position.set(1618, apron + parkedHeight, 83 - i * 71)
+    q.rotation.y = Math.PI / 2
     return q
   })
+  const move = flightSurfaces(ctx, jet, parked)
   return (x: number, _z: number, t: number) => {
     const show = x > 655
     radar.setEnabled(show)
     radar.rotation.y = t * 1.21
     parked.forEach((q) => q.setEnabled(show))
+    if (!show) {
+      jet.setEnabled(false)
+      return
+    }
     const flight = vectorFlight(t + 12)
-    jet.position.set(flight.x, apron + 4.21 + flight.height, flight.z)
+    jet.position.set(
+      flight.x,
+      apron + 0.021 + parkedHeight + axleCorrection(flight.pitch) + flight.height,
+      flight.z,
+    )
     jet.rotation.set(flight.pitch, flight.yaw, 0)
-    jet.setEnabled(show && flight.visible)
+    jet.setEnabled(flight.visible)
+    move(flight.gear, flight.flaps)
   }
 }

@@ -7,8 +7,7 @@ import type { Pose } from '../../shared/roads'
 import { roofSize as span, roofLeft as left, roofBottom as bottom } from '../../shared/shelter'
 
 export const lightSize = 2304
-const size = lightSize,
-  scale = size / span
+export const atlasSize = (tier: number, max: number) => Math.min(max, [1152, 1664, lightSize, 3328][tier])
 // One continuous atlas shared by every road. UVs do not restart where two
 // roads meet. RGB stores light from static fixtures, A is local occlusion.
 export const lightLibrary = `
@@ -19,8 +18,33 @@ vec4 irradiance(vec3 p){
 `
 export class GroundLight {
   readonly lamps = new StreetLights()
-  readonly pixels = new Uint8Array(size * size * 4)
+  pixels: Uint8Array
+  private stamps: number[] = []
+  constructor(public size = lightSize) {
+    this.pixels = new Uint8Array(size * size * 4)
+  }
+  resize(size: number) {
+    if (size === this.size) return
+    this.size = size
+    this.pixels = new Uint8Array(size * size * 4)
+    const data = this.stamps
+    for (let i = 0; i < data.length; i += 8)
+      this.paint(
+        { x: data[i], z: data[i + 1], yaw: data[i + 2] },
+        data[i + 3],
+        data[i + 4],
+        data[i + 5],
+        data[i + 6],
+        data[i + 7],
+      )
+  }
   spot(p: Pose, width: number, depth: number, color: number, power: number, shade = 0) {
+    this.stamps.push(p.x, p.z, p.yaw, width, depth, color, power, shade)
+    this.paint(p, width, depth, color, power, shade)
+  }
+  private paint(p: Pose, width: number, depth: number, color: number, power: number, shade: number) {
+    const size = this.size,
+      scale = size / span
     const x = (p.x - left) * scale - 0.5,
       z = (p.z - bottom) * scale - 0.5
     const max = Math.max(width, depth) * scale
@@ -47,6 +71,7 @@ export class GroundLight {
     }
   }
   texture(scene: Scene) {
+    const size = this.size
     const t = RawTexture.CreateRGBATexture(
       this.pixels,
       size,

@@ -21,6 +21,10 @@ const limit = 6,
   range = 32
 export class StreetLights {
   private grid = new FootprintGrid<Bar>(48)
+  private emitters: number[] = []
+  snapshot() {
+    return Float32Array.from(this.emitters)
+  }
   private nearest: Bar[] = []
   readonly data = new Array<number>(limit * 12).fill(0)
   add(p: Pose, y: number, length: number, radius: number, color: number) {
@@ -36,6 +40,7 @@ export class StreetLights {
       d2: 0,
     }
     this.grid.insert(bar, p.x - range, p.z - range, p.x + range, p.z + range)
+    this.emitters.push(p.x, p.z, color, length * radius * 2)
   }
   update(p: { x: number; y: number; z: number }, enabled: boolean) {
     const out = this.data,

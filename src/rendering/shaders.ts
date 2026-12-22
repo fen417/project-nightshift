@@ -9,6 +9,7 @@ import { bayLight } from './nightBay'
 import { streetReflections } from './streetLights'
 import { streetLight } from './streetLight'
 import { lightLibrary } from './groundLight'
+import { probeLibrary, surfaceLighting } from './nightMaterials'
 export const vert = `
 precision highp float;
 attribute vec3 position,normal;
@@ -27,17 +28,29 @@ varying float detailLevel;
 varying vec3 P,N;
 varying vec4 C,clip;
 varying vec2 U;
+varying float detailRadius;
 void main(){
  vec3 p=position;
  C=color;U=uv;
+ detailRadius=0.;
+ #ifdef DISTRICT
+ if(C.a>=4096.){
+   detailRadius=floor(C.a/128.)-32.;
+   C.a=mod(C.a,128.);
+ }
+ #endif
 #ifndef VEHICLE
  ${cityLifeVertex}
  // The material code is foliage only; roofs, props and collisions stay
  // immobile. Attenuate toward the root of each branch card.
- if(weatherTier>.5 && (abs(color.a-30.)<.02 || abs(color.a-62.)<.02)){
+ if(weatherTier>.5 && (abs(C.a-30.)<.02 || abs(C.a-62.)<.02 || abs(C.a-9.)<.02 || abs(C.a-41.)<.02)){
     float phase=.36*time+dot(position.xz,vec2(.026,.017));
     float gust=.048*sin(phase)+.029*sin(phase*2.34+position.y*.33);
-    p.xz+=vec2(1.,-.45)*gust*clamp(uv.y,0.,1.);
+    float height=mod(C.a,32.)<10.?clamp(uv.y*5.333,0.,1.):clamp(uv.y,0.,1.);
+    #ifdef THIN_INSTANCES
+    gust*=.067;
+    #endif
+    p.xz+=vec2(1.,-.45)*gust*height;
  }
  // Distant sea turbines use the two free UV components for the hub.
  if(color.a>55.5 && color.a<56.5){
@@ -84,7 +97,9 @@ void main(){
  N=mat3(world)*normal;
  #endif
 #endif
-
+ #ifdef SKY
+ gl_Position.z=.999999*gl_Position.w;
+ #endif
 }`
 export const lib = `
 precision highp float;
@@ -92,8 +107,10 @@ varying vec3 P,N;
 varying vec4 C,clip;
 varying vec2 U;
 uniform vec3 eye;
+uniform vec4 mirrorCut;
 uniform vec4 climate,driver;
 uniform vec3 airGlow,fillLight;
+uniform float airTier, covered;
 uniform vec4 beaconA,beaconB;
 vec3 emergencyLight(vec4 lamp){
  vec2 v=P.xz-lamp.xy;
@@ -119,7 +136,27 @@ float noise(vec2 p){
 }
 vec3 mist(vec3 base,float d){
  vec3 haze=mix(airGlow,airGlow*.83+fillLight*.26,climate.z);
- return mix(base,haze,1.-exp(-max(0.,d-16.)*(.0033+climate.z*.012)));
+ float optical=max(0.,d-16.)*(.0033+climate.z*.012);
+ if(airTier>0.5 && d>16.){
+   // Integrate a shallow moving layer in the valley. At high elevations
+   // the observer can look across the bank as well as down into it.
+   vec3 ray=P-eye;
+   vec3 mid=eye+.52*ray;
+   float valley=smoothstep(520.,860.,mid.z)*(1.-smoothstep(870.,1190.,mid.x));
+   float floorY=6.+valley*29.;
+   float a=exp(-max(0.,eye.y-floorY)*.057);
+   float b=exp(-max(0.,P.y-floorY)*.057);
+   float m=exp(-max(0.,mid.y-floorY)*.057);
+   float layer=(a+4.*m+b)*.166667;
+   float gust=noise(mid.xz*.009+vec2(.012,-.005)*time);
+   if(airTier>2.5)gust=.56*gust+.22*noise((eye.xz+.27*ray.xz)*.018-time*.008)
+                                +.22*noise((eye.xz+.76*ray.xz)*.014+time*.01);
+   float density=layer*smoothstep(.26,.89,gust)*(.0016+.0038*valley+.007*climate.z);
+   optical+=density*min(340.,d-16.);
+   haze+=vec3(.046,.062,.077)*valley*layer*gust;
+ }
+ optical*=1.-.76*covered*(1.-smoothstep(23.,115.,d));
+ return mix(base,haze,1.-exp(-optical));
 }
 vec2 local(vec4 pose,vec3 p){
  vec2 delta=p.xz-pose.xy;
@@ -189,17 +226,30 @@ void main(){
  }
  float veil=noise(s*1.74-time*.0027);
  c=mix(c,horizon*.81,rim*.62*smoothstep(.3,.91,veil));
+ if(weatherTier>1.5){
+   // Sample the moonward side of the cloud bank for broken edge lighting.
+   vec2 sunward=normalize(lunar.xz-s*.15+vec2(.0001));
+   float upwind=noise((s+sunward*.11)*1.43);
+   float silver=sat((high-upwind)*3.)*depth*(1.-depth)*halo;
+   c+=vec3(.37,.47,.56)*silver;
+   float cloudLight=noise(s*vec2(1.4,3.7)+vec2(2.,.01*time));
+   c+=airGlow*cloudLight*rim*.29*depth;
+ }
  gl_FragColor=vec4(mix(c,airGlow*.83+fillLight*.26,climate.z*(.28+.72*rim)),1.);
 }
 `
-export const city = lib + lightLibrary + streetLight
+export const city = lib + lightLibrary + streetReflections + probeLibrary + surfaceLighting + streetLight
 export const asphalt =
   lib +
   roofLibrary +
   lightLibrary +
-  pavementLibrary + carShadowSample +
+  pavementLibrary +
+  carShadowSample +
+  streetReflections +
+  probeLibrary +
   `
-uniform sampler2D reflection;
+uniform sampler2D reflection,aggregateTex;
+uniform float hasAggregate;
 uniform vec4 cars[8];
 uniform vec3 trim;
 uniform float mirrors;
@@ -257,7 +307,16 @@ void main(){
    slope=vec2(dot(n,dx/max(length(dx),.00001)),dot(n,dy/max(length(dy),.00001)));
    if(roadTier>2.5 && pixel<.065) fine=(noise(P.xz*vec2(23.3,18.7))-.5)*stone;
  }
- float grit=(macro-.5)*.25+(low-.5)*.21+mid*.12+chip*(.12+.09*rural)+fine*.058;
+ // Two independently oriented scales, seamless across triangle/chunk boundaries.
+ vec4 gravel=vec4(0.);
+ if(hasAggregate>.5){
+   vec4 large=texture2D(aggregateTex,P.xz*.115);
+   vec4 small=texture2D(aggregateTex,mineral*.457);
+   gravel=(mix(large,small,.58)-vec4(.502))*(1.-smoothstep(.035,.33,pixel));
+   vec2 detailN=vec2(dot(gravel.xy,dx/max(length(dx),.00001)),dot(gravel.xy,dy/max(length(dy),.00001)));
+   slope=slope*.53+detailN*1.8;
+ }
+ float grit=(macro-.5)*.21+(low-.5)*.17+mid*.091+chip*(.079+.074*rural)+fine*.026+gravel.a*.13;
  float path=abs(x-(edge+1.14)*.323);
  path=mix(path,min(path,abs(x-edge*.737)),multi);
  float rubber=exp(-sq((path-.771+(patches-.5)*.21)*3.11))*openRoad*(.58+.37*patches);
@@ -286,8 +345,15 @@ void main(){
    float axis=U.x-off-.29*sin(s*.71+3.*grade)-.19*(patches-.5)-.026*rel;
    fissure=stripe(axis,.021+grade*.018,max(footprint.x,.20*footprint.y))*
         (1.-smoothstep(2.,4.7,abs(rel+6.)))*step(.27,seal)*openRoad*(.4+.6*rural);
+   float crack=axis-.084*rel-.031*mid-.062*(noise(vec2(s*3.5,grade))-.5);
+   fissure=max(fissure,stripe(crack,.014,max(footprint.x,footprint.y*.45))*
+         (1.-smoothstep(.1,1.93,abs(rel+5.)))*openRoad*step(.4,seal));
    float seam=repeatStroke(s+2.8,8.3,.024,footprint.y);
    expansion=apron*max(seam*smoothstep(edge*.53,edge*.57,x),stripe(abs(U.x)-edge*.56,.021,footprint.x));
+   float viaduct=familyIs(floor(grade*255.+.5),91.)*step(124.,s)*step(s,388.);
+   float jointLine=repeatStroke(s-14.,48.,.087,footprint.y);
+   expansion=max(expansion,viaduct*jointLine);
+   bitumen=max(bitumen,viaduct*repeatStroke(s-14.,48.,.166,footprint.y));
    float oil=length(vec2((U.x-off)*1.21,(rel+3.)*.48));
    leak=works*(1.-smoothstep(.37,1.14,oil+mid*.31))*step(.72,loc)*openRoad;
  }
@@ -365,7 +431,7 @@ void main(){
  // instantaneous rain are independent inputs, so a drying surface has no falling drops.
  float poolDepth=wet*smoothstep(.73,.87,basin+.13*wet)*step(.08,wet);
  float pool=max(poolDepth,.53*wet*gutter*smoothstep(.48,.7,basin));
- float rough=clamp(.59+.31*(low-.5)+.17*rural+.12*grade-.13*rubber-.43*pool+.10*repair-.17*lid-.09*leak,.12,.94);
+ float rough=clamp(.59+.31*(low-.5)+.17*rural+.12*grade+.29*gravel.b-.13*rubber-.43*pool+.10*repair-.17*lid-.09*leak,.12,.94);
  float fres=pow(1.-sat((eye.y-P.y)/max(.1,d)),3.);
  float film=(.006+.017*fres+wet*(.401+.298*fres)+pool*.351)*(1.-.45*(white+yellow));
  vec3 mir=vec3(0.);
@@ -397,7 +463,23 @@ void main(){
                                       texture2D(reflection,clamp(uv-2.3*blur,.002,.998)).rgb);
    }
  }
+ vec3 toward=(eye-P)/max(.001,d);
+ vec3 rn=N*inversesqrt(max(.00001,dot(N,N)));
+ if(rn.y<0.)rn=-rn;
+ vec3 reflected=reflect(-toward,rn);
+ vec4 indirect=incidentProbe(P.xz,reflected);
+ c+=indirect.a*aggregate*.159;
+ // Off-plane rays and rays leaving the image keep the local light field.
+ float reliability=smoothstep(.0,.065,min(min(screen.x,screen.y),min(1.-screen.x,1.-screen.y)));
+ reliability*=1.-smoothstep(39.,112.,d);
+ vec3 fallback=airGlow*.54+indirect.rgb*(.46+.41*fres)+poolLight.rgb*.21;
+ mir=mix(fallback,mir,reliability*step(.5,mirrors));
  c+=mir*(mir*film+mix(.003,.119,wet))*(1.-.24*repair-.38*drain);
+ if(roadTier>1.5 && d<29. && wet>.04 && lightBars[0].w>.0){
+   vec3 strip=paintLights(P,rn,reflected,aggregate,rough);
+   c+=strip*(.16+.14*pool)*film*(1.-smoothstep(17.,29.,d));
+ }
+ c+=leak*(.025+.053*wet)*(.48+.46*cos(vec3(0.,2.1,4.2)+14.*low+fres*8.));
  c+=vec3(.302,.317,.328)*head(local(driver,P))*(.962+grit+.071*rubber)*mix(1.,dark,.52);
  c*=1.-.39*gutter;
  float shade=0.;
@@ -414,10 +496,10 @@ void main(){
  c*=1.-max(.94*shade,.54*roadCast(P));
  c*=1.-poolLight.a*.61;
  c*=.84+.16*onRoad;
- // Postprocess can select exposed, wet Ultra asphalt without a new geometry pass.
+ // Postprocess can select exposed, wet asphalt without a new geometry pass.
  // The opaque shader still writes depth; reserve a band separate from glazing.
  float wetTag=wetSSR>.5 && wet>.24 ? mix(.91,.77,smoothstep(.24,.92,wet)) : 1.;
- gl_FragColor=vec4(mist(c,d),wetTag);
+ gl_FragColor=vec4(mist(c,d)+shaftLight(-toward,d)*(1.-roof.x),wetTag);
 }`
 export const vehicle =
   lib +
@@ -443,6 +525,7 @@ varying vec3 localPoint,sheetNormal;
 uniform vec4 signals;
 uniform vec4 damage;
 void main(){
+ if(dot(vec4(P,1.),mirrorCut)<-.025)discard;
  if(detailLevel>.5){
    float q=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00583))));
    if(detailLevel<1.5?q>=detailBlend.x:detailLevel>2.5?q>=detailBlend.y:q<max(detailBlend.x,detailBlend.y))discard;

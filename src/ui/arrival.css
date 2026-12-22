@@ -1,0 +1,266 @@
+/* The motor and the shutter stop on the same tick. The type is composed
+   above the canvas at CSS resolution, even on the smallest render tier. */
+#game.finish-hold {
+  transform-origin: 50% 52%;
+  animation: arrival-lens 2.18s cubic-bezier(0.13, 0.69, 0.26, 1) both;
+}
+.arrival-release {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 8%, #061522b0 64%, #43ffe122);
+  animation: arrival-type 0.19s ease-out reverse both;
+}
+.arrival {
+  --signal: #ff9066;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  text-transform: uppercase;
+  background:
+    linear-gradient(
+      180deg,
+      #020810 0 5.2%,
+      #06081473 5.2%,
+      transparent 28%,
+      transparent 59%,
+      #07101ca3 82%,
+      #030910 94.8%
+    ),
+    radial-gradient(ellipse at 52% 48%, transparent 32%, #01061145 72%, #030914ba);
+}
+.arrival-won {
+  --signal: var(--a);
+}
+.arrival::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    108deg,
+    transparent 24%,
+    #ffe5b742 40%,
+    #fff5dcaf 46%,
+    #74e5ff29 53%,
+    transparent 71%
+  );
+  animation: arrival-shutter 0.44s ease-out both;
+}
+.arrival::after {
+  content: '';
+  position: absolute;
+  inset: 94.8% 0 auto;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--signal) 17%,
+    var(--signal) 66%,
+    white 90%,
+    transparent
+  );
+  transform-origin: left;
+  animation: arrival-dash 0.63s cubic-bezier(0.2, 0.65, 0.27, 1) both;
+}
+.arrival-top,
+.arrival-event,
+.arrival-bottom {
+  position: absolute;
+  left: max(6vw, env(safe-area-inset-left));
+}
+.arrival-top {
+  top: 9%;
+  display: flex;
+  align-items: center;
+  gap: 1.5em;
+  font-size: clamp(11px, 1.8vmin, 30px);
+  font-weight: 750;
+  letter-spacing: 0.23em;
+}
+.arrival-top span {
+  color: var(--signal);
+  display: flex;
+  gap: 1.4em;
+  align-items: center;
+}
+.arrival-top i {
+  width: 0.32em;
+  height: 1em;
+  background: currentColor;
+  transform: skew(-20deg);
+  box-shadow:
+    0.47em 0,
+    0.94em 0;
+}
+.arrival-top b {
+  font-weight: 600;
+  color: #f0f1e5;
+}
+.arrival-event {
+  top: 13%;
+  max-width: 88%;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+  font-size: clamp(15px, 3.5vmin, 48px);
+}
+.arrival-bottom {
+  bottom: 10%;
+  color: #fff9eb;
+  text-shadow: 0 3px 19px #0207107d;
+}
+.arrival-cut {
+  display: flex;
+  align-items: end;
+  gap: 1.65em;
+  transform: skewX(-10deg);
+  transform-origin: bottom left;
+}
+.arrival-cut b {
+  font: 600 clamp(32px, 11.4vmin, 160px)/1.07 var(--cond);
+  letter-spacing: -0.036em;
+  animation: arrival-type 0.36s 0.07s cubic-bezier(0.13, 0.75, 0.19, 1) backwards;
+}
+.arrival-cut em {
+  position: relative;
+  color: var(--signal);
+  font: 600 clamp(24px, 7.75vmin, 126px)/1.05 var(--cond);
+  animation: arrival-type 0.33s 0.2s ease-out backwards;
+}
+.arrival-cut em small {
+  color: #dae6ec;
+  font-size: 0.38em;
+}
+.arrival-time {
+  margin-top: 1.8vmin;
+  border-left: 0.32em solid var(--signal);
+  padding-left: 0.64em;
+  font: 500 clamp(16px, 3.5vmin, 54px)/1 var(--mono);
+  display: flex;
+  gap: 1em;
+  align-items: center;
+  animation: arrival-type 0.32s 0.29s ease-out backwards;
+}
+.arrival-time span {
+  font:
+    650 0.68em 'Exo 2 Variable',
+    sans-serif;
+  letter-spacing: 0.06em;
+  color: var(--signal);
+}
+.arrival button {
+  position: absolute;
+  right: max(5.5vw, env(safe-area-inset-right));
+  bottom: 8%;
+  padding: 1em 0 1em 1em;
+  display: flex;
+  gap: 0.65em;
+  align-items: center;
+  font-size: clamp(11px, 1.68vmin, 26px);
+  letter-spacing: 0.12em;
+  font-weight: 650;
+  animation: arrival-type 0.3s 0.49s backwards;
+}
+.arrival button svg {
+  width: 1.25em;
+  height: 1.25em;
+  color: var(--signal);
+}
+.results .arrival-return {
+  position: relative;
+  margin-left: auto;
+  display: flex;
+  justify-content: center;
+  gap: 0.8em;
+  padding: 0.76em 1.12em;
+  color: var(--light);
+  background: #08182ad4;
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+}
+.arrival-return b {
+  font-family: var(--mono);
+  color: white;
+}
+.arrival-return strong {
+  color: var(--a);
+}
+.arrival-return::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--a);
+  transform-origin: left;
+  animation: arrival-dash 8s linear reverse both;
+}
+@keyframes arrival-dash {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes arrival-shutter {
+  from {
+    transform: translateX(-61%);
+  }
+  to {
+    transform: translateX(85%);
+    opacity: 0;
+  }
+}
+@keyframes arrival-type {
+  from {
+    transform: translateX(-7vw);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes arrival-lens {
+  0% {
+    transform: scale(1.094);
+    filter: brightness(1.47) saturate(0.6);
+  }
+  16% {
+    transform: scale(1.018);
+    filter: contrast(1.1) saturate(0.54) sepia(0.23);
+  }
+  100% {
+    transform: scale(1.048);
+    filter: contrast(1.075) saturate(0.8) sepia(0.14);
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  .arrival-bottom {
+    bottom: 18%;
+  }
+  .arrival-cut {
+    gap: 0.78em;
+  }
+  .arrival-top {
+    letter-spacing: 0.09em;
+  }
+  .arrival-cut b {
+    font-size: 10vw;
+  }
+  .arrival-cut em {
+    font-size: 7vw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #game.finish-hold,
+  .arrival *,
+  .arrival::after,
+  .arrival-return::after {
+    animation: none;
+  }
+  .arrival::before {
+    display: none;
+  }
+}

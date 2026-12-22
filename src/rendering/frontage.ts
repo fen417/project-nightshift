@@ -83,6 +83,61 @@ export function counter(a: Front, w: number, variant: number, light: number, clo
   for (const s of [-1, 1]) a.box(s * (w / 2 + 0.14), 2.36, 0, 0.33, 4.81, 0.59, metal)
 }
 
+// Cut back the two front corners of each glass tower. The silhouette, roof
+// and lit floor rhythm are resident on all presets, including in the mirror.
+export function towerShell(
+  a: Front,
+  w: number,
+  h: number,
+  d: number,
+  shade: number,
+  variant: number,
+  glazed: boolean,
+) {
+  const setback = variant % 3 === 1 ? 0.64 : variant % 3 === 2 ? 1.23 : 0
+  const cut = Math.min(w * 0.17, 1.6 + (variant % 4) * 0.55)
+  const hull = (x: number, z: number, back: number, lo: number, hi: number, bevel: number) => {
+    const section = [
+      [-x + bevel, z],
+      [x - bevel, z],
+      [x, z + bevel],
+      [x, back],
+      [-x, back],
+      [-x, z + bevel],
+    ]
+    const point = (i: number, y: number) => a.at(section[i][0], y, section[i][1])
+    for (let k = 0; k < 6; k++) {
+      const next = (k + 1) % 6
+      const width = Math.hypot(section[k][0] - section[next][0], section[k][1] - section[next][1])
+      a.b.quad(
+        point(k, lo),
+        point(next, lo),
+        point(next, hi),
+        point(k, hi),
+        shade,
+        glazed ? 22 : 1,
+        width,
+        hi - lo,
+        0,
+        lo,
+      )
+    }
+    a.b.quad(point(0, hi), point(1, hi), point(2, hi), point(5, hi), ink)
+    a.b.quad(point(5, hi), point(2, hi), point(3, hi), point(4, hi), ink)
+  }
+  const floor = glazed ? 3.62 : 3.3
+  const mid = Math.floor((h * 0.78) / floor) * floor
+  a.box(0, 2, d * 0.5 + 0.34, w, 10, d, shade, 23)
+  hull(w * 0.5, 0.34, d + 0.34, 6.99, setback ? mid : h, cut)
+  if (setback) hull(w * 0.5 - setback, 0.34 + setback, d + 0.34 - setback, mid, h, cut * 0.72)
+  for (const side of [-1, 1]) {
+    const x = side * (w * 0.5 - cut)
+    const stem = setback ? mid : h
+    a.box(x, (stem + 6.6) * 0.5, 0.29, 0.44, stem - 6.36, 0.81, variant % 2 ? 0x91877c : 0x476277)
+    a.panel(x, (stem + 6.9) * 0.5, -0.13, 0.094, stem - 7.18, variant % 2 ? 0xb8804f : 0x438ba5, 2)
+  }
+}
+
 export function frontage(
   b: Batch,
   p: Pose,
@@ -114,17 +169,19 @@ export function frontage(
         ? [0x542d46, 0x45344f, 0x253741, 0x643546]
         : [0x604334, 0x715750, 0x844938, 0x514849]
   )[Math.floor(pick() * 4)]
-  a.box(0, height * 0.5 - 1.7, d * 0.5 + 0.31, w, height + 3.4, d, shade, home ? 13 : 1)
+  const tower = !home && !market && height >= 35
+  if (tower) towerShell(a, w, height, d, shade, index, false)
+  else a.box(0, height * 0.5 - 1.7, d * 0.5 + 0.31, w, height + 3.4, d, shade, home ? 13 : 1)
   a.box(0, height, d * 0.5 + 0.31, w + 0.47, 0.85, d + 0.48, 0x273043)
-  a.box(0, height + 1.43, d * 0.5 + 0.32, w * 0.55, 2.7, d * 0.47, 0x152137)
+  a.box(0, height + 1.43, d * 0.5 + 0.32, w * 0.5, 2.7, d * 0.47, 0x152137)
   if (h > 54) {
     a.box(w * 0.19, h + 5, d * 0.5, 0.32, 10, 0.32, metal)
     a.box(w * 0.19, h + 10.1, d * 0.5, 0.5, 0.53, 0.5, 0xff2439, 2)
-    a.box(0, h - 1, d * 0.5 + 0.31, w + 0.15, 0.17, d + 0.23, col, 2)
+    a.box(0, h + 0.75, d * 0.5 + 0.31, w * 0.51, 0.17, d * 0.48, col, 2)
   }
   for (const s of [-1, 1]) {
-    a.box(s * (w * 0.5 - 0.29), height * 0.5, 0.38, 0.62, height, 0.87, shade)
-    if (!home && pick() > 0.52)
+    a.box(s * (w * 0.5 - 0.29), tower ? 3.48 : height * 0.5, 0.38, 0.62, tower ? 7.06 : height, 0.87, shade)
+    if (!home && pick() > 0.52 && !tower)
       a.panel(s * (w * 0.5 - 0.29), height * 0.53, -0.09, 0.106, height * 0.84, col, 2)
   }
   if (home) {
@@ -247,7 +304,7 @@ export function service(b: Batch, p: Pose, id: number) {
   for (let j = -12; j < 12; j += 2) {
     const lip = (x: number) => {
       const at = station - x * side
-      const q = roads[ri].at(at, edge(ri, at, side))
+      const q = roads[ri].at(at, edge(ri, at, side) + side * 0.09)
       return pt(q, ground(q.x, q.z) + 0.13)
     }
     b.quad(

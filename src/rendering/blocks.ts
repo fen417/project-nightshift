@@ -1,6 +1,6 @@
 import { lodge, mill, tankFarm } from './industrial'
 import { offset } from '../../shared/roads'
-import { Front, counter } from './frontage'
+import { Front, counter, towerShell } from './frontage'
 import { Print } from './prints'
 
 const stone = 0x827b75,
@@ -173,8 +173,8 @@ function hotel(a: Front, w: number, h: number) {
   for (const y of [4.71, 5.16]) a.box(0, y, -1.89, 13.94, 0.08, 4.73, gold, 2)
   a.box(0, 5.81, -4.28, 8.27, 2.2, 0.23, ink)
   a.label(0, 5.8, -4.418, 8.08, 2.07, Print.Grand)
-  a.box(0, 1.92, -0.52, 4.51, 3.84, 1.33, 0x153443, 22)
-  for (const x of [-2.15, -0.21, 0.21, 2.15]) a.panel(x, 1.94, -1.21, 0.1, 3.81, copper)
+  a.box(0, 1.92, 0.13, 4.51, 3.84, 0.3, 0x153443, 22)
+  for (const x of [-2.15, -0.21, 0.21, 2.15]) a.panel(x, 1.94, -0.039, 0.1, 3.81, copper)
   a.box(0, 0.16, -1.97, 4.85, 0.21, 4.42, 0x862940)
   a.blade(-w * 0.365, 12.41, -2.16, 2.37, 10.45, Print.Hotel)
   for (const y of [7.8, 17.1]) a.box(-w * 0.365, y, -0.68, 0.21, 0.24, 2.25, copper)
@@ -282,7 +282,9 @@ function commercial(
     shell = recording ? 0x342842 : 0x954d3d,
     color = recording ? 0xc089ff : 0xef9256
   const high = recording ? Math.max(16, h) : 16.8
-  a.box(0, high * 0.5 - 0.95, 12.38, w, high + 1.9, 24, shell, recording ? 22 : 23)
+  const tower = recording && high >= 35
+  if (tower) towerShell(a, w, high, 24, shell, style + 1, true)
+  else a.box(0, high * 0.5 - 0.95, 12.38, w, high + 1.9, 24, shell, recording ? 22 : 23)
   a.box(0, 6.07, 0.08, w, 2.76, 0.78, ink)
   a.box(0, high, 12.13, w + 0.08, 0.62, 24.58, steel)
   for (const s of [-1, 1]) {
@@ -295,7 +297,7 @@ function commercial(
       color,
       !recording && s < 0 && style % 2 === 0,
     )
-    a.box(s * (w * 0.5 - 0.36), high * 0.49, 0.091, 0.74, high, 0.86, shell)
+    a.box(s * (w * 0.5 - 0.36), tower ? 3.52 : high * 0.49, 0.091, 0.74, tower ? 7.08 : high, 0.86, shell)
     if (recording) {
       a.b.beam(a.at(s * w * 0.45, 7.6, -0.11), a.at(0, 15.93, -0.11), 0.23, steel)
       a.b.beam(a.at(s * w * 0.45, 7.6, -0.38), a.at(0, 15.93, -0.38), 0.061, color, 2)
@@ -311,7 +313,42 @@ function commercial(
   a.box(0, 4.54, -0.95, w, 0.28, 2.65, ink)
   a.panel(0, 4.526, -2.301, w, 0.082, color, 2)
   if (recording) a.blade(side * w * 0.36, 8.54, -2.13, 2.93, 5.27, Print.Vinyl)
-  else a.box(w * 0.26, 17.19, 2.1, 2.46, 4.78, 2.54, shell, 23)
+  else {
+    a.box(w * 0.26, 17.19, 2.1, 2.46, 4.78, 2.54, shell, 23)
+    // Glazed sawtooth monitors on the old tram workshops.
+    for (let j = 0; j < 3; j++) {
+      const x0 = w * (j / 3 - 0.47),
+        x1 = x0 + w * 0.29,
+        y = 17.08
+      a.b.quad(
+        a.at(x0, y, 4.3),
+        a.at(x0, y + 2.7, 4.3),
+        a.at(x1, y + 0.4, 4.3),
+        a.at(x1, y, 4.3),
+        0xa67342,
+        2,
+      )
+      a.b.quad(
+        a.at(x0, y + 2.7, 4.3),
+        a.at(x0, y + 2.7, 19.7),
+        a.at(x1, y + 0.4, 19.7),
+        a.at(x1, y + 0.4, 4.3),
+        steel,
+      )
+      a.b.quad(
+        a.at(x0, y, 4.3),
+        a.at(x0, y, 19.7),
+        a.at(x0, y + 2.7, 19.7),
+        a.at(x0, y + 2.7, 4.3),
+        0x4c6171,
+        22,
+        15.4,
+        2.7,
+      )
+      a.b.quad(a.at(x1, y, 4.3), a.at(x1, y, 19.7), a.at(x1, y + 0.4, 19.7), a.at(x1, y + 0.4, 4.3), ink)
+      a.b.quad(a.at(x0, y, 19.7), a.at(x0, y + 2.7, 19.7), a.at(x1, y + 0.4, 19.7), a.at(x1, y, 19.7), ink)
+    }
+  }
 }
 const blackIron = 0x192e35
 

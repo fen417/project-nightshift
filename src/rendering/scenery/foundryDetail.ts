@@ -1,4 +1,5 @@
 import { registerApproachPockets } from './airIndustryApproach'
+import { launder, processDetail, valve } from './worksProcess'
 import type { Front } from '../frontage'
 import type { Batch } from '../geometry'
 import { base, bulb, circle, duct, lathe, night, rail, steel, type Landscape } from './kit'
@@ -12,7 +13,7 @@ function rollerHouse(a: Front) {
   a.box(-95, 3.16, 35, 17, 7.9, 14, 0x686467, mat.fluted)
   a.box(-95, 7.93, 35, 18.5, 1.84, 15.31, 0x727879, mat.fluted)
   a.box(-95, 4.6, 27.72, 14.1, 1.7, 0.26, 0x987755, mat.glass)
-  a.box(-95, 0.28, 31, 19.5, 0.98, 21.01, 0x5a5750)
+  a.box(-95, -0.19, 31, 19.5, 1.92, 21.01, 0x5a5750)
 }
 function coveredIncline(a: Front) {
   rollerHouse(a)
@@ -59,7 +60,7 @@ function coveredIncline(a: Front) {
     if (j % 3 === 1) a.b.beam(v(j / 10, 3.61, -2.43), v(j / 10 + 0.027, 3.61, -2.43), 0.12, 0xffcea6, 2)
   }
   // Receiving chute enters the top of the existing furnace housing.
-  a.box(-5, 49.89, 35, 10.36, 7.6, 10.1, oxide, mat.fluted)
+  a.box(-5, 48.88, 35, 10.36, 9.62, 10.1, oxide, mat.fluted)
   a.box(-5, 54.21, 35, 11.13, 1.04, 10.89, beamGrey)
 }
 function manifold(a: Front, x: number, z: number) {
@@ -135,7 +136,7 @@ function castBay(b: Batch, g: Batch, x: number) {
     b.beam(a.at(s * 3.68, 2.01, zz), a.at(s * 3.13, 4.98, zz), 0.54, steel)
     b.beam(a.at(s * 8.7, 9.22, -2.1), a.at(s * 2.2, 5.88, zz + 2.16), 0.2, oxide)
   }
-  a.box(0, 6.09, -7.36, 3.3, 0.43, 5, oxide)
+  launder(a, g)
   bulb(g, a.at(0.4, 5.81, zz), 3.61, 0xff7d40)
   for (let i = 0; i < 10; i++) {
     const dx = Math.sin(i * 2.39) * 1.34,
@@ -153,7 +154,7 @@ function coolingGallery(b: Batch, g: Batch) {
     for (const z of [41, 47]) duct(b, a.at(s * 4.22, 2.39, z), a.at(s * 4.22, 2.39, z + 0.42), 1.39, rail, 10)
     a.box(s * 4.22, 1, 46, 3.11, 2.15, 3.42, 0x717169)
   }
-  a.box(0, 0.04, 55, 15.7, 0.96, 13.8, 0x6a655b)
+  a.box(0, -1.44, 55, 15.7, 3.92, 13.8, 0x6a655b)
   a.box(0, 4.64, 61.3, 15.4, 9.4, 0.6, 0x6c7978, mat.fluted)
   for (const s of [-1, 1]) {
     a.box(s * 7.4, 4.64, 55, 0.53, 9.4, 12.8, 0x64716f, mat.fluted)
@@ -178,14 +179,14 @@ function coolingGallery(b: Batch, g: Batch) {
 function loadingYard(b: Batch) {
   const a = base(b, -193, -1319, Math.PI),
     y = 0.03
-  a.box(78, y - 0.1, -4, 26, 0.99, 16, 0x65615b)
+  a.box(78, y - 0.59, -4, 26, 1.97, 16, 0x65615b)
   for (let j = 0; j < 3; j++) {
     const x = 75 + j * 2.14
     a.box(x, 1.15, -6, 1.7, 1.17, 2.21, 0x746150, mat.fluted)
     for (const s of [-1, 1]) a.box(x + s * 0.61, 1.23, -6, 0.125, 1.31, 2.27, rail)
   }
   // Compact warehouse forklift, forks point at the crated consignments.
-  const f = base(b, -193 - 78, -1319 - 1, Math.PI)
+  const f = base(b, -193 - 78, -1319 - 1, Math.PI, a.y + 0.055)
   f.box(0, 1.27, 0, 2.02, 1.32, 3.2, 0xb48745, mat.fluted)
   for (const s of [-1, 1]) {
     for (const q of [-1, 1])
@@ -201,6 +202,7 @@ function loadingYard(b: Batch) {
 }
 function transferTruck(b: Batch) {
   const f = base(b, -263, -1316, Math.PI / 2)
+  f.y += 0.275
   f.box(0, 1.01, 0, 2.1, 0.55, 7.68, steel)
   f.box(0, 1.97, 2.27, 2.35, 1.44, 1.92, 0x947950, 11)
   f.box(0, 2.88, 2.27, 2.13, 0.73, 1.77, 0x446372, 20)
@@ -225,6 +227,7 @@ function gantry(b: Batch, x: number) {
   const a = base(b, x, -1319, Math.PI)
   // Casting hall traveling hoist; south runway stops are bolted to the
   // exterior service shelf. The cable and hook meet the ladle trunnion.
+  for (const side of [-1, 1]) valve(a, -17 + side * 5.83, 2.85, -16.6)
   for (const s of [-1, 1]) {
     a.box(s * 9.1, 7.02, -14, 0.58, 14.82, 0.74, beamGrey)
     a.box(s * 9.1, 0, -14, 2.2, 1.48, 2.33, 0x68645d)
@@ -246,6 +249,7 @@ function gantry(b: Batch, x: number) {
   for (const z of [-14.8, -13.27]) duct(b, a.at(-1.68, 14.22, z), a.at(1.68, 14.22, z), 0.43, rail, 8)
 }
 export function registerFoundryDetail(ctx: Pick<Landscape, 'detail'>) {
+  processDetail(ctx)
   registerApproachPockets(ctx, 'works')
   ctx.detail({
     id: 'koks-transfer-flatbed',
@@ -261,7 +265,7 @@ export function registerFoundryDetail(ctx: Pick<Landscape, 'detail'>) {
       id: 'koks-casting-hoist-' + x,
       x,
       z: -1305,
-      radius: 19,
+      radius: 25,
       minTier: 3,
       reach: 158,
       build: (b) => gantry(b, x),

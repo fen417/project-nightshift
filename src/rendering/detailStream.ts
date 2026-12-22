@@ -22,9 +22,9 @@ export interface DetailResource {
 }
 export const worldBudgets = [
   { range: 142, detailReach: 0, groups: 0, bytes: 0 },
-  { range: 193, detailReach: 112, groups: 18, bytes: 12 * 1048576 },
-  { range: 252, detailReach: 172, groups: 32, bytes: 28 * 1048576 },
-  { range: 310, detailReach: 240, groups: 52, bytes: 64 * 1048576 },
+  { range: 193, detailReach: 185, groups: 32, bytes: 12 * 1048576 },
+  { range: 266, detailReach: 220, groups: 60, bytes: 28 * 1048576 },
+  { range: 365, detailReach: 278, groups: 80, bytes: 64 * 1048576 },
 ] as const
 
 interface Entry {
@@ -50,7 +50,7 @@ export class DetailStream {
   private totalTris = 0
   private lastBuild = 0
   private rejected = new Set<Entry>()
-  constructor(private upload: (r: DetailRecipe) => DetailResource) {}
+  constructor(private upload: (r: DetailRecipe, reach: number) => DetailResource) {}
   register(r: DetailRecipe) {
     if (this.ids.has(r.id)) throw Error('duplicate district detail ' + r.id)
     if (
@@ -63,7 +63,7 @@ export class DetailStream {
       throw Error('invalid district detail ' + r.id)
     this.ids.add(r.id)
     const e: Entry = { source: r, dist: 0, wanted: false, visible: false }
-    const d = r.radius + Math.min(r.reach, worldBudgets[3].detailReach) + 94
+    const d = r.radius + Math.min(r.reach, worldBudgets[3].detailReach) + 104
     this.grid.insert(e, r.x - d, r.z - d, r.x + d, r.z + d)
   }
   private free(e: Entry) {
@@ -105,7 +105,7 @@ export class DetailStream {
       const travel = Math.sqrt(moved)
       const horizon =
         dt > 0 && dt < 0.8 && travel < 80 && Number.isFinite(travel) && travel > 0
-          ? Math.min(32, (travel / dt) * 0.38) / travel
+          ? Math.min(48, (travel / dt) * 0.59) / travel
           : 0
       const ax = horizon ? x + dx * horizon : x,
         az = horizon ? z + dz * horizon : z
@@ -144,12 +144,14 @@ export class DetailStream {
           e.value!.show(e.visible)
         }
       }
-      this.queue = this.queue.filter((e) => !e.value)
+      let n = 0
+      for (const e of this.queue) if (!e.value) this.queue[n++] = e
+      this.queue.length = n
     }
     const entry = this.queue.shift()
     if (!entry) return
     const start = performance.now()
-    const resource = this.upload(entry.source)
+    const resource = this.upload(entry.source, Math.min(entry.source.reach, budget.detailReach))
     this.lastBuild = performance.now() - start
     if (resource.bytes > budget.bytes) {
       resource.dispose()

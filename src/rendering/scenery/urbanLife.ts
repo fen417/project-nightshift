@@ -91,8 +91,8 @@ function bicycle(a: Front, x: number, z: number, stepThrough: boolean) {
 }
 const zincColor = 0x85949a
 function cycleRack(a: Front, p: CityPlot) {
-  const x = p.side * p.width * 0.4,
-    z = -1.82
+  const x = -p.side * p.width * (p.kind === 'arcade' ? 0.201 : 0.4),
+    z = p.kind === 'arcade' ? -1.42 : -1.82
   for (let j = 0; j < 2; j++) {
     const bx = x + (j - 0.5) * 0.5
     for (const d of [-0.19, 0.19]) a.box(bx, 0.49, z + d, 0.075, 0.71, 0.075, zincColor)
@@ -140,10 +140,10 @@ const bronzeColor = 0x92784f
 function ventilator(a: Front, p: CityPlot) {
   const x = p.kind === 'frontage' ? p.width * 0.36 : -p.width * 0.255
   const top = p.kind === 'loft' ? 17.11 : p.height + 0.425,
-    z = 11.6
+    z = p.kind === 'loft' ? 21.61 : 11.6
   // Beside the existing machinery, entirely supported on its own plinth.
-  const fx = x - p.side * 1.89,
-    fz = z + 3.07,
+  const fx = p.kind === 'loft' ? x + 2.24 : x,
+    fz = p.kind === 'loft' ? z : z + 4.17,
     r = 0.67
   a.box(fx, top + 0.32, fz, 1.63, 0.64, 1.63, 0x61716d)
   a.box(fx, top + 0.662, fz, 1.47, 0.066, 1.47, 0x253537)
@@ -184,6 +184,57 @@ function parkedDeck(a: Front, p: CityPlot) {
     dy = a.y + deck - ground(pose.x, pose.z) - 0.122
   for (let i = first + 1; i < a.b.pos.length; i += 3) a.b.pos[i] += dy
 }
+// Side-on courier bike. The stand and both wheels rest on the same slab,
+// even on parking entrances that follow the slope of a cross street.
+function courier(a: Front, p: CityPlot) {
+  const x = p.side * p.width * 0.14,
+    z = -1.937
+  const paint = (p.station / 24 + p.road) % 2 === 0 ? 0xa74630 : 0x285975
+  const b = new Front(a.b, offset(a.p, x, z), a.y + 0.291)
+  b.box(0, -0.582, 0, 3.69, 1.164, 1.37, 0x5d6769)
+  for (const d of [-1, 1]) {
+    b.box(1.708 * d, 0.014, 0, 0.078, 0.023, 1.14, 0xf2b060)
+    const at = (j: number, r: number, side: number): Point =>
+      b.at(0.716 * d + r * Math.cos((j * Math.PI) / 8), 0.315 + r * Math.sin((j * Math.PI) / 8), side)
+    const center = b.at(0.716 * d, 0.315, 0)
+    for (let j = 0; j < 16; j++) {
+      b.b.quad(
+        at(j, 0.317, -0.092),
+        at(j + 1, 0.317, -0.092),
+        at(j + 1, 0.317, 0.092),
+        at(j, 0.317, 0.092),
+        0x23252b,
+      )
+      for (const h of [-0.092, 0.092])
+        b.b.quad(at(j, 0.317, h), at(j + 1, 0.317, h), at(j + 1, 0.219, h), at(j, 0.219, h), 0x292b30)
+      if (j % 2 === 0) b.b.beam(center, at(j, 0.231, -0.034), 0.023, pewter, 88)
+    }
+    for (const dz of [-0.117, 0.117])
+      edge(b, [d * 0.716, 0.315, dz], [d > 0 ? 0.41 : 0.059, d > 0 ? 1.011 : 0.362, dz], 0.036, pewter)
+    b.box(d * 0.716, 0.315, 0, 0.15, 0.15, 0.33, steelHub, 88)
+  }
+  edge(b, [-0.651, 0.583, 0], [0.31, 0.68, 0], 0.097, iron)
+  edge(b, [-0.074, 0.413, 0], [-0.176, 0, 0.308], 0.026, iron)
+  b.box(-0.059, 0.441, 0, 0.472, 0.334, 0.357, 0x59564e, 88)
+  for (let j = 0; j < 4; j++) b.box(-0.058, 0.359 + 0.052 * j, 0, 0.486, 0.026, 0.397, pewter, 88)
+  oval(b, 0.174, 0.786, 0, 0.313, 0.196, 0.214, paint)
+  b.box(-0.292, 0.744, 0, 0.549, 0.138, 0.361, 0x322f30)
+  b.box(-0.636, 0.787, 0, 0.223, 0.161, 0.332, paint)
+  b.box(-0.747, 0.81, 0, 0.033, 0.074, 0.261, 0xb34834, 2)
+  b.box(-0.71, 1.043, 0, 0.416, 0.363, 0.387, 0x363f45)
+  b.box(-0.71, 1.153, 0, 0.422, 0.048, 0.398, amber)
+  edge(b, [0.402, 1.029, -0.343], [0.402, 1.029, 0.343], 0.032, iron)
+  b.box(0.531, 0.89, 0, 0.195, 0.215, 0.207, paint)
+  b.box(0.631, 0.89, 0, 0.037, 0.167, 0.155, 0xa59f84)
+  edge(b, [-0.62, 0.41, -0.19], [0.096, 0.23, -0.19], 0.072, pewter)
+  // Pay-and-display head and receipt slot clear the handlebars.
+  b.box(1.419, 0.714, 0, 0.094, 1.428, 0.113, steelHub, 88)
+  b.box(1.419, 1.312, 0, 0.344, 0.676, 0.239, 0x607a84, 88)
+  b.panel(1.419, 1.461, -0.129, 0.246, 0.157, 0x778f8a, 2)
+  b.panel(1.419, 1.164, -0.132, 0.194, 0.041, iron)
+  b.box(1.419, 1.641, 0, 0.37, 0.093, 0.331, iron, 88)
+}
+const steelHub = 0x728185
 export function cityLife(a: Front, p: CityPlot, tier: 1 | 2 | 3) {
   if (tier === 2) {
     if (p.kind === 'parkade') parkedDeck(a, p)
@@ -195,15 +246,22 @@ export function cityLife(a: Front, p: CityPlot, tier: 1 | 2 | 3) {
   }
   if (tier === 3) {
     const j = p.station / 24
-    if (p.kind === 'studio' || p.kind === 'arcade') cycleRack(a, p)
+    if (p.kind === 'parkade') courier(a, p)
+    if (p.kind === 'studio' || p.kind === 'arcade') {
+      const z = p.kind === 'arcade' ? -1.42 : -1.82
+      const u = -p.side * p.width * (p.kind === 'arcade' ? 0.201 : 0.4)
+      const h = p.kind === 'arcade' ? 0.322 : 0.22
+      if (p.kind === 'studio') a.box(u, -0.21, z, 2.17, 0.86, 0.71, 0x535759)
+      cycleRack(new Front(a.b, a.p, a.y + h - 0.134), p)
+    }
     if (p.kind === 'loft') {
       deliveryCart(a, p)
       ventilator(a, p)
     }
-    if (p.kind === 'bazaar') deliveryCart(a, p)
-    if (p.kind === 'hotel') guest(a, p.side * 3.95, -1.08, 0x3e4a56)
+    if (p.kind === 'bazaar' && j % 2 === 0) deliveryCart(a, { ...p, width: 0 })
+    if (p.kind === 'hotel') guest(a, p.side * 3.95, -1.63, 0x3e4a56)
     if (p.kind === 'frontage' && j % 2 === 0) ventilator(a, p)
     if (p.kind === 'frontage' && (j + p.road + (p.side > 0 ? 1 : 0)) % 3 === 1)
-      guest(a, p.width * (p.side > 0 ? 0.245 : -0.245), -0.55, 0x65544a)
+      guest(new Front(a.b, a.p, a.y + 0.57), p.width * (p.side > 0 ? 0.245 : -0.245), -0.5, 0x65544a)
   }
 }

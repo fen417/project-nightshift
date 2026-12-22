@@ -16,7 +16,10 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['@dimforge/rapier3d'],
     include: [
+      '@babylonjs/core/Buffers/buffer',
+      '@babylonjs/core/Misc/halfFloat',
       '@babylonjs/core/Meshes/instancedMesh',
+      '@babylonjs/core/Meshes/thinInstanceMesh',
       // The engine is entered from a lazy game import. Register the complete fixed
       // set once so Vite does not invalidate an in-flight FXAA/vertex shader chunk
       // during the very first cold drive. This has no effect on the production bundle.
@@ -31,6 +34,7 @@ export default defineConfig({
       '@babylonjs/core/Materials/shaderMaterial',
       '@babylonjs/core/Maths/math.plane',
       '@babylonjs/core/Maths/math.vector',
+      '@babylonjs/core/Maths/math.frustum',
       '@babylonjs/core/Meshes/mesh',
       '@babylonjs/core/Meshes/mesh.vertexData',
       '@babylonjs/core/Meshes/transformNode',

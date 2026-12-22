@@ -27,6 +27,11 @@ import { roadSurfaceTag } from './roadSurface'
 import { registerCoast, registerQuayLot } from './scenery/coastalRemaster'
 import { registerCityDetail, trainTrimBody } from './scenery/urbanDetail'
 import { DetailStream, worldBudgets } from './detailStream'
+import { harbours } from './harbourWater'
+import { BlockShells } from './scenery/skylines'
+import { roadEdge } from './scenery/roadEdge'
+import { horizon as outerHills } from './scenery/horizon'
+import { forestLine } from './scenery/treeLine'
 import { StaticVisibility } from './spatialVisibility'
 import { CityMeshCandidates } from './meshCandidates'
 const base = (p: Pose) => ground(p.x, p.z)
@@ -37,6 +42,7 @@ export function buildCity(
   lights: ShaderMaterial,
   sky: ShaderMaterial,
   light: GroundLight,
+  water: ShaderMaterial,
 ) {
   const terrain = new Batch(),
     horizon = new Batch(),
@@ -47,7 +53,7 @@ export function buildCity(
   const near: ReturnType<Batch['mesh']>[] = []
   const distant = new Map<ReturnType<Batch['mesh']>, number>()
   const farMesh = (b: Batch, name: string, glow = false, reach = 660) => {
-    const m = visible(b).mesh(name, scene, glow ? lights : city)
+    const m = visible(b).mesh(name, scene, glow ? lights : city, 'static')
     distant.set(m, reach)
     near.push(m)
   }
@@ -73,19 +79,16 @@ export function buildCity(
   rotor.freezeWorldMatrix()
   const train = trainBody().mesh('North Line', scene, city)
   const cars = [train, ...[1, 2, 3].map((n) => train.createInstance('North Line ' + n))]
-  for (const [x1, x2, z1, z2, y] of [
-    [97, 221, -438, -196, -4.5],
-    [-114, 590, -696, -529, -3.4],
-    [-856, -583, -304, 534, -4.9],
-    [-1540, -1140, -550, 745, -1.77],
-  ]) {
+  for (const [x1, x2, z1, z2, y] of harbours) {
     terrain.quad([x1, y, z1], [x2, y, z1], [x2, y, z2], [x1, y, z2], 0x082031, 15)
   }
-  farMesh(terrain, 'terrain')
+  const waterMesh = terrain.mesh('terrain', scene, water)
+  near.push(waterMesh)
+  distant.set(waterMesh, 660)
   farMesh(far, 'skyline')
   type Mesh = ReturnType<Batch['mesh']>
   let reflectionChange: ((mesh: Mesh, add: boolean) => void) | undefined
-  const detail = new DetailStream((recipe) => {
+  const detail = new DetailStream((recipe, reach) => {
     const solid = new Batch(),
       glow = new Batch()
     recipe.build(solid, glow)
@@ -98,14 +101,18 @@ export function buildCity(
     ] as const) {
       if (!batch.idx.length) continue
       // Tag as landscape. Receives district atmosphere, not the old block facade fade.
-      const mesh = visible(batch).mesh('detail/' + recipe.id, scene, material)
+      // The material tag occupies seven bits. The next bits carry the real
+      // streamed radius so the fragment shader can feather the near-detail boundary.
+      const tag = 4096 + 128 * Math.round(reach)
+      for (let i = 3; i < batch.col.length; i += 4) batch.col[i] += tag
+      const mesh = visible(batch).mesh('detail/' + recipe.id, scene, material, 'precise')
       mesh.freezeWorldMatrix()
       meshes.push(mesh)
       // Reflect solid city-scale forms, not decorative halo cards or Ultra microdetail.
       mesh.metadata = { reflectionDetail: material === city && recipe.minTier <= 2 }
       if (mesh.metadata.reflectionDetail) reflectionChange?.(mesh, true)
       bytes +=
-        (batch.pos.length + batch.norm.length + batch.uv.length + batch.col.length) * 4 +
+        (batch.pos.length + batch.pos.length / 3 + batch.uv.length + batch.col.length) * 4 +
         batch.idx.length * (batch.pos.length / 3 < 65536 ? 2 : 4)
       triangles += batch.idx.length / 3
     }
@@ -125,6 +132,7 @@ export function buildCity(
   })
   scene.onDisposeObservable.addOnce(() => detail.clear())
   const landscape: Landscape = { scene, city, lights, light, far: farMesh, detail: (r) => detail.register(r) }
+  outerHills(landscape)
   const urbanLot = registerCityDetail(landscape)
   registerCoast(landscape)
   const wheelAtPier = mirage(landscape)
@@ -133,6 +141,7 @@ export function buildCity(
   foundry(landscape)
   const lighthouse = connections(landscape)
   const signals = planSignals()
+  const shells = new BlockShells()
   roads.forEach((road, ri) => {
     const width = road.halfWidth
     // Red stores half-width in tenths of a metre. Green controls the
@@ -155,7 +164,7 @@ export function buildCity(
       }
       const k = junctionPaint(signals, ri, (a + b) / 2)
       if (i && i % 96 === 0) {
-        near.push(floor.mesh('tarmac', scene, asphalt))
+        near.push(floor.mesh('tarmac', scene, asphalt, 'precise'))
         floor = new Batch()
       }
       // Six transverse slices conform to the height field on banked hills.
@@ -175,7 +184,7 @@ export function buildCity(
         )
       }
     }
-    if (floor.idx.length) near.push(floor.mesh('tarmac', scene, asphalt))
+    if (floor.idx.length) near.push(floor.mesh('tarmac', scene, asphalt, 'precise'))
     for (let chunk = 0; chunk < road.length; chunk += 128) {
       const geo = new Batch(),
         bloom = new Batch()
@@ -184,15 +193,12 @@ export function buildCity(
       for (const signal of signals)
         if (signal.road === ri && Math.floor(Math.min(road.length - 0.01, signal.at) / 128) * 128 === chunk)
           drawSignal(geo, signal)
-      for (const { a, b, side, start } of curbs[ri]) {
+      for (const curb of curbs[ri]) {
+        const { a, b, side, start } = curb
         if (start < chunk || start >= chunk + 128) continue
         const A = (x: number, h: number) => pt(a, base(a) + h, x * side),
           B = (x: number, h: number) => pt(b, base(b) + h, x * side)
-        const sidewalk =
-          ri === 14 ? 7.2 : ri >= 15 ? 2.08 : areaOf(ri, start) === 2 || onBridge(ri, start) ? 2.4 : 6.8
-        if (!crossing(a, 2) && !crossing(b, 2) && !facilityAt(ri, start + 2, side, 12))
-          geo.quad(A(0, 0.12), A(sidewalk, 0.12), B(sidewalk, 0.12), B(0, 0.12), 0x556277, 10, sidewalk, 4)
-        geo.quad(A(-0.05, -0.2), A(-0.05, 0.16), B(-0.05, 0.16), B(-0.05, -0.2), 0xa0abb7)
+        roadEdge(geo, ri, curb)
         light.spot(a, 2.53, 6.54, 0, 0, 0.52)
         if (ri < 5 && !facilityAt(ri, start, side) && !yardAt(ri, start, side)) {
           geo.beam(A(0.07, 0.53), B(0.07, 0.53), 0.13, 0x738397)
@@ -216,7 +222,9 @@ export function buildCity(
           if (ri < 14 && i % 32 === 0 && !tunnel && !yardAt(ri, i, side))
             streetLamp(geo, bloom, light, ri, i, side)
           if (i % 24 === 0) {
+            const start = geo.pos.length
             const kind = lot(geo, ri, i, side, urbanLot)
+            if (kind && kind !== 'forest') shells.collect(geo, start)
             if ((ri === 4 || ri === 8) && (kind === 'crane' || kind === 'port'))
               registerQuayLot(landscape, ri, i, side, kind)
             const front = offset(p, side * (width + 2.77))
@@ -311,9 +319,14 @@ export function buildCity(
           overpass(geo, p, i, area, tint)
         }
       }
-      if (geo.idx.length) near.push(geo.mesh('block', scene, city))
-      if (bloom.idx.length) near.push(bloom.mesh('halos', scene, lights))
+      if (geo.idx.length) near.push(geo.mesh('block', scene, city, 'static'))
+      if (bloom.idx.length) near.push(bloom.mesh('halos', scene, lights, 'static'))
     }
+  })
+  for (const shell of shells.tiles.values()) farMesh(shell, 'Liora · distant block', false, 805)
+  forestLine(scene, city, (m) => {
+    near.push(m)
+    distant.set(m, 565)
   })
   const visibility = new StaticVisibility(worldBudgets[3].range)
   const candidates = new CityMeshCandidates(scene)

@@ -5,6 +5,7 @@ import { clearance } from '../streetscape'
 import { crossing, angle, ground, offset, roads } from '../../../shared/roads'
 import { brass, bulb, circle, night, rail, steel } from './kit'
 import { facilityAt, yardAt } from '../../../shared/curbs'
+import { pineAllowed } from './uplands'
 
 const apricot = 0xffad52,
   soot = 0x453f42
@@ -54,6 +55,7 @@ function fir(a: Front, h: number, t: number) {
   }
 }
 function alps(a: Front, ri: number, s: number, side: number) {
+  if (ri === 19 && s > 122 && s < 390) return
   const r = roads[ri],
     seed = s + ri * 67 + side * 3
   const z = Math.cos(seed * 0.472)
@@ -61,15 +63,15 @@ function alps(a: Front, ri: number, s: number, side: number) {
   const uphill = ground(a.p.x, a.p.z) > ground(r.at(s).x, r.at(s).z)
   if (ri === 15 || ri === 18 || ri === 19) {
     const tree = offset(a.p, side * (7.52 + 3.23 * z), z * 3.6)
-    if (s % 12 === 0 && clearance(tree) > 3.31)
+    if (s % 12 === 0 && clearance(tree) > 3.31 && pineAllowed(tree))
       fir(new Front(a.b, tree), 9 + 4 * Math.sin(seed * 0.1) + z * 3, seed)
     if (!(s % 24)) {
       const p = offset(a.p, side * (26 + z * 8), 6)
-      if (clearance(p) > 8) {
+      if (clearance(p) > 8 && pineAllowed(p)) {
         const f = new Front(a.b, p)
         fir(f, 12 + z * 6, seed + 32)
         const q = offset(p, side * 5.31, -7)
-        if (clearance(q) > 4.8) fir(new Front(a.b, q), 15 - z * 6, seed + 45)
+        if (clearance(q) > 4.8 && pineAllowed(q)) fir(new Front(a.b, q), 15 - z * 6, seed + 45)
       }
     }
   }
@@ -158,7 +160,10 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
       f.box(0, 0.72, 0, 0.7, 1.46, 0.7, 0xc8a88e)
       f.box(0, 1.48, 0, 0.84, 0.12, 0.84, brass)
       f.box(0.358, 0.72, 0, 0.045, 0.64, 0.23, 0xffb34c, 2)
-      for (const y of [0.414, 1.24]) f.box(0, y, 2, 0.136, 0.124, 4, steel)
+      const next = road.at(s + 4, side * (road.halfWidth + 6.29))
+      const y1 = ground(next.x, next.z)
+      if (s !== 1336 && s < 1808)
+        for (const y of [0.414, 1.24]) b.beam(f.at(0, y, 0), pt(next, y1 + y), 0.091, steel)
     } else if (s % 20 === 0) {
       const tree = offset(p, side * (coast ? 3.86 : 6.14))
       if ((tree.x > -1140 || tree.z > 730) && clearance(tree) > 3.3) {
@@ -180,23 +185,32 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
   const start = (x: number, y: number): Point => a.at(x * side, y, 0)
   if (works || ri === 15) {
     const ink = works ? (s % 12 === 0 ? brass : soot) : s % 8 === 0 ? 0x303947 : 0x889091
-    b.quad(start(-0.62, 0.05), end(-0.62, 0.05), end(-0.3, 0.87), start(-0.3, 0.87), ink)
+    b.quad(start(-0.62, -0.19), end(-0.62, -0.19), end(-0.3, 0.87), start(-0.3, 0.87), ink)
     b.quad(start(-0.3, 0.87), end(-0.3, 0.87), end(0.14, 0.87), start(0.14, 0.87), 0xa7aaac)
-    if (works && s % 12 === 0)
+    b.quad(start(0.14, 0.87), end(0.14, 0.87), end(0.46, -0.19), start(0.46, -0.19), 0x555760)
+    if (works && s % 12 === 0) {
+      const stripeAt = (u: number, y: number): Point => {
+        const dx = -0.62 + (y + 0.19) * (0.32 / 1.06) - 0.019
+        const l = start(dx, y),
+          r = end(dx, y)
+        return [l[0] + (r[0] - l[0]) * u, l[1] + (r[1] - l[1]) * u, l[2] + (r[2] - l[2]) * u]
+      }
       for (let i = 0; i < 4; i++)
         b.quad(
-          a.at(-0.64 * side, 0.17, i + 0.1),
-          a.at(-0.64 * side, 0.17, i + 0.54),
-          a.at(-0.41 * side, 0.78, i + 0.92),
-          a.at(-0.41 * side, 0.78, i + 0.48),
+          stripeAt((i + 0.1) / 4, 0.17),
+          stripeAt((i + 0.54) / 4, 0.17),
+          stripeAt((i + 0.92) / 4, 0.78),
+          stripeAt((i + 0.48) / 4, 0.78),
           night,
         )
+    }
   } else {
     b.beam(start(0, 0.77), end(0, 0.77), 0.119, rail)
     a.box(0, 0.45, 0, 0.14, 0.93, 0.14, steel)
   }
   if (s % 12 === 0) {
-    a.box(-side * 0.38, 0.86, 0, 0.14, 0.14, 0.36, works ? 0xffb023 : apricot, 2)
+    const dx = works || ri === 15 ? -0.28 : -0.09
+    a.box(side * dx, works || ri === 15 ? 0.872 : 0.794, 0, 0.14, 0.14, 0.36, works ? 0xffb023 : apricot, 2)
     if (s % 36 === 0) light.spot(offset(p, -side * 1.05), 4.7, 6.9, works ? 0xff8220 : apricot, 0.39)
   }
   if (s % (works ? 48 : 64) === (side > 0 ? 0 : works ? 24 : 32)) lamp(a, halo, light, side, ri)

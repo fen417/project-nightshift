@@ -15,6 +15,7 @@ export class Session {
   cars: Car[] = []
   runs: Run[] = []
   weather: Weather
+  weatherStart = 0
   distance = 0
   peak = 0
   time = 0
@@ -136,7 +137,7 @@ export class Session {
       return
     }
     this.time = (Math.round(this.time / step) + 1) * step
-    this.weather.update(this.time, step)
+    this.weather.update(this.weatherStart + this.time, step)
     if (this.traffic) {
       this.pursuit?.before(this.weather.wet)
       this.traffic.tick(this.time, step, this.player)

@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.18.1",
+  "version": "0.19.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -39,6 +39,9 @@
     "verify:pages": "node scripts/verify-pages.mjs",
     "qa:weather": "node scripts/qa-weather.mjs",
     "qa:trails": "node scripts/qa-trails.mjs",
+    "qa:arrival": "node scripts/qa-arrival.mjs",
+    "qa:residency": "node scripts/qa-residency.mjs",
+    "qa:districts": "tsx scripts/qa-districts.ts",
     "qa:graphics": "node scripts/qa-remaster.mjs",
     "qa:replay": "node scripts/qa-replay.mjs",
     "qa:audio": "node scripts/qa-audio.mjs",
