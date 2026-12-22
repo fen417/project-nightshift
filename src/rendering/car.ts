@@ -72,6 +72,9 @@ export class CarView {
   frame: TransformNode
   glass
   private exterior?: { body: Mesh; glass: Mesh }
+  shadowBody() {
+    return this.exterior?.body.isEnabled() ? this.exterior.body : this.body
+  }
   private detailRequest = 0
   private requested = false
   private fade = new Vector4()

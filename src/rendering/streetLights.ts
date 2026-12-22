@@ -1,5 +1,6 @@
 import type { Pose } from '../../shared/roads'
 import { clamp } from '../../shared/roads'
+import { FootprintGrid } from './spatialVisibility'
 
 interface Bar {
   x: number
@@ -19,11 +20,11 @@ interface Bar {
 const limit = 6,
   range = 32
 export class StreetLights {
-  private list: Bar[] = []
+  private grid = new FootprintGrid<Bar>(48)
   private nearest: Bar[] = []
   readonly data = new Array<number>(limit * 12).fill(0)
   add(p: Pose, y: number, length: number, radius: number, color: number) {
-    this.list.push({
+    const bar: Bar = {
       x: p.x,
       y,
       z: p.z,
@@ -33,7 +34,8 @@ export class StreetLights {
       radius,
       color,
       d2: 0,
-    })
+    }
+    this.grid.insert(bar, p.x - range, p.z - range, p.x + range, p.z + range)
   }
   update(p: { x: number; y: number; z: number }, enabled: boolean) {
     const out = this.data,
@@ -41,7 +43,7 @@ export class StreetLights {
     out.fill(0)
     if (!enabled) return
     near.length = 0
-    for (const bar of this.list) {
+    for (const bar of this.grid.at(p.x, p.z)) {
       const d2 = (p.x - bar.x) ** 2 + (p.z - bar.z) ** 2 + (p.y + 1 - bar.y) ** 2
       if (d2 >= range ** 2 || (near.length > limit && near[limit].d2 <= d2)) continue
       bar.d2 = d2

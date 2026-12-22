@@ -1,5 +1,8 @@
 import { stopLine } from '../../shared/traffic/paths'
 import { roofLibrary } from './roofMap'
+import { carShadowSample } from './localCarShadow'
+import { pavementLibrary } from './roadSurface'
+import { cityLifeVertex } from './scenery/urbanLifeMotion'
 import { boothLight } from './boothLight'
 import { bayLight } from './nightBay'
 import { streetReflections } from './streetLights'
@@ -11,7 +14,7 @@ attribute vec3 position,normal;
 attribute vec4 color;
 attribute vec2 uv;
 uniform mat4 world,worldViewProjection,viewProjection;
-uniform float time;
+uniform float time,weatherTier;
 #ifdef INSTANCES
 attribute vec4 world0,world1,world2,world3;
 #endif
@@ -27,6 +30,14 @@ void main(){
  vec3 p=position;
  C=color;U=uv;
 #ifndef VEHICLE
+ ${cityLifeVertex}
+ // The material code is foliage only; roofs, props and collisions stay
+ // immobile. Attenuate toward the root of each branch card.
+ if(weatherTier>.5 && (abs(color.a-30.)<.02 || abs(color.a-62.)<.02)){
+    float phase=.36*time+dot(position.xz,vec2(.026,.017));
+    float gust=.048*sin(phase)+.029*sin(phase*2.34+position.y*.33);
+    p.xz+=vec2(1.,-.45)*gust*clamp(uv.y,0.,1.);
+ }
  // Distant sea turbines use the two free UV components for the hub.
  if(color.a>55.5 && color.a<56.5){
    float theta=time*.48+uv.x;
@@ -121,6 +132,7 @@ float head(vec2 p){
 export const sky =
   lib +
   `
+uniform float weatherTier;
 float stars(vec2 pos) {
  vec2 tile=floor(pos);
  float seed=hash(tile);
@@ -145,7 +157,12 @@ void main(){
  // footprint, with no bright streaks at the sides of the screen.
  vec2 uv=d.xz/(1.+elevation);
  c+=vec3(.69,.84,1.)*stars(uv*295.)*smoothstep(.066,.43,elevation)*(1.-climate.w);
- c+=vec3(.66,.84,1.)*(disc*1.34+aureole)*(1.-.86*climate.w);
+ float maria=1.;
+ if(weatherTier>1.5 && moon<.025){
+   vec2 discUV=vec2(dot(d-lunar,normalize(cross(lunar,vec3(0,1,0)))),(d-lunar).y)*42.;
+   maria=.83+.19*noise(discUV*4.+2.)+.06*noise(discUV*11.);
+ }
+ c+=vec3(.66,.84,1.)*(disc*1.34*maria+aureole)*(1.-.86*climate.w);
  // Broken high clouds and a slower, lower layer over the city lights.
  vec2 s=d.xz/(.139+elevation)*.81 + vec2(.0031,-.0018)*time;
  mat2 turn=mat2(.81,-.586,.586,.81);
@@ -160,6 +177,15 @@ void main(){
  overcast+=vec3(.44,.66,.96)*(halo*(.47+.32*thin)+thin*.038);
  overcast+=fillLight*.166*(1.-vapor)*climate.w;
  c=mix(c,overcast,depth);
+ // Thin high cirrus crosses the lower cloud deck on a different wind, with a
+ // narrow silver rim near the moon. Omitted entirely on the entry preset.
+ if(weatherTier>.5){
+   vec2 cirrus=(d.xz/(.22+elevation))*vec2(3.1,9.8);
+   cirrus+=vec2(-.007,.003)*time;
+   float wisps=noise(cirrus+2.*high);
+   float cir=smoothstep(.59,.82,wisps)*(.09+.24*climate.w)*(1.-depth*.8);
+   c=mix(c,vec3(.15,.195,.25)+.41*vec3(.47,.62,.89)*exp(-moon*6.)+airGlow*.31,cir);
+ }
  float veil=noise(s*1.74-time*.0027);
  c=mix(c,horizon*.81,rim*.62*smoothstep(.3,.91,veil));
  gl_FragColor=vec4(mix(c,airGlow*.83+fillLight*.26,climate.z*(.28+.72*rim)),1.);
@@ -170,6 +196,7 @@ export const asphalt =
   lib +
   roofLibrary +
   lightLibrary +
+  pavementLibrary + carShadowSample +
   `
 uniform sampler2D reflection;
 uniform vec4 cars[8];
@@ -192,8 +219,13 @@ void main(){
  vec2 roof=cover(P.xz);
  float wet=climate.x*(1.-roof.y);
  vec2 footprint=fwidth(U);
- vec2 groundStep=fwidth(P.xz);
- float pixel=max(groundStep.x,groundStep.y);
+ vec2 dx=dFdx(P.xz),dy=dFdy(P.xz);
+ float pixel=max(length(dx),length(dy));
+ float code=floor(C.b*255.+.5), family=mod(code,128.), plumbed=step(128.,code);
+ float rural=familyIs(family,3.)+familyIs(family,5.), works=familyIs(family,2.)+familyIs(family,5.);
+ float apron=familyIs(family,4.)*step(1525.,P.x)*(1.-step(834.,abs(P.z)));
+ float signedSide=step(0.,U.x);
+ vec2 toAx=vec2(.8192,.5736), toAz=vec2(-.5736,.8192);
  float edge=C.r*25.5-1.14;
  float multi=step(7.8,edge);
  // The same signed station feeds the arrows, approach stripe and zebra.
@@ -205,43 +237,87 @@ void main(){
  // Continuous world-space mottling across junctions. Subpixel aggregate
  // tends to its mean, never to a different random value every frame.
  float stone=1.-smoothstep(.012,.065,pixel);
- float low=noise(P.xz*vec2(.39,.26));
- float mid=(noise(P.xz*vec2(1.85,2.46))-.5)*(1.-smoothstep(.078,.42,pixel));
- float fine=(noise(P.xz*13.)-.5)*stone;
- float grainSize=1.-smoothstep(.024,.18,pixel);
- float chip=(noise(P.xz*7.76)-.5)*grainSize;
- float grit=(low-.5)*.19+mid*.136+fine*.091+chip*.14;
- float patches=noise(U*vec2(.58,.082));
+ // An unbroken broad binder tonality carries at speed; separately oriented, metric
+ // strata prevent a tessellated or repeated footprint through bends and junctions.
+ vec2 mineral=vec2(dot(P.xz,toAx),dot(P.xz,toAz));
+ float macro=noise(mineral*.045), low=noise(P.xz*vec2(.33,.23)+macro*.61);
+ float patches=noise(U*vec2(.34,.059)+vec2(grade*7.,macro));
+ float mid=0.,chip=0.,fine=0.;
+ vec2 slope=vec2(0.);
+ if(roadTier>.5 && pixel<.48)
+   mid=(noise(mineral*vec2(1.97,2.51))-.5)*(1.-smoothstep(.064,.48,pixel));
+ if(roadTier>1.5 && pixel<.19){
+   // Asphalt aggregate/normal is zero in unresolved pixels. Do not integrate high-
+   // frequency variation in reflection or albedo if the footprint cannot resolve it.
+   float weight=(1.-smoothstep(.021,.19,pixel));
+   vec3 aggregate=aggregateRelief(mineral*(6.9+1.6*rural)+vec2(1.7,8.9));
+   chip=aggregate.x*weight;
+   vec2 n=(toAx*aggregate.y+toAz*aggregate.z)*weight;
+   slope=vec2(dot(n,dx/max(length(dx),.00001)),dot(n,dy/max(length(dy),.00001)));
+   if(roadTier>2.5 && pixel<.065) fine=(noise(P.xz*vec2(23.3,18.7))-.5)*stone;
+ }
+ float grit=(macro-.5)*.25+(low-.5)*.21+mid*.12+chip*(.12+.09*rural)+fine*.058;
  float path=abs(x-(edge+1.14)*.323);
  path=mix(path,min(path,abs(x-edge*.737)),multi);
  float rubber=exp(-sq((path-.771+(patches-.5)*.21)*3.11))*openRoad*(.58+.37*patches);
  float gutter=smoothstep(edge+.14,edge+.93,x)*openRoad;
  // Sealed joints and isolated sections of newer tar. Hold a few large
  // shapes under moving light without introducing screen-space speckle.
- float band=floor(s/42.);
- float seal=hash(vec2(band+11.,grade));
+ float serviceStep=53.+grade*28.+rural*19., station=s+43.*grade;
+ float band=floor(station/serviceStep), alongCell=mod(station,serviceStep);
+ float seal=hash(vec2(band+11.,grade)), loc=hash(vec2(band+37.,grade));
  float repairSide=step(.5,hash(vec2(band,1.+grade)))*2.-1.;
- float cut=abs(U.x-repairSide*(edge*(.41+.263*seal)))-(.61+seal*.92+.13*mid);
- float transverse=abs(mod(s,42.)-8.-seal*22.)-(1.19+3.32*seal)+low*.19;
- float joint=max(cut,transverse)+step(.74+grade*.29,seal)*16.;
+ float rel=alongCell-mix(9.,serviceStep-9.,loc);
+ float cut=abs(U.x-repairSide*(edge*(.25+.46*seal))-.024*rel)-(.72+seal*1.42+.1*mid);
+ float transverse=abs(rel)-(1.4+4.5*seal)+low*.16;
+ float joint=max(cut,transverse)+step(.51+.29*grade+.09*works,seal)*16.;
  float aa=max(.024,max(footprint.x,footprint.y));
  float repair=(1.-smoothstep(-aa,aa,joint))*openRoad;
  float bitumen=stripe(joint,.023,aa)*openRoad;
  float course=smoothstep(.48,.60,patches+.18*mid)*grade*.115*openRoad;
- float weave=(noise(U*vec2(6.,3.2))-.5)*(1.-smoothstep(.042,.18,pixel));
- grit+=weave*.076;
+ // Unbound stone near rural edges, pale expansion seams only on the airport
+ // apron, and an older strip of ballast at quarry shoulders.
+ float shoulder=smoothstep(edge-.04,edge+1.05,x)*rural;
+ float weave=chip*.63+mid*.2;
+ float fissure=0.,leak=0., expansion=0.;
+ if(roadTier>.5 && d<155.){
+   float off=repairSide*(edge*(.16+.43*seal));
+   float axis=U.x-off-.29*sin(s*.71+3.*grade)-.19*(patches-.5)-.026*rel;
+   fissure=stripe(axis,.021+grade*.018,max(footprint.x,.20*footprint.y))*
+        (1.-smoothstep(2.,4.7,abs(rel+6.)))*step(.27,seal)*openRoad*(.4+.6*rural);
+   float seam=repeatStroke(s+2.8,8.3,.024,footprint.y);
+   expansion=apron*max(seam*smoothstep(edge*.53,edge*.57,x),stripe(abs(U.x)-edge*.56,.021,footprint.x));
+   float oil=length(vec2((U.x-off)*1.21,(rel+3.)*.48));
+   leak=works*(1.-smoothstep(.37,1.14,oil+mid*.31))*step(.72,loc)*openRoad;
+ }
  float distanceToCurb=edge+1.14-x;
  float channel=stripe(distanceToCurb-.51,.033,footprint.x);
- float grate=stripe(distanceToCurb-.291,.197,footprint.x)*repeatStroke(s-3.,21.,.416,footprint.y);
- float slat=repeatStroke(s,.106,.031,footprint.y);
- float coverDist=length(vec2(U.x+edge*.374,mod(s+21.,53.)-26.5));
- float lid=1.-smoothstep(.369-aa,.369+aa,coverDist);
- float rim=stripe(coverDist-.348,.028,aa)+stripe(coverDist-.252,.008,aa);
- float drain=clamp(grate*(.29+.61*slat)+.24*channel,0.,1.)*openRoad;
- float dark=1.-.193*rubber-.14*repair-.29*bitumen;
- dark*=1.-C.b*(drain*.79+openRoad*(.21*lid+.26*rim));
+ float slotSpan=24.+grade*9., slotCell=floor((s+signedSide*8.)/slotSpan);
+ float outletPhase=mod(mod(slotCell,17.)*11.+floor(grade*255.+.5)*7.+signedSide*13.,37.)/37.;
+ float slotZ=mod(s+signedSide*8.,slotSpan)-slotSpan*(.22+.56*outletPhase);
+ float grate=stripe(distanceToCurb-.31,.215,footprint.x)*stripe(slotZ,.51,footprint.y);
+ float slat=repeatStroke(slotZ,.108,.030,footprint.y);
+ float coverSpan=59.+grade*17., coverCell=floor(s/coverSpan);
+ float coverZ=mod(s,coverSpan)-coverSpan*(.25+.5*hash(vec2(coverCell+7.,grade)));
+ vec2 plate=vec2(U.x+edge*(.3+.13*hash(vec2(coverCell,grade))),coverZ);
+ float coverDist=length(plate);
+ float lid=(1.-smoothstep(.385-aa,.385+aa,coverDist))*plumbed*openRoad;
+ float rim=stripe(coverDist-.36,.022,aa);
+ float castRibs=0.;
+ if(roadTier>1.5 && d<42. && lid>.0001){
+  float flange=stripe(coverDist-.282,.012,aa);
+  // Intersect raised cast ridges with the circular plate (no geometry or z offset).
+  float ridges=repeatStroke(dot(plate,vec2(.707,.707)),.082,.009,aa);
+  castRibs=flange+(.22+.31*(1.-smoothstep(.26,.30,coverDist)))*ridges;
+ }
+ float drain=clamp(grate*(.34+.59*slat)+.19*channel,0.,1.)*plumbed*openRoad;
+ float dark=1.-.19*rubber-.18*repair-.29*bitumen-.24*fissure-.23*leak-.29*expansion;
+ dark*=1.-drain*.78-lid*(.20+.25*rim);
  float variation=.52+grit+course-rubber*.062;
- vec3 c=mix(vec3(.048,.068,.094),vec3(.078,.078,.093),grade)*(.93+grit-.081*rubber+course);
+ vec3 aggregate=aggregateColor(family,grade);
+ aggregate=mix(aggregate,vec3(.133,.125,.104),shoulder*(.48+.31*macro));
+ aggregate=mix(aggregate,vec3(.106,.111,.121),apron*smoothstep(edge*.53,edge*.57,x)*.65);
+ vec3 c=aggregate*(.93+grit-.081*rubber+course)+lid*(vec3(.016,.010,.008)+castRibs*vec3(.042,.035,.027));
  c*=(1.-wet*.32)*dark*(vec3(.46,.51,.54)+fillLight*vec3(1.,.89,.7));
  float line=stripe(x-edge*.5,.078,footprint.x);
  float dashed=repeatStroke(s-1.9,9.,1.9,footprint.y);
@@ -274,29 +350,52 @@ void main(){
    float approach=limits*incoming*max(stop,.85*forward)*smoothstep(.051,.259,x);
    white=max(white,max(zebra*onRoad,approach));
  }
- float coat=(.741+grit*.495+mid*.079-.159*grade*smoothstep(.1,.25,chip+mid*.29))*(1.-smoothstep(61.,154.,d));
+ // Chip only the paint, never its authority/position. Keep silhouettes legible
+ // ahead of the car, where antipixel stripe integration already handles distance.
+ float wear=(.11+.16*grade)*smoothstep(.04,.29,chip+.33*mid)*openRoad;
+ float coat=(.74+grit*.27+.09*mid-wear)*(1.-smoothstep(109.,280.,d));
  c+=(white*vec3(.51,.62,.69)+yellow*vec3(.96,.61,.19))*coat*(1.-.136*wet);
  vec4 poolLight=irradiance(P);
  c+=poolLight.rgb*(.754+grit)*(.342-.125*wet)*mix(1.,dark,.73);
  // Shallow depressions retain a more specular film. Low frequency slope
  // controls image displacement, fine texture only changes reflectance.
  float basin=.48+.19*sin(P.x*.74+P.z*.21)+.16*cos(P.z*.57-P.x*.11)+.12*sin(P.x*1.92+P.z*1.31)+.05*sin(P.x*3.2-P.z*.92);
- float pool=wet*smoothstep(.677,.864,basin+.13*wet+.039*rubber+.27*gutter+grit*.31);
- float rough=clamp(.61+.31*(low-.5)+.14*grade-.16*rubber-.39*pool+.12*repair,.13,.92);
+ // Hydrology remains the shared five-harmonic basin; persistent wetness and
+ // instantaneous rain are independent inputs, so a drying surface has no falling drops.
+ float poolDepth=wet*smoothstep(.73,.87,basin+.13*wet)*step(.08,wet);
+ float pool=max(poolDepth,.53*wet*gutter*smoothstep(.48,.7,basin));
+ float rough=clamp(.59+.31*(low-.5)+.17*rural+.12*grade-.13*rubber-.43*pool+.10*repair-.17*lid-.09*leak,.12,.94);
  float fres=pow(1.-sat((eye.y-P.y)/max(.1,d)),3.);
  float film=(.006+.017*fres+wet*(.401+.298*fres)+pool*.351)*(1.-.45*(white+yellow));
- vec2 ripples=vec2(noise(P.xz*vec2(1.26,2.4))-.5,mid+.47*(low-.5));
- float rain=climate.y*(1.-roof.x);
- float drops=(noise(P.xz*14.+vec2(.58,1.33)*time)-.5)*rain*stone;
- float jitter=(weave*.18+fine*.23)*(.82-.57*pool);
- vec2 uv=screen+(ripples+vec2(jitter,-jitter))*vec2(.012,.051)*rough+vec2(.0021,.0072)*pool*drops;
- vec2 blur=vec2(.00073,.0121)*rough*(1.-smoothstep(25.,130.,d));
- vec3 mir=texture2D(reflection,clamp(uv,.002,.998)).rgb*.34;
- mir+=texture2D(reflection,clamp(uv+blur,.002,.998)).rgb*.23;
- mir+=texture2D(reflection,clamp(uv-blur,.002,.998)).rgb*.23;
- mir+=texture2D(reflection,clamp(uv+2.27*blur,.002,.998)).rgb*.1;
- mir+=texture2D(reflection,clamp(uv-2.27*blur,.002,.998)).rgb*.1;
- mir*=mirrors;
+ vec3 mir=vec3(0.);
+ if(mirrors>.5 && roadTier>.5){
+   vec2 ripples=vec2(macro-.5,mid+.47*(low-.5));
+   float rain=climate.y*(1.-roof.x),drops=0.;
+   if(roadTier>1.5 && rain>.03 && stone>.01)
+     drops=(noise(P.xz*14.+vec2(.58,1.33)*time)-.5)*rain*stone;
+   float jitter=(weave*.13+fine*.16)*(.82-.57*pool);
+   vec2 uv=screen+(ripples+vec2(jitter,-jitter))*vec2(.009,.033)*rough+
+      slope*vec2(.0009,.0023)*(1.-pool*.71)*rough+vec2(.0021,.0072)*pool*drops;
+   // A ripple is a short expanding ring inside a world-anchored puddle.
+   // Stationary seeds don't skate with the driver. Safe margins around each
+   // centre and a subpixel fade prevent grid seams and far-away moire.
+   if(roadTier>1.5 && pool>.13 && rain>.04 && pixel<.087){
+     vec2 cell=P.xz*1.84, id=floor(cell);
+     vec2 delta=fract(cell)-(.39+.22*vec2(hash(id+1.7),hash(id+14.9)));
+     float phase=fract(time*(.91+.37*hash(id-2.))+hash(id));
+     float radius=length(delta), err=radius-mix(.028,.35,phase);
+     float wave=(1.-smoothstep(.015,.031+pixel*1.5,abs(err)))*sin(err*76.)*(1.-phase);
+     uv+=delta/max(radius,.024)*wave*pool*rain*(1.-smoothstep(.021,.087,pixel))*vec2(.0017,.0031);
+   }
+   vec2 blur=vec2(.0011,.0105)*rough*(1.-smoothstep(25.,130.,d));
+   mir=texture2D(reflection,clamp(uv,.002,.998)).rgb;
+   if(roadTier>1.5){
+     mir=mir*.48+.26*(texture2D(reflection,clamp(uv+blur,.002,.998)).rgb+
+                       texture2D(reflection,clamp(uv-blur,.002,.998)).rgb);
+     if(roadTier>2.5) mir=mir*.82+.09*(texture2D(reflection,clamp(uv+2.3*blur,.002,.998)).rgb+
+                                      texture2D(reflection,clamp(uv-2.3*blur,.002,.998)).rgb);
+   }
+ }
  c+=mir*(mir*film+mix(.003,.119,wet))*(1.-.24*repair-.38*drain);
  c+=vec3(.302,.317,.328)*head(local(driver,P))*(.962+grit+.071*rubber)*mix(1.,dark,.52);
  c*=1.-.39*gutter;
@@ -311,10 +410,13 @@ void main(){
  else c+=vec3(.14,.22,.3)*head(t);
  }
  c+=strobes()*(.29+wet*.48)*(1.04+grit);
- c*=1.-.94*shade;
+ c*=1.-max(.94*shade,.54*roadCast(P));
  c*=1.-poolLight.a*.61;
  c*=.84+.16*onRoad;
- gl_FragColor=vec4(mist(c,d),1.);
+ // Postprocess can select exposed, wet Ultra asphalt without a new geometry pass.
+ // The opaque shader still writes depth; reserve a band separate from glazing.
+ float wetTag=roadTier>2.5 && wet>.24 ? mix(.91,.77,smoothstep(.24,.92,wet)) : 1.;
+ gl_FragColor=vec4(mist(c,d),wetTag);
 }`
 export const vehicle =
   lib +

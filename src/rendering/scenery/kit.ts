@@ -7,7 +7,10 @@ import { offset } from '../../../shared/roads'
 import { sign } from '../cityAtlas'
 import type { Print } from '../prints'
 
+import type { DetailRecipe } from '../detailStream'
 export interface Landscape {
+  /** Register small optional detail in world coordinates. Low never invokes build(). */
+  detail: (recipe: DetailRecipe) => void
   scene: Scene
   city: ShaderMaterial
   lights: ShaderMaterial

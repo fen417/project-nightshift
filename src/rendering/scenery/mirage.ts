@@ -1,5 +1,6 @@
 import { Batch, type Point } from '../geometry'
 import { Print } from '../prints'
+import { gondolaFinish } from './pierGondola'
 import { Front } from '../frontage'
 import { random } from '../../../shared/roads'
 import { base, brass, bulb, circle, duct, night, plaque, steel, visible, type Landscape } from './kit'
@@ -167,8 +168,15 @@ function pier(ctx: Landscape) {
   wheel.position.set(-1210, 65.1, 137)
   const cab = visible(cars).mesh('Мираж · кабинки', ctx.scene, ctx.city)
   const buckets = [cab, ...Array.from({ length: n - 1 }, () => cab.createInstance('гондола'))]
-  return (x: number, z: number, t: number) => {
-    const show = (x + 1210) ** 2 + (z - 137) ** 2 < 810 ** 2
+  const finishCabins = gondolaFinish(cab)
+  let detailed = false
+  return (x: number, z: number, t: number, quality = 0) => {
+    const distance2 = (x + 1210) ** 2 + (z - 137) ** 2
+    const show = distance2 < 810 ** 2
+    // Reuse the original animated instances. The hysteresis avoids buffer
+    // swaps while idling exactly at the high-detail threshold.
+    detailed = quality >= 2 && distance2 < (detailed ? 228 : 188) ** 2
+    finishCabins(detailed)
     wheel.setEnabled(show)
     if (cab.isEnabled() !== show) for (const m of buckets) m.setEnabled(show)
     if (!show) return

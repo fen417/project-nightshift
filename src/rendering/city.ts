@@ -23,6 +23,12 @@ import { Batch, pt, roadLayer, type Point } from './geometry'
 import { curbs, edge, facilityAt, yardAt } from '../../shared/curbs'
 import { crossing, areaOf, ground, offset, roads, type Pose } from '../../shared/roads'
 
+import { roadSurfaceTag } from './roadSurface'
+import { registerCoast, registerQuayLot } from './scenery/coastalRemaster'
+import { registerCityDetail, trainTrimBody } from './scenery/urbanDetail'
+import { DetailStream, worldBudgets } from './detailStream'
+import { StaticVisibility } from './spatialVisibility'
+import { CityMeshCandidates } from './meshCandidates'
 const base = (p: Pose) => ground(p.x, p.z)
 export function buildCity(
   scene: Scene,
@@ -77,7 +83,50 @@ export function buildCity(
   }
   farMesh(terrain, 'terrain')
   farMesh(far, 'skyline')
-  const landscape: Landscape = { scene, city, lights, light, far: farMesh }
+  type Mesh = ReturnType<Batch['mesh']>
+  let reflectionChange: ((mesh: Mesh, add: boolean) => void) | undefined
+  const detail = new DetailStream((recipe) => {
+    const solid = new Batch(),
+      glow = new Batch()
+    recipe.build(solid, glow)
+    const meshes: ReturnType<Batch['mesh']>[] = []
+    let bytes = 0,
+      triangles = 0
+    for (const [batch, material] of [
+      [solid, city],
+      [glow, lights],
+    ] as const) {
+      if (!batch.idx.length) continue
+      // Tag as landscape. Receives district atmosphere, not the old block facade fade.
+      const mesh = visible(batch).mesh('detail/' + recipe.id, scene, material)
+      mesh.freezeWorldMatrix()
+      meshes.push(mesh)
+      // Reflect solid city-scale forms, not decorative halo cards or Ultra microdetail.
+      mesh.metadata = { reflectionDetail: material === city && recipe.minTier <= 2 }
+      if (mesh.metadata.reflectionDetail) reflectionChange?.(mesh, true)
+      bytes +=
+        (batch.pos.length + batch.norm.length + batch.uv.length + batch.col.length) * 4 +
+        batch.idx.length * (batch.pos.length / 3 < 65536 ? 2 : 4)
+      triangles += batch.idx.length / 3
+    }
+    return {
+      bytes,
+      triangles,
+      show: (on) => {
+        for (const mesh of meshes) mesh.setEnabled(on)
+      },
+      dispose: () => {
+        for (const mesh of meshes) {
+          if (mesh.metadata?.reflectionDetail) reflectionChange?.(mesh, false)
+          mesh.dispose(false, false)
+        }
+      },
+    }
+  })
+  scene.onDisposeObservable.addOnce(() => detail.clear())
+  const landscape: Landscape = { scene, city, lights, light, far: farMesh, detail: (r) => detail.register(r) }
+  const urbanLot = registerCityDetail(landscape)
+  registerCoast(landscape)
   const wheelAtPier = mirage(landscape)
   observatory(landscape)
   const takeoff = airfield(landscape)
@@ -117,7 +166,7 @@ export function buildCity(
           sample(a, band + 1),
           sample(b, band + 1),
           sample(b, band),
-          surface | (areaOf(ri, a) === 2 || onBridge(ri, a) ? 0 : 255),
+          surface | roadSurfaceTag(ri, areaOf(ri, a) !== 2 && !onBridge(ri, a)),
           k,
           width / 3,
           b - a,
@@ -167,7 +216,9 @@ export function buildCity(
           if (ri < 14 && i % 32 === 0 && !tunnel && !yardAt(ri, i, side))
             streetLamp(geo, bloom, light, ri, i, side)
           if (i % 24 === 0) {
-            const kind = lot(geo, ri, i, side)
+            const kind = lot(geo, ri, i, side, urbanLot)
+            if ((ri === 4 || ri === 8) && (kind === 'crane' || kind === 'port'))
+              registerQuayLot(landscape, ri, i, side, kind)
             const front = offset(p, side * (width + 2.77))
             if (kind === 'yard') {
               light.lamps.add(front, base(p) + 5.67, 10, 0.48, 0x4bf3ae)
@@ -264,29 +315,67 @@ export function buildCity(
       if (bloom.idx.length) near.push(bloom.mesh('halos', scene, lights))
     }
   })
-  const spans = near.map((m) => {
+  const visibility = new StaticVisibility(worldBudgets[3].range)
+  const candidates = new CityMeshCandidates(scene)
+  for (const m of near) {
     m.freezeWorldMatrix()
     const box = m.getBoundingInfo().boundingBox
-    return { m, lo: box.minimumWorld, hi: box.maximumWorld, far: distant.get(m) }
-  })
-  return (p: Pose, range: number, t: number) => {
-    wheelAtPier(p.x, p.z, t)
+    candidates.register(m)
+    visibility.add({
+      x0: box.minimumWorld.x,
+      z0: box.minimumWorld.z,
+      x1: box.maximumWorld.x,
+      z1: box.maximumWorld.z,
+      reach: distant.get(m),
+      pad: m.material === asphalt ? 65 : 12,
+      enable: (on) => candidates.visible(m, on),
+    })
+  }
+  let trainSkin: Array<ReturnType<Batch['mesh']> | ReturnType<typeof train.createInstance>> = []
+  const releaseTrain = () => {
+    for (const m of trainSkin.slice().reverse()) m.dispose()
+    trainSkin = []
+  }
+  const stream = (p: Pose, range: number, t: number, quality: number) => {
+    wheelAtPier(p.x, p.z, t, quality)
     takeoff(p.x, p.z, t)
     lighthouse(p.x, p.z, t)
+    let trainNear = false
     cars.forEach((m, index) => {
       const q = trainPose(t, index)
       m.position.set(q.x, q.y, q.z)
       m.rotation.y = q.yaw
-      m.setEnabled(Math.hypot(q.x - p.x, q.z - p.z) < range + 18)
+      const metres = Math.hypot(q.x - p.x, q.z - p.z)
+      m.setEnabled(metres < range + 18)
+      trainNear ||= metres < (trainSkin.length ? 132 : 105)
     })
-    for (const { m, lo, hi, far } of spans) {
-      const dx = Math.max(0, lo.x - p.x, p.x - hi.x)
-      const dz = Math.max(0, lo.z - p.z, p.z - hi.z)
-      const reach = far ?? (m.material === asphalt ? range + 65 : range + 12)
-      const enabled = dx * dx + dz * dz < reach * reach
-      if (m.isEnabled() !== enabled) m.setEnabled(enabled)
-    }
+    if (quality >= 2 && trainNear && !trainSkin.length) {
+      const shell = trainTrimBody().mesh('North Line/trim', scene, city)
+      trainSkin = [shell, ...[1, 2, 3].map((i) => shell.createInstance('North Line/trim' + i))]
+      trainSkin.forEach((m, i) => {
+        m.parent = cars[i]
+      })
+    } else if ((quality < 2 || !trainNear) && trainSkin.length) releaseTrain()
+    visibility.update(p.x, p.z, range)
+    detail.update(p.x, p.z, quality)
   }
+  return Object.assign(stream, {
+    onReflectionChange: (fn: (mesh: Mesh, add: boolean) => void) => {
+      reflectionChange = fn
+    },
+    reset: () => {
+      visibility.reset()
+      detail.clear()
+      releaseTrain()
+      wheelAtPier(Infinity, Infinity, 0, 0)
+    },
+    stats: () => ({
+      ...detail.stats(),
+      staticCandidates: visibility.candidates,
+      staticVisible: visibility.activeCount,
+      mainMeshCandidates: candidates.count,
+    }),
+  })
 }
 function angleDifference(a: number, b: number) {
   return Math.atan2(Math.sin(a - b), Math.cos(a - b))

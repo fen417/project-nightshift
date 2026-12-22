@@ -59,11 +59,14 @@ void main(){
  float size=(.22+age*(1.24+seed*.64))*(1.-.25*normal.y);
  vec3 p=position;
  float shift=(age-.49*age*age)*color.z;
- p.xz+=normal.xz*shift+vec2(.29,-.27)*age;
- p.y+=(1.41-.58*normal.y)*age*color.z;
+ // Wet wheel fans drift low and flatten as droplets settle; dry tyre smoke rises.
+ vec2 drift=vec2(.40,-.24)*age*age*(.6+seed);
+ p.xz+=normal.xz*shift+drift;
+ float rise=mix(1.52,.94,normal.y)*age-.46*normal.y*age*age;
+ p.y+=rise*color.z;
  vec3 right=vec3(view[0].x,view[1].x,view[2].x);
  vec3 up=vec3(view[0].y,view[1].y,view[2].y);
- p+=(right*(uv.x-.5)+up*(uv.y-.5))*size*2.;
+ p+=(right*(uv.x-.5)*(1.+.42*age*normal.y)+up*(uv.y-.5)*(1.-.37*age*normal.y))*size*2.;
  st=uv-.5;
  float a=smoothstep(.0,.085,age)*(1.-smoothstep(.06,1.,age));
  tint=vec4(seed,normal.y,age,a*color.y);
@@ -220,7 +223,7 @@ export class TyreTrails {
         a.lastCloud = t
         const start = [pos.x, ground(pos.x, pos.z) + 0.21, pos.z]
         const seed = this.rng()
-        const drift = Math.sign(x) * (0.32 + this.rng() * 1.17)
+        const drift = Math.sign(x) * (0.32 + this.rng() * 1.17 + spray * 0.93)
         const velocity = clamp(car.speed * 0.13, -3, 4) * (1 - 0.7 * spray)
         const wind = [velocity * along + drift * forward, water, velocity * forward - drift * along]
         this.cloud.add(

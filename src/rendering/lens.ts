@@ -7,6 +7,8 @@ import type { Engine } from '@babylonjs/core/Engines/engine'
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture'
 import { rearGlass } from './rearView'
+import { settings } from '../settings'
+import { screenSurface } from './screenSurface'
 import { hdrAvailable, sceneSamples } from './renderBudget'
 
 const start = `
@@ -53,6 +55,7 @@ uniform sampler2D street;
 #endif
 ` +
   rearGlass +
+  screenSurface +
   `
 #ifdef PHOTO
 uniform vec4 corrections,stock,focus;
@@ -116,6 +119,9 @@ vec3 compress(vec3 c){
 void main(){
  vec4 src=texture2D(ORIGINAL,vUV);
  vec3 c=max(src.rgb,vec3(0.));
+ #ifdef STREET_DEPTH
+ c=streetDepthEffects(src);
+ #endif
  if(optics.w>.5&&src.a<.69&&src.a>.001)c=onGlass(src);
  #ifdef PHOTO
  if(focus.w>.0)c=defocus(c);
@@ -150,6 +156,13 @@ export class Lens {
   private rearRatio = 0
   private glass = false
   private supported?: number[]
+  private screenDepth = false
+  private contact = false
+  private reflect = false
+  private streetEnabled = false
+  get streetEffects() {
+    return { depthContact: this.screenDepth && this.contact, wetSSR: this.screenDepth && this.reflect }
+  }
   hdr = false
   constructor(
     private engine: Engine,
@@ -160,7 +173,7 @@ export class Lens {
     const first = this.passes[0]
     // Only the first pass holds geometry. Use the exact pair of formats
     // supported by this WebGL context and leave all smaller passes single-sampled.
-    if (!first || this.photo || !this.hdr || this.engine.webGLVersion < 2) return
+    if (!first || this.photo || this.screenDepth || !this.hdr || this.engine.webGLVersion < 2) return
     if (!this.supported) {
       const gl = this.engine.getRenderingCanvas()?.getContext('webgl2')
       if (!gl || gl.isContextLost()) return
@@ -175,11 +188,26 @@ export class Lens {
     if (first.samples !== samples) first.samples = samples
   }
   configure(grade: number, photo?: PhotoCamera) {
-    if (grade === this.grade && this.photo === photo) return this.sampleScene()
+    const contact = grade >= 2 && settings.contactShade,
+      reflect = grade === 3 && settings.wetReflection
+    if (grade === this.grade && this.photo === photo && this.contact === contact && this.reflect === reflect)
+      return this.sampleScene()
+    this.contact = contact
+    this.reflect = reflect
     this.dispose()
     this.photo = photo
     this.grade = grade
     this.hdr = hdrAvailable(grade, this.engine.getCaps())
+    const caps = this.engine.getCaps()
+    // Use a sampleable single-sample main depth rather than an extra scene pass or
+    // driver-dependent multisample depth resolve. FXAA remains present for all profiles.
+    this.screenDepth =
+      !photo &&
+      (contact || reflect) &&
+      this.hdr &&
+      this.engine.webGLVersion >= 2 &&
+      caps.depthTextureExtension &&
+      this.engine.getCaps().maxTexturesImageUnits >= 6
     const type = this.hdr ? Constants.TEXTURETYPE_HALF_FLOAT : Constants.TEXTURETYPE_UNSIGNED_BYTE
     const pass = (
       name: string,
@@ -222,14 +250,29 @@ export class Lens {
       'Lens',
       'lioraLens',
       bloom ? ratio : 1,
-      ['optics', 'pixel', 'rearRatio', ...(photo ? ['corrections', 'stock', 'focus'] : [])],
-      [...(bloom ? ['street', 'backView'] : ['backView']), ...(photo ? ['sceneDepth'] : [])],
-      (bloom ? '#define BLOOM\n' : '') + (photo ? '#define PHOTO' : '') || null,
+      [
+        'optics',
+        'pixel',
+        'rearRatio',
+        ...(this.screenDepth ? ['streetProjection', 'streetDepth', 'groundUp'] : []),
+        ...(photo ? ['corrections', 'stock', 'focus'] : []),
+      ],
+      [
+        ...(bloom ? ['street', 'backView'] : ['backView']),
+        ...(photo || this.screenDepth ? ['sceneDepth'] : []),
+      ],
+      (bloom ? '#define BLOOM\n' : '') +
+        (this.screenDepth
+          ? '#define STREET_DEPTH\n' +
+            (reflect ? '#define STREET_REFLECTION\n' : '') +
+            (contact ? '#define STREET_OCCLUSION\n' : '')
+          : '') +
+        (photo ? '#define PHOTO' : '') || null,
     )
     const first = this.passes[0]
     // Photo frames use the first pass at full resolution with a sampleable
     // depth texture. Normal driving keeps its multisample renderbuffer.
-    if (photo && this.engine.webGLVersion >= 2) {
+    if ((photo || this.screenDepth) && this.engine.webGLVersion >= 2) {
       first.onSizeChangedObservable.add(() => {
         const target = first.inputTexture
         if (!target.depthStencilTexture)
@@ -239,6 +282,22 @@ export class Lens {
     lens.onApply = (e) => {
       if (bloom) e.setTextureFromPostProcess('street', first)
       e.setFloat2('pixel', 1 / first.width, 1 / first.height)
+      if (this.screenDepth) {
+        const depth = first.inputTexture?.depthStencilTexture
+        if (depth) e._bindTexture('sceneDepth', depth)
+        else e.setTextureFromPostProcess('sceneDepth', first)
+        const proj = this.camera.getProjectionMatrix().m,
+          view = this.camera.getViewMatrix().m
+        e.setFloat4('streetProjection', proj[0], proj[5], proj[8], proj[9])
+        e.setFloat4(
+          'streetDepth',
+          this.camera.minZ,
+          this.camera.maxZ,
+          Number(!!depth && this.streetEnabled),
+          0,
+        )
+        e.setFloat3('groundUp', view[4], view[5], view[6])
+      }
       const grade = photo?.grade
       e.setFloat4('optics', this.halo * (grade?.bloom ?? 1), this.gain, photo ? 0 : this.impact, +this.glass)
       if (photo && grade) {
@@ -264,6 +323,7 @@ export class Lens {
     this.sampleScene()
   }
   update(dt: number, garage: boolean, tunnel: number, impact: number, rearRatio: number, glass: boolean) {
+    this.streetEnabled = !garage
     this.gain += ((garage ? 1.04 : 1.04 + 0.11 * tunnel) - this.gain) * (1 - Math.exp(-dt * 2.3))
     this.halo = (garage ? 0.059 : 0.105) * (this.hdr ? 1 : 1.25)
     this.impact = impact

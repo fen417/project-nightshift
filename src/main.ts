@@ -159,6 +159,8 @@ ui.oninput = (e) => {
   if (!k) return
   const val = input.type === 'checkbox' ? input.checked : k === 'mode' ? input.value : Number(input.value)
   Object.assign(settings, { [k]: val })
+  if (game && (k === 'quality' || k === 'contactShade' || k === 'wetReflection' || k === 'carShadows'))
+    game.view.quality()
   if (input.nextElementSibling) input.nextElementSibling.textContent = input.value
   write('settings', settings)
 }
@@ -204,7 +206,7 @@ function home() {
   ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><button class="profile-trigger ${warning(vault) ? 'bad' : ''}" data-act="profiles" title="Профили и сохранения">${icon('pilot')}<b>${career.p.name}</b></button></div>${status()}</header>
  <div class="hero"><h1 aria-label="NIGHTSHIFT">NIGHT<span>SHIFT</span></h1>
  <nav class="menu">${menu.map(([k, i, n], j) => `<button class="${j === 0 ? 'sel' : ''}" data-act="${k}">${icon(i)} ${n} ${icon('go')}</button>`).join('')}</nav></div>
- <footer><div class="keys"><kbd>↑</kbd><kbd>↓</kbd><span>Выбор</span><kbd>Enter</kbd><span>Открыть</span></div>
+ <footer><div class="keys"><span>v${document.querySelector<HTMLMetaElement>('meta[name="application-version"]')?.content ?? ''}</span><kbd>↑</kbd><kbd>↓</kbd><span>Выбор</span><kbd>Enter</kbd><span>Открыть</span></div>
  <div class="tools"><button data-act="sound" title="Звук" aria-label="Звук">${icon(muted ? 'mute' : 'sound')}</button><button data-act="full" title="Во весь экран" aria-label="Во весь экран">${icon('full')}</button></div></footer>`
   if (warning(vault)) toast(warning(vault))
   ui.querySelectorAll<HTMLButtonElement>('.menu button').forEach((b) => {

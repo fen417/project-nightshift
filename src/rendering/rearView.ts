@@ -31,6 +31,8 @@ export class RearView {
     this.texture.renderList = this.scene.meshes.filter(
       (m) =>
         !m.isDescendantOf(player) &&
+        m.metadata?.reflectionDetail !== false &&
+        m.name !== 'weather wisps' &&
         m.name !== 'epoxy' &&
         m.name !== 'hangar' &&
         m.name !== 'plume' &&

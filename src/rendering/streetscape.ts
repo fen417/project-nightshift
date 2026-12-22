@@ -2,6 +2,7 @@ import { yardAt, facilityAt, facilityModel, facilities, edge } from '../../share
 import { areaOf, offset, ground, random, roads, type Pose } from '../../shared/roads'
 import { coastUse } from './waterfront'
 import { blockUse, feature } from './blocks'
+import type { CityPlot } from './scenery/urbanDetail'
 import { Front, frontage, service } from './frontage'
 import { Batch, pt } from './geometry'
 
@@ -92,7 +93,7 @@ function grove(a: Front, seed: number, rock: boolean) {
 
 // All roadside content is laid out once from the shared road graph. A block can
 // always be rebuilt alone: its random sequence does not depend on previous ones.
-export function lot(b: Batch, ri: number, i: number, side: number) {
+export function lot(b: Batch, ri: number, i: number, side: number, onUrbanLot?: (p: CityPlot) => void) {
   const road = roads[ri],
     area = areaOf(ri, i),
     q = road.at(i, side * (road.halfWidth + 18.5))
@@ -204,6 +205,7 @@ export function lot(b: Batch, ri: number, i: number, side: number) {
           ? 35 + pick() * 77
           : 12 + pick() * 23
   const w = 19 + pick() * 3.6
+  onUrbanLot?.({ p: offset(q, 0, -12.31), width: w, height, kind: use ?? 'frontage', road: ri, station: i, side })
   if (use && use !== 'bazaar') {
     feature(edgePlot(), w, height, use, ri, i, side)
     return use

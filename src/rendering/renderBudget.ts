@@ -12,14 +12,16 @@ export function hdrAvailable(quality: number, caps: HDRCaps) {
 }
 // Restrict all resolution-dependent allocations together, also on large,
 // ultrawide or rotated displays. Dimensions are CSS pixels in this engine.
-export const pixelBudgets = [1400000, 2100000, 3700000, 6300000]
+export const pixelBudgets = [1280 * 720, 1920 * 1080, 2560 * 1440, 6300000]
+/** Conservative initial suggestion only. Never overwrite a player's explicitly saved tier. */
+export function firstRunTier(renderer: string, textureLimit: number, defaultTier = 2) {
+  if (textureLimit < 4096 || /(?:UHD|HD) Graphics (?:6[01]0|50[05])\b|SwiftShader|llvmpipe/i.test(renderer))
+    return 0
+  if (/(?:Vega\s*8|GTX\s*1050|Intel.*(?:Iris|UHD))/i.test(renderer)) return 1
+  return defaultTier
+}
 export function renderScale(quality: number, width: number, height: number, maxSize: number) {
-  return Math.max(
-    [1.5, 1.18, 1, 0.83][quality],
-    Math.sqrt((width * height) / pixelBudgets[quality]),
-    width / maxSize,
-    height / maxSize,
-  )
+  return Math.max(1, Math.sqrt((width * height) / pixelBudgets[quality]), width / maxSize, height / maxSize)
 }
 
 // Multi-sample colour and depth are additional full-size renderbuffers.

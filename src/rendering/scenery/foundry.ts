@@ -1,3 +1,4 @@
+import { registerFoundryDetail } from './foundryDetail'
 import { pipeBridges } from '../../../shared/shelter'
 import { Batch, type Point } from '../geometry'
 import type { Front } from '../frontage'
@@ -155,6 +156,7 @@ function bridge(ctx: Landscape, s: number) {
   ctx.far(b, 'Коксохим · паропровод', false, 385)
 }
 export function foundry(ctx: Landscape) {
+  registerFoundryDetail(ctx)
   for (const x of [230, -193]) furnace(ctx, x)
   for (const s of pipeBridges) bridge(ctx, s)
   for (const [x, z, yaw] of [

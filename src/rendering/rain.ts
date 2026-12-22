@@ -8,12 +8,13 @@ import type { Scene } from '@babylonjs/core/scene'
 import { random } from '../../shared/roads'
 import type { Car } from '../../shared/physics'
 import { roofLibrary } from './roofMap'
+import { LocalWeather, rainBudget } from './weatherField'
 import { lightLibrary } from './groundLight'
 
 // The drop seeds do not move with the camera. Wrap their world positions in
 // a volume around the eye, fading near its edges. Project both ends of the
 // relative velocity vector, then extrude perpendicular to it in pixel space.
-const vertexSource =
+export const fallingRainVertex =
   `
 precision highp float;
 attribute vec3 position;
@@ -31,7 +32,13 @@ void main(){
  vec3 extent=vec3(38.,19.,38.);
  float seed=fract(position.z*572.58+position.y*742.43);
  vec3 wind=vec3(1.46+seed*.83,-9.3-seed*4.7,-.76);
- vec3 delta=mod(position*extent+wind*flow.x-eye+.5*extent,extent)-.5*extent;
+ // Integrated gust displacement and its velocity. Multiplying a changing gust by
+ // absolute time creates huge speed spikes late in a race/replay.
+ float gustPhase=.43*flow.x+.71*sin(flow.x*.09)+position.x*.43;
+ vec2 gust=vec2(1.56,-.55)*sin(gustPhase)+vec2(.39,.64)*sin(.79*flow.x);
+ vec2 gustVelocity=vec2(1.56,-.55)*cos(gustPhase)*(.43+.0639*cos(flow.x*.09))+vec2(.39,.64)*.79*cos(.79*flow.x);
+ vec3 delta=mod(position*extent+wind*flow.x+vec3(gust.x,0.,gust.y)-eye+.5*extent,extent)-.5*extent;
+ wind.xz+=gustVelocity;
  vec3 p=eye+delta;
  float radius=length(delta);
  vec2 relative=p.xz-driver.xy;
@@ -63,7 +70,7 @@ void main(){
  }
  U=uv;
 }`
-const fragmentSource = `
+export const fallingRainFragment = `
 precision highp float;
 varying vec2 U;
 varying vec3 light;
@@ -72,14 +79,15 @@ void main(){
  gl_FragColor=vec4(light*f,1.);
 }`
 
-const counts = [2100, 3800, 6200, 8600]
 export class Rain {
   readonly mesh: Mesh
   readonly material: ShaderMaterial
-  constructor(scene: Scene, cover: RawTexture, illumination: RawTexture) {
-    const rng = random(49298)
-    const m = (this.mesh = new Mesh('falling rain', scene))
-    const n = counts[3]
+  private allocated = 0
+  private field: LocalWeather
+  private resize(n: number) {
+    if (this.allocated === n) return
+    const rng = random(49298),
+      m = this.mesh
     const positions = new Float32Array(n * 12),
       uvs = new Float32Array(n * 8),
       indices = new Uint16Array(n * 6)
@@ -94,7 +102,15 @@ export class Rain {
     }
     const data = new VertexData()
     Object.assign(data, { positions, uvs, indices })
+    // Releasing the previous Babylon geometry frees its immutable vertex/index
+    // buffers; the Mesh object stays stable in render lists and external references.
+    if (m.geometry) m.geometry.releaseForMesh(m, true)
     data.applyToMesh(m)
+    this.allocated = n
+  }
+  constructor(scene: Scene, cover: RawTexture, illumination: RawTexture) {
+    const m = (this.mesh = new Mesh('falling rain', scene))
+    this.field = new LocalWeather(scene, cover, illumination)
     m.alwaysSelectAsActiveMesh = true
     m.isPickable = false
     m.alphaIndex = 2
@@ -102,7 +118,7 @@ export class Rain {
     const mat = (this.material = new ShaderMaterial(
       'rain streaks',
       scene,
-      { vertexSource, fragmentSource },
+      { vertexSource: fallingRainVertex, fragmentSource: fallingRainFragment },
       {
         attributes: ['position', 'uv'],
         uniforms: ['viewProjection', 'eye', 'driver', 'flow', 'viewport'],
@@ -116,10 +132,26 @@ export class Rain {
     mat.setTexture('groundLight', illumination)
     m.material = mat
   }
-  update(c: Car, eye: Vector3, time: number, rain: number, quality: number) {
-    this.mesh.setEnabled(rain > 0.018)
-    if (rain <= 0.018) return
-    this.mesh.subMeshes[0].indexCount = 6 * counts[quality]
+  update(
+    c: Car,
+    eye: Vector3,
+    time: number,
+    rain: number,
+    quality: number,
+    wet = rain,
+    fog = 0,
+    outdoor = true,
+  ) {
+    this.field.update(eye, time, rain, wet, fog, quality, outdoor)
+    const falling = outdoor && rain > 0.018
+    const count = rainBudget[quality]
+    if (this.allocated > count && !falling) {
+      this.mesh.geometry?.releaseForMesh(this.mesh, true)
+      this.allocated = 0
+    }
+    this.mesh.setEnabled(falling)
+    if (!falling) return
+    this.resize(count)
     const engine = this.mesh.getEngine(),
       w = engine.getRenderWidth(),
       h = engine.getRenderHeight()

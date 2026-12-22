@@ -1,6 +1,7 @@
 import { Batch, type Point } from '../geometry'
 import { Print } from '../prints'
-import { clamp } from '../../../shared/roads'
+import { vectorFlight } from './vectorFlight'
+import { registerVectorDetail } from './vectorDetail'
 import {
   base,
   bulb,
@@ -241,6 +242,7 @@ function apronLights(ctx: Landscape) {
   }
 }
 export function airfield(ctx: Landscape) {
+  registerVectorDetail(ctx)
   terminal(ctx)
   apronLights(ctx)
   const radar = tower(ctx)
@@ -256,15 +258,9 @@ export function airfield(ctx: Landscape) {
     radar.setEnabled(show)
     radar.rotation.y = t * 1.21
     parked.forEach((q) => q.setEnabled(show))
-    // A near-side departure accelerating from rest, rotating and climbing
-    // over the hills, with a long interval between flights.
-    const time = (t + 12) % 72
-    const dz = 1.99 * time * time
-    const pitch = clamp((time - 16) / 3.67)
-    const altitude = Math.max(0, time - 16) ** 2 * 1.47
-    const north = -751 + dz
-    jet.position.set(1411, apron + 4.21 + altitude, north)
-    jet.rotation.x = -pitch * 0.217
-    jet.setEnabled(show && north < 2380)
+    const flight = vectorFlight(t + 12)
+    jet.position.set(flight.x, apron + 4.21 + flight.height, flight.z)
+    jet.rotation.set(flight.pitch, flight.yaw, 0)
+    jet.setEnabled(show && flight.visible)
   }
 }
