@@ -52,7 +52,7 @@ test('loop wrap follows the original adjacent sample and excludes padded ends', 
 test('music streams and roadside recordings exist, with matched integrated levels and no duplicate URLs', async () => {
   const files = [...Object.values(recordings), ...tracks.map((t) => t.url)]
   assert.equal(Object.keys(recordings).length, 6)
-  assert.equal(tracks.length, 7)
+  assert.equal(tracks.length, 8)
   assert.equal(new Set(files).size, files.length)
   assert.equal(new Set(tracks.map((t) => t.title)).size, tracks.length)
   for (const url of files) assert((await stat(new URL(url))).size > 32000, url)

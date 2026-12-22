@@ -41,6 +41,11 @@ export const tracks = [
     url: new URL('../../assets/music/static-overdrive.mp3', import.meta.url).href,
     lufs: -13.6,
   },
+  {
+    title: 'Noise Complaint',
+    url: new URL('../../assets/music/noise-complaint.mp3', import.meta.url).href,
+    lufs: -14.6,
+  },
 ] as const
 
 export const trackLevel = (lufs: number) => 10 ** ((-12.7 - lufs) / 20)

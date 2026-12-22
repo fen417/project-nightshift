@@ -17,6 +17,7 @@ const names = [
   'Neon Rebellion',
   'Outrun the Night',
   'Static Overdrive',
+  'Noise Complaint',
 ]
 const stems = names.map((name) => '/' + name.toLowerCase().replaceAll(' ', '-'))
 const problems = []
