@@ -3,6 +3,7 @@ import { roofLibrary } from './roofMap'
 import { carShadowSample } from './localCarShadow'
 import { pavementLibrary } from './roadSurface'
 import { cityLifeVertex } from './scenery/urbanLifeMotion'
+import { vehicleFinish } from './vehicleFinish'
 import { boothLight } from './boothLight'
 import { bayLight } from './nightBay'
 import { streetReflections } from './streetLights'
@@ -368,7 +369,7 @@ void main(){
  float fres=pow(1.-sat((eye.y-P.y)/max(.1,d)),3.);
  float film=(.006+.017*fres+wet*(.401+.298*fres)+pool*.351)*(1.-.45*(white+yellow));
  vec3 mir=vec3(0.);
- if(mirrors>.5 && roadTier>.5){
+ if(mirrors>.5){
    vec2 ripples=vec2(macro-.5,mid+.47*(low-.5));
    float rain=climate.y*(1.-roof.x),drops=0.;
    if(roadTier>1.5 && rain>.03 && stone>.01)
@@ -415,7 +416,7 @@ void main(){
  c*=.84+.16*onRoad;
  // Postprocess can select exposed, wet Ultra asphalt without a new geometry pass.
  // The opaque shader still writes depth; reserve a band separate from glazing.
- float wetTag=roadTier>2.5 && wet>.24 ? mix(.91,.77,smoothstep(.24,.92,wet)) : 1.;
+ float wetTag=wetSSR>.5 && wet>.24 ? mix(.91,.77,smoothstep(.24,.92,wet)) : 1.;
  gl_FragColor=vec4(mist(c,d),wetTag);
 }`
 export const vehicle =
@@ -424,6 +425,7 @@ export const vehicle =
   boothLight +
   bayLight +
   streetReflections +
+  vehicleFinish +
   `
 uniform float indoor,sticker,tint,finish;
 uniform vec4 unitPaint;
@@ -449,6 +451,11 @@ void main(){
  if(dot(n,v)<0.)n=-n;
  vec3 r=reflect(-v,n);
  float d=length(eye-P);
+ // The existing fade vector's spare z carries the actual vehicle preset;
+ // do not use a loaded GLB as a proxy for the graphics setting (garage, traffic, Low).
+ float vfTier=detailBlend.z;
+ // Far proxies cross-dither with the detailed car across the existing 57..69 m LOD band.
+ bool finishHQ=vfTier>1.5 && detailLevel<2.5;
  vec3 c=C.rgb;
  float facing=sat(dot(n,v));
  float fres=pow(1.-facing,4.);
@@ -461,6 +468,9 @@ void main(){
  env+=fillLight*1.21*exp(-abs(r.y-.57)*18.);
  float lacquer=finish<.5?.34:finish<1.5?1.9:.06;
  float wet=indoor>1.5?.86:indoor>.5?0.:climate.x;
+ // Match the width of the actual garage/road strip reflection to the clearcoat.
+ if(finishHQ && C.a>.5 && C.a<1.5)
+   lacquer=mix(finish<.5?.39:finish<1.5?1.45:.16,.18,.61*wet);
  float bead=0.;
  float glint=0.;
  if(wet>.05&&C.a>.5&&C.a<2.5&&d<8.5){
@@ -503,6 +513,10 @@ void main(){
  vec3 spec=vec3(.77,.88,1.)*ggx*vis*nl*.4;
  if(C.a<.5)c=c*(.48+nl*.46)+env*(.035+fres*.1);
  else if(C.a<1.5){
+ if(finishHQ){
+   float lift=indoor>.5?P.y:localPoint.y;
+   c=vfCoachwork(C.rgb,env,n,facing,nl,nh,finish,wet,indoor,vfTier,localPoint,lift);
+ }else{
  c=c*(vec3(.28,.35,.44)*(.67+.33*n.y)+vec3(.23,.205,.18)*nl)+env*(.17+fres*.31)+spec*.61;
  if(indoor>.5){
    float bounce=sat(.1+n.y*.54+.41*smoothstep(.06,.87,P.y));
@@ -521,6 +535,7 @@ void main(){
  if(finish>.5&&finish<1.5)c=mix(c,C.rgb*(.43+.26*nl),.68);
  else if(finish>1.5)c=c*.81+env*(.22+.15*fres)+spec*.23;
  else c+=.011*(hash(floor(localPoint.xz*538.+localPoint.y*683.))-.5)*(1.-smoothstep(2.,6.,d));
+ }
  // Ambient contact in the rocker and over the wheel openings.
  vec2 arch=vec2(abs(localPoint.z)-1.34,localPoint.y-.323);
  float lip=smoothstep(.82,.943,abs(localPoint.x))*exp(-sq((length(arch)-.396)*12.));
@@ -555,7 +570,7 @@ void main(){
  else if(C.a<5.5)c=c*(.31+signals.y*1.65)+env*.31;
  else if(C.a<6.5)c=c*(.37+signals.z*1.67)+env*.21;
  else if(C.a<7.5)c=c*(.37+signals.w*1.67)+env*.21;
- else if(C.a<8.5)c=env*.9+spec+c*.23;
+ else if(C.a<8.5)c=finishHQ?vfAlloy(C.rgb,env,facing,nl,nh,C.a,localPoint,wet,vfTier):env*.9+spec+c*.23;
  else if(C.a>29.5){
     float mesh=step(30.5,C.a);
     float key=sat(dot(n,normalize(v+vec3(-.32,.72,-.11))));
@@ -609,6 +624,8 @@ void main(){
  else if(C.a>26.5)c=sideView>.5?texture2D(backView,U).rgb*vec3(.8,.91,.97)+vec3(.027,.04,.062):c*.17+env*.59;
  else if(C.a>25.5)c=registration(U)*(.72+.21*nl);
  else if(C.a>23.5){
+    if(finishHQ)c=vfPressLens(C.rgb,env,facing,nl,nh,C.a,localPoint,vfTier);
+    else{
     // Moulded lens flutes over the silvered bowl and tinted reflector grid.
     vec2 grid=localPoint.xy*vec2(97.,157.);
     float prism=.5+.5*cos(grid.x*6.2832+sin(grid.y*3.14159));
@@ -617,6 +634,7 @@ void main(){
     float clearLens=1.-step(24.5,C.a);
     c=c*(.39+.19*nl+relief)+env*(.21+.16*clearLens+fres*.37)+spec*.33;
     c+=C.rgb*pow(rib*prism,4.)*.19*(1.-smoothstep(3.,6.,d));
+    }
  }else if(C.a>22.5){
     vec2 grain=(localPoint.xy+localPoint.z*vec2(.46,.83))*297.;
     float clarity=1.-smoothstep(.24,.96,max(length(dFdx(grain)),length(dFdy(grain))));
@@ -631,6 +649,8 @@ void main(){
  }else if(C.a>20.5){
     c=registration(U)*(.69+.18*nl);
  }else if(C.a>18.5){
+    if(finishHQ)c=vfTyre(env,facing,nl,nh,localPoint,wet,vfTier);
+    else{
     float radial=length(localPoint.yz);
     float a=atan(localPoint.z,localPoint.y);
     float ribs=smoothstep(.316,.327,radial);
@@ -642,6 +662,7 @@ void main(){
     float type=step(.6,cos(a*10.))*step(.34,fract(a*94.))*smoothstep(.277,.28,radial)*(1.-smoothstep(.292,.294,radial));
     float rimBead=exp(-sq((radial-.305)*720.))+exp(-sq((radial-.276)*820.));
     c=vec3(.049,.052,.063)*(.62+nl*.51)*tread+env*(.024+fres*.09+wet*.019)*tread+vec3(.041)*type+rimBead*.014;
+    }
  }else if(C.a>17.5){
     float radial=length(localPoint.yz);
     float a=atan(localPoint.z,localPoint.y);
@@ -650,7 +671,7 @@ void main(){
     float rows=step(.113,radial)*dotMask;
     c=(vec3(.163,.173,.19)+.017*sin(radial*1297.)+env*.11)*(1.-.79*rows)+vec3(.25,.055,.022)*signals.x*step(.13,radial);
  }else if(C.a>16.5)c=c*(.75+.29*nl)+.13*env;
- else if(C.a>15.5)c=c*(.23+.53*nl)+env*(.26+fres*.4)*(.36+c*.77)+spec*.4;
+ else if(C.a>15.5)c=finishHQ?vfAlloy(C.rgb,env,facing,nl,nh,C.a,localPoint,wet,vfTier):c*(.23+.53*nl)+env*(.26+fres*.4)*(.36+c*.77)+spec*.4;
  else if(C.a>14.5){
     vec2 q=vec2(localPoint.x+localPoint.z,localPoint.y)*72.;
     q.x+=.5*mod(floor(q.y),2.);
@@ -658,7 +679,7 @@ void main(){
  }else if(C.a>13.5){
     float weave=sin(dot(localPoint,vec3(220.,-140.,220.)))*sin(dot(localPoint,vec3(170.,233.,-230.)));
     c=c*(.58+weave*.12)+env*(.07+.23*fres);
- }else if(C.a>12.5)c=c*(.18+nl*.51)+env*.44+spec*.46;
+ }else if(C.a>12.5)c=finishHQ?vfAlloy(C.rgb,env,facing,nl,nh,C.a,localPoint,wet,vfTier):c*(.18+nl*.51)+env*.44+spec*.46;
  else {
  float amount=C.a<9.5?damage.x:C.a<10.5?damage.y:C.a<11.5?damage.z:damage.w;
  float f=hash(floor(vec2(U.x*6.,U.y*49.+3.*sin(U.x*4.))));

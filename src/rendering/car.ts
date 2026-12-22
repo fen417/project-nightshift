@@ -1,3 +1,5 @@
+import { vehicleGrade } from '../graphicsProfile'
+import { settings } from '../settings'
 import { cabinMirror } from './cabinShell'
 import { Driver, handwheelAngle } from './driver'
 import { Windscreen } from './windscreen'
@@ -71,7 +73,7 @@ export class CarView {
   root: TransformNode
   frame: TransformNode
   glass
-  private exterior?: { body: Mesh; glass: Mesh }
+  private exterior?: ReturnType<typeof buildExterior>
   shadowBody() {
     return this.exterior?.body.isEnabled() ? this.exterior.body : this.body
   }
@@ -210,7 +212,7 @@ export class CarView {
     loadAsset(b.id)
       .then((asset) => {
         if (this.root.isDisposed() || ticket !== this.detailRequest) return
-        const high = (this.exterior = buildExterior(asset, style, this.root.getScene(), this.mat))
+        const high = (this.exterior = buildExterior(asset, style, this.root.getScene(), this.mat, vehicleGrade(settings)))
         high.body.parent = high.glass.parent = this.detail
         high.body.setEnabled(false)
         high.glass.setEnabled(false)
@@ -247,7 +249,9 @@ export class CarView {
     this.detail.setEnabled(detailed)
     this.low.setEnabled(d > 57)
     const near = this.exterior ? clamp((35 - d) / 8) : 0
-    this.fade.set(near, clamp((d - 57) / 12), 0, 0)
+    const grade = vehicleGrade(settings)
+    this.exterior?.setGrade(grade)
+    this.fade.set(near, clamp((d - 57) / 12), grade, 0)
     this.mat.setVector4('detailBlend', this.fade)
     this.pane?.setVector4('detailBlend', this.fade)
     this.glass.setEnabled(near < 1 && !interior)

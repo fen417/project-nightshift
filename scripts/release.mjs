@@ -11,9 +11,44 @@ const url = live ? 'https://fen417.github.io/project-nightshift/' : 'http://127.
 const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome', headless: true })
 let web
 const errors = []
+// In a local --friends run only rendezvous is simulated. Both copies still use the
+// shipped PeerJS / native WebRTC data channel; no public directory, TURN or STUN.
+const peers = new Map()
+async function isolatedRendezvous(p) {
+  await p.route('**/*', (route) => {
+    const host = new URL(route.request().url()).hostname
+    if (host && host !== '127.0.0.1') return route.abort()
+    return route.continue()
+  })
+  await p.routeWebSocket('**/*', (ws) => {
+    const endpoint = new URL(ws.url())
+    const id = endpoint.searchParams.get('id')
+    assert.equal(endpoint.hostname, '0.peerjs.com', 'unexpected WebSocket: ' + endpoint.hostname)
+    assert.ok(id)
+    const send = (message) => ws.send(JSON.stringify(message))
+    if (peers.has(id)) return send({ type: 'ID-TAKEN' })
+    peers.set(id, send)
+    ws.onClose(() => peers.delete(id))
+    ws.onMessage((raw) => {
+      const msg = JSON.parse(String(raw))
+      if (msg.type === 'HEARTBEAT') return
+      const dst = peers.get(msg.dst)
+      if (dst) dst({ ...msg, src: id })
+      else if (msg.type === 'OFFER') send({ type: 'EXPIRE', src: msg.dst })
+    })
+    send({ type: 'OPEN' })
+  })
+  await p.addInitScript(() => {
+    const RTC = window.RTCPeerConnection
+    window.RTCPeerConnection = class extends RTC {
+      constructor(options) { super({ ...options, iceServers: [] }) }
+    }
+  })
+}
 const click = (p, act) => p.click('[data-act="' + act + '"]', { timeout: 12000 })
 async function tab(hash = '') {
   const p = await browser.newPage({ viewport: { width: 1440, height: 860 } })
+  if (friends && !live) await isolatedRendezvous(p)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text().slice(-300))
@@ -53,8 +88,26 @@ try {
     await q.waitForSelector('code', { timeout: 26000 })
     await Promise.all([p, q].map((t) => click(t, 'ready')))
     await Promise.all([p, q].map(drive))
+    const raceSeconds = () => {
+      const [m, s] = (document.querySelector('#time b')?.textContent || '').split(':')
+      return Number(m) * 60 + Number(s)
+    }
     await p.keyboard.press('Escape')
-    await q.waitForSelector('[data-act=career]', { timeout: 18000 })
+    await p.waitForSelector('[data-act=resume]')
+    const start = await q.evaluate(raceSeconds)
+    assert.ok(Number.isFinite(start))
+    await q.waitForFunction((t) => {
+      const [m, s] = (document.querySelector('#time b')?.textContent || '').split(':')
+      return Number(m) * 60 + Number(s) > t + 1
+    }, start)
+    const end = await q.evaluate(raceSeconds)
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('.hud')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('[data-act=resume]')
+    await click(p, 'home') // only this action closes the host-owned room
+    await Promise.all([p, q].map((t) => t.waitForSelector('[data-act=career]', { timeout: 18000 })))
+    console.log('Private WebRTC: host paused and resumed; guest clock', start, '->', end, '; explicit host exit closed the room')
   } else if (film) {
     // A fresh player can enter this timed event. Let the clock expire
     // after driving and recovering. Use only the shipped game controls.

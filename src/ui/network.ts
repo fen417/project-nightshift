@@ -32,7 +32,7 @@ export function lobby(id: string, grid: Lobby, self: string, direct: boolean, vi
  <div class="invite"><code>${safe(id)}</code><button class="ghost" data-act="copy">${direct ? 'Скопировать ссылку' : 'Скопировать код'}</button></div>
  <h2>${events[grid.event].title}</h2>
  ${grid.racers.map((d, i) => `<div class="line"><b style="color:${colors[i]}">0${i + 1}　${models[d.model].name} ${d.id === self ? '· Вы' : ''}</b> <em>${d.ready ? icon('check') : 'Ожидание'}</em></div>`).join('')}
- <p>В комнате от двух до четырёх гонщиков. Старт после готовности всех участников. Esc — выход из гонки.${direct ? '' : ' При обрыве связи в гонке сервер держит место 8 секунд. Гонка продолжается.'}</p>
+ <p>В комнате от двух до четырёх гонщиков. Старт после готовности всех участников. В заезде Esc открывает меню; для остальных гонка продолжается.${direct ? '' : ' При обрыве связи в гонке сервер держит место 8 секунд. Гонка продолжается.'}</p>
  <button data-act="ready" class="primary wide-btn">${player?.ready ? 'Отменить готовность' : 'Готов'}</button></div>`
 }
 export function podium(rows: Result[], self: string, grid: Lobby) {

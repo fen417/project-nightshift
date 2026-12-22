@@ -1,0 +1,81 @@
+/** Named profiles are immutable recipes; the player's last custom recipe survives switching away. */
+export function namedGraphics(t: number) {
+  t = Math.max(0, Math.min(3, Math.round(t) || 0))
+  return {
+    base: t,
+    environment: t,
+    traffic: t,
+    asphalt: t,
+    particles: t,
+    mirrors: t,
+    shadow: t < 2 ? 0 : t - 1,
+    bloom: t > 0,
+    fxaa: true,
+    ao: t >= 2,
+    ssr: t === 3,
+  }
+}
+export type GraphicsRecipe = ReturnType<typeof namedGraphics>
+export type GraphicControl = Exclude<keyof GraphicsRecipe, 'base'>
+const keys = Object.keys(namedGraphics(2)) as (keyof GraphicsRecipe)[]
+export function validRecipe(raw: unknown, fallback = 2): GraphicsRecipe {
+  const d = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
+  const base =
+    typeof d.base === 'number' && Number.isInteger(d.base) && d.base >= 0 && d.base <= 3 ? d.base : fallback
+  const r = namedGraphics(base)
+  for (const k of keys) {
+    const v = d[k]
+    if (typeof r[k] === 'boolean' && typeof v === 'boolean') Reflect.set(r, k, v)
+    if (
+      typeof r[k] === 'number' &&
+      typeof v === 'number' &&
+      Number.isInteger(v) &&
+      v >= 0 &&
+      v <= (k === 'shadow' ? 2 : 3)
+    )
+      Reflect.set(r, k, v)
+  }
+  return r
+}
+export interface GraphicState {
+  quality: number
+  customActive: boolean
+  customSaved: boolean
+  customRecipe: GraphicsRecipe
+  contactShade: boolean
+  wetReflection: boolean
+  carShadows: boolean
+}
+export function effectiveGraphics(s: GraphicState) {
+  if (s.customActive) return s.customRecipe
+  const r = namedGraphics(s.quality)
+  r.ao &&= s.contactShade
+  r.ssr &&= s.wetReflection
+  if (!s.carShadows) r.shadow = 0
+  return r
+}
+export function selectGraphics(s: GraphicState, menu: number) {
+  if (menu === 4) {
+    if (!s.customSaved) {
+      s.customRecipe = { ...effectiveGraphics(s) }
+      s.customSaved = true
+    }
+    s.quality = s.customRecipe.base
+    s.customActive = true
+  } else if (Number.isInteger(menu) && menu >= 0 && menu <= 3) {
+    s.customActive = false
+    s.quality = menu
+    s.contactShade = true
+    s.wetReflection = true
+    s.carShadows = true
+  }
+}
+export function editGraphics(s: GraphicState, key: GraphicControl, value: unknown) {
+  if (!keys.includes(key) || (key as string) === 'base') return
+  s.customRecipe = validRecipe({ ...effectiveGraphics(s), [key]: value }, s.quality)
+  s.customActive = true
+  s.customSaved = true
+}
+
+/** Hot path: use without allocating a complete profile for each car/frame. */
+export const vehicleGrade = (s: GraphicState) => (s.customActive ? s.customRecipe.traffic : s.quality)

@@ -16,7 +16,8 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture'
 import { Lens } from './lens'
 import type { PhotoCamera } from './photoCamera'
-import { renderScale, firstRunTier } from './renderBudget'
+import { effectiveGraphics } from '../graphicsProfile'
+import { displayScale, firstRunTier } from './renderBudget'
 import { LocalCarShadow } from './localCarShadow'
 import { worldBudgets } from './detailStream'
 import '@babylonjs/core/Rendering/renderingManager'
@@ -108,6 +109,7 @@ export class View {
   private rig = new CameraRig()
   private average = 16
   private adapt = 0
+  private gfx = effectiveGraphics(settings)
   private scale = 1
   private baseScale = 1
   constructor(canvas: HTMLCanvasElement) {
@@ -210,7 +212,7 @@ export class View {
     })
     this.rear.texture.onBeforeRenderObservable.add(() => this.road.setFloat('mirrors', 0))
     this.rear.texture.onAfterRenderObservable.add(() =>
-      this.road.setFloat('mirrors', settings.quality ? 1 : 0),
+      this.road.setFloat('mirrors', this.gfx.mirrors ? 1 : 0),
     )
     this.lens = new Lens(this.engine, this.camera, this.rear.texture)
     this.quality()
@@ -258,6 +260,7 @@ export class View {
           'detailBlend',
           'streetRange',
           'roadTier',
+          'wetSSR',
           'shadowOrigin',
           'weatherTier',
           'signalMask',
@@ -316,10 +319,14 @@ export class View {
     return this.lens.ready
   }
   resize = () => {
-    const min = renderScale(
+    const canvas = this.engine.getRenderingCanvas()!
+    const min = displayScale(
+      settings.resolution,
+      settings.renderPercent,
       settings.quality,
-      innerWidth,
-      innerHeight,
+      canvas.clientWidth || innerWidth,
+      canvas.clientHeight || innerHeight,
+      window.devicePixelRatio || 1,
       Math.min(this.engine.getCaps().maxTextureSize, this.engine.getCaps().maxRenderTextureSize),
     )
     this.scale = min + Math.max(0, this.scale - this.baseScale)
@@ -341,14 +348,22 @@ export class View {
     this.lens.configure(settings.quality, photo)
   }
   quality() {
-    const q = settings.quality
-    if (this.localShadow && this.localShadow.quality !== q) this.clearLocalShadow()
-    this.road.setFloat('roadTier', q)
-    for (const mat of [this.dome, this.city, this.glow]) mat.setFloat('weatherTier', q)
+    const g = (this.gfx = effectiveGraphics(settings)),
+      q = g.mirrors
+    if (this.localShadow && this.localShadow.quality !== g.shadow + 1) this.clearLocalShadow()
+    this.road.setFloat('roadTier', g.asphalt)
+    this.road.setFloat('wetSSR', Number(g.ssr))
+    for (const mat of [this.dome, this.city, this.glow]) mat.setFloat('weatherTier', g.particles)
     this.scale = this.baseScale
     this.resize()
-    this.scene.customRenderTargets = q ? [this.mirror] : []
-    this.mirror.resize({ width: [4, 384, 640, 960][q], height: [4, 216, 360, 540][q] })
+    const targets = this.scene.customRenderTargets,
+      at = targets.indexOf(this.mirror)
+    if (q && at < 0) targets.push(this.mirror)
+    if (!q && at >= 0) targets.splice(at, 1)
+    const width = [4, 384, 640, 960][q],
+      height = [4, 216, 360, 540][q]
+    if (this.mirror.getSize().width !== width || this.mirror.getSize().height !== height)
+      this.mirror.resize({ width, height })
     this.road.setFloat('mirrors', q ? 1 : 0)
   }
   registration(cars: Car[]) {
@@ -562,7 +577,7 @@ export class View {
       this.city.setVector4('signalMask', this.signalMask)
     }
     const t = this.time,
-      grade = settings.quality,
+      grade = this.gfx.environment,
       aspect = innerWidth / innerHeight
     const [sx, sz] = dimensions[c.spec.shape]
     if (photo) photo.position(cam)
@@ -590,7 +605,7 @@ export class View {
       driver = new Vector4(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw))
     this.lamps.update(c, !garage && grade > 0)
     const shadows: number[] = []
-    if (cars.length > 4) this.trafficDetail(cars, grade)
+    if (cars.length > 4) this.trafficDetail(cars, this.gfx.traffic)
     this.vehicles.forEach((v, i) => {
       const other = cars[i],
         d = distance(c, other)
@@ -609,7 +624,7 @@ export class View {
           localWet(other.x, other.z, w.wet),
           history && grade > 0,
         )
-      if (history && !photo) this.trails.wheel(other, t, w.wet, grade)
+      if (history && !photo) this.trails.wheel(other, t, w.wet, this.gfx.particles)
       if (!i) {
         const inCabin = idx === 1 && !this.look
         v.driver?.update(inCabin && !garage, v.steer.rotation.z)
@@ -620,8 +635,8 @@ export class View {
         shadows.push(other.x, other.z, Math.sin(other.yaw), Math.cos(other.yaw))
     })
     while (shadows.length < 32) shadows.push(-5000, 0, 0, 1)
-    if (!garage && settings.carShadows && grade >= 2 && this.engine.getCaps().maxRenderTextureSize >= 512) {
-      this.localShadow ??= new LocalCarShadow(this.scene, this.road, grade)
+    if (!garage && this.gfx.shadow > 0 && this.engine.getCaps().maxRenderTextureSize >= 512) {
+      this.localShadow ??= new LocalCarShadow(this.scene, this.road, this.gfx.shadow + 1)
       this.localShadow.update(cars, this.vehicles)
     } else if (this.localShadow) this.clearLocalShadow()
     const lamps = this.response?.update()
@@ -659,10 +674,10 @@ export class View {
       walls.setVector3('eye', cam.position)
       floor.setVector3('eye', cam.position)
       floor.setVector3('trim', trim)
-      floor.setFloat('mirrors', grade ? 1 : 0)
+      floor.setFloat('mirrors', this.gfx.mirrors ? 1 : 0)
       floor.setVector2('stretch', new Vector2(sx, sz))
     }
-    const rear = !garage && idx === 1 && !this.look && grade > 0 && aspect > 1.13
+    const rear = !garage && idx === 1 && !this.look && this.gfx.mirrors > 0 && aspect > 1.13
     this.rear.update(c, rear)
     this.vehicles[0].mat.setFloat('sideView', Number(rear))
     this.rain.update(
@@ -670,7 +685,7 @@ export class View {
       cam.position,
       t,
       garage ? 0 : w.rain,
-      grade,
+      this.gfx.particles,
       garage ? 0 : w.wet,
       garage ? 0 : w.fog,
       !garage,
@@ -716,7 +731,7 @@ export class View {
     this.scene.render()
     if (replay || dt === 0) return
     this.average += (dt * 1000 - this.average) * 0.03
-    if (!photo && settings.adaptive && t - this.adapt > 2) {
+    if (!photo && settings.resolution === 0 && settings.adaptive && t - this.adapt > 2) {
       this.adapt = t
       const k = this.average > 21 ? 0.13 : this.average < 15 ? -0.06 : 0
       const value = clamp(this.scale + k, this.baseScale, Math.max(this.baseScale, 1.92))

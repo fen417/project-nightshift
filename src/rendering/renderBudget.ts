@@ -33,3 +33,38 @@ export function sceneSamples(quality: number, pixels: number, supported: readonl
   }
   return 1
 }
+export const resolutionNames = [
+  'По профилю',
+  'Экран (родное)',
+  '540p',
+  '720p',
+  '900p',
+  '1080p',
+  '1440p',
+  '2160p',
+  'Масштаб экрана',
+]
+const targets = [0, 0, 540, 720, 900, 1080, 1440, 2160]
+/** Fixed p refers to short side; preserves camera aspect for ultrawide and portrait. UI is CSS layout.
+ * Explicit modes use the actual device pixel ratio, allow supersampling, and never auto-drop. */
+export function displayScale(
+  mode: number,
+  percent: number,
+  q: number,
+  w: number,
+  h: number,
+  dpr: number,
+  glLimit: number,
+) {
+  w = Math.max(1, w)
+  h = Math.max(1, h)
+  const max = Math.max(1, glLimit),
+    safety = Math.max(w / max, h / max, Math.sqrt((w * h) / 12_500_000))
+  if (!Number.isInteger(mode) || mode < 1 || mode > 8) return renderScale(q, w, h, max)
+  const native = Math.max(0.25, Math.min(4, dpr || 1)),
+    mult = Math.max(0.5, Math.min(1.5, (percent || 100) / 100))
+  return Math.max(
+    safety,
+    mode === 1 ? 1 / native : mode === 8 ? 1 / (native * mult) : Math.min(w, h) / targets[mode],
+  )
+}

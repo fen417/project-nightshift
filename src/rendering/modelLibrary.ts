@@ -3,6 +3,8 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import type { Scene } from '@babylonjs/core/scene'
 import type { Material } from '@babylonjs/core/Materials/material'
 import { RGB } from './geometry'
+import { refineCoachwork } from './coachworkFinish'
+import { refineVehicleOptics } from './vehicleOptics'
 import { decodeShell, type VehicleAsset } from './glb'
 import { models, type Build } from '../../shared/catalog'
 const urls = import.meta.glob<string>('../../assets/models/*.glb', {
@@ -57,7 +59,7 @@ function materials(b: Build): Record<string, [number, number]> {
 }
 
 // Batch the selected parts by visibility, keeping the glass independent for cockpit mode.
-export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: Material) {
+export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: Material, grade: number) {
   const palette = materials(b)
   const enabled = new Set([
     '',
@@ -70,8 +72,11 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
     'skirts' + b.skirts,
     b.vinyl === 3 ? 'stripe' : b.vinyl ? 'vinyl' : '',
   ])
-  function group(windows: boolean) {
-    const parts = asset.flatMap((g) => {
+  const shape = models[b.id].shape
+  let high = grade >= 2
+  const source = (hi: boolean) => hi ? refineVehicleOptics(refineCoachwork(asset, shape), shape) : asset
+  function group(windows: boolean, partsSource: VehicleAsset, target?: Mesh) {
+    const parts = partsSource.flatMap((g) => {
       const [option, name] = g.name.includes('__') ? g.name.split('__') : ['', g.name]
       if (!enabled.has(option) || (name === 'tint') !== windows) return []
       const [color, mode] = palette[name]
@@ -83,8 +88,8 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
       uvs = new Float32Array(2 * count),
       normals = new Float32Array(3 * count),
       colors = new Float32Array(4 * count)
-    const indices = new Uint16Array(parts.reduce((n, p) => n + p.indices.length, 0))
-    if (count > 65535) throw Error('Too many vertices for a vehicle batch')
+    const total = parts.reduce((n, p) => n + p.indices.length, 0)
+    const indices = count > 65535 ? new Uint32Array(total) : new Uint16Array(total)
     let start = 0,
       it = 0
     for (const p of parts) {
@@ -118,11 +123,19 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
     }
     const data = new VertexData()
     Object.assign(data, { positions, normals, colors, indices, uvs })
-    const m = new Mesh(windows ? 'glazing' : 'coachwork', scene)
+    const m = target ?? new Mesh(windows ? 'glazing' : 'coachwork', scene)
     data.applyToMesh(m)
-    m.material = mat
+    if (!target) m.material = mat
     m.isPickable = m.hasVertexAlpha = false
     return m
   }
-  return { body: group(false), glass: group(true) }
+  const first = source(high), body = group(false, first), glass = group(true, first)
+  // Change GPU geometry in place: dashboards, cockpit glass, shadows, and mirror
+  // render lists keep the same meshes and material bindings through a garage edit.
+  return { body, glass, setGrade(value: number) {
+    const next = value >= 2
+    if (next === high) return
+    const data = source(next)
+    group(false, data, body); group(true, data, glass); high = next
+  } }
 }

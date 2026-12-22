@@ -3,6 +3,10 @@ import type { Material } from '@babylonjs/core/Materials/material'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { Batch, type Point } from './geometry'
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
+import { settings } from '../settings'
+import { vehicleGrade } from '../graphicsProfile'
+import { heroWheelFace, fixedHeroBrake } from './wheelHero'
 import { models, wheelRadius, type Build } from '../../shared/catalog'
 import { wheelSites } from '../../shared/physics'
 import type { Car } from '../../shared/physics'
@@ -156,7 +160,7 @@ export function tireWidth(b: Build) {
   }[shape]
   return stockWidth + b.mods.tires * 0.003 + (b.body ? 0.011 : 0)
 }
-function rolling(b: Build) {
+function rolling(b: Build, close = false) {
   const shape = models[b.id].shape
   const city = wheelRadius(shape) < 0.34
   const m = new Batch(),
@@ -193,6 +197,7 @@ function rolling(b: Build) {
     ],
     rubber,
     19,
+    close ? 72 : 56,
   )
   profile(
     m,
@@ -296,8 +301,9 @@ function rolling(b: Build) {
     const a = (tau * j) / 24
     m.beam(v(0.08, 0.078, a), v(0.08, 0.084, a), 0.0028, 0xa8adb8, 16)
   }
-  if (cover) wheelCover(m, count, lip, edge, paint)
-  for (let j = 0; !cover && j < count; j++) {
+  if (close) heroWheelFace(m, b, lip, edge, hub, paint)
+  else if (cover) wheelCover(m, count, lip, edge, paint)
+  for (let j = 0; !close && !cover && j < count; j++) {
     const a = (tau * j) / count
     if (b.rims === 0 && shape === 'volf') {
       spoke(m, a, a, 0.044, edge - 0.006, hub, lip - 0.003, 0.019, 0.033, paint)
@@ -450,7 +456,14 @@ function caliper(b: Build) {
 export class WheelSet {
   private hubs: TransformNode[] = []
   private wheels: Mesh[] = []
+  private caliper!: Mesh
+  private low?: [VertexData, VertexData]
+  private close = false
+  private readonly configuration: Build
+  private readonly wheelScene: Scene
   constructor(scene: Scene, root: TransformNode, b: Build, mat: Material, width: number, length: number) {
+    this.configuration = structuredClone(b)
+    this.wheelScene = scene
     for (const [x, z] of wheelSites) {
       const hub = new TransformNode('wheel carrier', scene)
       hub.parent = root
@@ -465,12 +478,44 @@ export class WheelSet {
             .find((m) => m.name === 'brake')!
             .clone('brake', hub, true)!
         : caliper(b).mesh('brake', scene, mat)
+      if (!this.hubs.length) this.caliper = brake as Mesh
       brake.parent = hub
       this.hubs.push(hub)
       this.wheels.push(wheel)
     }
   }
-  update(c: Car, visible: boolean) {
+  private geometry(near: boolean) {
+    if (near === this.close) return
+    const rim = this.wheels[0]
+    if (near) {
+      this.low = [
+        VertexData.ExtractFromMesh(rim, true, true),
+        VertexData.ExtractFromMesh(this.caliper, true, true),
+      ]
+      const replace = (m: Mesh, b: Batch) => {
+        const d = new VertexData()
+        d.positions = new Float32Array(b.pos)
+        d.normals = new Float32Array(b.norm)
+        d.uvs = new Float32Array(b.uv)
+        d.colors = new Float32Array(b.col)
+        d.indices = new Uint16Array(b.idx)
+        d.applyToMesh(m)
+      }
+      replace(rim, rolling(this.configuration, true))
+      replace(this.caliper, fixedHeroBrake(this.configuration))
+    } else {
+      this.low![0].applyToMesh(rim)
+      this.low![1].applyToMesh(this.caliper)
+      this.low = undefined
+    }
+    this.close = near
+  }
+  update(c: Car, visible: boolean, quality = vehicleGrade(settings)) {
+    // Race distance is always zero for the hero; use the *rendering camera*,
+    // so a free photo camera far away does not render close wheel tessellation.
+    const eye = this.wheelScene.activeCamera?.globalPosition
+    const d2 = eye ? (eye.x - c.x) ** 2 + (eye.y - c.y) ** 2 + (eye.z - c.z) ** 2 : Infinity
+    this.geometry(visible && quality >= 2 && d2 < (this.close ? 19 : 14) ** 2)
     for (let i = 0; i < 4; i++) {
       const hub = this.hubs[i]
       hub.setEnabled(visible)

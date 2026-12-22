@@ -1,3 +1,4 @@
+import { namedGraphics, validRecipe } from './graphicsProfile'
 import type { Assist } from '../shared/physics'
 export const bindings = {
   gas: 'KeyW',
@@ -36,6 +37,11 @@ export const names: Record<Key, string> = {
 }
 export const defaults = {
   quality: 2,
+  customActive: false,
+  customSaved: false,
+  customRecipe: namedGraphics(2),
+  resolution: 0,
+  renderPercent: 100,
   mode: 'Balanced' as Assist,
   weather: 5,
   sensitivity: 0.95,
@@ -95,6 +101,9 @@ const range: Record<
   Exclude<
     keyof Settings,
     | 'keys'
+    | 'customActive'
+    | 'customSaved'
+    | 'customRecipe'
     | 'mode'
     | 'guide'
     | 'adaptive'
@@ -109,6 +118,8 @@ const range: Record<
   [number, number]
 > = {
   quality: [0, 3],
+  resolution: [0, 8],
+  renderPercent: [50, 150],
   weather: [0, 5],
   sensitivity: [0.3, 1.4],
   dead: [0, 0.4],
@@ -134,7 +145,7 @@ export function restoreSettings(data: Settings) {
   for (const k of Object.keys(range) as (keyof typeof range)[]) {
     const [lo, hi] = range[k]
     if (Number.isFinite(data[k]) && data[k] >= lo && data[k] <= hi)
-      s[k] = k === 'quality' || k === 'weather' ? Math.round(data[k]) : data[k]
+      s[k] = k === 'quality' || k === 'weather' || k === 'resolution' ? Math.round(data[k]) : data[k]
   }
   if (['Arcade', 'Balanced', 'Simulation'].includes(data.mode)) s.mode = data.mode
   for (const k of [
@@ -149,6 +160,22 @@ export function restoreSettings(data: Settings) {
     'carShadows',
   ] as const)
     if (typeof data[k] === 'boolean') s[k] = data[k]
+  s.customSaved = data.customSaved === true || data.customActive === true
+  s.customRecipe = validRecipe(data.customRecipe, s.quality)
+  s.customActive = data.customActive === true
+  if (s.customActive) s.quality = s.customRecipe.base
+  // Legacy 0.18 profiles with disabled effects retain their actual appearance and become editable.
+  if (
+    !s.customActive &&
+    ((s.quality >= 2 && (!s.contactShade || !s.carShadows)) || (s.quality === 3 && !s.wetReflection))
+  ) {
+    s.customRecipe = namedGraphics(s.quality)
+    s.customRecipe.ao &&= s.contactShade
+    s.customRecipe.ssr &&= s.wetReflection
+    if (!s.carShadows) s.customRecipe.shadow = 0
+    s.customSaved = true
+    s.customActive = true
+  }
   const chosen = new Set<string>()
   for (const k of Object.keys(bindings) as Key[]) {
     const value = data.keys?.[k]

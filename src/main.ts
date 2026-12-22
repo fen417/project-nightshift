@@ -19,6 +19,7 @@ import { Roam, addressFor } from './world/roam'
 import { starts, type Place } from './world/venues'
 import type { Pose } from '../shared/roads'
 import { Garage } from './ui/garage'
+import { changeGraphics, syncGraphics } from './ui/graphicsOptions'
 import { options } from './ui/options'
 import { defaults, type Key, settings, write } from './settings'
 import { icon } from './ui/icons'
@@ -55,6 +56,7 @@ let game: Game | undefined,
   page = '',
   lastEvent: Event | undefined
 let photoReturn = ''
+let settingsReturn: 'home' | 'pause' = 'home'
 let story = false
 function toast(s: string) {
   alert.textContent = s
@@ -96,8 +98,10 @@ function campaign(i = career.p.selected) {
   } else void play(undefined, false, streetSpawn(), undefined, target)
 }
 function config() {
+  if (page !== 'config') settingsReturn = page === 'pause' ? 'pause' : 'home'
   page = 'config'
-  screen(options())
+  screen(options(), false, settingsReturn === 'pause')
+  syncGraphics(ui, !!game)
 }
 function highlightInterior() {
   for (const b of ui.querySelectorAll<HTMLButtonElement>(
@@ -116,6 +120,11 @@ function showGarage(reset = false) {
   game!.preview(garage.preview)
   highlightInterior()
 }
+new MutationObserver(() => syncGraphics(ui, !!game)).observe(canvas, {
+  attributes: true,
+  attributeFilter: ['width', 'height'],
+})
+window.addEventListener('resize', () => syncGraphics(ui, !!game))
 window.addEventListener('pagehide', save)
 window.addEventListener('storage', (e) => {
   if (e.key !== saveKey(vault.slot) || !vault.outdated) return
@@ -156,6 +165,11 @@ ui.oninput = (e) => {
     })
     return
   }
+  if (changeGraphics(input)) {
+    game?.view.quality()
+    syncGraphics(ui, !!game)
+    return
+  }
   if (!k) return
   const val = input.type === 'checkbox' ? input.checked : k === 'mode' ? input.value : Number(input.value)
   Object.assign(settings, { [k]: val })
@@ -177,8 +191,8 @@ const status = () =>
   `<div class="bar"><span class="wide">${icon('car')} ${models[career.build.id].name.toUpperCase()}</span><span><b class="tag">CR</b> ${career.p.credits.toLocaleString('ru-RU')}</span><span><b class="tag rp">RP</b> ${career.p.rep}</span></div>`
 const btn = (act: string, text: string, primary = false) =>
   `<button class="${primary ? 'primary' : 'ghost'}" data-act="${act}">${text}</button>`
-function screen(content: string, overlay = false) {
-  ui.innerHTML = `<div class="screen">${overlay ? '' : `<header><button class="icon" data-act="home">${icon('back')} Главное меню</button>${status()}</header>`}${content}</div>`
+function screen(content: string, overlay = false, backToRace = false) {
+  ui.innerHTML = `<div class="screen">${overlay ? '' : `<header><button class="icon" data-act="${backToRace ? 'pause-menu' : 'home'}">${icon('back')} ${backToRace ? 'К паузе' : 'Главное меню'}</button>${status()}</header>`}${content}</div>`
 }
 function home() {
   story = false
@@ -240,17 +254,25 @@ function channel(index?: number) {
   save()
 }
 function pause() {
-  if (page !== 'drive') return
-  if (game?.link) {
-    home()
-    return
-  }
-  game!.suspend()
+  if (page !== 'drive' || !game?.session) return
+  game.suspend()
+  pauseMenu()
+}
+function pauseMenu() {
+  if (!game?.session || game.state !== 'pause') return
   page = 'pause'
+  const online = !!game.link
+  const secondary = online
+    ? ''
+    : [
+        lastEvent ? btn('cruise', 'Выезд в город') : btn('map', 'Карта города'),
+        btn('photomode', 'Фоторежим · ' + keyText('photo')),
+        game.roam?.pursuit?.active ? '' : btn('retry', 'Сначала'),
+      ].join('')
   screen(
-    `<div class="panel center"><h3>${lastEvent?.title ?? 'Свободная езда'}</h3><h2>Пауза</h2>
- <div class="actions">${btn('resume', 'Продолжить', true)}${!lastEvent ? btn('map', 'Карта города') : btn('cruise', 'Выйти в город')}${btn('photomode', 'Фоторежим · ' + keyText('photo'))}${game?.roam?.pursuit?.active ? '' : btn('retry', 'Сначала')}${btn('home', 'В меню')}</div>
- <p>${keyText('gas')} / ${keyText('brake')} — газ и тормоз, ${keyText('left')} / ${keyText('right')} — руль, ${keyText('hand')} — ручник, ${keyText('camera')} — камера, ${keyText('look')} — оглянуться, ${keyText('reset')} — на трассу</p></div>`,
+    `<div class="panel center"><h3>${game.session.event?.title ?? 'Свободная езда'}</h3><h2>${online ? 'Меню заезда' : 'Пауза'}</h2>
+ <div class="actions">${btn('resume', 'Продолжить', true)}${btn('config', 'Настройки')}${secondary}${btn('home', online ? 'Покинуть заезд' : 'В главное меню')}</div>
+ <p>${online ? 'Сетевой заезд продолжается. Вы остаётесь в комнате.' : `${keyText('gas')} / ${keyText('brake')} — газ и тормоз, ${keyText('left')} / ${keyText('right')} — руль. Esc — вернуться к заезду.`}</p></div>`,
     true,
   )
 }
@@ -549,8 +571,12 @@ function action(act: string) {
       break
     case 'defaults':
       Object.assign(settings, structuredClone(defaults))
+      game?.view.quality()
       write('settings', settings)
       config()
+      break
+    case 'pause-menu':
+      if (page === 'config' && settingsReturn === 'pause') pauseMenu()
       break
     case 'pause':
       pause()
@@ -665,8 +691,9 @@ window.onkeydown = (e) => {
       e.preventDefault()
       return
     }
-    if (k === 'Escape') pause()
-    else if (!e.repeat && game.roam?.phone && plain && k === settings.keys.phone) action('phone')
+    if (k === 'Escape') {
+      if (!e.repeat) pause()
+    } else if (!e.repeat && game.roam?.phone && plain && k === settings.keys.phone) action('phone')
     else if (!e.repeat && game.roam && k === settings.keys.map) action('map')
     else if (!e.repeat && game.roam && k === settings.keys.use) action('use')
     else if (!e.repeat && k === settings.keys.camera) game.camera()
@@ -701,6 +728,11 @@ window.onkeydown = (e) => {
     }
   }
   if (k === 'Escape') {
+    e.preventDefault()
+    if (page === 'config' && settingsReturn === 'pause') {
+      action('pause-menu')
+      return
+    }
     action(
       ['map', 'stop', 'pause', 'phone'].includes(page)
         ? 'resume'
@@ -734,7 +766,8 @@ const closePad = menuPad(
   ui,
   () => (binding ? 'binding' : page),
   () => {
-    if (page === 'photo') action('photo.exit')
+    if (page === 'config' && settingsReturn === 'pause') action('pause-menu')
+    else if (page === 'photo') action('photo.exit')
     else if (page === 'replay') action('film.exit')
     else if (page === 'profiles') profiles.back()
     else if (page === 'garage' && garage.inspect) action('inspect')

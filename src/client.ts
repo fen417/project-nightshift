@@ -5,7 +5,7 @@ import { courseVersion } from '../shared/network'
 import { validFrame, validLobby, validPodium } from './multiplayer/validation'
 import { Session } from '../shared/session'
 import { angle, clamp, ground, mix } from '../shared/roads'
-import { type Input, rotation, step } from '../shared/physics'
+import { type Input, idle, rotation, step } from '../shared/physics'
 
 export interface Callbacks {
   grid: (roomId: string, l: Lobby, self: string) => void
@@ -133,6 +133,13 @@ export class Link {
     c.body.setTranslation({ x: c.x, y: c.y + 0.59, z: c.z }, true)
     c.body.setRotation(rotation(c.yaw), true)
     c.body.setLinvel({ x: mix(v.x, d.vx, k), y: v.y, z: mix(v.z, d.vz, k) }, true)
+  }
+  neutral() {
+    this.pending = false
+    if (this.closed || this.reconnecting || !this.s) return
+    const now = performance.now()
+    this.connection?.drive({ ...idle, seq: ++this.seq, sent: now })
+    this.last = now
   }
   predict(input: Input) {
     if (this.reconnecting) return

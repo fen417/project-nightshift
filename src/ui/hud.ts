@@ -172,7 +172,7 @@ export class HUD {
  <section id="nav"></section>
  <aside id="time"></aside>
  ${roam ? `<div id="route-beacon" hidden></div><button class="street-link" data-act="map">${icon('map')} Карта　${keyText('map')}</button><button class="street-prompt" data-act="use" hidden></button>` : ''}
- <button class="pause" data-act="pause" aria-label="${online ? 'Выйти из заезда' : 'Пауза'}">${icon('pause')}</button>
+ <button class="pause" data-act="pause" aria-label="${online ? 'Меню заезда' : 'Пауза'}">${icon('pause')}</button>
  <div class="radar"><canvas width="360" height="360" id="mini"></canvas></div>
  <div class="dial"><div id="assist"></div><div id="rpm"></div><b id="gear"></b><strong id="speed"></strong> КМ/Ч<div id="wear"></div></div>
  <section id="signal"></section><div id="advice"></div>

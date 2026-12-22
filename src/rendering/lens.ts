@@ -7,6 +7,7 @@ import type { Engine } from '@babylonjs/core/Engines/engine'
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture'
 import { rearGlass } from './rearView'
+import { effectiveGraphics } from '../graphicsProfile'
 import { settings } from '../settings'
 import { screenSurface } from './screenSurface'
 import { hdrAvailable, sceneSamples } from './renderBudget'
@@ -157,6 +158,8 @@ export class Lens {
   private glass = false
   private supported?: number[]
   private screenDepth = false
+  private bloom = false
+  private fxaa = true
   private contact = false
   private reflect = false
   private streetEnabled = false
@@ -188,16 +191,28 @@ export class Lens {
     if (first.samples !== samples) first.samples = samples
   }
   configure(grade: number, photo?: PhotoCamera) {
-    const contact = grade >= 2 && settings.contactShade,
-      reflect = grade === 3 && settings.wetReflection
-    if (grade === this.grade && this.photo === photo && this.contact === contact && this.reflect === reflect)
+    const g = effectiveGraphics(settings),
+      contact = g.ao,
+      reflect = g.ssr,
+      bloom = g.bloom || !!photo,
+      fxaa = g.fxaa
+    if (
+      grade === this.grade &&
+      this.photo === photo &&
+      this.contact === contact &&
+      this.reflect === reflect &&
+      this.bloom === bloom &&
+      this.fxaa === fxaa
+    )
       return this.sampleScene()
+    this.bloom = bloom
+    this.fxaa = fxaa
     this.contact = contact
     this.reflect = reflect
     this.dispose()
     this.photo = photo
     this.grade = grade
-    this.hdr = hdrAvailable(grade, this.engine.getCaps())
+    this.hdr = hdrAvailable(contact || reflect ? Math.max(2, grade) : grade, this.engine.getCaps())
     const caps = this.engine.getCaps()
     // Use a sampleable single-sample main depth rather than an extra scene pass or
     // driver-dependent multisample depth resolve. FXAA remains present for all profiles.
@@ -236,7 +251,7 @@ export class Lens {
     }
     // Babylon names the INPUT texture after each pass. Keep the full-size
     // first input alive while the next three passes work at quarter size.
-    const bloom = grade > 0 || !!photo
+    // The player can select bloom independently of world detail.
     const ratio = 0.25
     if (bloom) {
       const city = pass('Scene', 'lioraExtract', 1, ['pixel'])
@@ -317,9 +332,11 @@ export class Lens {
       e.setFloat('rearRatio', this.rearRatio)
       if (this.rearRatio) e.setTexture('backView', this.rear)
     }
-    const aa = new FxaaPostProcess('AA', 1, null, Constants.TEXTURE_BILINEAR_SAMPLINGMODE, this.engine)
-    this.camera.attachPostProcess(aa, this.passes.length)
-    this.passes.push(aa)
+    if (fxaa) {
+      const aa = new FxaaPostProcess('AA', 1, null, Constants.TEXTURE_BILINEAR_SAMPLINGMODE, this.engine)
+      this.camera.attachPostProcess(aa, this.passes.length)
+      this.passes.push(aa)
+    }
     this.sampleScene()
   }
   update(dt: number, garage: boolean, tunnel: number, impact: number, rearRatio: number, glass: boolean) {

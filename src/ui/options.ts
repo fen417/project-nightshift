@@ -1,6 +1,7 @@
 import { settings, names, type Key } from '../settings'
 import { weatherNames } from '../../shared/weather'
 import { keyText } from '../input'
+import { graphicsPanel } from './graphicsOptions'
 export function options() {
   const slider = (k: keyof typeof settings, title: string, min = 0, max = 1, step = 0.05) =>
     `<label class="line">${title}<input type="range" data-opt="${k}" min="${min}" max="${max}" step="${step}" value="${settings[k]}"><output>${settings[k]}</output></label>`
@@ -21,11 +22,9 @@ export function options() {
   ) =>
     `<label class="line">${name}<input type="checkbox" data-opt="${k}" ${settings[k] ? 'checked' : ''}></label>`
   return `<div class="title"><h2>Настройки</h2></div><div class="options">
- <section><h3>Графика</h3>${select('quality', 'Качество', ['Low', 'Medium', 'High', 'Ultra'])}${select('weather', 'Погода', weatherNames)}
- ${toggle('adaptive', 'Авторазрешение')}${toggle('windscreen', 'Капли и дворники')}${toggle('stats', 'Счётчик FPS')}${toggle('guide', 'Подсказки трассы')}
- <details class="camera-settings"><summary>Эффекты изображения</summary>
-${toggle('contactShade', 'Контактные тени · High / Ultra')}${toggle('wetReflection', 'Экранные отражения мокрых дорог · Ultra')}${toggle('carShadows', 'Тени кузовов возле игрока · High / Ultra')}
-</details>
+ <section><h3>Графика</h3>${graphicsPanel()}${select('weather', 'Погода', weatherNames)}
+ ${toggle('windscreen', 'Капли и дворники')}${toggle('stats', 'Счётчик FPS')}${toggle('guide', 'Подсказки трассы')}
+
 <details class="camera-settings"><summary>Камеры</summary>
  ${slider('fov', 'Погоня · угол', 48, 85, 1)}${slider('offset', 'Дистанция', -1, 2, 0.1)}
  ${slider('chaseHeight', 'Высота', -0.45, 0.8, 0.05)}${slider('follow', 'Слежение', 5, 16, 0.2)}

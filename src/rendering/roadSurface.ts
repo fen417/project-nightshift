@@ -25,7 +25,7 @@ export function roadSurfaceTag(road: number, drainEligible: boolean) {
 // Coarse material response is present on every preset. All detail is metric, evaluated in
 // the road shader, not floated decals. No texture upload or material draw per district.
 export const pavementLibrary = `
-uniform float roadTier;
+uniform float roadTier, wetSSR;
 vec3 aggregateColor(float family, float age){
   if(family<.5) return mix(vec3(.058,.067,.081),vec3(.103,.090,.083),age);
   if(family<1.5) return mix(vec3(.047,.066,.076),vec3(.091,.099,.095),age);

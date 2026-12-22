@@ -17,6 +17,7 @@ import { events, type Event } from '../shared/race'
 import type { Profile } from './career'
 import type { Pose } from '../shared/roads'
 import type { Roam } from './world/roam'
+const drivePadButtons = [3, 1, 9, 8, 5, 12] as const
 export class Game {
   view: View
   controls = new Controls()
@@ -239,17 +240,23 @@ export class Game {
     this.acc = 0
   }
   suspend() {
+    // The room authority is independent of this local overlay. Release held input, not the seat.
+    this.link?.neutral()
     this.state = 'pause'
     this.controls.clear()
     this.audio?.silence()
   }
   resume() {
     if (!this.session) return
+    this.controls.clear()
+    const pad = this.controls.gamepad()
+    drivePadButtons.forEach((button, i) => { this.controls.padActions[i] = !!pad?.buttons[button]?.pressed })
     this.hud = new HUD(
       this.ui,
       this.session,
       this.session.event ? this.profile?.sections[events.indexOf(this.session.event)] : undefined,
       this.roam,
+      !!this.link,
     )
     this.state = 'driving'
     if (!this.muted) this.sound()
@@ -302,7 +309,7 @@ export class Game {
           () => this.command('use'),
           () => this.command('phone'),
         ]
-        ;[3, 1, 9, 8, 5, 12].forEach((j, i) => {
+        drivePadButtons.forEach((j, i) => {
           const b = !!pad.buttons[j]?.pressed
           if (b && !this.controls.padActions[i] && !(s.run?.drag && j === 5)) actions[i]()
           this.controls.padActions[i] = b
