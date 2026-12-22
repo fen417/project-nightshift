@@ -56,6 +56,25 @@ export const challenges: BonusGoal[] = [
     prize: 3600,
     qualifies: (r) => r.laps.length === 2 && r.laps.every((t) => t < 76),
   },
+  { name: 'Чистый причал', goal: 'Без ударов и возврата на трассу', prize: 1250, qualifies: clean },
+  {
+    name: 'Садовый экспресс',
+    goal: 'Сохранить 9 секунд до отключения',
+    prize: 1500,
+    qualifies: (r) => r.limit - r.time >= 9,
+  },
+  {
+    name: 'Альпинист',
+    goal: 'Уложиться в 41 секунду без возврата',
+    prize: 2100,
+    qualifies: (r) => r.time <= 41 && !r.resets,
+  },
+  {
+    name: 'Докер',
+    goal: 'Средняя скорость на радарах от 115 км/ч',
+    prize: 2300,
+    qualifies: (r) => r.score >= 115,
+  },
 ]
 export const styles = [
   { style: 'Позднее торможение', pace: 1.016, brake: 1.14, apex: 0.41, hand: 0 },

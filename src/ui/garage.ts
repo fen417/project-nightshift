@@ -71,6 +71,9 @@ export class Garage {
   get price() {
     return appearance.reduce((sum, k) => sum + (this.draft[k] !== this.c.build[k] ? prices[k] : 0), 0)
   }
+  get changed() {
+    return this.price > 0 || this.draft.plate !== this.c.build.plate
+  }
   private collection(b: Build) {
     const m = tune(b),
       p = this.c.p,
@@ -105,6 +108,11 @@ export class Garage {
       )
       .join('')
     return `<div class="garage-choices" aria-label="Обвес"><button data-act="kit.0">Заводской</button><button data-act="kit.1">Street</button><button data-act="kit.2">Circuit</button></div>
+    <div class="plate-edit">
+     <label for="registration">Номерной знак <small><span id="plate-count">${b.plate.length}</span> / 8 · бесплатно</small></label>
+     <div><input id="registration" type="text" data-plate maxlength="8" value="${b.plate}" placeholder="NS07" aria-describedby="plate-help" autocomplete="off" spellcheck="false" autocapitalize="characters"><button data-act="stockplate" title="Вернуть заводской номер">Сток</button></div>
+     <small id="plate-help">Русские и латинские буквы, цифры</small>
+    </div>
     <div class="paints">${colors}</div><div class="swatches">${swatches}</div>
      ${features.map((k) => `<button class="line ${b[k] !== this.c.build[k] ? 'modified' : ''}" data-act="style.${k}" title="Изменение за ${prices[k]} CR">${options[k][0]}<b>${options[k][b[k] + 1]}　›</b></button>`).join('')}
      <p class="fine">${['Sport для смешанных условий.', 'Низкий профиль лучше держит сухую дорогу. В дождь сцепление снижается сильнее.', 'Touring лучше держит мокрую дорогу, немного уступая на сухой.'][b.compound]}</p>
@@ -126,15 +134,21 @@ export class Garage {
     <p class="fine">Большее передаточное число усиливает тягу на колёсах. Настройка бесплатна. Покупка уровня ставит деталь сразу.</p>`
     )
   }
+  bar() {
+    const p = this.c.p
+    return `     ${this.tab === 'style' && this.changed ? `<button class="compare" data-act="compare" aria-pressed="${this.comparing}">${this.comparing ? 'Установленные детали · Вернуться к проекту' : 'Сравнить с установленными деталями'}</button>` : ''}
+     ${this.tab === 'style' ? `<div class="purchase"><button class="ghost" data-act="revert" ${this.changed ? '' : 'disabled'}>Сбросить</button><button class="primary" data-act="apply" ${!this.changed || this.comparing || p.credits < this.price ? 'disabled' : ''}>${p.credits < this.price ? 'Нужно' : 'Установить'}　${money(this.price)}</button></div>` : ''}`
+  }
   panel(returning = false) {
     const b = this.draft,
       m = tune(b),
       p = this.c.p
     const title = (key: string, text: string) =>
       `<button class="${this.tab === key ? 'chosen' : ''}" data-act="tab.${key}">${text}</button>`
+    const photo = `<button class="garage-photo" data-act="photomode" title="Фоторежим" aria-label="Фоторежим">${icon('photo')}<span>Фоторежим</span></button>`
     const camera = `<div class="garage-camera"><button data-act="angle.rear">Сзади</button><button data-act="angle.side">Профиль</button><button data-act="angle.front">Спереди</button><button data-act="angle.cabin" title="Осмотреть панель. Потяните для поворота, колесо или щипок для приближения">Салон</button><button data-act="angle.seats" title="Осмотреть кресла. Потяните для поворота, колесо или щипок для приближения">Кресла</button><button data-act="light" title="Сменить площадку">${this.night ? 'Цех' : 'Ночь'}</button><button data-act="inspect">${icon('full')}${this.inspect ? 'Гараж' : 'Осмотр'}</button></div>`
     if (this.inspect)
-      return camera + `<button data-act="snapshot" class="wallet snap">Сохранить фото</button>`
+      return camera + photo + `<button data-act="snapshot" class="wallet snap">Сохранить фото</button>`
     const controls =
       this.tab === 'shop' ? this.collection(b) : this.tab === 'style' ? this.style(b) : this.upgrades(b)
     return `<div class="shop">
@@ -144,16 +158,15 @@ export class Garage {
       <div class="tabs">${title('shop', 'Автосалон')}${title('style', 'Стиль')}${title('parts', 'Тюнинг')}</div>
      </div>
      <div class="shop-body">${controls}</div>
-     ${this.tab === 'style' && this.price ? `<button class="compare" data-act="compare" aria-pressed="${this.comparing}">${this.comparing ? 'Установленные детали · Вернуться к проекту' : 'Сравнить с установленными деталями'}</button>` : ''}
-     ${this.tab === 'style' ? `<div class="purchase"><button class="ghost" data-act="revert" ${this.price ? '' : 'disabled'}>Сбросить</button><button class="primary" data-act="apply" ${!this.price || this.comparing || p.credits < this.price ? 'disabled' : ''}>${p.credits < this.price ? 'Нужно' : 'Установить'}　${money(this.price)}</button></div>` : ''}
-    </div><div class="wallet">${money(p.credits)}　/　${p.rep} RP</div>${camera}`
+     ${this.bar()}
+    </div><div class="wallet">${money(p.credits)}　/　${p.rep} RP</div>${camera}${photo}`
   }
   act(act: string, arg: string) {
     const c = this.c,
       b = this.draft,
       p = c.p
     let ok = true
-    if (act === 'compare' && this.tab === 'style' && this.price) {
+    if (act === 'compare' && this.tab === 'style' && this.changed) {
       this.comparing = !this.comparing
       return true
     }
@@ -164,6 +177,9 @@ export class Garage {
     if (this.comparing && act === 'apply') return false
     if (act !== 'inspect') this.comparing = false
     switch (act) {
+      case 'stockplate':
+        b.plate = ''
+        return true
       case 'kit': {
         if (this.tab !== 'style' || b.id !== c.build.id || !['0', '1', '2'].includes(arg)) return false
         const factory = stock(b.id)

@@ -344,7 +344,6 @@
 }
 
 @media (max-width: 660px) {
-  .screen:has(.board),
   .screen:has(.broadcast),
   .screen:has(.results) {
     padding-top: max(1.4rem, env(safe-area-inset-top));
@@ -369,63 +368,6 @@
     font-size: 0.77rem;
     letter-spacing: 0;
   }
-  .districts small {
-    margin-left: 0.12rem;
-  }
-  .board {
-    gap: 0.8rem;
-  }
-  .board > section:first-child {
-    display: contents;
-  }
-  .board .race-card {
-    margin: -0.1rem 0;
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.44rem;
-    padding: 0.68rem 0.75rem;
-  }
-  .board .race-card span {
-    font-size: 0.9rem;
-    gap: 0.4em;
-  }
-  .board .race-card small {
-    padding: 0;
-    font-size: 0.75rem;
-    text-align: right;
-  }
-  .board .message {
-    order: 2;
-  }
-  .board .brief {
-    padding: 0.1rem 1rem 0.9rem;
-  }
-  .brief .line {
-    min-height: 2.12rem;
-  }
-  .brief .extra {
-    margin: 0.65rem 0;
-    font-size: 0.84rem;
-  }
-  .brief h2 {
-    font-size: 1.5rem;
-  }
-  .brief h3,
-  .message h3 {
-    margin: 0.75rem 0 0.48rem;
-  }
-  .brief p {
-    margin: 0.5rem 0;
-    font-size: 0.94rem;
-    line-height: 1.25;
-  }
-  .brief .extra p {
-    margin: 0.3rem 0 0;
-  }
-  .brief .primary.wide-btn {
-    margin-top: 0.15rem;
-  }
   .results .finish-title h2 {
     font-size: 2.2rem;
   }
@@ -438,10 +380,96 @@
   }
 }
 @media (max-width: 365px) {
-  .board .race-card small {
-    max-width: 45%;
-  }
   .extra > div {
     flex-wrap: wrap;
+  }
+}
+
+.claim-award {
+  display: flex;
+  align-items: center;
+  gap: 0.86rem;
+  margin: 0 0 1rem;
+  padding: 0.7rem 1.2rem;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--team) 25%, #040c17), #0a141dca);
+  border-left: 4px solid var(--team);
+}
+.claim-award svg {
+  color: var(--team);
+  width: 2.82rem;
+  height: 2.21rem;
+}
+.claim-award .result-map {
+  width: 4.5rem;
+  height: 3.68rem;
+  margin-left: auto;
+}
+.claim-award .transfer {
+  animation: transfer-territory 1.18s ease both;
+}
+@keyframes transfer-territory {
+  0%,
+  13% {
+    fill: var(--from);
+  }
+  63% {
+    fill: white;
+  }
+}
+.claim-award strong small {
+  display: block;
+  color: #bfd4e0;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+}
+.claim-award strong {
+  color: var(--team);
+  font-size: 1.35rem;
+  font-style: italic;
+  white-space: nowrap;
+}
+.claim-award b {
+  display: block;
+  color: var(--team);
+  font-size: 1.14rem;
+  font-weight: 875;
+  text-transform: uppercase;
+  font-style: italic;
+}
+.claim-award span {
+  font-size: 0.9rem;
+}
+.claim-award.taken {
+  animation: take-district 0.64s ease-out both;
+}
+@keyframes take-district {
+  from {
+    box-shadow: inset 30rem 0 #45ffe16b;
+  }
+  to {
+    box-shadow: inset 0 0 #45ffe100;
+  }
+}
+@media (max-width: 510px) {
+  .claim-award {
+    gap: 0.61rem;
+    padding: 0.58rem 0.69rem;
+  }
+  .claim-award .result-map {
+    width: 3.3rem;
+    height: 2.84rem;
+  }
+  .claim-award .crew-seal {
+    display: none;
+  }
+  .claim-award span {
+    font-size: 0.83rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .claim-award .transfer,
+  .claim-award.taken {
+    animation: none;
   }
 }

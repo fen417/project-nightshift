@@ -12,6 +12,9 @@ export const facilities = [
   { ri: 4, s: 576, side: 1, name: 'Судоверфь', shop: true },
   { ri: 5, s: 384, side: -1, name: 'Вишнёвый сад', shop: true },
   { ri: 7, s: 120, side: -1, name: 'Альтиметр', shop: false },
+  { ri: 10, s: 456, side: 1, name: 'Марина', shop: true },
+  { ri: 10, s: 1080, side: -1, name: 'Лотос', shop: false },
+  { ri: 12, s: 336, side: -1, name: 'Медеплавильная', shop: true },
 ]
 export function facilityAt(ri: number, s: number, side: number, len = 24) {
   return facilities.find((f) => f.ri === ri && f.side === side && Math.abs(f.s - s) < len)

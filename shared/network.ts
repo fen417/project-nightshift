@@ -1,9 +1,10 @@
 import type { Input } from './physics'
 import type { Pose } from './roads'
-export const venues = [0, 4, 9]
+export const venues = [0, 4, 9, 12]
 export interface Driver {
   id: string
   model: number
+  plate?: string
   ready: boolean
 }
 export interface Lobby {

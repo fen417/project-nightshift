@@ -3,6 +3,8 @@ import type { Session } from '../../shared/session'
 import { events, districts, kinds, type Run } from '../../shared/race'
 import { models } from '../../shared/catalog'
 import { challenges, driverName } from '../../shared/challenges'
+import { crest, ownerColor, crewColors } from './career'
+import { boundaries } from '../../shared/territories'
 import { clock, pad, money, icon } from './icons'
 const row = (label: string, value: string | number) => `<div class="line">${label}<b>${value}</b></div>`
 const kmh = (v: number, target?: number) =>
@@ -34,12 +36,21 @@ export function metric(r: Run) {
       return ''
   }
 }
+function districtsWon(c: Career, area: number, captured: boolean) {
+  const tiles = boundaries.map((vertices, id) => {
+    const focus = id === area
+    const color = ownerColor(c, id)
+    const points = vertices.map(([x, z]) => x + ',' + -z).join(' ')
+    return `<polygon points="${points}" fill="${color}" fill-opacity="${focus ? 1 : c.controls(id) ? 0.76 : 0.24}" class="${focus && captured ? 'transfer' : ''}" style="--from:${crewColors[id]}" stroke="${focus ? '#fff' : '#071122'}" stroke-width="24"/>`
+  })
+  return `<svg class="result-map" viewBox="-647 -686 1540 1274" stroke-linejoin="round" aria-hidden="true">${tiles.join('')}</svg>`
+}
 export function finishScreen(s: Session, c: Career, prize: ReturnType<Career['complete']>, watch = false) {
   const r = s.run!,
     e = r.event,
     id = events.indexOf(e),
     goal = challenges[id]
-  const { win, rep, credits, bonus, first, badge, prior, unlocks, showroom } = prize
+  const { captured, win, rep, credits, bonus, first, badge, prior, unlocks, showroom } = prize
   const place = s.runs.map((run, i) => ({ run, i })).sort((a, b) => a.run.position - b.run.position)
   const top = place[0].run
   const reason = r.failed
@@ -92,6 +103,7 @@ export function finishScreen(s: Session, c: Career, prize: ReturnType<Career['co
   <h3>${kinds[e.kind]}　/　${e.title}</h3>
   <div class="finish-title"><h2>${headline}</h2><strong>${clock(r.time)}</strong></div>
   ${reason ? `<p class="locked">${reason}</p>` : ''}
+  ${first ? `<div class="claim-award ${captured ? 'taken' : ''}" style="--team:${ownerColor(c, e.area)}">${crest(c.controls(e.area) ? 4 : e.area)}<div><b>${districts[e.area].name}</b><span>${captured ? 'Район захвачен' : c.controls(e.area) ? 'Заезд выигран' : 'До захвата нужна ещё одна победа'}</span></div>${districtsWon(c, e.area, captured)}<strong>${c.territory} / 4<small>Районы</small></strong></div>` : ''}
   <div class="times">
     <section>${standings}${metric(r)}
     ${row('Ворота', r.gate + ' / ' + r.gates.length)}
@@ -110,10 +122,10 @@ export function finishScreen(s: Session, c: Career, prize: ReturnType<Career['co
     </section>
   </div>
   <div class="actions">
-  ${win && c.p.wins.length < events.length ? `<button class="primary" data-act="run.${c.next}">${events[c.next].title} ${icon('go')}</button>` : ''}
+  <button class="${win ? 'primary' : 'ghost'}" data-act="cruise">В город ${icon('go')}</button>
   <button class="${win ? 'ghost' : 'primary'}" data-act="retry">Повторить</button>
   ${watch ? `<button class="ghost" data-act="watch">${icon('play')} Смотреть заезд</button>` : ''}
-  <button class="ghost" data-act="career">Карьера</button>
+  <button class="ghost" data-act="career">Карта карьеры</button>
   <button class="ghost" data-act="garage">Гараж</button>
   <button class="ghost" data-act="home">Главное меню</button>
   </div></div>`

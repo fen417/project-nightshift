@@ -22,7 +22,15 @@ try {
   await click('radio')
   await page.waitForSelector('.broadcast')
   await click('career')
-  for (let i = 0; i < 12; i++) {
+  const order = await page.evaluate(async () => {
+    const { rounds } = await import('/src/ui/career.ts')
+    const { districts } = await import('/shared/race.ts')
+    return districts.flatMap((_, area) =>
+      rounds(area).map((id, index, events) => ({ id, area, last: index === events.length - 1 })),
+    )
+  })
+  for (const { id: i, area, last } of order) {
+    await click('spot.' + i)
     await click('run.' + i)
     await page.waitForSelector('.hud')
     const duel = i === 11 && process.argv.includes('--duel')
@@ -48,10 +56,10 @@ try {
     console.log(i, run, p.car, p.credits, p.rep, Math.round(p.distance), p.bonuses.length)
     assert.ok(p.wins.includes(i), 'event ' + i)
     assert.equal(p.sections[i].length, run[3])
-    assert.equal(p.car, 2 * Math.floor(i / 3))
+    assert.equal(p.car, 2 * area)
     assert.ok((await page.locator('.finish-title').innerText()).includes('ПОБЕДА'))
     if (i === 11) break
-    if (i % 3 === 2) {
+    if (last) {
       await click('garage')
       await click('browse.1')
       await click('browse.1')
@@ -62,13 +70,13 @@ try {
     await click('career')
   }
   await click('radio.11')
-  assert.equal(await page.locator('.broadcast nav button').count(), 16)
+  assert.equal(await page.locator('.broadcast nav button').count(), 20)
   assert.match(await page.locator('article').innerText(), /перв(ая|ую) песн/)
   await page.reload()
   const saved = await profile()
-  assert.equal(saved.wins.length, 12)
+  assert.equal(saved.wins.length, 16)
   assert.ok(saved.distance > 15900 && saved.distance < 25000)
-  assert.equal(saved.rep, 1560)
+  assert.equal(saved.rep, 2080)
   assert.equal(saved.cars.length, 4)
   assert.equal(saved.badges.at(-1), 'Свободный эфир')
   assert.ok(saved.bonuses.length >= 4)

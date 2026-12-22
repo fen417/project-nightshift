@@ -4,11 +4,22 @@ const enabled =
   'button:not(:disabled),select:not(:disabled),input:not(:disabled):not([type="hidden"]), summary'
 type Direction = 'left' | 'right' | 'up' | 'down'
 const focusFirst =
-  '.menu button.sel,.atlas-grid .primary,.board .primary,.results .primary,.panel .primary,.tabs .chosen, .broadcast nav .chosen,.options select'
+  '.menu button.sel,.atlas-grid .primary:enabled,.stage-choices .chosen,.results .primary,.panel .primary,.tabs .chosen, .broadcast nav .chosen,.options select'
 function pick(root: HTMLElement) {
   const el = document.activeElement
   if (el instanceof HTMLElement && root.contains(el) && el.matches(enabled)) return el
   return root.querySelector<HTMLElement>(focusFirst) ?? root.querySelector<HTMLElement>(enabled)
+}
+// The atlas can have two controls for a location, e.g. a tab and a map
+// marker. Preserve which one the driver was using across a DOM update.
+function replacement(root: HTMLElement, source: HTMLElement) {
+  if (source.isConnected) return source
+  if (!source.dataset.act) return null
+  const peers = Array.from(root.querySelectorAll<HTMLElement>('[data-act]')).filter(
+    (b) => b.dataset.act === source.dataset.act && b.offsetWidth && b.style.visibility !== 'hidden',
+  )
+  const kind = '.spot, .district-name'
+  return peers.find((b) => b.matches(kind) === source.matches(kind)) ?? peers[0]
 }
 function move(root: HTMLElement, source: HTMLElement, direction: Direction) {
   const start = source.getBoundingClientRect()
@@ -19,7 +30,13 @@ function move(root: HTMLElement, source: HTMLElement, direction: Direction) {
   let best = Infinity,
     match: HTMLElement | null = null
   for (const target of root.querySelectorAll<HTMLElement>(enabled)) {
-    if (target === source || !target.offsetWidth || !target.offsetHeight || target.closest('[hidden]'))
+    if (
+      target === source ||
+      !target.offsetWidth ||
+      !target.offsetHeight ||
+      target.closest('[hidden]') ||
+      target.style.visibility === 'hidden'
+    )
       continue
     const rect = target.getBoundingClientRect()
     const dx = rect.left + rect.width * 0.5 - x,
@@ -96,7 +113,7 @@ export function menuPad(ui: HTMLElement, mode: () => string, back: () => void) {
               ? 'right'
               : ''
     if (!direction) held = ''
-    if (!direction && !tap(0) && !tap(1) && !tap(9)) return
+    if (!direction && !tap(0) && !tap(1) && !tap(8) && !tap(9)) return
     if (
       tap(1) ||
       (tap(8) && page === 'map' && last === 'map') ||
@@ -114,12 +131,7 @@ export function menuPad(ui: HTMLElement, mode: () => string, back: () => void) {
         else if (!node.matches('input[type="color"]')) node.click()
       }
       if (mode() === page) {
-        const act = node.dataset.act
-        const next = node.isConnected
-          ? node
-          : act
-            ? Array.from(ui.querySelectorAll<HTMLElement>('[data-act]')).find((b) => b.dataset.act === act)
-            : null
+        const next = replacement(ui, node)
         if (next && !next.matches(':disabled')) focus(next)
       }
     } else if (direction && (held !== direction || now >= repeat)) {

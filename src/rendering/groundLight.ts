@@ -4,10 +4,10 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
 import { Constants } from '@babylonjs/core/Engines/constants'
 import type { Pose } from '../../shared/roads'
 
-const size = 1024,
-  span = 1280,
-  left = -320,
-  bottom = -640,
+import { roofSize as span, roofLeft as left, roofBottom as bottom } from '../../shared/shelter'
+
+export const lightSize = 1280
+const size = lightSize,
   scale = size / span
 // One continuous atlas shared by every road. UVs do not restart where two
 // roads meet. RGB stores light from static fixtures, A is local occlusion.

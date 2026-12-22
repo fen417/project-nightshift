@@ -6,9 +6,9 @@ import { clamp, mix, offset, roads, type Pose } from './roads'
 export const bridges = [40, 336, 940, 1440, 1940]
 export const tunnelStart = 700,
   tunnelEnd = 828
-export const roofSize = 1280,
-  roofLeft = -320,
-  roofBottom = -640
+export const roofSize = 1600,
+  roofLeft = -672,
+  roofBottom = -720
 export const roofs = new Uint8Array(roofSize * roofSize * 2)
 function stamp(p: Pose, w: number, d: number, drainage: number) {
   const co = Math.cos(p.yaw),

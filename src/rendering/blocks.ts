@@ -24,6 +24,10 @@ export const frontageLight = {
   refinery: 0x5adddb,
   shed: 0xff9a42,
   bazaar: 0xff793b,
+  promenade: 0xff9867,
+  terrace: 0xed587f,
+  palmhouse: 0x81db92,
+  coppice: 0xf8c55f,
 }
 type Use = keyof typeof frontageLight
 
@@ -57,7 +61,7 @@ export function blockUse(ri: number, station: number, side: number, area: number
   if (ri === 5) {
     if ((station === 336 && side === left) || (station === 144 && side === 1)) return 'conservatory'
     if ((j + parity) % 3 === 0 || station === 336) return 'arcade'
-  } else if (ri === 6) return 'bazaar'
+  } else if (ri === 6 || ri === 11) return 'bazaar'
   else if (ri === 1 || ri === 2) {
     if (ri === 1 && station === 120 && side === left) return 'terminal'
     if (ri === 1 && station === 144 && side === 1) return 'studio'

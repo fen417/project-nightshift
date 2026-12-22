@@ -1,56 +1,95 @@
 import './career.css'
-import { unread } from './radio'
-import { challenges } from '../../shared/challenges'
-import { events, goal, kinds, districts } from '../../shared/race'
+import { challenges, league } from '../../shared/challenges'
+import { events, finale, goal, kinds, districts, type Kind } from '../../shared/race'
 import { models } from '../../shared/catalog'
 import type { Career } from '../career'
 import { clock, icon, money, pad } from './icons'
-import { drawMap } from './hud'
-export function board(c: Career, i: number) {
-  const e = events[i],
-    d = districts[e.area]
-  const cleared = c.p.wins.includes(i),
-    record = c.p.records[i]
-  const goal2 = challenges[i],
-    got = c.p.bonuses.includes(i),
-    newMessages = unread(c)
-  const end = c.p.wins.includes(events.length - 1)
-  const wins = c.victories(e.area)
-  const line =
-    e.area === 3 && end
-      ? 'Слышишь? Все четыре района снова на одной частоте. Эта ночь твоя.'
-      : wins === 3
-        ? 'Все три победы твои. Вернёшься за личным рекордом?'
-        : wins === 2
-          ? e.area === 3
-            ? 'Линия работает. Встретимся на кольце у порта.'
-            : 'Частота открыта. В эфире уже ждёт ' +
-              districts[e.area + 1].rival +
-              '. Можешь вернуться за третьей победой.'
-          : d.message
-  return `<div class="title channel-heading"><h2>Карьера</h2><button class="icon onair" data-act="radio">${icon('sound')} Эфир ${newMessages ? `<i>${newMessages}</i>` : ''}</button><span>${pad(c.p.wins.length)} / ${events.length}　<em>${end ? 'Эфир восстановлен' : 'Ночная смена'}</em></span></div>
- <div class="districts">${districts.map((a, j) => `<button class="${e.area === j ? 'chosen' : ''}" data-act="event.${j * 3}">${pad(j + 1)}　${a.name} <small>${c.victories(j)}/3</small></button>`).join('')}</div>
- <div class="board"><section>
- ${events.map((a, j) => (a.area !== e.area ? '' : `<button class="race-card ${j === i ? 'chosen' : ''}" data-act="event.${j}"><span>${icon(c.p.wins.includes(j) ? 'check' : 'flag')} ${a.title}</span><small>${kinds[a.kind]} / ${Math.round(a.length)} м</small></button>`)).join('')}
- <div class="message"><h3>${d.rival}　//　${models[d.car].name}</h3>${d.bio}<p>«${line}»</p></div>
- </section>
- <div class="map"><canvas width="800" height="800" id="citymap"></canvas><span class="north">↑ N</span></div>
- <section class="brief"><h3>${kinds[e.kind]}　/　${pad(i + 1)}</h3><h2>${e.title}</h2>
- <p>${goal(e)}</p>
- <div class="line">Награда <b>${money(cleared ? Math.floor(e.reward * 0.32) : e.reward)}</b></div>
- <div class="line">Лучшее время <b>${record ? clock(record) : '—'}</b></div>
- ${c.p.scores[i] ? `<div class="line">Рекорд <b>${Math.floor(c.p.scores[i])} ${e.kind === 'trap' ? 'км/ч' : 'очк.'}</b></div>` : ''}
- <div class="extra ${got ? 'complete' : ''}"><div><b>${goal2.name}</b><span>${got ? icon('check') + ' Получено' : '+' + money(goal2.prize)}</span></div><p>${goal2.goal} · Только за победу</p></div>
- ${c.open(i) ? `<button class="primary wide-btn" data-act="run.${i}">${cleared ? 'Ещё заезд' : 'На старт'} ${icon('go')}</button><button class="icon pathfinder" data-act="gps.${i}">${icon('map')} Доехать до старта</button>` : `<p class="locked">Нужны две победы в районе «${districts[i === 11 ? 3 : e.area - 1].name}»</p>`}
- </section></div>
- ${c.p.badges.length ? `<div class="medals">${icon('cup')} ${c.p.badges.join('　/　')}</div>` : ''}`
+
+import { crewColors, capturedColor } from '../world/teams'
+export { crewColors, capturedColor }
+export const ownerColor = (c: Career, area: number) => (c.controls(area) ? capturedColor : crewColors[area])
+export const seals = [
+  'M3 13L28 22L49 8L40 26L59 27L22 48L30 32L18 29L34 27L12 22Z M31 38L43 30H35Z',
+  'M3 16L25 6L21 15L43 6L39 15L61 6L50 35L33 49L40 28L16 43L21 30L7 36L14 21Z M23 27L43 19L44 16L25 21Z',
+  'M1 43L23 12L29 20L40 3L63 43L45 35L40 21L32 36L23 28L17 36L29 47Z M45 41L59 47H38Z',
+  'M7 9L32 2L57 9L54 30L32 49L10 30Z M16 16L19 28L27 34L29 22L23 15Z M48 16L41 15L35 22L37 34L45 28Z M28 11L32 17L36 11Z',
+  'M5 29L16 18L25 26L48 5L61 11L25 46Z M0 35L5 33L18 47L12 46Z',
+]
+export const crest = (i: number) =>
+  `<svg class="crew-seal" viewBox="0 0 64 52" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="${seals[i]}"/></svg>`
+const drawings: Record<Kind, string> = {
+  sprint: 'M3 6h9l-3-3m3 3L9 9M3 12h17l-4-4m4 4-4 4M3 18h9l-3-3m3 3-3 3',
+  circuit: 'M8 6h8a6 6 0 1 1 0 12H8A6 6 0 0 1 8 6m2-3 4 3-4 3m4 6-4 3 4 3',
+  time: 'M6 9a8 8 0 1 1 0 9m6-12V3m-3 0h6m-2 11 4-4M3 12h5m-6 3h4',
+  drift: 'M3 20c0-6 16-4 14-10M9 22c0-4 16-3 12-13M7 6l9-4 2 6-9 3Z',
+  checkpoint: 'M4 20V5h16v15M5 10h14M9 5v5m6-5v5m-6 8 3-3 3 3',
+  knockout: 'M5 20 19 5M5 5l14 15M3 10l7-7m4 0 7 7M4 16v4h4m8 0h4v-4',
+  trap: 'M3 18a10 10 0 1 1 18 0M12 17l6-8m-6-3V4M4 10l2 1m6 4a2 2 0 1 1 0 4 2 2 0 1 1 0-4',
+  highway: 'M3 21 9 3m6 0 6 18M12 3v3m0 3v4m0 3v5',
+  duel: 'M3 6l5 5 4-7 4 7 5-5-2 11H5ZM6 20h12',
 }
-export function mapFor(i: number) {
-  drawMap(
-    document.querySelector<HTMLCanvasElement>('#citymap')!.getContext('2d')!,
-    undefined,
-    events[i].start,
-    events[i].length,
-    events[i].route,
-  )
+export const raceIcon = (i: number) =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="${drawings[events[i].kind]}"/></svg>`
+export const rounds = (area: number) =>
+  events
+    .flatMap((e, id) => (e.area === area ? [id] : []))
+    .sort((a, b) => Number(a === finale) - Number(b === finale))
+export function territoryStrip(c: Career, focus: number) {
+  return districts
+    .map((d, i) => {
+      const ours = c.controls(i),
+        n = c.victories(i)
+      return `<button data-act="sector.${i}" style="--team:${ownerColor(c, i)}" aria-pressed="${i === focus}">
+      ${crest(ours ? 4 : i)}
+      <span><strong>${d.name}</strong><small>${ours ? 'Захвачен' : league[i]}</small></span>
+      <b>${ours ? icon('check') : n + ' / 2'}</b>
+      <i style="--claim:${Math.min(2, n) * 50}%"></i></button>`
+    })
+    .join('')
+}
+export function raceBrief(c: Career, id: number) {
+  const e = events[id],
+    d = districts[e.area],
+    win = c.p.wins.includes(id),
+    open = c.open(id)
+  const bonus = challenges[id],
+    got = c.p.bonuses.includes(id),
+    last = c.p.records[id]
+  const wins = c.victories(e.area),
+    taken = c.controls(e.area)
+  const before = id === finale ? 3 : e.area - 1
+  const hint = !open
+    ? `Для доступа захватите район «${districts[before].name}». Победы ${c.victories(before)} / 2.`
+    : id === finale
+      ? win
+        ? 'Эфир Лиоры восстановлен'
+        : 'Финальная дуэль с Вегой'
+      : taken
+        ? 'Район под вашим контролем'
+        : wins === 1
+          ? 'Выиграйте ещё один новый заезд'
+          : 'Для захвата нужны две разные победы'
+  const badges = rounds(e.area)
+    .map(
+      (i) =>
+        `<button class="${i === id ? 'chosen' : ''}" data-act="event.${i}" aria-label="${events[i].title}" title="${events[i].title}" aria-pressed="${i === id}">${raceIcon(i)}<span>${kinds[events[i].kind]}</span>${c.p.wins.includes(i) ? icon('check') : !c.open(i) ? icon('lock') : ''}</button>`,
+    )
+    .join('')
+  const score = c.p.scores[id]
+  return `<section class="territory-hero" style="--team:${ownerColor(c, e.area)}">
+    ${crest(taken ? 4 : e.area)}
+    <div><small>Район ${pad(e.area + 1)}　/　${taken ? 'Захвачен' : wins + ' из 2'}</small>
+    <strong>${d.name}</strong>
+    <span>${taken ? 'Ваша команда' : league[e.area] + ' · ' + d.rival}</span></div>
+  </section>
+  <div class="claim-line ${!open ? 'closed' : ''}">${!open ? icon('lock') : taken ? icon('check') : icon('flag')}<span>${hint}</span></div>
+  <nav class="stage-choices" aria-label="Гонки района">${badges}</nav>
+  <div class="event-name"><h3>${kinds[e.kind]}　/　${Math.round(e.length)} м ${win ? '　✓' : ''}</h3><h2>${e.title}</h2></div>
+  <p class="assignment">${goal(e)}</p>
+  <div class="prize-row"><div><small>Приз</small><strong>${money(win ? Math.floor(e.reward * 0.32) : e.reward)}</strong></div>
+  <div><small>Рекорд</small><strong>${last ? clock(last) : '—'}</strong></div></div>
+  ${score ? `<div class="line">Лучший результат<b>${Math.floor(score)} ${e.kind === 'trap' ? 'км/ч' : 'очк.'}</b></div>` : ''}
+  <div class="extra ${got ? 'complete' : ''}"><div><b>${bonus.name}</b><span>${got ? icon('check') + ' Получено' : '+' + money(bonus.prize)}</span></div><p>${bonus.goal} · Только за победу</p></div>
+  <div class="rival-strip">${crest(e.area)} <span><b>${d.rival}</b> · ${models[d.car].name}<small>${d.bio}</small></span></div>
+  <p class="sector-score">Заезды в районе　<b>${wins} / ${rounds(e.area).length}</b></p>`
 }

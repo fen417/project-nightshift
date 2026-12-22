@@ -1,4 +1,4 @@
-import { models } from '../../shared/catalog'
+import { models, plateText } from '../../shared/catalog'
 import { venues, type Lobby, type Result, type Snapshot } from '../../shared/network'
 
 const validId = (id: string) => typeof id === 'string' && /^[a-z0-9_-]{1,64}$/i.test(id)
@@ -12,7 +12,12 @@ export const validLobby = (l: Lobby, self: string) =>
   seat(l.racers.length) &&
   l.racers.every(
     (d) =>
-      d && validId(d.id) && Number.isInteger(d.model) && !!models[d.model] && typeof d.ready === 'boolean',
+      d &&
+      validId(d.id) &&
+      (d.plate === undefined || d.plate === plateText(d.plate)) &&
+      Number.isInteger(d.model) &&
+      !!models[d.model] &&
+      typeof d.ready === 'boolean',
   ) &&
   unique(l.racers) &&
   l.racers.some((d) => d.id === self)

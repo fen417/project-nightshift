@@ -87,7 +87,7 @@ test('all legal movements wait behind the light, signal, complete the turn and c
           for (const p of path.points) checkCurb(p, walls)
           const a = setup(tr, 0, input.ri, input.dir, input.s - 29 * input.dir, 7)
           a.next = path
-          const start = (input.primary ? 9.2 : 0.2) + 54 - node * 3
+          const start = (input.primary ? 9.2 : 0.2) + 72 - node * 3
           const change = angle(lanePose(output).yaw - lanePose(input).yaw)
           const expected = Math.abs(change) < 0.43 ? 0 : Math.sign(change)
           let entered = false,
@@ -113,8 +113,8 @@ test('all legal movements wait behind the light, signal, complete the turn and c
         }
       }
     }
-    assert.equal(arms, 54)
-    assert.equal(moves, 120)
+    assert.equal(arms, 74)
+    assert.equal(moves, 168)
   })
 })
 

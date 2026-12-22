@@ -1,19 +1,19 @@
 import './style.css'
 import './ui/garage.css'
-import { network, lobby, podium, local, invite } from './ui/network'
+import { network, lobby, podium, local, invite, showRooms } from './ui/network'
 import type { Link } from './client'
 import type { Game } from './game'
 import type { Session } from '../shared/session'
-import { models } from '../shared/catalog'
+import { models, plateText } from '../shared/catalog'
 import { events, type Event } from '../shared/race'
 import { Career } from './career'
 import { openVault, saveKey } from './profiles/vault'
 import { ProfileScreen, warning } from './ui/profiles'
 import { keyText } from './input'
 import { menuPad } from './ui/gamepad'
-import { board, mapFor } from './ui/career'
+import { lanePose } from '../shared/roadGraph'
 import { StreetUI } from './ui/street'
-import { Roam } from './world/roam'
+import { Roam, addressFor } from './world/roam'
 import { starts, type Place } from './world/venues'
 import type { Pose } from '../shared/roads'
 import { Garage } from './ui/garage'
@@ -29,11 +29,30 @@ const alert = document.querySelector<HTMLElement>('#alert')!
 let link: Link | undefined
 let direct = !!invite() || !local
 let attempt = 0
+let stopSearch: (() => void) | undefined
+let query = 0
+function cancelSearch() {
+  query++
+  stopSearch?.()
+  stopSearch = undefined
+}
+async function discover() {
+  cancelSearch()
+  const current = query
+  showRooms([], 'search')
+  try {
+    const { findRooms } = await import('./multiplayer/direct')
+    if (query === current && page === 'net' && direct) stopSearch = findRooms(showRooms)
+  } catch {
+    if (query === current) showRooms([], 'retry')
+  }
+}
 let game: Game | undefined,
   muted = false,
   alarm = 0,
   page = '',
   lastEvent: Event | undefined
+let photoReturn = ''
 function toast(s: string) {
   alert.textContent = s
   clearTimeout(alarm)
@@ -54,27 +73,24 @@ const profiles = new ProfileScreen(
   screen,
   () => {
     career.p = vault.profile
-    selected = career.p.selected
     home()
   },
   toast,
 )
-let garage: Garage,
-  binding: Key | undefined,
-  selected = career.p.selected
+let garage: Garage, binding: Key | undefined
 function save() {
+  if (game?.roam && game.session) game.roam.remember(game.session.player)
   if (!vault.flush()) toast(warning(vault))
   return !vault.problem
 }
-function campaign(i: number) {
-  page = 'career'
-  selected = i
-  if (career.open(i)) career.p.selected = i
-  game?.stop()
-  back.hidden = false
-  canvas.hidden = true
-  screen(board(career, i))
-  mapFor(i)
+const streetSpawn = () => (career.p.street ? lanePose(career.p.street) : undefined)
+function campaign(i = career.p.selected) {
+  const target = starts[i] ?? starts[career.next]
+  if (game?.roam && game.session) {
+    back.hidden = true
+    canvas.hidden = false
+    street.show(game, target)
+  } else void play(undefined, false, streetSpawn(), undefined, target)
 }
 function config() {
   page = 'config'
@@ -102,7 +118,6 @@ window.addEventListener('storage', (e) => {
   if (e.key !== saveKey(vault.slot) || !vault.outdated) return
   if (page === 'home' && !vault.dirty) {
     career.p = vault.load(vault.slot)
-    selected = career.p.selected
     home()
     toast('Профиль обновлён в другой вкладке')
   } else {
@@ -113,6 +128,22 @@ window.addEventListener('storage', (e) => {
 ui.oninput = (e) => {
   const input = e.target as HTMLInputElement,
     k = input.dataset.opt as keyof typeof settings
+  if (input.hasAttribute('data-plate') && page === 'garage') {
+    if ((e as InputEvent).isComposing) return
+    const value = plateText(input.value),
+      cursor = plateText(input.value.slice(0, input.selectionStart ?? 8)).length
+    garage.draft.plate = value
+    garage.comparing = false
+    if (input.value !== value) {
+      input.value = value
+      input.setSelectionRange(cursor, cursor)
+    }
+    ui.querySelector('#plate-count')!.textContent = String(value.length)
+    ui.querySelectorAll('.shop .compare,.shop .purchase').forEach((el) => el.remove())
+    ui.querySelector('.shop')!.insertAdjacentHTML('beforeend', garage.bar())
+    game!.preview(garage.draft)
+    return
+  }
   if (input.dataset.color) {
     garage.comparing = false
     garage.draft[input.dataset.color as 'paint' | 'accent'] = input.value
@@ -128,6 +159,12 @@ ui.oninput = (e) => {
   if (input.nextElementSibling) input.nextElementSibling.textContent = input.value
   write('settings', settings)
 }
+ui.addEventListener('focusin', (e) => {
+  if (page === 'garage' && e.target instanceof HTMLInputElement && e.target.hasAttribute('data-plate')) {
+    game!.view.inspectAngle('plate')
+    highlightInterior()
+  }
+})
 ui.onchange = (e) => {
   if ((e.target as HTMLElement).dataset.color) showGarage()
 }
@@ -139,11 +176,13 @@ function screen(content: string, overlay = false) {
   ui.innerHTML = `<div class="screen">${overlay ? '' : `<header><button class="icon" data-act="home">${icon('back')} Главное меню</button>${status()}</header>`}${content}</div>`
 }
 function home() {
+  street.close()
+  cancelSearch()
   attempt++
   link?.leave()
   link = undefined
   street.exit = undefined
-  if (['drive', 'pause', 'result', 'career', 'map', 'stop'].includes(page)) save()
+  if (['drive', 'pause', 'result', 'map', 'stop'].includes(page)) save()
   if (page === 'profiles') profiles.close()
   game?.stop()
   page = 'home'
@@ -177,14 +216,16 @@ function finish(s: Session) {
   page = 'result'
   const r = s.run!
   const prize = career.complete(r)
+  if (prize.captured) street.claim(career, r.event.area)
+  career.p.street = addressFor(s.player)
   save()
-  selected = career.p.selected
   standings = finishScreen(s, career, prize, game?.replayable)
   screen(standings, true)
 }
 function channel(index?: number) {
+  street.close()
   page = 'radio'
-  game?.stop()
+  if (!game?.roam) game?.stop()
   canvas.hidden = true
   back.hidden = false
   screen(radio(career, index))
@@ -202,13 +243,14 @@ function pause() {
   page = 'pause'
   screen(
     `<div class="panel center"><h3>${lastEvent?.title ?? 'Свободная езда'}</h3><h2>Пауза</h2>
- <div class="actions">${btn('resume', 'Продолжить', true)}${!lastEvent ? btn('map', 'Карта города') : ''}${btn('retry', 'Сначала')}${btn('home', 'В меню')}</div>
+ <div class="actions">${btn('resume', 'Продолжить', true)}${!lastEvent ? btn('map', 'Карта города') : btn('cruise', 'Выйти в город')}${btn('photomode', 'Фоторежим · ' + keyText('photo'))}${btn('retry', 'Сначала')}${btn('home', 'В меню')}</div>
  <p>${keyText('gas')} / ${keyText('brake')} — газ и тормоз, ${keyText('left')} / ${keyText('right')} — руль, ${keyText('hand')} — ручник, ${keyText('camera')} — камера, ${keyText('look')} — оглянуться, ${keyText('reset')} — на трассу</p></div>`,
     true,
   )
 }
-async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place) {
+async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, mapAt?: Place) {
   if (page === 'loading') return
+  street.close()
   if (game?.roam) save()
   lastEvent = event
   page = 'loading'
@@ -226,16 +268,17 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place) {
     back.hidden = true
     page = garage ? 'garage' : 'drive'
     if (garage) showGarage()
+    else if (mapAt && roam) street.show(game, mapAt)
   } catch (error) {
     console.error(error)
     home()
     toast('Не удалось запустить 3D. Проверьте поддержку WebGL 2 и перезагрузите страницу.')
   }
 }
-async function connect(create: boolean) {
+async function connect(create: boolean, chosen?: string) {
   const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value.trim()
   const address = direct ? '' : value('endpoint'),
-    code = value('code'),
+    code = chosen ?? value('code'),
     model = Number(value('model')),
     event = Number(value('venue'))
   if (!create && !code) {
@@ -246,7 +289,24 @@ async function connect(create: boolean) {
     toast('Укажите адрес сервера и код для входа')
     return
   }
+  cancelSearch()
   const ticket = ++attempt
+  const listed = direct && create && value('visibility') === 'public'
+  let visibility = direct
+    ? listed
+      ? 'Публикация в списке…'
+      : create
+        ? 'Вход только по приглашению'
+        : undefined
+    : undefined
+  const publish = listed
+    ? (visible: boolean) => {
+        if (attempt !== ticket) return
+        visibility = visible ? 'Открытая комната · видна в списке' : 'Повторная публикация · код работает'
+        const marker = ui.querySelector('.publication')
+        if (marker) marker.textContent = visibility
+      }
+    : undefined
   page = 'joining'
   screen('<div class="panel"><h2>Соединение…</h2></div>')
   try {
@@ -263,7 +323,7 @@ async function connect(create: boolean) {
       grid: (id, r, self) => {
         page = 'lobby'
         grid = r
-        screen(lobby(id, r, self, direct))
+        screen(lobby(id, r, self, direct, visibility))
       },
       start: (s) => {
         back.hidden = true
@@ -282,7 +342,8 @@ async function connect(create: boolean) {
         toast(why || 'Соединение потеряно')
       },
     }))
-    await l.connect({ server: address, code: create ? '' : code, model, event })
+    const plate = career.p.cars.find((c) => c.id === model)?.plate
+    await l.connect({ plate, server: address, code: create ? '' : code, model, event, publish })
   } catch (e) {
     console.warn(e)
     if (page === 'joining' && attempt === ticket) {
@@ -299,6 +360,20 @@ async function connect(create: boolean) {
 }
 function action(act: string) {
   const [code, arg] = act.split('.')
+  if (page === 'photo') {
+    if (act === 'photo.exit') {
+      game?.closePhoto()
+      page = photoReturn
+    } else if (code === 'photo') game?.photo?.command(arg)
+    return
+  }
+  if (act === 'photomode' && ['drive', 'pause', 'garage', 'replay'].includes(page)) {
+    if (game?.openPhoto()) {
+      photoReturn = page
+      page = 'photo'
+    }
+    return
+  }
   if (page === 'result' && act === 'watch') {
     if (game?.startFilm()) page = 'replay'
     return
@@ -312,8 +387,13 @@ function action(act: string) {
     return
   }
   if (game?.roam && street.act(page, game, code, arg)) return
-  if (code === 'gps' && page === 'career' && starts[+arg] && career.open(+arg)) {
-    void play(undefined, false, undefined, starts[+arg])
+  if (page === 'net' && direct && code === 'room') {
+    void connect(false, arg)
+    return
+  }
+  if (act === 'cruise' && (page === 'result' || page === 'pause')) {
+    const pos = page === 'pause' && game?.session ? lanePose(addressFor(game.session.player)) : streetSpawn()
+    void play(undefined, false, pos)
     return
   }
   if (page === 'garage' && code === 'street' && street.exit) {
@@ -340,6 +420,7 @@ function action(act: string) {
   }
   if (code === 'run') {
     if (!events[+arg] || !career.open(+arg)) return
+    career.p.selected = +arg
     void play(events[+arg])
     return
   }
@@ -361,6 +442,7 @@ function action(act: string) {
     if (garage.act(code, arg)) {
       if (['apply', 'repair', 'upgrade', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
       if (code === 'style') game!.view.inspectAngle(arg)
+      if (code === 'stockplate') game!.view.inspectAngle('plate')
       if (code === 'kit') game!.view.inspectAngle('front')
       if (code === 'apply' && !vault.problem) toast('Детали установлены')
       if (code === 'buy') toast('Активная машина — ' + models[career.p.car].name)
@@ -374,13 +456,18 @@ function action(act: string) {
       page = 'profiles'
       profiles.show()
       break
+    case 'discover':
+      if (page === 'net' && direct) void discover()
+      break
     case 'net':
+      cancelSearch()
       page = 'net'
       screen(network(career.p.car, direct))
       break
     case 'direct':
     case 'dedicated': {
       const id = Number((document.querySelector('#model') as HTMLSelectElement).value)
+      cancelSearch()
       direct = act === 'direct'
       screen(network(id, direct))
       break
@@ -409,7 +496,7 @@ function action(act: string) {
       home()
       break
     case 'career':
-      campaign(selected)
+      campaign()
       break
     case 'free':
       void play()
@@ -430,6 +517,7 @@ function action(act: string) {
       pause()
       break
     case 'resume':
+      street.close()
       game?.resume()
       page = 'drive'
       break
@@ -481,6 +569,25 @@ window.onkeydown = (e) => {
     toast('')
     return
   }
+  const plain = !e.ctrlKey && !e.altKey && !e.metaKey
+  if (page === 'photo') {
+    if (k === 'Escape' || (plain && k === settings.keys.photo)) {
+      e.preventDefault()
+      if (!e.repeat) action('photo.exit')
+    } else game?.photo?.key(e)
+    return
+  }
+  if (
+    plain &&
+    k === settings.keys.photo &&
+    ['drive', 'garage', 'pause', 'replay'].includes(page) &&
+    !game?.link &&
+    !(e.target instanceof HTMLInputElement && e.target.hasAttribute('data-plate'))
+  ) {
+    e.preventDefault()
+    if (!e.repeat) action('photomode')
+    return
+  }
   if (page === 'replay') {
     const cmd: Record<string, string> = {
       Escape: 'exit',
@@ -488,7 +595,6 @@ window.onkeydown = (e) => {
       ArrowLeft: 'back',
       ArrowRight: 'next',
       KeyC: 'angle',
-      KeyP: 'photo',
       KeyV: 'video',
       KeyX: 'rate',
     }
@@ -521,6 +627,13 @@ window.onkeydown = (e) => {
     return
   }
   if (e.repeat || page === 'loading') return
+  if (page === 'garage' && e.target instanceof HTMLInputElement && e.target.hasAttribute('data-plate')) {
+    if (k === 'Escape' || k === 'Enter') {
+      e.preventDefault()
+      e.target.blur()
+    }
+    return
+  }
   if (page === 'garage' && !(e.target instanceof HTMLInputElement)) {
     if (k === 'Escape' && garage.inspect) {
       action('inspect')
@@ -556,8 +669,12 @@ window.onkeydown = (e) => {
     e.preventDefault()
   }
 }
-window.onkeyup = (e) => game?.controls.keys.delete(e.code)
+window.onkeyup = (e) => {
+  game?.controls.keys.delete(e.code)
+  game?.photo?.keys.delete(e.code)
+}
 window.onblur = () => {
+  game?.photo?.clear()
   game?.controls.clear()
   game?.film?.pause()
   if (!game?.link) pause()
@@ -566,7 +683,8 @@ const closePad = menuPad(
   ui,
   () => (binding ? 'binding' : page),
   () => {
-    if (page === 'replay') action('film.exit')
+    if (page === 'photo') action('photo.exit')
+    else if (page === 'replay') action('film.exit')
     else if (page === 'profiles') profiles.back()
     else if (page === 'garage' && garage.inspect) action('inspect')
     else
@@ -582,6 +700,8 @@ const closePad = menuPad(
   },
 )
 window.onpagehide = (e) => {
+  cancelSearch()
+  if (!e.persisted) street.close()
   if (!e.persisted) {
     closePad()
     link?.leave()

@@ -1,6 +1,6 @@
 import { type Build, models, stock, type Upgrade } from '../shared/catalog'
 import { challenges } from '../shared/challenges'
-import { events, type Run } from '../shared/race'
+import { districts, events, finale, type Run } from '../shared/race'
 import { fresh as initial } from './profiles/codec'
 export { initial }
 export type { Profile } from './profiles/codec'
@@ -18,14 +18,28 @@ export class Career {
   victories(area: number) {
     return this.p.wins.filter((i) => events[i].area === area).length
   }
+  controls(area: number) {
+    return this.victories(area) >= 2
+  }
+  get territory() {
+    return districts.reduce((n, _, a) => n + Number(this.controls(a)), 0)
+  }
+  areaOpen(area: number) {
+    return area === 0 || this.controls(area - 1)
+  }
   open(i: number) {
-    const area = events[i].area
-    if (i === events.length - 1) return this.victories(3) >= 2
-    return area === 0 || this.victories(area - 1) >= 2
+    const e = events[i]
+    if (!e) return false
+    if (i === finale) return this.controls(3)
+    return this.areaOpen(e.area)
   }
   get next() {
-    const i = events.findIndex((_, i) => this.open(i) && !this.p.wins.includes(i))
-    return i < 0 ? events.length - 1 : i
+    // Go straight to the next opponent when a territory changes hands.
+    const left = events.map((_, j) => j).filter((i) => this.open(i) && !this.p.wins.includes(i))
+    return (
+      left.find((i) => !this.controls(events[i].area)) ??
+      (left.includes(finale) ? finale : (left[0] ?? finale))
+    )
   }
   pay(price: number, change: () => void) {
     if (!(price >= 0 && price <= this.p.credits)) return false
@@ -71,7 +85,7 @@ export class Career {
     let badge = ''
     if (first) {
       p.wins.push(i)
-      if (i === events.length - 1) badge = 'Свободный эфир'
+      if (i === finale) badge = 'Свободный эфир'
       else if (this.victories(run.event.area) === 3) badge = 'Доминирование 0' + (run.event.area + 1)
       else if (p.wins.length === 1) badge = 'Первый сигнал'
       if (badge) {
@@ -95,6 +109,7 @@ export class Career {
     p.selected = win ? this.next : i
     const unlocks = events.map((_, j) => j).filter((j) => !access[j] && this.open(j))
     const showroom = models.filter((m) => m.rep > previousRep && m.rep <= p.rep).map((m) => m.name)
-    return { win, credits, rep, badge, first, prior, bonus, unlocks, showroom }
+    const captured = first && this.victories(run.event.area) === 2
+    return { captured, win, credits, rep, badge, first, prior, bonus, unlocks, showroom }
   }
 }

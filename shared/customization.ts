@@ -18,8 +18,14 @@ export const options = {
 }
 export type Feature = keyof typeof options
 export const features = Object.keys(options) as Feature[]
-export const appearance: (Feature | 'paint' | 'accent')[] = ['paint', 'accent', ...features]
+export const appearance: (Feature | 'paint' | 'accent' | 'plate')[] = [
+  'paint',
+  'accent',
+  'plate',
+  ...features,
+]
 export const prices: Record<(typeof appearance)[number], number> = {
+  plate: 0,
   paint: 350,
   accent: 150,
   finish: 450,

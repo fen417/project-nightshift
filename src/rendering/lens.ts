@@ -1,3 +1,4 @@
+import type { PhotoCamera } from './photoCamera'
 import { Effect } from '@babylonjs/core/Materials/effect'
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess'
 import { FxaaPostProcess } from '@babylonjs/core/PostProcesses/fxaaPostProcess'
@@ -53,6 +54,45 @@ uniform sampler2D street;
 ` +
   rearGlass +
   `
+#ifdef PHOTO
+uniform vec4 corrections,stock,focus;
+uniform sampler2D sceneDepth;
+// Reconstruct eye-space distances from the exact opaque pass. A tap on
+// the sharp foreground must not bleed into the circle of a distant lamp.
+float depthAt(vec2 uv) {
+  float d=texture2D(sceneDepth,uv).r;
+  return focus.x*focus.y/max(.0001,focus.y-d*(focus.y-focus.x));
+}
+vec3 defocus(vec3 center){
+  float depth=depthAt(vUV);
+  float coc=clamp((depth-focus.z)/max(.01,depth),-1.,1.);
+  float radius=max(0.,abs(coc)-.106)*focus.w;
+  if(radius<.38)return center;
+  vec3 sum=center*center;
+  float mass=1.;
+  vec2 dir=vec2(0.,1.);
+  mat2 golden=mat2(-.737369,.675490,-.675490,-.737369);
+  for(int i=0;i<28;i++){
+    dir=golden*dir;
+    vec2 uv=clamp(vUV+pixel*dir*radius*sqrt((float(i)+.5)/28.),.0002,.9998);
+    float z=depthAt(uv);
+    float k=mix(1.,smoothstep(min(depth,focus.z)*.81,min(depth,focus.z),z),step(0.,coc));
+    k*=.19+.81*smoothstep(0.,.18,abs(z-focus.z)/max(.1,z));
+    vec3 tap=clamp(texture2D(ORIGINAL,uv).rgb,0.,3.);
+    sum+=tap*tap*k;
+    mass+=k;
+  }
+  return sqrt(sum/mass);
+}
+vec3 develop(vec3 c, float edge){
+  float luma=dot(c,vec3(.2126,.7152,.0722));
+  c=mix(vec3(luma),c,corrections.z);
+  c*=vec3(1.+.33*corrections.w,1.+.054*corrections.w,1.-.39*corrections.w);
+  c=(c-.24)*corrections.y+.24;
+  c=mix(c,c*.67+vec3(.29,.245,.241),stock.x);
+  return max(c,vec3(0.))*exp2(corrections.x)*(1.09-stock.y*edge*1.86);
+}
+#endif
 float grain(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.00583))));}
 float bead(float a){return a<.69?a:0.;}
 vec3 onGlass(vec4 src){
@@ -77,13 +117,20 @@ void main(){
  vec4 src=texture2D(ORIGINAL,vUV);
  vec3 c=max(src.rgb,vec3(0.));
  if(optics.w>.5&&src.a<.69&&src.a>.001)c=onGlass(src);
+ #ifdef PHOTO
+ if(focus.w>.0)c=defocus(c);
+ #endif
  #ifdef BLOOM
  vec3 halo=texture2D(textureSampler,vUV).rgb;
  c=sqrt(max(vec3(0.),c*c+halo*optics.x));
  #endif
  vec2 p=vUV-.5;
  float edge=dot(p,p);
+ #ifdef PHOTO
+ c=compress(develop(c,edge)*optics.y);
+ #else
  c=compress(c*optics.y*(1.125-.73*edge));
+ #endif
  c.r+=optics.z*edge*.76;
  if(rearRatio>.1)c=rearGlass(vUV,c);
  c+=.0038*(grain(gl_FragCoord.xy)-.5);
@@ -93,6 +140,10 @@ void main(){
 export class Lens {
   private passes: PostProcess[] = []
   private grade = -1
+  private photo?: PhotoCamera
+  get ready() {
+    return this.passes.length > 0 && this.passes.every((p) => p.isReady())
+  }
   private gain = 1
   private halo = 0
   private impact = 0
@@ -109,7 +160,7 @@ export class Lens {
     const first = this.passes[0]
     // Only the first pass holds geometry. Use the exact pair of formats
     // supported by this WebGL context and leave all smaller passes single-sampled.
-    if (!first || !this.hdr || this.engine.webGLVersion < 2) return
+    if (!first || this.photo || !this.hdr || this.engine.webGLVersion < 2) return
     if (!this.supported) {
       const gl = this.engine.getRenderingCanvas()?.getContext('webgl2')
       if (!gl || gl.isContextLost()) return
@@ -123,9 +174,10 @@ export class Lens {
     const samples = sceneSamples(this.grade, pixels, this.supported)
     if (first.samples !== samples) first.samples = samples
   }
-  configure(grade: number) {
-    if (grade === this.grade) return this.sampleScene()
+  configure(grade: number, photo?: PhotoCamera) {
+    if (grade === this.grade && this.photo === photo) return this.sampleScene()
     this.dispose()
+    this.photo = photo
     this.grade = grade
     this.hdr = hdrAvailable(grade, this.engine.getCaps())
     const type = this.hdr ? Constants.TEXTURETYPE_HALF_FLOAT : Constants.TEXTURETYPE_UNSIGNED_BYTE
@@ -156,7 +208,7 @@ export class Lens {
     }
     // Babylon names the INPUT texture after each pass. Keep the full-size
     // first input alive while the next three passes work at quarter size.
-    const bloom = grade > 0
+    const bloom = grade > 0 || !!photo
     const ratio = 0.25
     if (bloom) {
       const city = pass('Scene', 'lioraExtract', 1, ['pixel'])
@@ -170,15 +222,39 @@ export class Lens {
       'Lens',
       'lioraLens',
       bloom ? ratio : 1,
-      ['optics', 'pixel', 'rearRatio'],
-      bloom ? ['street', 'backView'] : ['backView'],
-      bloom ? '#define BLOOM' : null,
+      ['optics', 'pixel', 'rearRatio', ...(photo ? ['corrections', 'stock', 'focus'] : [])],
+      [...(bloom ? ['street', 'backView'] : ['backView']), ...(photo ? ['sceneDepth'] : [])],
+      (bloom ? '#define BLOOM\n' : '') + (photo ? '#define PHOTO' : '') || null,
     )
     const first = this.passes[0]
+    // Photo frames use the first pass at full resolution with a sampleable
+    // depth texture. Normal driving keeps its multisample renderbuffer.
+    if (photo && this.engine.webGLVersion >= 2) {
+      first.onSizeChangedObservable.add(() => {
+        const target = first.inputTexture
+        if (!target.depthStencilTexture)
+          target.createDepthStencilTexture(0, false, false, 1, Constants.TEXTUREFORMAT_DEPTH24, 'Photo depth')
+      })
+    }
     lens.onApply = (e) => {
       if (bloom) e.setTextureFromPostProcess('street', first)
       e.setFloat2('pixel', 1 / first.width, 1 / first.height)
-      e.setFloat4('optics', this.halo, this.gain, this.impact, +this.glass)
+      const grade = photo?.grade
+      e.setFloat4('optics', this.halo * (grade?.bloom ?? 1), this.gain, photo ? 0 : this.impact, +this.glass)
+      if (photo && grade) {
+        const depth = first.inputTexture.depthStencilTexture
+        if (depth) e._bindTexture('sceneDepth', depth)
+        else e.setTextureFromPostProcess('sceneDepth', first)
+        e.setFloat4('corrections', grade.exposure, grade.contrast, grade.saturation, grade.warmth)
+        e.setFloat4('stock', grade.fade, grade.vignette, 0, 0)
+        e.setFloat4(
+          'focus',
+          this.camera.minZ,
+          this.camera.maxZ,
+          photo.focalPlane,
+          depth ? photo.depth * first.height * 0.016 : 0,
+        )
+      }
       e.setFloat('rearRatio', this.rearRatio)
       if (this.rearRatio) e.setTexture('backView', this.rear)
     }

@@ -33,8 +33,8 @@ class Street extends Room {
       this.host.drive(client.sessionId, data)
     })
   }
-  onJoin(client: Client, options: { model?: number }) {
-    if (!this.host.join(client.sessionId, options.model ?? 0)) throw Error('Room closed')
+  onJoin(client: Client, options: { model?: number; plate?: unknown }) {
+    if (!this.host.join(client.sessionId, options.model ?? 0, options.plate)) throw Error('Room closed')
   }
   async onDrop(client: Client) {
     if (!this.host.game || this.host.ended) return

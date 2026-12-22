@@ -1,7 +1,7 @@
-import { models, parts, stock, type Build, type Upgrade, type Wear } from '../../shared/catalog'
+import { plateText, models, parts, stock, type Build, type Upgrade, type Wear } from '../../shared/catalog'
 import { variants, features } from '../../shared/customization'
 import { events, Run } from '../../shared/race'
-import { clamp } from '../../shared/roads'
+import { clamp, roads } from '../../shared/roads'
 
 import { contracts, depots, stamp } from '../world/venues'
 
@@ -18,6 +18,7 @@ export const fresh = () => ({
   badges: [] as string[],
   name: 'Пилот',
   selected: 0,
+  street: undefined as { ri: number; s: number; dir: number } | undefined,
   races: 0,
   distance: 0,
   driftBest: 0,
@@ -60,6 +61,7 @@ export function readCar(data: unknown): Build | null {
   const id = integer(data.id, -1, models.length - 1)
   if (id < 0) return null
   const car = stock(id)
+  car.plate = plateText(data.plate)
   car.paint = validColor(data.paint, car.paint)
   car.accent = validColor(data.accent, car.accent)
   for (const k of features) car[k] = integer(data[k], car[k], variants(id, k) - 1)
@@ -104,6 +106,13 @@ export function decodeProfile(data: unknown): Profile | null {
   p.wins = list(data.wins, events.length - 1)
   const next = events.findIndex((_, i) => !p.wins.includes(i))
   p.selected = integer(data.selected, clamp(next, 0, events.length - 1), events.length - 1)
+  if (object(data.street)) {
+    const ri = integer(data.street.ri, -1, roads.length - 1)
+    if (ri >= 0) {
+      const s = scalar(data.street.s, -1, 0, roads[ri].length)
+      if (s >= 0) p.street = { ri, s, dir: data.street.dir === -1 ? -1 : 1 }
+    }
+  }
   p.races = integer(data.races, p.wins.length)
   p.distance = scalar(data.distance, 0, 0, 1e12)
   p.driftBest = integer(data.driftBest)

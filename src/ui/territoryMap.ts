@@ -1,0 +1,448 @@
+import { clamp, offset, random, roads, ring, type Pose, type Road } from '../../shared/roads'
+import { boundaries, districtFor } from '../../shared/territories'
+import { events } from '../../shared/race'
+import { closest, directions } from '../../shared/roadGraph'
+import type { Roam } from '../world/roam'
+import { pin, places, tint, type Place } from '../world/venues'
+import { capturedColor, crewColors, ownerColor, seals } from './career'
+
+const midX = 120,
+  midZ = 52,
+  tilt = 0.91
+export function overview() {
+  return { x: midX, z: midZ, zoom: 1 }
+}
+export type MapView = ReturnType<typeof overview>
+const labels = [
+  [-309, 60],
+  [255, 420],
+  [665, 3],
+  [-38, -305],
+]
+const poly = (points: number[][]) => {
+  const p = new Path2D()
+  for (const [x, z] of points) p.lineTo(x, z)
+  p.closePath()
+  return p
+}
+const path = (road: Road, start = 0, length = road.length) => {
+  const p = new Path2D()
+  if (start === 0 && length === road.length) for (const v of road.samples) p.lineTo(v.x, v.z)
+  else
+    for (let j = 0; j <= Math.ceil(length / 5); j++) {
+      const v = road.at(start + Math.min(length, j * 5))
+      p.lineTo(v.x, v.z)
+    }
+  return p
+}
+// Trace the lots beside real streets. The same geometry is reused when
+// zooming and when selecting a different event.
+function geometry() {
+  const plots = new Path2D(),
+    water = new Path2D(),
+    streets = roads.map((r) => path(r))
+  const pick = random(907)
+  for (const road of roads)
+    for (const side of [-1, 1])
+      for (let i = 12; i < road.length; i += 16) {
+        const p = road.at(i, (road.halfWidth + 13) * side)
+        if (roads.some((r) => r !== road && r.nearest(p).d < 18)) continue
+        for (let k = 0; k < 2; k++) {
+          if (pick() < 0.16) continue
+          const w = 3 + pick() * 3.8,
+            h = 3 + pick() * 7
+          const base = offset(p, k * 16 * side)
+          for (const [x, z] of [
+            [-h, -w],
+            [h, -w],
+            [h, w],
+            [-h, w],
+          ]) {
+            const q = offset(base, x, z)
+            if (x === -h && z === -w) plots.moveTo(q.x, q.z)
+            else plots.lineTo(q.x, q.z)
+          }
+          plots.closePath()
+        }
+      }
+  water.rect(112, -418, 97, 208)
+  return { plots, streets, water, contours: boundaries.map(poly), seals: seals.map((d) => new Path2D(d)) }
+}
+let art: ReturnType<typeof geometry> | undefined
+type Point = { x: number; y: number }
+const gap = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y)
+
+export function drawTerritories(
+  r: Roam,
+  c: Pose,
+  dest: Place,
+  select: (p: Place) => void,
+  view: MapView,
+  captured?: number,
+) {
+  const chart = document.querySelector<HTMLElement>('.street-chart')!
+  const canvas = chart.querySelector('canvas')!
+  const g = canvas.getContext('2d')!
+  const data = (art ??= geometry())
+  const pins = Array.from(chart.querySelectorAll<HTMLButtonElement>('[data-place]')).map((el) => ({
+    el,
+    p: places[Number(el.dataset.place)] ?? dest,
+  }))
+  const crewLabels = Array.from(chart.querySelectorAll<HTMLButtonElement>('.district-name'))
+  // Street labels are alternate shortcuts. Never cover a junction marker
+  // or a map control just to make room for one.
+  const chrome = Array.from(chart.querySelectorAll<HTMLElement>('.compass, .atlas-key, .chart-zoom'))
+  type Box = Point & { w: number; h: number }
+  let occupiedUI: Box[] = []
+  let pinWidth = 0
+  let widths: number[] = []
+  const capture =
+    captured !== undefined &&
+    r.career.controls(captured) &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? captured
+      : undefined
+  let outline: SVGPolygonElement | null = null
+  if (capture !== undefined) {
+    const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    overlay.classList.add('claim-sweep')
+    overlay.setAttribute('aria-hidden', 'true')
+    overlay.style.setProperty('--previous-team', crewColors[capture])
+    outline = document.createElementNS(overlay.namespaceURI!, 'polygon') as SVGPolygonElement
+    outline.setAttribute('pathLength', '100')
+    overlay.append(outline)
+    overlay.addEventListener(
+      'animationend',
+      () => {
+        overlay.remove()
+        outline = null
+      },
+      { once: true },
+    )
+    canvas.after(overlay)
+  }
+  const plan = directions(closest(c, r.road), dest)
+  const current = dest.kind === 'race' ? events[dest.id] : undefined
+  const selected = current ? path(current.route ?? ring, current.start, current.length) : undefined
+  const gps = path(plan.path)
+  const color = current ? ownerColor(r.career, current.area) : tint[dest.kind]
+  let w = 0,
+    h = 0,
+    scale = 0
+  const toScreen = (p: { x: number; z: number }) => ({
+    x: (p.x - view.x) * scale + w / 2,
+    y: (view.z - p.z) * scale * tilt + h / 2,
+  })
+  const toWorld = (p: Point) => ({
+    x: (p.x - w / 2) / scale + view.x,
+    z: view.z - (p.y - h / 2) / scale / tilt,
+    yaw: 0,
+  })
+  const render = () => {
+    if (!w || !h) return
+    const dpr = canvas.width / w
+    scale = Math.min(w / 1630, h / (1350 * tilt)) * view.zoom
+    const limitX = Math.max(0, 855 - (w / scale) * 0.45),
+      limitZ = Math.max(0, 687 - (h / (scale * tilt)) * 0.45)
+    view.x = clamp(view.x, midX - limitX, midX + limitX)
+    view.z = clamp(view.z, midZ - limitZ, midZ + limitZ)
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    g.clearRect(0, 0, w, h)
+    g.lineJoin = 'round'
+    g.lineCap = 'round'
+    g.save()
+    g.translate(w / 2, h / 2)
+    g.scale(scale, -scale * tilt)
+    g.translate(-view.x, -view.z)
+    const stroke = (p: Path2D, ink: string, size: number) => {
+      g.strokeStyle = ink
+      g.lineWidth = size
+      g.stroke(p)
+    }
+    const grid = new Path2D()
+    for (let n = -30; n <= 30; n++) {
+      grid.moveTo(n * 80, -2000)
+      grid.lineTo(n * 80, 2000)
+      grid.moveTo(-2400, n * 80)
+      grid.lineTo(2400, n * 80)
+    }
+    stroke(grid, '#82ccdf11', 0.8 / scale)
+    // Layer small steps under each edge to give the districts a relief.
+    for (const dy of [26, 16, 7]) {
+      g.save()
+      g.translate(0, -dy)
+      for (const [i, p] of data.contours.entries()) {
+        g.fillStyle = ownerColor(r.career, i) + (dy === 26 ? '20' : '1a')
+        g.fill(p)
+        stroke(p, '#000b14a0', 1.6 / scale)
+      }
+      g.restore()
+    }
+    for (const [i, p] of data.contours.entries()) {
+      const active = current?.area === i
+      const ink = ownerColor(r.career, i)
+      g.fillStyle = '#0c111b'
+      g.fill(p)
+      const [x, z] = labels[i]
+      const gradient = g.createRadialGradient(x, z, 8, x, z, 620)
+      gradient.addColorStop(0, ink + (active ? '8a' : '5c'))
+      gradient.addColorStop(0.7, ink + (active ? '48' : '2b'))
+      gradient.addColorStop(1, ink + '19')
+      g.fillStyle = gradient
+      g.fill(p)
+      g.save()
+      g.clip(p)
+      g.fillStyle = ink + '45'
+      g.fill(data.plots)
+      g.fillStyle = '#070e18a9'
+      g.translate(0, -3)
+      g.fill(data.plots)
+      if (!r.career.areaOpen(i)) {
+        const hatch = new Path2D()
+        for (let k = -75; k <= 75; k++) {
+          hatch.moveTo(k * 24 - 750, -750)
+          hatch.lineTo(k * 24 + 750, 750)
+        }
+        stroke(hatch, '#05091736', 6)
+      }
+      g.restore()
+      stroke(p, '#020912', 5 / scale)
+      stroke(p, ink + (active ? 'ff' : 'ad'), (active ? 2.2 : 1.18) / scale)
+      g.save()
+      g.translate(x, z + 25)
+      g.scale(2.75, -2.75)
+      g.translate(-32, -26)
+      g.fillStyle = ink + '40'
+      g.fill(data.seals[r.career.controls(i) ? 4 : i], 'evenodd')
+      g.restore()
+    }
+    g.fillStyle = '#091524'
+    g.fill(data.water)
+    stroke(data.water, '#60c7db4a', 2)
+    g.setLineDash([15, 8])
+    for (let i = -3; i < 4; i++) {
+      const waterline = new Path2D()
+      waterline.moveTo(-703 + i * 9, -47)
+      waterline.quadraticCurveTo(-789 + i * 9, 172, -655 + i * 12, 327)
+      stroke(waterline, '#83cdc735', 1.18 / scale)
+    }
+    g.setLineDash([])
+    for (const [i, p] of data.streets.entries()) stroke(p, '#05091a', roads[i].halfWidth * 1.54 + 3 / scale)
+    for (const [i, p] of data.streets.entries())
+      stroke(p, i === 0 ? '#a1a8b6' : '#7c8897', roads[i].halfWidth * 1.38)
+    for (const [i, p] of data.streets.entries())
+      stroke(p, i === 0 ? '#445063' : '#384456', roads[i].halfWidth * 1.07)
+    if (selected && current) {
+      g.shadowColor = color
+      g.shadowBlur = 10 * dpr
+      stroke(selected, color, 6.1 / scale)
+      g.shadowBlur = 0
+      stroke(selected, '#fff8dd', 1.49 / scale)
+      const finish = (current.route ?? ring).at(current.start + current.length)
+      g.beginPath()
+      g.arc(finish.x, finish.z, 5 / scale, 0, Math.PI * 2)
+      g.fillStyle = '#fff'
+      g.fill()
+      g.strokeStyle = '#10121b'
+      g.lineWidth = 2 / scale
+      g.stroke()
+    }
+    if (r.available(dest) && plan.path.length > 7) {
+      stroke(gps, '#051822', 5.7 / scale)
+      g.setLineDash([6 / scale, 5 / scale])
+      stroke(gps, capturedColor, 2.9 / scale)
+      g.setLineDash([])
+    }
+    g.restore()
+    if (outline && capture !== undefined) {
+      outline.setAttribute(
+        'points',
+        boundaries[capture]
+          .map(([x, z]) => {
+            const at = toScreen({ x, z })
+            return at.x + ',' + at.y
+          })
+          .join(' '),
+      )
+    }
+    const player = toScreen(c)
+    const taken = occupiedUI.slice()
+    const intersects = (q: Point, rx: number, ry: number) =>
+      taken.some((item) => Math.abs(item.x - q.x) < item.w + rx && Math.abs(item.y - q.y) < item.h + ry)
+    const occupied = [player]
+    // Adjacent starts (notably the two in the centre) keep their real
+    // anchor. Offset only the buttons and connect them to the anchor.
+    for (const { el, p } of pins) {
+      const truePos = toScreen(p.point)
+      // At high zoom don't pull off-screen pins back onto the visible road.
+      el.hidden = truePos.x < -8 || truePos.x > w + 8 || truePos.y < -8 || truePos.y > h + 8
+      if (el.hidden) continue
+      let at = truePos
+      const d = pinWidth + 6
+      const fits = (q: Point) =>
+        q.x >= d * 0.54 &&
+        q.x <= w - d * 0.54 &&
+        q.y >= d * 0.54 &&
+        q.y <= h - d * 0.54 &&
+        !intersects(q, d * 0.54, d * 0.54) &&
+        occupied.every((o) => gap(q, o) >= d)
+      if (!fits(at)) {
+        const phase = ((p.id % 8) * Math.PI) / 4
+        for (let k = 0; k < 60; k++) {
+          const a = phase + (Math.PI * k) / 6
+          const dist = d * (0.53 + Math.floor(k / 12) * 0.54)
+          const q = { x: truePos.x + dist * Math.cos(a), y: truePos.y + dist * Math.sin(a) }
+          if (!fits(q)) continue
+          at = q
+          break
+        }
+        g.beginPath()
+        g.moveTo(truePos.x, truePos.y)
+        g.lineTo(at.x, at.y)
+        g.strokeStyle = '#f8fbffd4'
+        g.lineWidth = 1.3
+        g.stroke()
+      }
+      el.style.left = at.x + 'px'
+      el.style.top = at.y + 'px'
+      occupied.push(at)
+    }
+    for (const [i, el] of crewLabels.entries()) {
+      const [x, z] = labels[i]
+      const center = toScreen({ x, z })
+      const width = widths[i] / 2
+      const edge = width + 4
+      // Search outwards from the seal, preferring small vertical shifts.
+      // Keep the label inside its own polygon even on the tall phone chart.
+      let at: Point | undefined
+      const limit = Math.min(5, Math.floor((215 * scale) / 19))
+      for (let n = 0; n <= limit && !at; n++) {
+        for (let j = 0; j < (n === 0 ? 1 : 12); j++) {
+          const a = (Math.PI * (3 + j)) / 6
+          const q = { x: center.x + Math.cos(a) * n * 19, y: center.y + Math.sin(a) * n * 19 }
+          if (
+            q.x < edge ||
+            q.x > w - edge ||
+            q.y < 15 ||
+            q.y > h - 15 ||
+            intersects(q, edge, 14) ||
+            occupied.some(
+              (o) =>
+                Math.abs(o.x - q.x) < width + pinWidth * 0.68 && Math.abs(o.y - q.y) < 11 + pinWidth * 0.6,
+            )
+          )
+            continue
+          if (
+            districtFor(toWorld(q)) === i &&
+            [-1, 1].every((s) => districtFor(toWorld({ x: q.x + width * 0.68 * s, y: q.y })) === i)
+          ) {
+            at = q
+            break
+          }
+        }
+      }
+      el.style.visibility = at ? 'visible' : 'hidden'
+      if (at) {
+        el.style.left = at.x + 'px'
+        el.style.top = at.y + 'px'
+        taken.push({ ...at, w: edge, h: 13 })
+      }
+    }
+    g.save()
+    g.translate(player.x, player.y)
+    g.rotate(c.yaw)
+    const arrow = poly([
+      [0, -12],
+      [8, 8],
+      [0, 5],
+      [-8, 8],
+    ])
+    stroke(arrow, '#030915', 4)
+    g.fillStyle = '#fff'
+    g.fill(arrow)
+    g.restore()
+    chart.querySelector<HTMLElement>('[data-ratio]')!.textContent = Math.round(view.zoom * 100) + '%'
+  }
+  const resize = () => {
+    w = canvas.clientWidth
+    h = canvas.clientHeight
+    occupiedUI = chrome
+      .filter((e) => e.offsetWidth > 0)
+      .map((el) => ({
+        x: el.offsetLeft + el.offsetWidth / 2,
+        y: el.offsetTop + el.offsetHeight / 2,
+        w: el.offsetWidth / 2,
+        h: el.offsetHeight / 2,
+      }))
+    pinWidth = Math.max(24, ...pins.map(({ el }) => el.offsetWidth))
+    widths = crewLabels.map((el) => el.offsetWidth)
+    const d = Math.min(2, devicePixelRatio || 1)
+    canvas.width = Math.round(w * d)
+    canvas.height = Math.round(h * d)
+    render()
+  }
+  const observer = new ResizeObserver(resize)
+  resize()
+  observer.observe(canvas)
+  crewLabels.forEach((el) => observer.observe(el))
+  const zoom = (amount: number, p: Point = { x: w / 2, y: h / 2 }) => {
+    if (!scale) return
+    const pos = toWorld(p)
+    const next = clamp(view.zoom * amount, 1, 3.8)
+    view.x = pos.x + ((view.x - pos.x) * view.zoom) / next
+    view.z = pos.z + ((view.z - pos.z) * view.zoom) / next
+    view.zoom = next
+    render()
+  }
+  const local = (e: MouseEvent) => {
+    const r = canvas.getBoundingClientRect()
+    return { x: e.clientX - r.left, y: e.clientY - r.top }
+  }
+  canvas.onwheel = (e) => {
+    e.preventDefault()
+    zoom(Math.exp(-e.deltaY * 0.0019), local(e))
+  }
+  const points = new Map<number, Point>()
+  let anchor: Point | undefined
+  canvas.onpointerdown = (e) => {
+    if (e.button !== 0) return
+    const p = local(e)
+    canvas.setPointerCapture(e.pointerId)
+    points.set(e.pointerId, p)
+    anchor = points.size === 1 ? p : undefined
+  }
+  canvas.onpointermove = (e) => {
+    const prev = points.get(e.pointerId)
+    if (!prev || !scale) return
+    const p = local(e),
+      other = Array.from(points.entries()).find((q) => q[0] !== e.pointerId)?.[1]
+    points.set(e.pointerId, p)
+    if (anchor && gap(anchor, p) < 5) return
+    anchor = undefined
+    if (other) {
+      zoom(gap(p, other) / Math.max(1, gap(prev, other)), other)
+    } else {
+      view.x -= (p.x - prev.x) / scale
+      view.z += (p.y - prev.y) / (scale * tilt)
+      render()
+    }
+  }
+  canvas.onpointerup = (e) => {
+    if (!points.delete(e.pointerId)) return
+    if (anchor && !r.delivery && scale && gap(anchor, local(e)) < 5) select(pin(toWorld(local(e))))
+    anchor = undefined
+  }
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+    points.delete(e.pointerId)
+    anchor = undefined
+  }
+  const controls = chart.querySelectorAll<HTMLButtonElement>('[data-scale]')
+  for (const b of controls)
+    b.onclick = () => {
+      if (b.dataset.scale === 'start') Object.assign(view, { zoom: 2.1, x: dest.point.x, z: dest.point.z })
+      else if (b.dataset.scale === 'reset') Object.assign(view, overview())
+      else return zoom(Number(b.dataset.scale))
+      render()
+    }
+  return () => observer.disconnect()
+}

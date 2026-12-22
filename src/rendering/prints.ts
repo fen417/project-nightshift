@@ -18,9 +18,18 @@ export enum Print {
   Cinema,
   Noodles,
   Bakery,
+  Marina,
+  Lotus,
+  Smelter,
+  Aurora,
+  Ferry,
+  Copper,
+  Glasshouse,
 }
 
-export const shortTiles = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 30, 31, 32, 33, 34, 35]
+export const shortTiles = [
+  4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 30, 31, 32, 33, 34, 35, 16, 17, 18, 1, 19, 20, 21,
+]
 export const upright = (id: number) =>
   [Print.Eclipse, Print.Tide, Print.Hotel, Print.Cinema, Print.Vinyl, Print.Noodles].includes(id)
 
@@ -83,6 +92,67 @@ export function paintPrint(g: CanvasRenderingContext2D, id: Print) {
     mint = '#8fffe2'
   rect(0, 0, w, h, night)
   switch (id) {
+    case Print.Aurora:
+      rect(0, 0, w, h, '#381033')
+      glow(129, 67, '#ac3450', 128)
+      for (let k = 0; k < 4; k++) rect(8, 14 + k * 4, 240, k % 2 ? 2 : 1, gold)
+      label('А У Р А', 70, 62, cream, 'Georgia')
+      label('Н А Б Е Р Е Ж Н А Я', 110, 16, gold)
+      break
+    case Print.Ferry:
+      rect(0, 0, w, h, '#0b383b')
+      polygon(
+        [
+          [14, 90],
+          [67, 90],
+          [57, 102],
+          [22, 102],
+        ],
+        mint,
+      )
+      polygon(
+        [
+          [16, 85],
+          [42, 18],
+          [42, 85],
+        ],
+        cream,
+      )
+      polygon(
+        [
+          [46, 37],
+          [65, 85],
+          [46, 85],
+        ],
+        gold,
+      )
+      label('ПРИЧАЛ', 59, 39, cream, 'Oswald', 160, 155)
+      label('Л И О Р А   •   0 6', 92, 17, mint, 'Oswald', 155, 155)
+      rect(10, 109, 236, 3, mint)
+      break
+    case Print.Copper:
+      rect(0, 0, w, h, '#502017')
+      rect(7, 6, w - 14, h - 12, '#f9ab5e')
+      rect(10, 9, w - 20, h - 18, '#611e11')
+      label('МЕДНЫЙ', 52, 51, cream)
+      label('Р  Я  Д', 97, 24, gold)
+      break
+    case Print.Glasshouse:
+      rect(0, 0, w, h, '#162a2b')
+      for (const x of [9, 247]) rect(x, 6, 1, 116, mint)
+      for (const s of [-1, 1])
+        polygon(
+          [
+            [128, 40],
+            [128 + s * 27, 29],
+            [128 + s * 38, 11],
+            [128 + s * 16, 18],
+          ],
+          mint,
+        )
+      label('ОРАНЖЕРЕЯ', 75, 35, cream, 'Georgia')
+      label('С А Д    1 9 3 1', 107, 17, mint)
+      break
     case Print.Astra:
       rect(0, 0, w, h, '#4e1028')
       glow(128, 83, '#ae2531', 128)

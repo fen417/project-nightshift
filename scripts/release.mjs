@@ -43,6 +43,7 @@ try {
   if (friends) {
     await click(p, 'net')
     if (!live) await click(p, 'direct')
+    await p.selectOption('#visibility', 'private')
     await click(p, 'create')
     const code = await p.locator('code').innerText({ timeout: 26000 })
     const q = await tab('#join=' + code)

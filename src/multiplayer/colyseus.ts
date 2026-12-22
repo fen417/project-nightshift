@@ -2,11 +2,13 @@ import { Client } from '@colyseus/sdk'
 import type { Lobby, Snapshot, Result } from '../../shared/network'
 import type { Open } from './transport'
 
-export const open: Open = async ({ server, code, model, event }, receiver) => {
+export const open: Open = async ({ server, code, model, plate, event }, receiver) => {
   const url = new URL(server)
   if (!['ws:', 'wss:'].includes(url.protocol) || url.username || url.password) throw Error('Invalid address')
   const client = new Client(server)
-  const room = code ? await client.joinById(code, { model }) : await client.create('street', { model, event })
+  const room = code
+    ? await client.joinById(code, { model, plate })
+    : await client.create('street', { model, plate, event })
   // Lobby departures free a seat immediately. Once the race starts the
   // server reserves it for eight seconds. Never queue old steering inputs.
   Object.assign(room.reconnection, {

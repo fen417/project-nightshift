@@ -114,12 +114,15 @@ export function directions(origin: Address, dest: Address) {
   const route = routeSegments(origin, dest)
   const points: [number, number][] = []
   const turns: { p: Pose; dir: number; street: number }[] = []
-  const put = (q: Pose) => {
+  const put = (q: Pick<Pose, 'x' | 'z'>) => {
     const previous = points.at(-1)
     if (!previous || Math.hypot(previous[0] - q.x, previous[1] - q.z) > 0.08) points.push([q.x, q.z])
   }
   const first = roads[origin.ri].at(origin.s)
   put(first)
+  // Round the guidance through a turn. A point at the intersection
+  // centre makes the path double back on tight right-hand turns.
+  const trim = (leg: Segment) => Math.min(18.5, leg.length * 0.4)
   let previous: Pose | undefined
   for (const [i, leg] of route.entries()) {
     const dir = Math.sign(leg.end - leg.start)
@@ -129,10 +132,19 @@ export function directions(origin: Address, dest: Address) {
     if (corner && previous) {
       const delta = angle(at(0).yaw - previous.yaw)
       if (Math.abs(delta) > 0.43) turns.push({ p: at(0), dir: Math.sign(delta), street: leg.ri })
-      put(at(0))
+      const [x, z] = points.at(-1)!
+      const exit = at(trim(leg))
+      for (let j = 1; j < 4; j++) {
+        const t = j / 4,
+          u = 1 - t
+        put({
+          x: u * u * x + 2 * u * t * previous.x + t * t * exit.x,
+          z: u * u * z + 2 * u * t * previous.z + t * t * exit.z,
+        })
+      }
     }
-    const start = corner ? Math.min(11, leg.length * 0.39) : 0
-    const end = leg.length - (next ? Math.min(11, leg.length * 0.39) : 0)
+    const start = corner ? trim(leg) : 0
+    const end = leg.length - (next ? trim(leg) : 0)
     const steps = Math.ceil((end - start) / 12)
     for (let j = 0; j <= steps; j++) put(at(start + ((end - start) * j) / Math.max(1, steps)))
     previous = at(leg.length)

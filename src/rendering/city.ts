@@ -1,6 +1,7 @@
 import { bridges, tunnelEnd, tunnelStart } from '../../shared/shelter'
 import type { Scene } from '@babylonjs/core/scene'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import { coast, streetDetail } from './waterfront'
 import { sign } from './cityAtlas'
 import { frontageLight } from './blocks'
 import { streetColors as tints } from './frontage'
@@ -36,12 +37,13 @@ export function buildCity(
     for (let i = 3; i < b.col.length; i += 4) b.col[i] += 32
     b.mesh(name, scene, city).freezeWorldMatrix()
   }
-  for (let x = -300; x < 900; x += 16)
-    for (let z = -600; z < 630; z += 16) {
+  for (let x = -816; x < 944; x += 16)
+    for (let z = -688; z < 768; z += 16) {
       const f = (a: number, b: number): Point => [a, terrainPoint(a, b), b]
       terrain.quad(f(x, z), f(x + 16, z), f(x + 16, z + 16), f(x, z + 16), 0x152339)
     }
   backdrop(far)
+  coast(far)
   const wheel = landmarks(far)
   const rotor = wheel.mesh('Orbit · observation wheel', scene, city)
   rotor.position.set(...axis)
@@ -51,6 +53,7 @@ export function buildCity(
   for (const [x1, x2, z1, z2, y] of [
     [97, 221, -438, -196, -4.5],
     [-114, 590, -696, -529, -3.4],
+    [-856, -583, -304, 534, -4.9],
   ]) {
     terrain.quad([x1, y, z1], [x2, y, z1], [x2, y, z2], [x1, y, z2], 0x082031, 15)
   }
@@ -62,7 +65,8 @@ export function buildCity(
     // Red stores half-width in tenths of a metre. Green controls the
     // balance between smooth, cool bitumen and older, warmer patchwork.
     const surface =
-      (Math.round(width * 10) << 16) | ([32, 24, 106, 119, 206, 153, 174, 118, 220, 164][ri] << 8)
+      (Math.round(width * 10) << 16) |
+      ([32, 24, 106, 119, 206, 153, 174, 118, 220, 164, 89, 184, 224, 77][ri] << 8)
     const n = Math.ceil(road.length / 2)
     let floor = new Batch()
     for (let i = 0; i < n; i++) {
@@ -126,6 +130,7 @@ export function buildCity(
           tint = tints[area]
         const atJunction = crossing(p, 4)
         spanStreet(geo, bloom, light, ri, i)
+        streetDetail(geo, light, ri, i)
         for (const side of [-1, 1]) {
           const safe = !atJunction && !facilityAt(ri, i, side, 27)
           if (safe && i % 16 === 0) dressing(geo, ri, i, side, light)
@@ -140,7 +145,16 @@ export function buildCity(
               light.spot(offset(p, side * (width + 8)), 16.5, 20.3, color, 1.09)
               light.spot(offset(p, side * (width + 15)), 8.5, 18.5, 0xb3d5ff, 0.94)
             } else if (kind === 'frontage') {
-              const color = i % 72 === 0 ? 0xe57a45 : area === 1 ? 0xf89835 : 0x467cb8
+              const color =
+                i % 72 === 0
+                  ? 0xed8645
+                  : ri === 11
+                    ? 0xff9735
+                    : area === 1
+                      ? 0xf89835
+                      : ri === 10
+                        ? 0xff9158
+                        : 0xb35089
               light.lamps.add({ ...front, yaw: p.yaw + Math.PI / 2 }, base(front) + 5.14, 9, 0.46, color)
               light.spot(front, 10.2, 19.3, color, 0.63)
               light.spot(offset(p, side * (width + 6.6)), 4, 18.7, 0, 0, 0.98)

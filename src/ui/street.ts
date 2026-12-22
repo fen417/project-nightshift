@@ -2,11 +2,23 @@ import type { Roam } from '../world/roam'
 import { contracts, places, starts, type Place } from '../world/venues'
 import type { Pose } from '../../shared/roads'
 import type { Game } from '../game'
-import { repair } from '../career'
+import { type Career, repair } from '../career'
 import { icon, money } from './icons'
-import { cityPlan, mapPanel } from './cityMap'
+import { drawTerritories, overview } from './territoryMap'
+import { rounds } from './career'
+import { mapPanel } from './cityMap'
 
 export class StreetUI {
+  private view = overview()
+  private claims = new WeakMap<Career['p'], number>()
+  claim(c: Career, area: number) {
+    this.claims.set(c.p, area)
+  }
+  private release?: () => void
+  close() {
+    this.release?.()
+    this.release = undefined
+  }
   chosen?: Place
   exit?: Pose
   constructor(
@@ -16,6 +28,9 @@ export class StreetUI {
     private action: (key: string) => void,
   ) {}
   show(g: Game, at?: Place) {
+    const fresh = !this.release
+    this.close()
+    if (fresh) this.view = overview()
     this.toast('')
     const roam = g.roam!,
       car = g.session!.player
@@ -25,15 +40,19 @@ export class StreetUI {
       roam.destination && roam.delivery
         ? roam.destination
         : (at ?? roam.destination ?? roam.pending ?? starts[roam.career.next]))
-    this.screen(mapPanel(roam, chosen), true)
-    cityPlan(roam, car, chosen, (p) => this.show(g, p))
+    if (chosen.kind === 'race' && roam.available(chosen)) roam.career.p.selected = chosen.id
+    this.screen(mapPanel(roam, chosen, car), true)
+    this.release = drawTerritories(
+      roam,
+      car,
+      chosen,
+      (p) => this.show(g, p),
+      this.view,
+      this.claims.get(roam.career.p),
+    )
+    this.claims.delete(roam.career.p)
     const focus = document.querySelector<HTMLElement>('.street-scroll .chosen')
-    if (focus) {
-      const scroller = focus.parentElement!
-      if (scroller.scrollWidth > scroller.clientWidth)
-        scroller.scrollLeft = focus.offsetLeft - scroller.offsetLeft
-      else scroller.scrollTop = focus.offsetTop - scroller.offsetTop
-    }
+    if (focus && !fresh) focus.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   visit(r: Roam, g: Game) {
     const p = r.pending
@@ -79,12 +98,27 @@ export class StreetUI {
       return true
     }
     if (page === 'drive' && code === 'use') {
+      r.update(g.session!.player, g.session!.time, true)
       this.visit(r, g)
       return true
     }
     if (!['map', 'stop'].includes(page)) return false
-    if (code === 'spot' && places[+arg] && !r.delivery) {
-      this.show(g, places[+arg])
+    if (code === 'sector' && page === 'map' && !r.delivery) {
+      const group = rounds(+arg)
+      const id = group.find((i) => r.career.open(i) && !r.career.p.wins.includes(i)) ?? group[0]
+      if (id !== undefined) {
+        this.view = overview()
+        this.show(g, starts[id])
+      }
+      return true
+    }
+    if ((code === 'spot' || code === 'event') && places[+arg] && !r.delivery) {
+      const p = places[+arg]
+      if (this.view.zoom > 1) {
+        this.view.x = p.point.x
+        this.view.z = p.point.z
+      }
+      this.show(g, p)
       return true
     }
     if (page === 'map') {

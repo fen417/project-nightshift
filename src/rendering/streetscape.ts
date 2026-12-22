@@ -1,5 +1,6 @@
 import { facilityAt, facilityModel, facilities, edge } from '../../shared/curbs'
 import { areaOf, offset, ground, random, roads, type Pose } from '../../shared/roads'
+import { coastUse } from './waterfront'
 import { blockUse, feature } from './blocks'
 import { Front, frontage, service } from './frontage'
 import { Batch, pt } from './geometry'
@@ -114,6 +115,8 @@ export function lot(b: Batch, ri: number, i: number, side: number) {
   const a = new Front(b, q)
   const use = blockUse(ri, i, side, area)
   const edgePlot = () => new Front(b, offset(q, 0, -12.31))
+  const coastal = coastUse(edgePlot(), ri, i, side, seed)
+  if (coastal) return coastal
   if (area === 2) {
     // Keep the sight lines from the two hairpins to the relay and dome open.
     if (ri === 3 && ((side < 0 && i >= 576 && i <= 672) || (side > 0 && i >= 480 && i <= 552))) {
@@ -149,9 +152,9 @@ export function lot(b: Batch, ri: number, i: number, side: number) {
     freight(a, seed)
     return 'port'
   }
-  const residential = ri === 5 || ri === 9
+  const residential = ri === 5 || ri === 9 || ri === 13 || ri === 10
   const height =
-    ri === 6
+    ri === 6 || ri === 11
       ? 10 + pick() * 7
       : residential
         ? 13 + pick() * 19
@@ -187,8 +190,18 @@ export function backdrop(b: Batch) {
       a.box(0, h + 8, 0, 0.68, 0.69, 0.68, 0xff313b, 2)
     }
   }
+  for (let j = 0; j < 115; j++) {
+    const p = { x: pick() * 774 - 502, z: pick() * 1008 - 407, yaw: pick() * 0.49 }
+    if ((p.x > -237 && p.z < 392) || clearance(p) < 51) continue
+    const a = new Front(b, p)
+    const h = 11 + pick() * (p.z > 380 ? 25 : 46)
+    const w = 17 + pick() * 17
+    a.box(0, h * 0.5 - 2, 0, w, h + 4, w, j % 2 ? 0x573d46 : 0x534342, j % 3 ? 13 : 1)
+    a.box(0, h + 0.7, 0, w * 0.86, 1.6, w * 0.75, dark)
+    if (j % 4 === 1) a.box(0, h - 0.69, 0, w + 0.31, 0.25, w + 0.31, 0xff895b, 2)
+  }
   for (let row = 0; row < 3; row++) {
-    const outer = 980 + row * 104
+    const outer = 1240 + row * 104
     const spot = (i: number, h: number, r: number) => pt({ x: 225, z: 0, yaw: (i * Math.PI) / 64 }, h, 0, r)
     let height = 50
     for (let i = -64; i < 64; i++) {
@@ -215,7 +228,7 @@ const pads = facilities.map((f) => {
 export function terrainPoint(x: number, z: number) {
   const rim = Math.min(x - 100, 218 - x, -199 - z, z + 435)
   const basin = Math.min(-z - 534, 580 - x, x + 98)
-  const cut = Math.max(0, Math.min(1, Math.max(rim, basin) / 25))
+  const cut = Math.max(0, Math.min(1, Math.max(rim, basin, Math.min(-589 - x, z + 293, 516 - z)) / 25))
   let base = ground(x, z) - 0.66 - 14 * cut
   for (const pad of pads)
     if ((x - pad.x) ** 2 + (z - pad.z) ** 2 < 30 ** 2) base = Math.min(base, pad.y - 0.5)

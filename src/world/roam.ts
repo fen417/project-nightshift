@@ -1,9 +1,14 @@
 import { GPS, closest } from '../../shared/roadGraph'
-import { distance } from '../../shared/roads'
+import { distance, roads, type Pose } from '../../shared/roads'
 import type { Car } from '../../shared/physics'
 import { type Career, repair } from '../career'
 import { places, contracts, depots, stamp, type Place } from './venues'
 
+export function addressFor(p: Pose, road = -1) {
+  const { ri, s } = closest(p, road)
+  const dir = Math.cos(roads[ri].at(s).yaw - p.yaw) < 0 ? -1 : 1
+  return { ri, s, dir }
+}
 interface Delivery {
   id: number
   cargo: number
@@ -24,6 +29,9 @@ export class Roam {
     private toast: (message: string) => void,
     private save: () => void,
   ) {}
+  remember(p: Pose) {
+    this.career.p.street = addressFor(p, this.road)
+  }
   available(p: Place) {
     if (p.kind === 'race') return this.career.open(p.id)
     return true
@@ -33,6 +41,7 @@ export class Roam {
     return this.career.p.jobs.includes(stamp(id)) ? Math.floor(amount * 0.25) : amount
   }
   set(p?: Place) {
+    if (p?.kind === 'race' && this.available(p)) this.career.p.selected = p.id
     this.destination = p
     this.gps.target(p)
     this.sample = -1
@@ -86,7 +95,7 @@ export class Roam {
       this.toast('Груз принят · Дальше ' + this.destination!.label)
     }
   }
-  update(c: Car, time: number) {
+  update(c: Car, time: number, interacting = false) {
     this.now = time
     if (this.delivery) {
       if (time > this.delivery.deadline) this.cancel('Время доставки истекло')
@@ -95,7 +104,9 @@ export class Roam {
     }
     this.gps.update(c, time)
     this.stopped = Math.hypot(c.speed, c.lateral) <= 12 / 3.6
-    if (time < this.sample) return
+    // Button presses must use the current position, including directly
+    // after a reset or on the boundary of two nearby starts.
+    if (!interacting && time < this.sample) return
     this.sample = time + 0.1
     this.road = closest(c, this.road).ri
     const near = (p: Place) => distance(p.point, c)
@@ -104,7 +115,7 @@ export class Roam {
       this.set()
       this.toast('Вы на месте')
     }
-    if (this.delivery || this.destination) {
+    if (this.delivery || (this.destination && near(this.destination) < 15)) {
       this.pending =
         this.destination && this.destination.kind !== 'pin' && near(this.destination) < 15
           ? this.destination

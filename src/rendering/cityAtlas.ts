@@ -25,7 +25,7 @@ const labels = [
   'СМЕНА',
   'РОТОР',
   'ФИНИШ',
-  ...facilities.map((f) => f.name.toUpperCase()),
+  ...facilities.slice(0, 10).map((f) => f.name.toUpperCase()),
   'СИТИ',
   'СЕВЕРНАЯ ЛИНИЯ',
   'СОСНОВЫЙ КРЯЖ',
@@ -56,10 +56,18 @@ const hues = [
   '#e5ffff',
 ]
 const district = ['#60eefa', '#ffbc68', '#d9acff', '#3beace']
-export const fascia = (id: number) => 16 + id
+export const fascia = (id: number) => (id < 10 ? 16 + id : Print.Marina + id - 10)
+export const atlasTile = (id: number) => (id >= Print.Astra ? shortTiles[id - Print.Astra] : id)
+const serviceAt = (id: number) =>
+  id >= Print.Marina && id <= Print.Smelter
+    ? facilities[10 + id - Print.Marina]
+    : id >= 16 && id < 26
+      ? facilities[id - 16]
+      : undefined
 function palette(id: number) {
   if (id < 16) return hues[id]
-  if (id < 26) return facilities[id - 16].shop ? '#92bdff' : '#ffae57'
+  const f = serviceAt(id)
+  if (f) return f.shop ? '#92bdff' : '#ffae57'
   if (id < 30) return district[id - 26]
   return ['#8dffbc', '#daabff', '#ffc093', '#8cbbe2', '#59d2ce', '#d19b54'][id - 30]
 }
@@ -67,7 +75,7 @@ function palette(id: number) {
 type Paint = CanvasRenderingContext2D
 function wordmark(g: Paint, id: number) {
   const c = palette(id)
-  const f = facilities[id - 16]
+  const f = serviceAt(id)
   const street = id >= 26 && id < 30
   const light = id === 15 || id === 4 || id === 13 || id === 32
   const ink = light ? '#091c2e' : c,
@@ -151,7 +159,7 @@ function wordmark(g: Paint, id: number) {
     g.fillText(sub, 56, 97, 91)
     g.fillStyle = '#faeee3'
     g.font = '600 73px Oswald, Arial'
-    g.fillText(labels[id], 308, 54, 372)
+    g.fillText(f ? f.name.toUpperCase() : labels[id], 308, 54, 372)
     g.fillStyle = c
     g.fillRect(124, 103, 373, 5)
     return
@@ -200,7 +208,11 @@ export function cityAtlas(scene: Scene) {
       wordmark(g, i)
       g.restore()
       g.translate(256, 0)
-      paintPrint(g, Print.Astra + split)
+      const print = Print.Astra + split
+      if (serviceAt(print)) {
+        g.scale(0.5, 1)
+        wordmark(g, print)
+      } else paintPrint(g, print)
     } else if (i < 36) wordmark(g, i)
     else if (i < 52) drawWindow(g, i - 36)
     else drawCanopy(g, i - 52)
@@ -223,7 +235,7 @@ export function sign(
   const a = w * 0.5,
     l = h * 0.5
   const extra = id >= Print.Astra
-  const tile = extra ? shortTiles[id - Print.Astra] : id
+  const tile = atlasTile(id)
   const width = extra || shortTiles.includes(tile) ? 0.125 : 0.25
   const rows = tile >= 52 ? 3 : 1
   const bleed = 3 / 2048

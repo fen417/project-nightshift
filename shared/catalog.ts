@@ -231,7 +231,16 @@ export const parts = {
 }
 export type Upgrade = keyof typeof parts
 export type Wear = [number, number, number, number]
+export const plateText = (value: unknown) =>
+  typeof value === 'string'
+    ? value
+        .toUpperCase()
+        .replace(/[^0-9A-ZА-ЯЁ]/gu, '')
+        .slice(0, 8)
+    : ''
+
 export interface Build {
+  plate: string
   id: number
   service?: 'taxi' | 'maintenance'
   paint: string
@@ -259,6 +268,7 @@ export interface Build {
 export function stock(id = 0): Build {
   return {
     id,
+    plate: '',
     paint: models[id].paint,
     accent: '#162139',
     finish: 0,

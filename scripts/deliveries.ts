@@ -52,8 +52,13 @@ for (const [id, job] of jobs.entries()) {
       })
     }
     const input = autopilot(c, run!, id === 5 ? 1 : 3, id === 5 ? 0.65 : id === 3 ? 0.62 : 0.7)
-    const q = route.at(plan.progress + 9)
+    // Deliver in the right-hand lane. The racing line can lead straight
+    // into the queue of oncoming cars at the far end of a tight turn.
+    const v = Math.abs(c.speed)
+    const lane = 3.36 * clamp((plan.remaining - 8) / 18)
+    const q = route.at(plan.progress + clamp(4.25 + v * 0.47, 6, 19), lane)
     const delta = angle(Math.atan2(q.x - c.x, q.z - c.z) - c.yaw)
+    input.steer = clamp((delta - (c.lateral / Math.max(v, 8)) * 0.25) * (1.47 + v * v * 0.00105), -1, 1)
     if (Math.abs(delta) > 1.32) {
       input.gas = c.speed > 4 ? 0 : 0.58
       input.brake = c.speed > 5 ? 1 : 0

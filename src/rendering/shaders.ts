@@ -27,6 +27,13 @@ void main(){
  vec3 p=position;
  C=color;U=uv;
 #ifndef VEHICLE
+ // Distant sea turbines use the two free UV components for the hub.
+ if(color.a>55.5 && color.a<56.5){
+   float theta=time*.48+uv.x;
+   mat2 rotation=mat2(cos(theta),sin(theta),-sin(theta),cos(theta));
+   p.yz=uv+rotation*(p.yz-uv);
+   C.a=32.;
+ }
  // Rotate each cabin about its suspension point to keep the floor horizontal.
  if(color.a>17.5 && color.a<21.5){
    float theta=time*.071;
@@ -74,6 +81,7 @@ varying vec4 C,clip;
 varying vec2 U;
 uniform vec3 eye;
 uniform vec4 climate,driver;
+uniform vec3 airGlow,fillLight;
 uniform float time;
 float sat(float a){return clamp(a,0.,1.);}
 float sq(float a){return a*a;}
@@ -87,7 +95,7 @@ float noise(vec2 p){
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);
 }
 vec3 mist(vec3 base,float d){
- vec3 haze=mix(vec3(.061,.117,.204),vec3(.19,.28,.36),climate.z);
+ vec3 haze=mix(airGlow,airGlow*.83+fillLight*.26,climate.z);
  return mix(base,haze,1.-exp(-max(0.,d-16.)*(.0033+climate.z*.012)));
 }
 vec2 local(vec4 pose,vec3 p){
@@ -120,7 +128,7 @@ void main(){
  float disc=1.-smoothstep(.0227,.0247,moon);
  float aureole=.29*exp(-moon*10.)+.37*exp(-moon*37.);
  float glow=pow(max(0.,dot(d,normalize(vec3(-.71,.091,.53)))),5.);
- vec3 horizon=mix(vec3(.089,.172,.306),vec3(.39,.183,.236),glow);
+ vec3 horizon=airGlow*1.35+vec3(.19,.065,.024)*glow;
  vec3 c=mix(vec3(.008,.017,.061),horizon,rim);
  // Use one continuous projection across the zenith. Each star has a
  // footprint, with no bright streaks at the sides of the screen.
@@ -136,14 +144,14 @@ void main(){
  float depth=smoothstep(.417,.795,vapor+climate.w*.38);
  float thin=sq(1.-abs(depth*2.-1.));
  float halo=exp(-moon*5.9)*(1.-climate.w*.86);
- vec3 overcast=mix(vec3(.037,.061,.117),vec3(.089,.123,.19),rim);
+ vec3 overcast=mix(vec3(.015,.023,.048)+airGlow*.28,airGlow*1.09,rim);
  overcast+=vec3(.079,.041,.012)*rim*glow;
  overcast+=vec3(.44,.66,.96)*(halo*(.47+.32*thin)+thin*.038);
- overcast+=vec3(.073,.096,.127)*(1.-vapor)*climate.w;
+ overcast+=fillLight*.166*(1.-vapor)*climate.w;
  c=mix(c,overcast,depth);
  float veil=noise(s*1.74-time*.0027);
  c=mix(c,horizon*.81,rim*.62*smoothstep(.3,.91,veil));
- gl_FragColor=vec4(mix(c,vec3(.19,.28,.36),climate.z*(.28+.72*rim)),1.);
+ gl_FragColor=vec4(mix(c,airGlow*.83+fillLight*.26,climate.z*(.28+.72*rim)),1.);
 }
 `
 export const city = lib + lightLibrary + streetLight
@@ -223,7 +231,7 @@ void main(){
  dark*=1.-C.b*(drain*.79+openRoad*(.21*lid+.26*rim));
  float variation=.52+grit+course-rubber*.062;
  vec3 c=mix(vec3(.048,.068,.094),vec3(.078,.078,.093),grade)*(.93+grit-.081*rubber+course);
- c*=(1.-wet*.32)*dark;
+ c*=(1.-wet*.32)*dark*(vec3(.46,.51,.54)+fillLight*vec3(1.,.89,.7));
  float line=stripe(x-edge*.5,.078,footprint.x);
  float dashed=repeatStroke(s-1.9,9.,1.9,footprint.y);
  float white=max(multi*line*dashed,stripe(x-edge,.112,footprint.x));
@@ -268,7 +276,7 @@ void main(){
  mir+=texture2D(reflection,clamp(uv-2.27*blur,.002,.998)).rgb*.1;
  mir*=mirrors;
  c+=mir*(mir*film+mix(.003,.119,wet))*(1.-.24*repair-.38*drain);
- c+=vec3(.19,.29,.39)*head(local(driver,P))*(.962+grit+.071*rubber)*mix(1.,dark,.52);
+ c+=vec3(.302,.317,.328)*head(local(driver,P))*(.962+grit+.071*rubber)*mix(1.,dark,.52);
  c*=1.-.39*gutter;
  float shade=0.;
  for(int i=0;i<8;i++){
@@ -298,6 +306,11 @@ uniform vec4 detailBlend;
 uniform float sideView;
 uniform sampler2D backView;
 uniform sampler2D livery;
+uniform float plateSlot;
+vec3 registration(vec2 uv){
+  vec2 origin=vec2(.5*mod(plateSlot,2.),.5-.125*floor(plateSlot*.5));
+  return texture2D(livery,origin+.5*clamp(uv,vec2(.003,.753),vec2(.997,.997))).rgb;
+}
 varying vec3 localPoint,sheetNormal;
 uniform vec4 signals;
 uniform vec4 damage;
@@ -316,10 +329,10 @@ void main(){
  float height=sat(r.y+.35);
  float a=atan(r.z,r.x)*9.;
  float w=sin(a+P.x*.13)*cos(a*.61+P.z*.13);
- vec3 env=mix(vec3(.032,.045,.082),vec3(.38,.59,.85),height);
- env+=vec3(.53,.81,.98)*exp(-abs(r.y-.26+w*.12)*26.)*smoothstep(-.42,.43,w);
+ vec3 env=mix(airGlow*.39,vec3(.092,.117,.149)+fillLight*.839,height);
+ env+=(.32+fillLight)*exp(-abs(r.y-.26+w*.12)*26.)*smoothstep(-.42,.43,w);
  env+=vec3(.98,.44,.12)*exp(-abs(w-.7)*14.)*height;
- env+=vec3(.23,.69,.97)*exp(-abs(r.y-.57)*18.);
+ env+=fillLight*1.21*exp(-abs(r.y-.57)*18.);
  float lacquer=finish<.5?.34:finish<1.5?1.9:.06;
  float wet=indoor>1.5?.86:indoor>.5?0.:climate.x;
  float bead=0.;
@@ -451,7 +464,7 @@ void main(){
     c=c*(.465+.55*nl+.077*cloth*visible)*pattern+vec3(.071,.083,.099)*fres+min(env,vec3(.62))*.026;
  }
  else if(C.a>26.5)c=sideView>.5?texture2D(backView,U).rgb*vec3(.8,.91,.97)+vec3(.027,.04,.062):c*.17+env*.59;
- else if(C.a>25.5)c=texture2D(livery,U).rgb*(.72+.21*nl);
+ else if(C.a>25.5)c=registration(U)*(.72+.21*nl);
  else if(C.a>23.5){
     // Moulded lens flutes over the silvered bowl and tinted reflector grid.
     vec2 grid=localPoint.xy*vec2(97.,157.);
@@ -473,7 +486,7 @@ void main(){
     if(mark.a<.47)discard;
     c=mark.rgb*(.61+.21*nl)+env*.088;
  }else if(C.a>20.5){
-    c=texture2D(livery,U).rgb*(.69+.18*nl);
+    c=registration(U)*(.69+.18*nl);
  }else if(C.a>18.5){
     float radial=length(localPoint.yz);
     float a=atan(localPoint.z,localPoint.y);

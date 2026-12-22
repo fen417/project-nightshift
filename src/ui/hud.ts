@@ -1,34 +1,50 @@
-import { districts } from '../../shared/race'
+import { districts, type Run } from '../../shared/race'
 import type { Roam } from '../world/roam'
-import { places, tint } from '../world/venues'
-import { metres } from './cityMap'
-import { ring, roads, clamp, angle, areaOf, roadNames, distance } from '../../shared/roads'
+import { places, starts, tint } from '../world/venues'
+import { metres, pointColor } from './cityMap'
+import { ownerColor } from './career'
+import { boundaries, districtFor } from '../../shared/territories'
+import { ring, roads, clamp, angle, roadNames, distance, type Pose } from '../../shared/roads'
 import { keyText } from '../input'
 import { settings } from '../settings'
+import type { Car } from '../../shared/physics'
 import type { Session } from '../../shared/session'
 import { clock, icon, pad } from './icons'
 import type { View } from '../rendering/view'
 const routes = new WeakMap<typeof ring, Path2D>()
-export function drawMap(
-  g: CanvasRenderingContext2D,
-  session?: Session,
-  start = 0,
-  len = 0,
-  path = ring,
-  roam?: Roam,
-) {
+let districtsOnRadar: Path2D[] | undefined
+export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: Roam, cars?: Car[]) {
+  const gps = roam?.gps.guide
+  const start = gps?.progress ?? (run?.event.start ?? 0) + (run?.progress ?? 0)
+  const len = gps?.remaining ?? (run?.event.length ?? 0) - (run?.progress ?? 0)
+  const path = gps?.path ?? run?.route ?? ring
   const size = g.canvas.width,
-    s = session?.player,
-    scale = s ? size / 275 : size / (len > 0 ? 820 : 1150),
+    scale = size / (cars ? 275 : 385),
     center = size / 2
   g.clearRect(0, 0, size, size)
   g.save()
-  g.translate(center, s ? size * 0.65 : center)
+  g.translate(center, size * 0.65)
   g.scale(scale, -scale)
-  if (s) g.rotate(s.yaw)
-  g.translate(-(s?.x ?? (len > 0 ? 266 : 296)), -(s?.z ?? 20))
+  g.rotate(s.yaw)
+  g.translate(-s.x, -s.z)
   g.lineJoin = 'round'
   g.lineCap = 'round'
+  if (roam) {
+    districtsOnRadar ??= boundaries.map((poly) => {
+      const path = new Path2D()
+      for (const [x, z] of poly) path.lineTo(x, z)
+      path.closePath()
+      return path
+    })
+    for (const [i, poly] of districtsOnRadar.entries()) {
+      const ink = ownerColor(roam.career, i)
+      g.fillStyle = ink + '39'
+      g.fill(poly)
+      g.lineWidth = 1.46
+      g.strokeStyle = ink + 'bd'
+      g.stroke(poly)
+    }
+  }
   for (const road of roads) {
     let line = routes.get(road)
     if (!line) {
@@ -37,43 +53,56 @@ export function drawMap(
       routes.set(road, strip)
       line = strip
     }
-    g.lineWidth = s ? road.halfWidth * 1.46 : 19
+    g.lineWidth = road.halfWidth * 1.46
     g.strokeStyle = '#415770'
     g.stroke(line)
-    g.lineWidth = s ? road.halfWidth : 13
+    g.lineWidth = road.halfWidth
     g.strokeStyle = '#152433'
     g.stroke(line)
   }
   if (len > 0) {
     g.beginPath()
-    for (let a = 0; a <= len; a += 4) {
-      const p = path.at(start + a)
+    const reach = Math.min(len, 355)
+    for (let a = 0; a <= reach + 4; a += 4) {
+      const p = path.at(start + Math.min(a, reach))
       g.lineTo(p.x, p.z)
     }
     g.strokeStyle = '#43f9e7'
-    g.lineWidth = s ? 5 : 8
+    g.lineWidth = cars ? 5 : 7
     g.stroke()
-    for (const a of [start, start + len]) {
-      const p = path.at(a)
+    if (reach === len) {
+      const p = path.at(start + len)
       g.beginPath()
-      g.arc(p.x, p.z, s ? 7 : 14, 0, 7)
-      g.fillStyle = a === start ? 'white' : '#ff5249'
+      g.arc(p.x, p.z, cars ? 7 : 10, 0, 7)
+      g.fillStyle = '#ff5249'
       g.fill()
     }
   }
-  if (roam && s)
+  if (roam)
     for (const p of places) {
-      if ((p.kind === 'job' && roam.destination !== p) || distance(s, p.point) > 192 || !roam.available(p))
+      if (
+        (p.kind === 'job' && roam.destination !== p) ||
+        distance(s, p.point) > size / scale ||
+        !roam.available(p)
+      )
         continue
       g.beginPath()
-      g.arc(p.point.x, p.point.z, p === roam.destination ? 9 : 5, 0, Math.PI * 2)
-      g.fillStyle = tint[p.kind]
+      if (p.kind === 'race') {
+        const { x, z } = p.point
+        const a = p === roam.destination ? 10 : 6.7
+        g.moveTo(x - a, z)
+        g.lineTo(x, z + a)
+        g.lineTo(x + a, z)
+        g.lineTo(x, z - a)
+        g.closePath()
+      } else g.arc(p.point.x, p.point.z, p === roam.destination ? 9 : 5, 0, Math.PI * 2)
+      g.fillStyle = pointColor(roam, p)
       g.fill()
       g.strokeStyle = '#061124'
       g.lineWidth = 1.6
       g.stroke()
     }
-  session?.cars.slice(1).forEach((p) => {
+  cars?.slice(1).forEach((p) => {
     if (!p.body.isEnabled()) return
     g.beginPath()
     g.arc(p.x, p.z, 5, 0, 7)
@@ -81,42 +110,44 @@ export function drawMap(
     g.fill()
   })
   g.restore()
-  if (s) {
-    g.translate(center, size * 0.65)
-    g.beginPath()
-    g.moveTo(0, -18)
-    g.lineTo(-13, 14)
-    g.lineTo(0, 8)
-    g.lineTo(13, 14)
-    g.closePath()
-    g.fillStyle = 'white'
-    g.strokeStyle = '#14253b'
-    g.lineWidth = 4
-    g.stroke()
-    g.fill()
-    g.resetTransform()
-  }
+  g.save()
+  g.translate(center, size * 0.65)
+  g.beginPath()
+  g.moveTo(0, -18)
+  g.lineTo(-13, 14)
+  g.lineTo(0, 8)
+  g.lineTo(13, 14)
+  g.closePath()
+  g.fillStyle = 'white'
+  g.strokeStyle = '#14253b'
+  g.lineWidth = 4
+  g.stroke()
+  g.fill()
+  g.restore()
 }
 export class HUD {
   el = (id: string) => document.getElementById(id)!
   map
   prev = 0
+  private district = ''
+  private instructions = ''
   constructor(
     root: HTMLElement,
     session: Session,
     private reference?: number[],
     private roam?: Roam,
+    online = false,
   ) {
     root.innerHTML = `<div class="hud">
  <aside id="position"></aside><div id="split"></div>
  <section id="nav"></section>
  <aside id="time"></aside>
  ${roam ? `<div id="route-beacon" hidden></div><button class="street-link" data-act="map">${icon('map')} Карта　${keyText('map')}</button><button class="street-prompt" data-act="use" hidden></button>` : ''}
- <button class="pause" data-act="pause" aria-label="Пауза">${icon('pause')}</button>
+ <button class="pause" data-act="pause" aria-label="${online ? 'Выйти из заезда' : 'Пауза'}">${icon('pause')}</button>
  <div class="radar"><canvas width="360" height="360" id="mini"></canvas></div>
  <div class="dial"><div id="assist"></div><div id="rpm"></div><b id="gear"></b><strong id="speed"></strong> КМ/Ч<div id="wear"></div></div>
  <section id="signal"></section><div id="advice"></div>
- <div id="keys"><kbd>${keyText('gas')}</kbd> Газ　<kbd>${keyText('brake')}</kbd> Тормоз　<kbd>${keyText('hand')}</kbd> Ручник　<kbd>${keyText('camera')}</kbd> Камера　<kbd>${keyText('reset')}</kbd> На трассу</div>
+ <div id="keys"><kbd>${keyText('gas')}</kbd> Газ　<kbd>${keyText('brake')}</kbd> Тормоз　<kbd>${keyText('hand')}</kbd> Ручник　<kbd>${keyText('camera')}</kbd> Камера　<kbd>${keyText('reset')}</kbd> На трассу${online ? '' : `　<kbd>${keyText('photo')}</kbd> Фото`}</div>
  <div class="touch">${['left', 'right', 'camera', 'reset', 'hand', 'brake', 'gas'].map((k, i) => `<button data-key="${k}">${['◀', '▶', 'C', 'R', '▥', '−', '+'][i]}</button>`).join('')}</div>
  <small id="stats"></small></div>`
     this.map = (this.el('mini') as HTMLCanvasElement).getContext('2d')!
@@ -124,23 +155,50 @@ export class HUD {
   }
   locate(s: Session, v: View) {
     const b = this.el('route-beacon')
-    const dest = this.roam?.destination
-    const d = dest ? distance(s.player, dest.point) : Infinity
-    const screen = dest && !this.roam?.pending && d < 116 ? v.project(dest.point, 2.25) : undefined
+    const r = this.roam!
+    let dest = r.destination
+    let d = dest ? distance(s.player, dest.point) : Infinity
+    if (!dest && !r.pending) {
+      for (const place of starts) {
+        const delta = distance(s.player, place.point)
+        if (delta < Math.min(d, 96) && r.available(place) && v.project(place.point, 3.31)) {
+          dest = place
+          d = delta
+        }
+      }
+    }
+    const screen =
+      dest && dest !== r.pending && d < 116
+        ? v.project(dest.point, dest.kind === 'race' ? 3.31 : 2.25)
+        : undefined
     b.hidden = !screen
     if (!screen || !dest) return
     b.style.left = screen.x + '%'
     b.style.top = screen.y + '%'
-    b.style.color = tint[this.roam?.delivery ? 'job' : dest.kind]
-    const info = metres(d)
+    b.style.color = r.delivery ? tint.job : pointColor(r, dest)
+    const info = dest.kind === 'race' ? dest.label + ' · ' + metres(d) : metres(d)
     if (b.textContent !== info) b.textContent = info
   }
   private street(s: Session, r: Roam) {
     const car = s.player,
       ri = r.road,
       active = r.delivery
-    const where = districts[areaOf(ri, ri ? 0 : ring.nearest(car).s)].name
-    this.el('position').innerHTML = `${where.toUpperCase()}<b class="district">${roadNames[ri]}</b>`
+    const area = districtFor(car),
+      where = districts[area].name
+    const captured = r.career.controls(area)
+    const open = r.career.areaOpen(area)
+    const status = captured
+      ? 'Захвачен'
+      : open
+        ? 'Победы ' + r.career.victories(area) + ' / 2'
+        : districts[area].rival
+    const district = where + status + ri
+    if (this.district !== district) {
+      this.district = district
+      const info = this.el('position')
+      info.style.borderColor = ownerColor(r.career, area)
+      info.innerHTML = `<span style="color:${ownerColor(r.career, area)}">${where} · ${status}</span><b class="district">${roadNames[ri]}</b>`
+    }
     if (active) this.el('time').innerHTML = `ДОСТАВКА<b>${clock(active.deadline - r.now)}</b>`
     const route = r.gps.guide
     let way = ''
@@ -159,7 +217,10 @@ export class HUD {
               : `<i style="transform:rotate(${bearing}rad)">↑</i> ${metres(route.remaining)}`
       way = `<div class="way">${r.destination.label}</div><b class="turn">${hint}</b>`
     }
-    if (this.el('nav').innerHTML !== way) this.el('nav').innerHTML = way
+    if (this.instructions !== way) {
+      this.instructions = way
+      this.el('nav').innerHTML = way
+    }
     const btn = document.querySelector<HTMLButtonElement>('.street-prompt')!
     btn.hidden = !r.pending
     if (r.pending) {
@@ -178,15 +239,17 @@ export class HUD {
     const e = r?.event,
       competing = session.runs.length > 1
     const count = Math.ceil(session.countdown)
-    this.el('position').innerHTML = r
-      ? competing
-        ? `МЕСТО <b>${pad(r.position)}<small> / ${pad(session.runs.length - session.eliminated)}</small></b>`
-        : `ЗАЕЗД <b>${Math.max(0, Math.floor((r.progress / r.event.length) * 100))}%</b>`
-      : 'ЛИОРА<b>ГОРОД</b>'
-    this.el('time').innerHTML =
-      r?.event.kind === 'checkpoint' || e?.kind === 'time'
-        ? `ОСТАЛОСЬ<b>${clock(Math.max(0, r!.limit - now))}</b>`
-        : `ВРЕМЯ<b>${clock(now)}</b>`
+    if (!this.roam)
+      this.el('position').innerHTML = r
+        ? competing
+          ? `МЕСТО <b>${pad(r.position)}<small> / ${pad(session.runs.length - session.eliminated)}</small></b>`
+          : `ЗАЕЗД <b>${Math.max(0, Math.floor((r.progress / r.event.length) * 100))}%</b>`
+        : 'ЛИОРА<b>ГОРОД</b>'
+    if (!this.roam?.delivery)
+      this.el('time').innerHTML =
+        r?.event.kind === 'checkpoint' || e?.kind === 'time'
+          ? `ОСТАЛОСЬ<b>${clock(Math.max(0, r!.limit - now))}</b>`
+          : `ВРЕМЯ<b>${clock(now)}</b>`
     let note = count ? String(count) : r && now < 0.9 ? 'СТАРТ' : ''
     if (this.roam) this.street(session, this.roam)
     if (r && e) {
@@ -289,15 +352,7 @@ export class HUD {
         v.engine._drawCalls.current +
         ' DC'
     if (now - this.prev > 0.045 || !now) {
-      const gps = this.roam?.gps.guide
-      drawMap(
-        this.map,
-        session,
-        gps?.progress ?? (e?.start ?? 0) + (r?.last ?? 0),
-        gps?.remaining ?? (e?.length ?? 0) - (r?.last ?? 0),
-        gps?.path ?? r?.route,
-        this.roam,
-      )
+      drawMap(this.map, session.player, r, this.roam, session.cars)
       this.prev = now
     }
   }

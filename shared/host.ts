@@ -1,6 +1,6 @@
 import { Session } from './session'
 import { step, idle } from './physics'
-import { models } from './catalog'
+import { models, plateText } from './catalog'
 import { venues, type Command, type Snapshot, type Lobby, type Result } from './network'
 
 export type Notice =
@@ -42,7 +42,7 @@ export class RaceHost {
   ) {
     this.lobby = { event: venues.includes(event) ? event : venues[0], racers: [] }
   }
-  join(id: string, model: number) {
+  join(id: string, model: number, plate?: unknown) {
     if (
       this.ended ||
       this.game ||
@@ -50,7 +50,13 @@ export class RaceHost {
       this.lobby.racers.some((d) => d.id === id)
     )
       return false
-    this.lobby.racers.push({ id, model: Number.isInteger(model) && models[model] ? model : 0, ready: false })
+    const value = plateText(plate)
+    this.lobby.racers.push({
+      id,
+      ...(value ? { plate: value } : {}),
+      model: Number.isInteger(model) && models[model] ? model : 0,
+      ready: false,
+    })
     this.emit({ type: 'grid', body: this.lobby })
     return true
   }

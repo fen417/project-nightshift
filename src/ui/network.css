@@ -1,0 +1,99 @@
+.discovery {
+  margin: 0 0 1.1rem;
+  background: #091824dd;
+  border: 1px solid #7eabc53b;
+  border-radius: 9px;
+  padding: 1rem 1.3rem;
+}
+.discovery header,
+.public-room {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.9rem;
+}
+.discovery header {
+  position: static;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  inset: auto;
+}
+.discovery .ghost,
+.public-room button {
+  padding: 0.65rem 1.1rem;
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+.discovery h3,
+.discovery p {
+  margin: 0;
+}
+.discovery p,
+.publication {
+  font-size: 0.84rem;
+  color: #b6c9da;
+}
+.discovery h3,
+.public-room span {
+  color: var(--a);
+}
+.publication {
+  margin-top: 0.36rem;
+}
+#room-list {
+  max-height: min(17rem, 34vh);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.public-room {
+  padding: 0.81rem 0 0.33rem;
+  border-top: 1px solid var(--line);
+  margin-top: 0.61rem;
+  color: #eff7ff;
+}
+.public-room strong,
+.public-room small {
+  display: block;
+}
+.public-room div {
+  flex: 1;
+  min-width: 0;
+}
+.public-room small {
+  font-size: 0.78rem;
+  color: #b7cadd;
+  margin-top: 0.15rem;
+}
+.public-room span {
+  min-width: 5rem;
+  font-size: 0.97rem;
+}
+.public-room button {
+  min-width: 7rem;
+}
+@media (max-width: 680px) {
+  .discovery {
+    padding: 12px;
+  }
+  .discovery header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .public-room {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .public-room button {
+    grid-column: 1/-1;
+  }
+  .public-room span {
+    text-align: right;
+  }
+  .discovery p {
+    line-height: 1.4;
+    font-size: 0.8rem;
+  }
+}

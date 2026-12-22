@@ -1,7 +1,7 @@
 import { Car, idle, step, worldForCity, type Assist, type Input } from './physics'
 import { ring, locate, type Pose } from './roads'
 import { styles } from './challenges'
-import { stock, type Build } from './catalog'
+import { stock, plateText, type Build } from './catalog'
 import { Run, events, districts, autopilot, standings, type Event } from './race'
 import { colors, type Driver } from './network'
 import { Traffic } from './traffic'
@@ -68,9 +68,11 @@ export class Session {
       const p = (event.route ?? ring).at(event.start - 6 * Math.floor(i / 2), i % 2 ? 2.63 : -2.63)
       const b = stock(d.model)
       b.paint = colors[i]
+      b.plate = plateText(d.plate)
       if (!i) {
         s.player.reset(p)
         s.player.build.paint = b.paint
+        s.player.build.plate = b.plate
       } else s.cars.push(new Car(s.world, b, p))
       const r = new Run(event)
       r.position = i + 1

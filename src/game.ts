@@ -1,3 +1,4 @@
+import { PhotoMode } from './photo'
 import { Tape } from './replay/tape'
 import { Replay } from './replay/replay'
 import type { Link } from './client'
@@ -26,6 +27,35 @@ export class Game {
   acc = 0
   private tape?: Tape
   film?: Replay
+  photo?: PhotoMode
+  private beforePhoto: Game['state'] = 'stopped'
+  openPhoto() {
+    if (this.photo || !this.session || this.link || this.state === 'stopped') return false
+    const world = this.film ? this.film.forPhoto() : this.session
+    if (!world) {
+      this.toast('Сначала остановите запись повтора')
+      return false
+    }
+    this.beforePhoto = this.state
+    this.toast('')
+    this.suspend()
+    this.photo = new PhotoMode(this.ui, this.view, world, this.beforePhoto === 'garage', this.toast)
+    this.previous = performance.now()
+    return true
+  }
+  closePhoto() {
+    if (!this.photo || !this.session) return
+    this.photo.close()
+    this.photo = undefined
+    this.state = this.beforePhoto
+    this.controls.clear()
+    this.previous = performance.now()
+    if (this.state === 'driving' && !this.muted) this.sound()
+    if (this.state === 'pause' && !this.film) {
+      const s = this.session
+      this.view.render(0, s.cars, s.weather, s.run, false, s.time, this.roam?.gps.guide, undefined, this.roam)
+    }
+  }
   get replayable() {
     return (
       !!this.tape &&
@@ -135,7 +165,7 @@ export class Game {
     this.view.use(s.cars, garage)
     await this.view.prepare(s.cars, s.weather, s.run, garage)
     if (event && !garage) this.tape = new Tape(s)
-    this.previousModel = JSON.stringify(build)
+    this.previousModel = JSON.stringify({ ...build, plate: '' })
     if (garage) {
       this.state = 'garage'
       return
@@ -151,8 +181,11 @@ export class Game {
     if (this.state !== 'garage' || !this.session) return
     this.session.player.build = b
     this.session.player.spec = tune(b)
-    const key = JSON.stringify(b)
-    if (key === this.previousModel) return
+    const key = JSON.stringify({ ...b, plate: '' })
+    if (key === this.previousModel) {
+      this.view.registration(this.session.cars)
+      return
+    }
     this.previousModel = key
     this.view.use(this.session.cars, true)
   }
@@ -172,7 +205,7 @@ export class Game {
     this.view.quality()
     this.view.resize()
     this.view.use(s.cars)
-    this.hud = new HUD(this.ui, s)
+    this.hud = new HUD(this.ui, s, undefined, undefined, true)
     this.state = 'driving'
     this.previous = performance.now()
     if (!this.muted) {
@@ -181,6 +214,8 @@ export class Game {
     }
   }
   stop() {
+    this.photo?.close()
+    this.photo = undefined
     this.film?.close()
     this.film = undefined
     this.tape = undefined
@@ -227,6 +262,12 @@ export class Game {
   }
   private frame = () => {
     const s = this.session
+    if (this.photo) {
+      const now = performance.now()
+      this.photo.frame(Math.max(0, (now - this.previous) * 0.001))
+      this.previous = now
+      return
+    }
     if (this.film) {
       const now = performance.now()
       this.film.frame(Math.min(0.1, Math.max(0, (now - this.previous) / 1000)))
@@ -304,7 +345,7 @@ export class Game {
       }
     }
     this.view.radio = this.audio?.playlist.title ?? ''
-    this.view.render(dt, s.cars, s.weather, s.run, garage, s.time, this.roam?.gps.guide)
+    this.view.render(dt, s.cars, s.weather, s.run, garage, s.time, this.roam?.gps.guide, undefined, this.roam)
     if (!garage && this.roam) this.hud?.locate(s, this.view)
   }
   dispose() {

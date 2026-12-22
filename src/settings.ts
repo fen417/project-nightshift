@@ -11,6 +11,7 @@ export const bindings = {
   map: 'KeyM',
   use: 'KeyE',
   track: 'KeyN',
+  photo: 'KeyP',
 }
 export type Key = keyof typeof bindings
 export const names: Record<Key, string> = {
@@ -25,6 +26,7 @@ export const names: Record<Key, string> = {
   map: 'Карта города',
   use: 'Действие в городе',
   track: 'Следующий трек',
+  photo: 'Фоторежим',
 }
 export const defaults = {
   quality: 2,
@@ -125,14 +127,19 @@ export function restoreSettings(data: Settings) {
       chosen.add(value)
     }
   }
-  // Pre-playlist profiles may already use N for driving. Keep those bindings.
-  const existing = Object.entries(s.keys)
-    .filter(([key]) => key !== 'track')
-    .map(([, value]) => value)
-  if (existing.includes(s.keys.track)) {
-    s.keys.track = ['KeyN', 'KeyB', 'KeyT', ...Object.values(bindings)].find(
-      (code) => !existing.includes(code),
-    )!
+  // Add new commands without taking an existing player's binding.
+  const occupied = new Set(
+    Object.entries(s.keys)
+      .filter(([key]) => key !== 'track' && key !== 'photo')
+      .map(([, v]) => v),
+  )
+  for (const key of ['track', 'photo'] as const) {
+    if (occupied.has(s.keys[key])) {
+      s.keys[key] = [bindings[key], 'KeyB', 'KeyT', 'KeyO', ...Object.values(bindings)].find(
+        (k) => !occupied.has(k),
+      )!
+    }
+    occupied.add(s.keys[key])
   }
   if (new Set(Object.values(s.keys)).size !== Object.keys(bindings).length) s.keys = { ...bindings }
   return s

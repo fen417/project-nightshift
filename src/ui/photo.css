@@ -1,0 +1,389 @@
+.photo-mode {
+  --gap: max(1.52vw, 1rem);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  isolation: isolate;
+}
+.viewfinder,
+.crop,
+.thirds,
+.horizon-line,
+.photo-tools,
+.camera-keys,
+.photo-move {
+  position: absolute;
+}
+.viewfinder {
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+  overflow: hidden;
+}
+.viewfinder:active {
+  cursor: grabbing;
+}
+.crop {
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+  box-shadow: 0 0 0 120vmax #020407;
+  overflow: hidden;
+}
+.thirds {
+  inset: 0;
+  opacity: 0;
+  background:
+    linear-gradient(
+      90deg,
+      transparent calc(100% / 3 - 0.5px),
+      #fff7 calc(100% / 3 - 0.5px) calc(100% / 3 + 0.5px),
+      transparent calc(100% / 3 + 0.5px) calc(200% / 3 - 0.5px),
+      #fff7 calc(200% / 3 - 0.5px) calc(200% / 3 + 0.5px),
+      transparent calc(200% / 3 + 0.5px)
+    ),
+    linear-gradient(
+      transparent calc(100% / 3 - 0.5px),
+      #fff7 calc(100% / 3 - 0.5px) calc(100% / 3 + 0.5px),
+      transparent calc(100% / 3 + 0.5px) calc(200% / 3 - 0.5px),
+      #fff7 calc(200% / 3 - 0.5px) calc(200% / 3 + 0.5px),
+      transparent calc(200% / 3 + 0.5px)
+    );
+}
+.grid .thirds,
+.level .horizon-line {
+  opacity: 1;
+}
+.horizon-line {
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: 26%;
+  height: 1px;
+  background: var(--a);
+  box-shadow: 0 1px 4px #020711;
+  opacity: 0;
+  rotate: var(--bank);
+}
+.horizon-line::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  border: 1px solid var(--a);
+}
+.photo-tools {
+  right: max(var(--gap), env(safe-area-inset-right));
+  top: max(var(--gap), env(safe-area-inset-top));
+  width: clamp(19.6rem, 24vw, 24rem);
+  max-height: calc(100% - var(--gap) * 2 - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(136deg, #0a101bef, #081423db);
+  border-top: 0.16rem solid var(--a);
+  box-shadow: 0 0.62rem 2.6rem #0006;
+  color: #e7f3ff;
+  font-size: 0.9rem;
+}
+.photo-title,
+.tool-tabs,
+.photo-out > div,
+.photo-title button,
+.photo-out .primary,
+.lens-buttons,
+.photo-looks {
+  display: flex;
+  align-items: center;
+}
+.photo-title {
+  padding: 0.84rem 1rem;
+  gap: 0.59rem;
+  color: var(--a);
+}
+.photo-title > svg {
+  width: 1.63rem;
+  height: 1.63rem;
+}
+.photo-title strong {
+  font-size: 1.24rem;
+  color: #fff;
+  text-transform: uppercase;
+  font-weight: 900;
+  font-style: italic;
+}
+.photo-title button {
+  margin-left: auto;
+  gap: 0.3rem;
+}
+.photo-tools button {
+  padding: 0.47rem 0.62rem;
+  font-weight: 700;
+  font-size: 0.73rem;
+  min-height: 2.26rem;
+}
+.photo-tools button:hover,
+.photo-tools .picked {
+  color: var(--a);
+}
+.photo-tools .picked {
+  background: #41ffd712;
+}
+.tool-tabs {
+  padding: 0 0.68rem;
+  gap: 0.21rem;
+  border-bottom: 1px solid #adc6d328;
+}
+.tool-tabs button,
+.lens-buttons button,
+.photo-looks button {
+  flex: 1;
+}
+.tool-tabs button {
+  font-size: 0.83rem;
+  letter-spacing: 0.03em;
+  border-bottom: 2px solid transparent;
+}
+.tool-tabs .picked {
+  color: var(--a);
+  border-color: currentColor;
+}
+.photo-inspector {
+  min-height: 0;
+  overflow: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding: 0.68rem 1rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--a) transparent;
+}
+.shoot-poses {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.24rem;
+}
+.photo-inspector button {
+  background: #c7e5ff09;
+  color: #d6e1eb;
+  font-size: 0.72rem;
+}
+.photo-inspector button.picked {
+  background: #18797459;
+  color: var(--a);
+}
+.photo-inspector h3 {
+  margin: 0.92rem 0 0.55rem;
+}
+.photo-inspector h3:first-child {
+  margin-top: 0.2rem;
+}
+.photo-inspector label {
+  display: block;
+  margin: 0.86rem 0;
+  font-size: 0.84rem;
+  font-weight: 540;
+}
+.photo-inspector output {
+  float: right;
+  color: var(--a);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.photo-inspector input {
+  display: block;
+  width: 100%;
+  margin: 0.21rem 0 0;
+  height: 1.12rem;
+  accent-color: var(--a);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.photo-inspector p {
+  font-size: 0.83rem;
+  color: #b3c6d9;
+}
+.lens-buttons,
+.photo-looks {
+  gap: 0.31rem;
+  flex-wrap: wrap;
+}
+.lens-buttons button {
+  white-space: nowrap;
+}
+.photo-looks button {
+  padding-inline: 0.52rem;
+}
+.photo-out {
+  padding: 0 1rem 0.94rem;
+  border-top: 1px solid var(--line);
+}
+.photo-out > div {
+  justify-content: space-between;
+  padding-block: 0.25rem;
+}
+.photo-out > div button {
+  color: #afc4d4;
+  padding-inline: 0.14rem;
+}
+.photo-out .primary {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  font-size: 0.94rem;
+  color: var(--ink);
+  min-height: 2.85rem;
+  padding-inline: 0.82rem;
+  font-weight: 880;
+}
+.photo-out .primary:hover {
+  color: var(--ink);
+}
+.photo-out small {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 0.76rem;
+}
+.camera-keys {
+  pointer-events: none;
+  bottom: var(--gap);
+  left: max(var(--gap), env(safe-area-inset-left));
+  display: grid;
+  background: linear-gradient(90deg, #020711bb, transparent);
+  padding: 0.73rem 1rem;
+  gap: 0.33rem;
+  border-left: 2px solid var(--a);
+  font-size: 0.78rem;
+  color: #f2f7ff;
+  text-shadow: 0 1px 4px #000;
+}
+.camera-keys strong {
+  color: var(--a);
+  font-size: 0.86rem;
+  font-weight: 815;
+  text-transform: uppercase;
+  font-style: italic;
+}
+.photo-move {
+  display: none;
+  left: max(var(--gap), env(safe-area-inset-left));
+  bottom: var(--gap);
+  gap: 0.23rem;
+  grid-template-columns: repeat(3, 2.69rem);
+}
+.photo-move button {
+  height: 2.69rem;
+  font-size: 1.26rem;
+  color: var(--a);
+  background: #051626dd;
+  touch-action: none;
+}
+.photo-move button:active {
+  background: #19797799;
+}
+@media (pointer: coarse), (max-width: 740px) {
+  .camera-keys {
+    display: none;
+  }
+  .photo-move {
+    display: grid;
+  }
+}
+@media (max-height: 556px) and (orientation: landscape) {
+  .photo-mode {
+    --gap: 0.49rem;
+  }
+  .photo-tools {
+    width: min(43vw, 20.2rem);
+  }
+  .photo-title {
+    padding: 0.21rem 0.72rem;
+  }
+  .photo-title strong {
+    font-size: 1rem;
+  }
+  .photo-title button,
+  .photo-tools button,
+  .tool-tabs button {
+    min-height: 1.98rem;
+    padding: 0.27rem 0.46rem;
+  }
+  .photo-out {
+    padding: 0 0.76rem 0.56rem;
+  }
+  .photo-out > div {
+    padding: 0;
+  }
+  .photo-out .primary {
+    min-height: 2.2rem;
+    font-size: 0.79rem;
+  }
+  .photo-inspector {
+    padding: 0.41rem 0.61rem;
+  }
+  .photo-inspector label {
+    margin: 0.56rem 0;
+  }
+  .photo-inspector button {
+    font-size: 0.64rem;
+  }
+  .photo-move {
+    bottom: max(1.1rem, env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  .photo-mode {
+    --gap: 0.44rem;
+  }
+  .photo-tools {
+    left: var(--gap);
+    right: var(--gap);
+    bottom: max(env(safe-area-inset-bottom), var(--gap));
+    top: auto;
+    max-height: 45%;
+    width: auto;
+  }
+  .photo-title {
+    padding: 0.21rem 0.7rem;
+  }
+  .photo-title strong {
+    font-size: 1.01rem;
+  }
+  .photo-title button,
+  .tool-tabs button {
+    padding-block: 0.32rem;
+    min-height: 2.1rem;
+  }
+  .photo-inspector {
+    padding: 0.57rem 0.81rem;
+  }
+  .photo-inspector label {
+    margin: 0.56rem 0;
+  }
+  .photo-out {
+    padding: 0 0.74rem 0.51rem;
+  }
+  .photo-out > div {
+    padding: 0;
+  }
+  .photo-out .primary {
+    min-height: 2.55rem;
+  }
+  .photo-move {
+    bottom: calc(45% + 1.42rem);
+  }
+}
+.photo-mode.clean :is(.photo-tools, .photo-move, .camera-keys, .thirds, .horizon-line) {
+  display: none;
+}
+.photo-mode.clean .viewfinder {
+  cursor: none;
+}
+#ui:has(.photo-mode) + #alert {
+  top: 2rem;
+  bottom: auto;
+}

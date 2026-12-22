@@ -15,8 +15,9 @@ vec3 glazing(vec3 c,vec3 n,float d,bool home){
  float block=hash(floor(vec2(dot(n,P)*.22+.47,n.x*11.+n.z*7.+.359)));
  float room=hash(id+floor(block*75.));
  float lit=smoothstep(.51,.76,room+hash(vec2(id.y,block))*.17);
- vec3 glass=mix(vec3(.22,.47,.72),vec3(1.,.65,.31),step(home?.16:.72,hash(vec2(id.y,block))));
- glass=mix(glass,vec3(.66,.86,.95),step(.82,hash(id.yx)));
+ vec3 sky=fillLight*(.69+block*.48);
+ vec3 glass=mix(sky,vec3(1.,.685,.35),step(home?.16:.51,hash(vec2(id.y,block))));
+ glass=mix(glass,vec3(.74,.86,.89),step(.85,hash(id.yx)));
  vec2 alias=clamp(fwidth(grid)*.65,.012,.21);
  float split=home?.22:.054;
  float panes=smoothstep(split-alias.x,split+alias.x,f.x)*smoothstep(.28-alias.y,.28+alias.y,f.y)
@@ -30,8 +31,8 @@ vec3 glazing(vec3 c,vec3 n,float d,bool home){
  vec3 ray=reflect(-view,n);
  float sheen=1.-abs(dot(view,n));
  float skyline=smoothstep(.08,.38,ray.y+.085*sin(ray.x*19.));
- vec3 spec=vec3(.024,.054,.102)*(.48+.87*skyline)*(.31+sheen);
- vec3 window=vec3(.017,.031,.061)+glass*glow+spec;
+ vec3 spec=airGlow*.54*(.48+.87*skyline)*(.31+sheen);
+ vec3 window=airGlow*.263+glass*glow+spec;
  float mullion=1.-smoothstep(.009,.019+alias.x,abs(f.x-.599));
  window*=1.-.58*mullion*(1.-smoothstep(.045,.29,alias.x));
  float edge=smoothstep(.88,.99,f.x)*.045;
@@ -57,8 +58,8 @@ vec3 curtain(vec3 base,vec3 n,float d) {
  float strip=1.-smoothstep(.024,.078+aa.y,abs(f.y-.86));
  float rib=smoothstep(.47,.92,hash(id+16.));
  float glint=exp(-sq((r.y-.07-.12*cos(r.x*23.))*7.));
- vec3 reflected=vec3(.025,.077,.14)+vec3(.049,.106,.17)*glint+max(0.,r.y)*.087;
- vec3 interior=mix(vec3(.43,.66,.81),vec3(1.,.64,.329),step(.72,hash(vec2(id.y,9.))));
+ vec3 reflected=airGlow*.53+airGlow*1.34*glint+max(0.,r.y)*.087;
+ vec3 interior=mix(fillLight*1.19,vec3(1.,.64,.329),step(.72,hash(vec2(id.y,9.))));
  float transmission=.29+.52*side;
  vec3 room=interior*(.16+.56*lit)*(.32+.41*f.y+strip*.49)*(.93-.41*rib);
  room*=smoothstep(.14,.24,f.y);
@@ -97,10 +98,16 @@ void main(){
  if(k>6.5&&k<7.5){gl_FragColor=texture2D(atlas,U);return;}
  float d=distance(P,eye);
  vec3 n=normalize(N),base=C.rgb;
+ if(k>24.5&&k<25.5){
+   float ray=exp(-8.*abs(U.x-.5))*(1.-smoothstep(.04,1.,U.y));
+   float flash=.92+.08*sin(7.*time-9.*U.y);
+   gl_FragColor=vec4(base*ray*flash*(1.-smoothstep(92.,134.,d)),1.);
+   return;
+ }
  float fade=streetRange>.5 && C.a<31.5?smoothstep(.76,1.,length((eye-P).xz)/streetRange):0.;
  if(fade>.0 && fade>=hash(floor(gl_FragCoord.xy)))discard;
  float lamp=pow(max(0.,sin(P.z*.19+P.x*.14)),8.);
- vec3 light=vec3(.42,.54,.75)+vec3(.29,.15,.07)*lamp;
+ vec3 light=fillLight+vec3(.29,.15,.07)*lamp;
  vec3 c=base*light*(.62+.42*abs(n.y)+.17*abs(n.z));
  if(k>.5&&k<1.5 || k>12.5&&k<13.5){
    c=glazing(c,n,d,k>12.5);
@@ -125,14 +132,14 @@ void main(){
    vec4 leaf=texture2D(atlas,U);
    if(leaf.a<.41)discard;
    float upper=fract(U.y*16./3.);
-   c=leaf.rgb*(vec3(.46,.53,.73)+.22*upper+lamp*.21);
+   c=leaf.rgb*(fillLight*.84+vec3(.15,.18,.067)+.24*upper+lamp*.21);
  }else if(k>9.5&&k<10.5){
    vec2 grid=fract(P.xz*.78);
    vec2 cut=min(grid,1.-grid);
    float slab=smoothstep(.003,.025,min(cut.x,cut.y));
    float border=smoothstep(.0,1.3,U.x)*(1.-smoothstep(4.6,6.6,U.x));
    c*=mix(.58,1.,slab)*(.61+.23*border);
-   c+=vec3(.06,.117,.116)*(.45+.55*lamp)*border*climate.x;
+   c+=airGlow*.85*(.45+.55*lamp)*border*climate.x;
  }else if(k>10.5&&k<11.5){
    float flutes=cos(U.x*25.);
    c*=(1.31+.27*flutes)*(.66+.34*smoothstep(0.,.62,U.y));
@@ -145,7 +152,7 @@ void main(){
  }else if(k>14.5&&k<15.5){
    float ripple=noise(P.xz*vec2(.6,3.1)+time*.27);
    float lights=pow(max(.0,cos((P.x+P.z*.44)*.38+ripple*2.)),6.);
-   c=vec3(.018,.078,.128)*(.73+ripple*.74)+vec3(.052,.24,.37)*lights*ripple;
+   c=(airGlow*.25+vec3(.014,.053,.056))*(.73+ripple*.74)+mix(vec3(.059,.31,.28),vec3(.69,.27,.08),step(.39,noise(vec2(P.z*.12,4.))))*lights*ripple;
  }else if(k>15.5&&k<16.5)c=texture2D(atlas,U).rgb*light;
  else if(k>16.5&&k<17.5){
    vec3 info=floor(C.rgb*255.+.5);
@@ -161,7 +168,7 @@ void main(){
    c+=incident.rgb*(.082+base*.32)*fadeHeight;
    c*=1.-incident.a*.69*fadeHeight;
  }
- c+=head(local(driver,P))*vec3(.61,.83,1.)*clamp(1.-abs(P.y-eye.y)*.16,0.,1.);
+ c+=head(local(driver,P))*vec3(.81,.87,.95)*clamp(1.-abs(P.y-eye.y)*.16,0.,1.);
  gl_FragColor=vec4(mist(c,d+fade*142.),1.);
 }
 `

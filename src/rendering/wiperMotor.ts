@@ -26,6 +26,7 @@ export class WiperMotor {
     return Math.abs(Math.sin(2 * Math.PI * this.phase)) / this.duration
   }
   step(dt: number, rain: number, velocity: number) {
+    if (dt <= 0) return
     const rate = clamp(rain * (1 + 0.009 * Math.abs(velocity)))
     this.film += (rate - this.film) * (1 - Math.exp(-dt * (rate > this.film ? 1.7 : 0.91)))
     this.elapsed = Math.min(10, this.elapsed + dt)

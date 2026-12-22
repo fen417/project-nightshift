@@ -84,7 +84,7 @@ test('all nine rules in one career: lose, retry, win, unlock and never pay twice
     attempt(c, i, true)
     assert.equal(c.p.wins.length, i + 1)
   }
-  assert.equal(c.p.rep, 1560)
+  assert.equal(c.p.rep, 2080)
   assert.equal(c.p.races, events.length * 2)
   assert.ok(c.p.badges.includes('Свободный эфир'))
 })

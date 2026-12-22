@@ -1,4 +1,5 @@
 import { Peer, type DataConnection } from 'peerjs'
+import { advertise, browse, options, roomPattern, listing } from './directory'
 import { RaceHost, type Notice } from '../../shared/host'
 import type { Open, Transport } from './transport'
 
@@ -8,18 +9,18 @@ function ticket() {
 }
 const label = 'nightshift-1'
 const channel = (code: string) => label + '-' + code
-const options = { secure: true, debug: 0, referrerPolicy: 'no-referrer' as const }
+export const findRooms = (report: Parameters<typeof browse>[1]) => browse(ticket, report)
 
-export const open: Open = ({ model, code, event }, receiver) =>
+export const open: Open = ({ model, plate, code, event, publish }, receiver) =>
   new Promise<Transport>((resolve, reject) => {
     const owner = !code
     const room = owner ? ticket() : code.replace(/[\s-]/g, '').toUpperCase()
-    if (room.length !== 8 || ![...room].every((c) => alphabet.includes(c)))
-      return reject(Error('Нужны 8 символов из приглашения'))
+    if (!roomPattern.test(room)) return reject(Error('Нужны 8 символов из приглашения'))
     const self = owner ? channel(room) : 'driver-' + ticket()
     const peer = new Peer(self, options)
     const guests = new Map<string, DataConnection>()
     let up: DataConnection | undefined
+    let entry: ReturnType<typeof advertise> | undefined
     let clock = 0,
       active = false,
       closing = false
@@ -33,6 +34,7 @@ export const open: Open = ({ model, code, event }, receiver) =>
       clearTimeout(timeout)
       clearInterval(clock)
       const finished = authority?.ended === true
+      entry?.close()
       authority?.dispose()
       // Allow the ordered data channel to flush the final standings before destroying the host.
       if (finished) window.setTimeout(() => peer.destroy(), 900)
@@ -66,6 +68,15 @@ export const open: Open = ({ model, code, event }, receiver) =>
             if (c.open && (notice.type !== 'frame' || c.dataChannel.bufferedAmount < 65536))
               void c.send(notice)
           }
+          if (notice.type === 'grid' && publish) {
+            const row = listing(room, notice.body)
+            if (entry) entry.update(row)
+            else entry = advertise(peer, row, publish)
+          }
+          if (notice.type === 'start') {
+            entry?.close()
+            entry = undefined
+          }
           receiver.receive(room, self, notice)
           if (notice.type === 'start') {
             let last = performance.now()
@@ -81,14 +92,14 @@ export const open: Open = ({ model, code, event }, receiver) =>
       if (closing) return
       if (authority) {
         accept()
-        authority.join(self, model)
+        authority.join(self, model, plate)
         return
       }
       const conn = (up = peer.connect(channel(room), {
         label,
         reliable: true,
         serialization: 'json',
-        metadata: { model },
+        metadata: { model, plate },
       }))
       conn.on('data', (raw) => {
         if (closing || !raw || typeof raw !== 'object' || !('type' in raw)) return
@@ -121,7 +132,7 @@ export const open: Open = ({ model, code, event }, receiver) =>
           return
         }
         guests.set(conn.peer, conn)
-        if (!authority.join(conn.peer, conn.metadata?.model)) {
+        if (!authority.join(conn.peer, conn.metadata?.model, conn.metadata?.plate)) {
           guests.delete(conn.peer)
           conn.close()
         }

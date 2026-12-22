@@ -738,7 +738,6 @@ p {
 .line,
 .districts,
 .tabs,
-.medals,
 .paints,
 .paints label {
   display: flex;
@@ -763,9 +762,6 @@ p {
   letter-spacing: 0.03em;
   border-bottom: 3px solid transparent;
 }
-.districts small {
-  margin-left: 0.75rem;
-}
 .chosen,
 .districts button:hover,
 .tabs button:hover,
@@ -778,28 +774,12 @@ p {
   border-color: var(--a);
   background: linear-gradient(0deg, #20cace24, transparent);
 }
-.board,
 .options {
   display: grid;
-  grid-template-columns: 1fr 1.18fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 3.6vw;
   align-items: start;
 }
-.options {
-  grid-template-columns: repeat(3, 1fr);
-}
-.race-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4em;
-  text-align: left;
-  margin: 0.5rem 0;
-  padding: 1.73vh 1.2rem;
-  width: 100%;
-  background: #13243798;
-  border-left: 3px solid var(--line);
-}
-.race-card span,
 .shop h3 {
   display: flex;
   align-items: center;
@@ -808,56 +788,9 @@ p {
   font-style: italic;
   font-size: 1.08rem;
 }
-.race-card small {
-  padding-left: 2.4em;
-  text-transform: none;
-  color: var(--light);
-}
-.race-card:hover,
 .line:is(button):hover {
   background: #33546d80;
 }
-.race-card.chosen {
-  background: #0d545988;
-  border-left-color: var(--a);
-}
-.message,
-.medals {
-  font-size: 0.9rem;
-  color: var(--light);
-}
-.message p {
-  font-style: italic;
-}
-.medals {
-  justify-content: start;
-  gap: 0.65rem;
-  color: #ffc673;
-}
-.map {
-  position: relative;
-  margin: auto 0;
-  border-radius: 50%;
-  background:
-    repeating-linear-gradient(0deg, #ffffff0d 0 1px, transparent 1px 32px),
-    repeating-linear-gradient(90deg, #ffffff0d 0 1px, transparent 1px 32px), #081725a6;
-  box-shadow: inset 0 0 6rem #081325;
-}
-#citymap {
-  width: 100%;
-  display: block;
-}
-.north {
-  position: absolute;
-  top: 6%;
-  right: 6%;
-  color: #a9bdce;
-  font: 500 0.85rem var(--mono);
-}
-.brief h2 {
-  font-size: 2rem;
-}
-.brief,
 .options section {
   background: #071322b8;
   padding: 0.3rem 1.28rem 1.44rem;
@@ -987,16 +920,6 @@ input[type='checkbox'] {
   color: var(--a);
 }
 @media (max-width: 960px) {
-  .board {
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-  }
-  .map {
-    grid-column: 2;
-    grid-row: 2;
-    width: 67%;
-    margin: auto;
-  }
   .options {
     grid-template-columns: 1fr 1fr;
   }
@@ -1009,18 +932,12 @@ input[type='checkbox'] {
   }
 }
 @media (max-width: 660px) {
-  .board,
   .options {
     display: flex;
     flex-direction: column;
   }
-  .board > *,
   .options > * {
     width: 100%;
-  }
-  .board > .map {
-    width: 70%;
-    order: 3;
   }
   .title {
     display: block;
@@ -1044,12 +961,6 @@ input[type='checkbox'] {
   .wallet {
     top: 1rem;
     font-size: 0.8rem;
-  }
-  .brief {
-    order: 1;
-  }
-  .message {
-    font-size: 0.9rem;
   }
 }
 

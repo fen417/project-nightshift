@@ -65,14 +65,14 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
     light.lamps.add(
       offset(p, x, z),
       a.y + y,
-      ri === 5 || ri === 6 ? 0.62 : 1.9,
-      ri === 5 || ri === 6 ? 0.38 : 0.23,
+      ri === 5 || ri === 6 || ri === 11 ? 0.62 : 1.9,
+      ri === 5 || ri === 6 || ri === 11 ? 0.38 : 0.23,
       color,
     )
     light.spot(offset(p, x - side * 1.69, z), size * 1.26, size * 1.63, color, power)
   }
   light.spot(p, 2.72, 2.55, 0, 0, 0.78)
-  if (ri === 5 || ri === 6) {
+  if (ri === 5 || ri === 6 || ri === 11) {
     // Pairs of lanterns light the pavements of the older district.
     a.box(0, 2.73, 0, 0.163, 5.51, 0.163, iron)
     a.box(0, 0.72, 0, 0.312, 1.37, 0.312, iron)
@@ -91,30 +91,37 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
     a.box(0, 12.56, 0, 0.34, 0.29, 3.92, steel)
     for (const s of [-1, 1]) {
       a.box(0, 12.58, 1.13 * s, 1.39, 0.47, 1.53, iron)
-      a.box(-side * 0.314, 12.294, 1.13 * s, 0.98, 0.132, 1.36, 0xc1e3ff, 2)
+      a.box(-side * 0.314, 12.294, 1.13 * s, 0.98, 0.132, 1.36, 0xaaffdf, 2)
     }
-    lamp(-side * 1.79, 12.14, 0, i % 96 === 0 ? 0xffb567 : 0x9dc8f4, 12.8, 0.69)
+    lamp(-side * 1.79, 12.14, 0, i % 96 === 0 ? 0xff9035 : 0x65e3ca, 12.8, 0.69)
   } else if (district === 2) {
     a.box(0, 3.62, 0, 0.211, 7.32, 0.22, 0x6b594b)
     a.b.beam(a.at(0, 5.42, 0), a.at(-side * 1.73, 6.66, 0), 0.075, steel)
     a.box(-side * 1.18, 6.69, 0, 2.81, 0.151, 0.25, steel)
     a.box(-side * 2.24, 6.54, 0, 1.39, 0.34, 0.79, iron)
-    a.box(-side * 2.28, 6.34, 0, 1.14, 0.12, 0.6, 0xffcc85, 2)
-    lamp(-side * 2.27, 6.31, 0, 0xffaa65, 9.3, 0.66)
+    a.box(-side * 2.28, 6.34, 0, 1.14, 0.12, 0.6, 0xccefc3, 2)
+    lamp(-side * 2.27, 6.31, 0, i % 96 ? 0x76deb0 : 0xffa65c, 9.3, 0.66)
   } else if (district === 1) {
     a.box(0, 4.45, 0, 0.18, 9.03, 0.18, steel)
     a.b.beam(a.at(0, 8.58, 0), a.at(-side * 2.3, 9.47, 0), 0.14, steel)
     a.box(-side * 2.71, 9.46, 0, 1.9, 0.19, 0.63, 0x555d6a)
     a.box(-side * 2.73, 9.33, 0, 1.7, 0.16, 0.59, 0xffe6bd, 2)
-    lamp(-side * 2.73, 9.27, 0, 0xffca85, 10, 0.77)
+    lamp(-side * 2.73, 9.27, 0, 0xffa651, 10, 0.77)
   } else {
     a.box(0, 4.19, 0, 0.18, 8.49, 0.204, iron)
     a.box(0, 0.78, 0, 0.321, 1.57, 0.314, steel)
     a.b.beam(a.at(0, 7.29, 0), a.at(-1.73 * side, 8.32, 0), 0.078, steel)
     a.box(-side * 1.51, 8.36, 0, 3.53, 0.223, 0.263, steel)
-    a.box(-side * 2.13, 8.21, 0, 2.13, 0.085, 0.291, 0xc6edff, 2)
-    a.box(-side * 0.096, 5.67, 0, 0.052, 4.98, 0.101, 0x48b5d8, 2)
-    lamp(-side * 2.13, 8.2, 0, ri === 9 ? 0xc596fe : 0x9dbbdf, 10.49, 0.77)
+    a.box(-side * 2.13, 8.21, 0, 2.13, 0.085, 0.291, ri === 10 ? 0xffcaa1 : 0xffaccd, 2)
+    a.box(-side * 0.096, 5.67, 0, 0.052, 4.98, 0.101, ri === 10 ? 0xff8c5b : 0xf14e91, 2)
+    lamp(
+      -side * 2.13,
+      8.2,
+      0,
+      ri === 10 ? 0xff905b : ri === 9 ? 0xa570ed : i % 96 ? 0xec71a6 : 0x62c9de,
+      10.49,
+      0.77,
+    )
   }
 }
 

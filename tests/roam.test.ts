@@ -79,9 +79,9 @@ test('station repair requires stopping at that site and charges once', () => {
 })
 test('unknown depot and order ids are excluded from the journal on import', () => {
   const c = new Career()
-  c.p.discovered.push(0, 9, 10, 212, 9)
-  c.p.jobs.push('delivery-6', 'delivery-01', 'delivery-1', 'a', 'delivery-1')
+  c.p.discovered.push(0, 9, 10, 13, 212, 9)
+  c.p.jobs.push('delivery-6', 'delivery-9', 'delivery-01', 'delivery-1', 'a', 'delivery-1')
   const p = parseSave(exportSave(c.p))!
-  assert.deepEqual(p.discovered, [0, 9])
-  assert.deepEqual(p.jobs, ['delivery-1'])
+  assert.deepEqual(p.discovered, [0, 9, 10])
+  assert.deepEqual(p.jobs, ['delivery-6', 'delivery-1'])
 })

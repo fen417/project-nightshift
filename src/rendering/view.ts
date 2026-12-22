@@ -12,15 +12,19 @@ import { Plane } from '@babylonjs/core/Maths/math.plane'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture'
 import { Lens } from './lens'
+import type { PhotoCamera } from './photoCamera'
 import { renderScale } from './renderBudget'
 import '@babylonjs/core/Rendering/renderingManager'
 import { city, vehicle, vert, sky, asphalt } from './shaders'
 import { buildCity, addLights } from './city'
 import { cityAtlas, sign } from './cityAtlas'
+import { Atmosphere } from './atmosphere'
 import { GroundLight } from './groundLight'
+import { raceStarts } from './raceStarts'
+import type { Roam } from '../world/roam'
 import { CarView } from './car'
 import { Batch } from './geometry'
-import { liveryAtlas } from './livery'
+import { liveryAtlas, plates } from './livery'
 import { RearView } from './rearView'
 import { Workshop } from './workshop'
 import { Vector2 } from '@babylonjs/core/Maths/math.vector'
@@ -62,16 +66,20 @@ export class View {
   private workshop?: Workshop
   private closeTraffic = new Set<number>()
   look = false
+  private markers
   private arrows
   private atlas
+  private skyLight = new Atmosphere()
   private groundLight
   private lamps
+  private registrationKey = ''
   private markings
   private signalMask = new Vector2()
   private priorEffectMode = Effect.PersistentMode
   private trails
   private rain
   private lens
+  private photo?: PhotoCamera
   private time = 0
   get clock() {
     return this.time
@@ -153,9 +161,10 @@ export class View {
     sign(finish, { x: 0, z: 0, yaw: 0 }, 5.9, 18.9, 15, 2.04)
     this.gate = gate.mesh('checkpoint', scene, this.city)
     this.finish = finish.mesh('finish', scene, this.city)
+    this.markers = raceStarts(scene, this.glow)
     this.exterior = scene.meshes.slice()
     this.camera.onProjectionMatrixChangedObservable.add((cam) => {
-      if (!this.garage || this.inspectMode) return
+      if (!this.garage || this.inspectMode || this.photo) return
       // Move the optical centre to the display area left free by the garage controls.
       const m = cam.getProjectionMatrix()
       const portrait = innerWidth <= 660
@@ -198,6 +207,8 @@ export class View {
           'eye',
           'time',
           'climate',
+          'airGlow',
+          'fillLight',
           'driver',
           'cars',
           'signals',
@@ -206,6 +217,7 @@ export class View {
           'damage',
           'finish',
           'sticker',
+          'plateSlot',
           'tint',
           'indoor',
           'sideView',
@@ -255,7 +267,16 @@ export class View {
       ['side', 'vinyl', 'sticker', 'skirts', 'body', 'height', 'compound', 'rims', 'tint'].includes(key)
     )
       this.focus = [-1.53, 1.08, 7.78]
+    else if (key === 'plate') this.focus = [-0.05, 0.91, 4.13]
     else if (['rear', 'wing'].includes(key)) this.focus = [-0.73, 1.54, 7.31]
+  }
+  setPhoto(photo?: PhotoCamera) {
+    this.photo = photo
+    this.camera.getProjectionMatrix(true)
+    this.resize()
+  }
+  get photoReady() {
+    return this.lens.ready
   }
   resize = () => {
     const min = renderScale(
@@ -266,9 +287,21 @@ export class View {
     )
     this.scale = min + Math.max(0, this.scale - this.baseScale)
     this.baseScale = min
-    this.engine.setHardwareScalingLevel(this.scale)
+    const limit = this.engine.getCaps()
+    const maxSize = Math.min(limit.maxTextureSize, limit.maxRenderTextureSize)
+    const photo = this.photo
+    const cap = settings.quality > 1 ? 6300000 : 3700000
+    const photoScale = photo
+      ? Math.max(
+          photo.high ? 0.5 : 1,
+          Math.sqrt((innerWidth * innerHeight) / cap),
+          innerWidth / maxSize,
+          innerHeight / maxSize,
+        )
+      : this.scale
+    this.engine.setHardwareScalingLevel(photoScale)
     this.engine.resize()
-    this.lens.configure(settings.quality)
+    this.lens.configure(settings.quality, photo)
   }
   quality() {
     const q = settings.quality
@@ -278,7 +311,16 @@ export class View {
     this.mirror.resize({ width: [4, 384, 640, 960][q], height: [4, 216, 360, 540][q] })
     this.road.setFloat('mirrors', q ? 1 : 0)
   }
+  registration(cars: Car[]) {
+    const values = cars.slice(0, 4).map((c) => c.build.plate || '')
+    const key = values.join('|')
+    if (key === this.registrationKey) return
+    this.registrationKey = key
+    plates(this.markings, values)
+    this.markings.update()
+  }
   use(cars: Car[], garage = false) {
+    this.registration(cars)
     if (this.garage !== garage) {
       this.inspection = undefined
       this.look = false
@@ -320,6 +362,7 @@ export class View {
           m.setTexture('backView', i || garage ? this.markings : this.rear.texture)
           m.setFloat('sideView', 0)
           m.setFloat('finish', cars[i].build.finish)
+          m.setFloat('plateSlot', Math.min(3, i))
           m.setFloat('sticker', cars[i].build.sticker)
           m.setFloat('tint', cars[i].build.tint)
           m.setTexture('livery', this.markings)
@@ -440,12 +483,14 @@ export class View {
     cityTime = 0,
     guide?: Guidance,
     replay?: { shot: number; timestamp: number },
+    roam?: Roam,
   ) {
     const c = cars[0],
       cam = this.camera,
-      idx = garage ? (this.inspection ? 1 : 4) : this.cameraIndex
+      photo = this.photo,
+      idx = photo ? (photo.cabin ? 1 : 4) : garage ? (this.inspection ? 1 : 4) : this.cameraIndex
     this.time = replay?.timestamp ?? this.time + dt
-    if (garage && this.focus) {
+    if (garage && this.focus && !photo) {
       const k = 1 - Math.exp(-7.5 * dt)
       this.orbit += angle(this.focus[0] - this.orbit) * k
       this.elevation += (this.focus[1] - this.elevation) * k
@@ -463,12 +508,16 @@ export class View {
       grade = settings.quality,
       aspect = innerWidth / innerHeight
     const [sx, sz] = dimensions[c.spec.shape]
-    this.rig.position(cam, c, idx, this.look, dt, t, this)
-    if (garage) this.inspection?.position(cam, c, this.inspectMode)
-    if (replay && run) this.rig.replay(cam, c, run, replay.shot)
+    if (photo) photo.position(cam)
+    else {
+      cam.rotation.z = 0
+      this.rig.position(cam, c, idx, this.look, dt, t, this)
+      if (garage) this.inspection?.position(cam, c, this.inspectMode)
+      if (replay && run) this.rig.replay(cam, c, run, replay.shot)
+    }
     if (!garage) {
       const range = [142, 193, 252, 310][grade]
-      this.stream(c, range, t)
+      this.stream(photo ? { x: cam.position.x, z: cam.position.z, yaw: cam.rotation.y } : c, range, t)
       this.city.setFloat('streetRange', range)
       this.glow.setFloat('streetRange', range)
     }
@@ -478,6 +527,7 @@ export class View {
     plane.d -= plane.normal.x * c.x + plane.normal.z * c.z
     if (garage) plane.normal.set(0, 1, 0)
     plane.normalize()
+    this.skyLight.update(cam.position.x, cam.position.z, garage)
     const climate = new Vector4(w.wet, w.rain, w.fog, w.cloud),
       driver = new Vector4(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw))
     this.lamps.update(c, !garage && grade > 0)
@@ -501,13 +551,13 @@ export class View {
           localWet(other.x, other.z, w.wet),
           history && grade > 0,
         )
-      if (history) this.trails.wheel(other, t, w.wet, grade)
+      if (history && !photo) this.trails.wheel(other, t, w.wet, grade)
       if (!i) {
         const inCabin = idx === 1 && !this.look
         v.driver?.update(inCabin && !garage, v.steer.rotation.z)
         v.cabinMirror?.setEnabled(!inCabin || this.inspection?.key === 'cabin')
       }
-      if (!i && idx === 1 && !this.look) v.instruments?.update(c, t, run, this.radio, garage)
+      if (!i && idx === 1 && !this.look) v.instruments?.update(c, t, run, this.radio, garage, roam)
       if (d < 75 && shadows.length < 32)
         shadows.push(other.x, other.z, Math.sin(other.yaw), Math.cos(other.yaw))
     })
@@ -521,6 +571,8 @@ export class View {
     ]) {
       m.setVector3('eye', cam.position)
       m.setVector4('climate', climate)
+      m.setVector3('airGlow', this.skyLight.haze)
+      m.setVector3('fillLight', this.skyLight.fill)
       m.setVector4('driver', driver)
       m.setFloat('time', t)
     }
@@ -558,23 +610,24 @@ export class View {
       cabin,
       settings.windscreen && !garage,
     )
-    this.lens.update(dt, garage, tunnelDepth(c.x, c.z), c.impact, rear ? aspect : 0, onGlass)
+    this.lens.update(dt, garage, tunnelDepth(c.x, c.z), c.impact, rear && !photo ? aspect : 0, onGlass)
     this.arrows.forEach((a, i) => {
       const road = run?.route ?? guide?.path
       const progress = run?.progress ?? guide?.progress ?? 0
       const len = run?.event.length ?? guide?.path.length ?? 0
       const s = Math.floor(progress / 11) * 11 + 11 * (i + 1)
-      a.setEnabled(!replay && !!road && s < len && settings.guide)
+      a.setEnabled(!photo && !replay && !!road && s < len && settings.guide)
       if (!road || !a.isEnabled()) return
       const p = road.at(s + (run?.event.start ?? 0))
       const q = offset(p, 0, 1)
       a.position.set(p.x, ground(p.x, p.z) + 0.099, p.z)
       a.rotation.set(ground(p.x, p.z) - ground(q.x, q.z), p.yaw, 0)
     })
+    this.markers(c, photo ? undefined : roam)
     const finish = run && run.gate === run.gates.length - 1
-    this.gate.setEnabled(!replay && !!run && !finish)
-    this.finish.setEnabled(!!finish && !replay)
-    if (run && !replay) {
+    this.gate.setEnabled(!photo && !replay && !!run && !finish)
+    this.finish.setEnabled(!photo && !!finish && !replay)
+    if (run && !replay && !photo) {
       const p = run.route.at(run.event.start + run.next),
         mesh = finish ? this.finish : this.gate
       mesh.position.set(p.x, ground(p.x, p.z), p.z)

@@ -7,6 +7,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { Batch } from './geometry'
 import type { Car } from '../../shared/physics'
 import type { Run } from '../../shared/race'
+import type { Roam } from '../world/roam'
 import { drawMap } from '../ui/hud'
 import { clock } from '../ui/icons'
 export class Instruments {
@@ -53,7 +54,7 @@ export class Instruments {
   refresh() {
     this.next = -Infinity
   }
-  update(car: Car, t: number, run?: Run, track = '', parked = false) {
+  update(car: Car, t: number, run?: Run, track = '', parked = false, roam?: Roam) {
     if (t < this.next) return
     this.next = t + 0.065
     const g = this.texture.getContext() as CanvasRenderingContext2D
@@ -70,11 +71,7 @@ export class Instruments {
     g.fillStyle = '#0a1928'
     g.fillRect(571, 0, 453, 256)
     const map = this.map.getContext('2d')!
-    drawMap(map, undefined, run?.event.start, run?.event.length, run?.route)
-    map.beginPath()
-    map.arc(128 + ((car.x - 266) * 256) / 785, 128 - ((car.z - 20) * 256) / 785, 6, 0, 7)
-    map.fillStyle = '#ff7b27'
-    map.fill()
+    drawMap(map, car, run, roam)
     g.drawImage(this.map, 568, 0)
     g.fillStyle = illumination[car.spec.shape]
     g.font = 'italic 900 29px Arial'

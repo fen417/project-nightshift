@@ -37,7 +37,7 @@ test('nine rules, ordered gates, fail conditions and unlocks', () => {
     }
     if (i === 9) assert.ok(!c.open(11))
   }
-  assert.equal(c.p.wins.length, 12)
+  assert.equal(c.p.wins.length, 16)
   assert.equal(c.p.badges.at(-1), 'Свободный эфир')
   for (const i of [1, 2, 3, 5, 6, 8, 10]) assert.ok(drive(i, 11, 0).failed)
   assert.ok(c.select(6))

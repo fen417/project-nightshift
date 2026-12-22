@@ -44,6 +44,10 @@ function route(...segments: [number, number, number][]) {
 const meridian = route([0, 147, ring.knots[4]], [2, 0, roads[2].length])
 const transit = route([0, 581, ring.knots[10]], [1, roads[1].length, 0])
 const ridge = route([0, 1380, ring.knots[15]], [2, roads[2].length, 0], [0, ring.knots[4], 668])
+const glassRoute = route([13, 184, 0], [2, 0, 489])
+// These ids are also used by profile records, bonus goals, radio messages
+// and multiplayer invitations. Append new starts after the original finale.
+export const finale = 11
 export const events: Event[] = [
   { title: 'Первая смена', kind: 'sprint', start: 0, length: 770, target: 0, reward: 3800, area: 0 },
   {
@@ -100,6 +104,46 @@ export const events: Event[] = [
     reward: 15800,
     area: 3,
   },
+  {
+    title: 'Береговой огонь',
+    kind: 'sprint',
+    start: 412,
+    length: 1040,
+    route: roads[10],
+    target: 0,
+    reward: 4450,
+    area: 0,
+  },
+  {
+    title: 'Зелёная волна',
+    kind: 'checkpoint',
+    start: 0,
+    length: glassRoute.length - 14,
+    route: glassRoute,
+    target: 14,
+    reward: 5750,
+    area: 1,
+  },
+  {
+    title: 'Выше облаков',
+    kind: 'time',
+    start: 469,
+    length: roads[3].length - 493,
+    route: roads[3],
+    target: 49,
+    reward: 7200,
+    area: 2,
+  },
+  {
+    title: 'Медная дуга',
+    kind: 'trap',
+    start: 78,
+    length: roads[12].length - 95,
+    route: roads[12],
+    target: 84,
+    reward: 7950,
+    area: 3,
+  },
 ]
 export const districts = [
   {
@@ -129,7 +173,7 @@ export const districts = [
     car: 6,
     bio: 'Основатель лиги. Атакует на выходе из поворота.',
     message:
-      'Город заговорит снова, если заберёшь оба заезда у порта. Потом мы с тобой. Два круга без остановки.',
+      'Город заговорит снова, если выиграешь два заезда у порта. Потом мы с тобой. Два круга без остановки.',
   },
 ]
 export function goal(e: Event) {

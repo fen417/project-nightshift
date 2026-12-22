@@ -38,14 +38,14 @@ test('bonuses and captures apply once, even across export, profile import and re
     payout += retry.credits
     if (i === 1) {
       assert.equal(unread(c), 3)
-      assert.deepEqual(reward.unlocks, [3, 4, 5])
+      assert.deepEqual(reward.unlocks, [3, 4, 5, 13])
     }
     if (i === 10) assert.deepEqual(reward.unlocks, [11])
   }
   assert.equal(c.p.bonuses.length, events.length)
   assert.equal(c.p.topSpeed, 180)
-  assert.equal(transmissions(c).length, 16)
-  assert.equal(unread(c), 15)
+  assert.equal(transmissions(c).length, 20)
+  assert.equal(unread(c), 19)
 })
 test('missed goal stays claimable until the first qualifying victory', () => {
   const c = new Career()

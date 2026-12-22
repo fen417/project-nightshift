@@ -1,3 +1,5 @@
+import { districtFor } from './territories'
+
 export const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t
 export const mod = (x: number, l: number) => ((x % l) + l) % l
@@ -255,6 +257,68 @@ export const roads = [
     7.1,
     50,
   ),
+  // Western waterfront, an old market cross street, the freight bypass
+  // and the north end of the Meridian. Keep old indices stable for saves.
+  new Road(
+    [
+      [-186, -89],
+      [-305, -119],
+      [-458, -118],
+      [-556, -25],
+      [-557, 145],
+      [-507, 290],
+      [-400, 350],
+      [-325, 463],
+      [-237, 564],
+      [-93, 607],
+      [55, 592],
+      [208, 563],
+      [349, 432],
+    ],
+    false,
+    36,
+    10.4,
+    80,
+  ),
+  new Road(
+    [
+      [-157, 171],
+      [-245, 210],
+      [-355, 195],
+      [-433, 218],
+      [-507, 290],
+    ],
+    false,
+    32,
+    8.1,
+    50,
+  ),
+  new Road(
+    [
+      [-48, -411],
+      [-164, -451],
+      [-291, -456],
+      [-410, -401],
+      [-468, -271],
+      [-458, -118],
+    ],
+    false,
+    36,
+    11.1,
+    90,
+  ),
+  new Road(
+    [
+      [200, 340],
+      [171, 411],
+      [91, 475],
+      [55, 592],
+    ],
+    false,
+    36,
+    9.8,
+    70,
+  ),
 ]
 export const roadNames = [
   'Кольцо Лиоры',
@@ -267,13 +331,13 @@ export const roadNames = [
   'Звёздный спуск',
   'Таможенная',
   'Курьерская',
+  'Набережная Ауры',
+  'Медный ряд',
+  'Грузовая дуга',
+  'Аллея ботаников',
 ]
 export function areaOf(road: number, s: number) {
-  if (!road) return districtAt(s)
-  if (road === 1 || road === 2) return 1
-  if (road === 3 || road === 7) return 2
-  if (road === 4 || road === 8) return 3
-  return 0
+  return districtFor(roads[road].at(s))
 }
 /** Return a free drive recovery pose on the closest road in the driver's direction. */
 export function locate(p: Pose): Pose {
@@ -285,7 +349,7 @@ export function locate(p: Pose): Pose {
 // [road owning the node, knot index, crossing street, ...additional streets].
 export const junctionDefs = [
   [0, 1, 1],
-  [0, 4, 2],
+  [0, 4, 2, 13],
   [0, 10, 1],
   [0, 15, 2, 8],
   [2, 2, 1],
@@ -295,12 +359,18 @@ export const junctionDefs = [
   [0, 18, 4],
   [0, 19, 5],
   [0, 2, 5],
-  [5, 2, 6],
+  [5, 2, 6, 10],
   [0, 20, 6, 9],
   [3, 3, 7],
   [0, 7, 7],
   [4, 3, 8],
   [2, 3, 9],
+  [3, 1, 10],
+  [5, 4, 11],
+  [10, 5, 11],
+  [4, 5, 12],
+  [10, 2, 12],
+  [10, 10, 13],
 ]
 export const junctions = junctionDefs.map(([r, k, second]) => {
   let p = roads[r].at(roads[r].knots[k])
@@ -318,9 +388,6 @@ export const connections = junctionDefs.map(([main, , ...others], node) =>
   }),
 )
 export const crossing = (p: Pose, pad = 0) => junctions.some((j) => distance(p, j) < 17 + pad)
-export function districtAt(s: number) {
-  return Math.floor((mod(s + 35, ring.length) / ring.length) * 4)
-}
 export function random(seed: number) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 0) / 4294967296
 }

@@ -78,6 +78,7 @@ export class Replay {
     ui.innerHTML = `<section class="replay">
     <div class="take"><div><span>ПОВТОР</span><strong>${finished.event!.title}</strong></div>
       <nav>
+        <button data-act="photomode" title="Фоторежим">${icon('photo')}<span>Фоторежим</span></button>
         ${control('video', 'Записать до 90 секунд повтора (V)', icon('video') + '<span>Видео</span>')}
         ${control('exit', 'К результатам (Esc)', icon('back') + ' Итоги')}
       </nav></div>
@@ -96,7 +97,7 @@ export class Replay {
         ${control('back', 'На пять секунд назад (←)', '−5 с')}${control('next', 'На пять секунд вперёд (→)', '+5 с')}
         ${control('rate', 'Скорость повтора (X)', '1×')}
         ${control('angle', 'Сменить камеру (C)', icon('car') + '<span>' + angles[this.shot] + '</span>')}
-        ${control('photo', 'Сохранить кадр PNG (P)', icon('photo') + '<span>Снимок</span>')}
+        ${control('photo', 'Сохранить кадр PNG', icon('photo') + '<span>Снимок</span>')}
       </div>
     </div></section>`
     this.clip = new Clip(canvas, this.audio, message, this.button('video'))
@@ -115,6 +116,12 @@ export class Replay {
   private seek(t: number) {
     this.position = clamp(t, this.tape.first, this.tape.end)
     this.cut = true
+  }
+  forPhoto() {
+    if (this.clip.active) return
+    this.pause()
+    this.frame(0)
+    return this.scene
   }
   pause() {
     this.clip.stop()

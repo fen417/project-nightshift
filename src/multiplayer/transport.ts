@@ -13,7 +13,9 @@ export interface Transport {
 export interface Request {
   code: string
   model: number
+  plate?: string
   event: number
   server: string
+  publish?: (listed: boolean) => void
 }
 export type Open = (request: Request, receiver: Receiver) => Promise<Transport>

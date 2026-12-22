@@ -6,9 +6,9 @@ import { fascia, sign } from './cityAtlas'
 
 const ink = 0x192338,
   metal = 0x475777
-const tint = [0x65b7da, 0xe99239, 0xbd88ea, 0x48bfb4]
+const tint = [0xed628d, 0xffb83d, 0x7cdfb0, 0x46c7bf]
 const shops = [1, 4, 5, 6, 8, 9, 10, 12, 13, 14, 30, 31, 32, 33]
-export const streetColors = [0x3edbe8, 0xff9f4a, 0xe49bf2, 0x34ecc4]
+export const streetColors = [0xf964a1, 0xffb454, 0x69eda6, 0x44ddc5]
 
 // Local +Z points into the property. With one batch per block, shallow fixtures
 // can use a single outward-facing quad instead of the six faces of a box.
@@ -94,8 +94,8 @@ export function frontage(
   seed: number,
   index: number,
 ) {
-  const home = ri === 5 || ri === 9,
-    market = ri === 6
+  const home = ri === 5 || ri === 9 || ri === 13,
+    market = ri === 6 || ri === 11
   const pick = random(seed)
   const col = tint[area]
   const pool = market
@@ -107,7 +107,13 @@ export function frontage(
   const store = offset(p, 0, -d * 0.5 - 0.31)
   const a = new Front(b, store)
   const height = Math.max(10, h)
-  const shade = home ? 0x543d3f : area === 0 ? 0x25354c : 0x384552
+  const shade = (
+    home || market
+      ? [0x713d32, 0x694b46, 0x815e47, 0x63504d]
+      : area === 0
+        ? [0x542d46, 0x45344f, 0x253741, 0x643546]
+        : [0x604334, 0x715750, 0x844938, 0x514849]
+  )[Math.floor(pick() * 4)]
   a.box(0, height * 0.5 - 1.7, d * 0.5 + 0.31, w, height + 3.4, d, shade, home ? 13 : 1)
   a.box(0, height, d * 0.5 + 0.31, w + 0.47, 0.85, d + 0.48, 0x273043)
   a.box(0, height + 1.43, d * 0.5 + 0.32, w * 0.55, 2.7, d * 0.47, 0x152137)
@@ -137,7 +143,13 @@ export function frontage(
     )
   }
   const x = w * 0.24
-  const light = [0xffa951, 0x3cada6, 0xa767ee, 0xd34f59, 0x42c9df][Math.floor(pick() * 5)]
+  const light = (
+    market
+      ? [0xff7b35, 0xffb653, 0xe94728, 0xf5c158, 0xff6c32]
+      : area === 1
+        ? [0xffa951, 0xefc584, 0xe67a3a, 0xe77b64, 0xafd884]
+        : [0xff9d46, 0x3cada6, 0xb857ef, 0xff4464, 0xf47ab3]
+  )[Math.floor(pick() * 5)]
   const bay = w * 0.47 - 0.5
   const windows = market
     ? [0, 1, 4, 5, 15, 9, 11]

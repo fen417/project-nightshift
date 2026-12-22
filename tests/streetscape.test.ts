@@ -11,13 +11,15 @@ import { Batch } from '../src/rendering/geometry'
 import { junctionPaint, planSignals } from '../src/rendering/signals'
 import { clearance, lot } from '../src/rendering/streetscape'
 import { landmarks, trainPose, viaduct } from '../src/rendering/landmarks'
-import { GroundLight } from '../src/rendering/groundLight'
+import { coast, streetDetail } from '../src/rendering/waterfront'
+import { roofSize, roofLeft, roofBottom } from '../shared/shelter'
+import { GroundLight, lightSize } from '../src/rendering/groundLight'
 import { dressing, parking } from '../src/rendering/pavement'
-import { fascia } from '../src/rendering/cityAtlas'
+import { fascia, atlasTile } from '../src/rendering/cityAtlas'
 
 test('every incoming lane has a visible signal with a post clear of all road surfaces', () => {
   const signals = planSignals()
-  assert.equal(signals.length, 54)
+  assert.equal(signals.length, 74)
   assert.ok(connections.length <= 24, 'signalMask needs more than two float mantissas')
   for (const s of signals) {
     assert.ok(clearance(s.post) > 0.43)
@@ -48,7 +50,7 @@ function checkStreetMesh(batch: Batch, label: string) {
     assert.ok(gap > -0.05, label + ' at ' + key + ' inside road by ' + (-gap).toFixed(3) + ' m')
   }
 }
-test('geometry along all ten streets stays off the driving surface, including slopes and junctions', () => {
+test('geometry along all fourteen streets stays off the driving surface, including slopes and junctions', () => {
   const uses = new Set<string>()
   const found = new Set<number>()
   const light = new GroundLight()
@@ -61,7 +63,7 @@ test('geometry along all ten streets stays off the driving surface, including sl
           const kind = lot(b, ri, i, side)
           if (kind === 'venue') {
             const id = facilities.findIndex((f) => f.ri === ri && f.s === i && f.side === side)
-            const tile = fascia(id)
+            const tile = atlasTile(fascia(id))
             assert.ok(id >= 0 && !found.has(id))
             found.add(id)
             let panels = 0
@@ -83,10 +85,11 @@ test('geometry along all ten streets stays off the driving surface, including sl
       }
   for (const kind of Object.keys(frontageLight)) assert.ok(uses.has(kind), kind + ' absent from city')
   assert.equal(found.size, facilities.length)
-  assert.ok(count > 360)
+  assert.ok(count > 480)
   const extra = new Batch()
   parking(extra, light)
   landmarks(extra)
+  coast(extra)
   for (let chunk = 0; chunk < roads[2].length; chunk += 128) viaduct(extra, chunk, light)
   checkStreetMesh(extra, 'landmarks')
 })
@@ -103,14 +106,17 @@ test('the train remains on the viaduct through both reversals', () => {
 test('light bake keeps channels separate and caps overlapping pools', () => {
   const map = new GroundLight()
   const p = { x: 0, z: 0, yaw: 0 }
-  const ix = (512 * 1024 + 256) * 4
+  const ix =
+    (Math.floor((-roofBottom * lightSize) / roofSize) * lightSize +
+      Math.floor((-roofLeft * lightSize) / roofSize)) *
+    4
   const pixel = () => Array.from(map.pixels.slice(ix, ix + 4))
   assert.deepEqual(pixel(), [0, 0, 0, 0])
   map.spot(p, 12, 14, 0xff0000, 0.6, 0.5)
   map.spot(p, 12, 14, 0xff1100, 0.6)
   const [red, green, blue, shade] = pixel()
   assert.ok(red === 255 && green > 0 && blue === 0 && shade > 100)
-  assert.equal(map.pixels[ix + 4096 * 16], 0)
+  assert.equal(map.pixels[ix + lightSize * 4 * 16], 0)
 })
 
 test('new lamps, market spans, industrial pipe racks and bridge supports leave the carriageway clear', () => {
@@ -120,6 +126,7 @@ test('new lamps, market spans, industrial pipe racks and bridge supports leave t
   for (const [ri, road] of roads.entries()) {
     for (let i = 0; i < road.length; i += 4) {
       const b = new Batch()
+      streetDetail(b, light, ri, i)
       if (spanStreet(b, halos, light, ri, i)) spans.set(ri, 1 + (spans.get(ri) ?? 0))
       if (!(ri === 0 && i >= tunnelStart && i <= tunnelEnd) && i % 32 === 0) {
         for (const side of [-1, 1]) streetLamp(b, halos, light, ri, i, side)

@@ -21,7 +21,7 @@ try {
   // This trip is driven entirely through keyboard input on the street.
   await press('m')
   await page.waitForSelector('#street-map')
-  await click('spot.12')
+  await click('spot.16')
   await click('route')
   await page.waitForSelector('#route-beacon')
   await page.keyboard.down('w')
@@ -57,7 +57,7 @@ try {
   await page.waitForFunction(() => nightTest.roam.gps.guide?.remaining > 50)
   await click('map')
   await page.setViewportSize({ width: 390, height: 844 })
-  await click('spot.22')
+  await click('spot.29')
   assert.ok(
     await page.evaluate(() => {
       const el = document.querySelector('.screen')
@@ -70,21 +70,29 @@ try {
   // Relocate between sites here to exercise UI actions independently of
   // traffic and frame rate. The full drives are covered by deliveries.ts.
   const at = async (n) => {
-    await page.evaluate(async (id) => {
+    const name = await page.evaluate(async (id) => {
       const { places } = await import('/src/world/venues.ts')
       const g = window.nightTest
       g.session.player.reset(places[id].point)
       g.view.snap(g.session.player)
+      return places[id].label
     }, n)
-    await page.waitForFunction(() => !document.querySelector('.street-prompt').hidden)
+    // A hint for the previous position can still be visible until the
+    // next proximity tick after relocation.
+    await page.waitForFunction(
+      (name) =>
+        window.nightTest.roam.pending?.label === name &&
+        document.querySelector('.street-prompt').textContent.includes(name),
+      name,
+    )
   }
-  await at(22)
+  await at(29)
   await press('e')
   await page.waitForFunction(() => !!nightTest.roam.delivery)
   await press('m')
   await page.waitForSelector('[data-act="abandon"]')
   await press('Escape')
-  await at(13)
+  await at(17)
   await click('use')
   await page.waitForFunction(() => nightTest.roam.pending?.kind === 'shop' && !nightTest.roam.delivery)
   const coords = () => page.evaluate(() => [nightTest.session.player.x, nightTest.session.player.z])
@@ -105,7 +113,9 @@ try {
   assert.equal(saved.credits, 6800)
   assert.equal(saved.cars[0].mods.brakes, 1)
   await click('career')
-  await click('gps.0')
+  await click('event.0')
+  await click('route')
+  await at(0)
   await page.waitForSelector('.street-prompt')
   await press('e')
   await page.waitForFunction(() => nightTest.session?.runs.length === 4 && nightTest.session.countdown > 0)
