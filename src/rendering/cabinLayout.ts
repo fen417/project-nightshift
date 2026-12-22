@@ -1,0 +1,79 @@
+import { dimensions, type Model } from '../../shared/catalog'
+
+export type Shape = Model['shape']
+export type Face = { x: number; y: number; z: number; w: number; h: number; yaw?: number }
+
+export const baseHeight: Record<Shape, number> = {
+  suv: 0.166,
+  sport: -0.05,
+  hatch: 0.033,
+  volf: 0.11,
+  verto: 0.132,
+  yarix: 0.055,
+  gt: -0.017,
+  coupe: 0,
+  sedan: 0.027,
+  fastback: 0.038,
+}
+// Heights are measured from the ground. The fore-aft coordinate is
+// expressed in the chassis frame, before wheelbase scaling.
+export const cameraHeights: Record<Shape, [number, number, number]> = {
+  coupe: [1.052, -0.233, 1.211],
+  fastback: [1.092, -0.261, 1.271],
+  yarix: [1.132, -0.279, 1.26],
+  volf: [1.167, -0.271, 1.31],
+  verto: [1.19, -0.27, 1.35],
+  hatch: [1.09, -0.272, 1.24],
+  sedan: [1.09, -0.263, 1.236],
+  gt: [1.032, -0.214, 1.179],
+  sport: [0.979, -0.178, 1.144],
+  suv: [1.23, -0.244, 1.42],
+}
+export const inspectionEye = { x: -0.035, y: 1.036, z: -0.54 }
+
+export const family = (shape: Shape) => shape === 'volf' || shape === 'verto' || shape === 'yarix'
+
+// Screen faces and the lips of their mouldings share a single mounting plane.
+// Heights are relative to the dashboard, before the per-model seat adjustment.
+export function displays(shape: Shape): { cluster: Face; radio: Face; climate?: Face } {
+  const w = dimensions[shape][0]
+  const driver = { x: -0.405, y: 0.836, z: 0.414, w: 0.307 / w, h: 0.135 }
+  switch (shape) {
+    case 'yarix':
+      return {
+        cluster: { x: -0.017, y: 0.912, z: 0.67, w: 0.284, h: 0.082, yaw: 0.254 },
+        radio: { x: 0.026, y: 0.786, z: 0.372, w: 0.091, h: 0.038 },
+      }
+    case 'volf':
+      return {
+        cluster: driver,
+        radio: { x: 0.015, y: 0.788, z: 0.369, w: 0.182, h: 0.039 },
+        climate: { x: 0.015, y: 0.654, z: 0.39, w: 0.151, h: 0.024 },
+      }
+    case 'verto':
+      return {
+        cluster: driver,
+        radio: { x: 0.018, y: 0.776, z: 0.348, w: 0.115, h: 0.04 },
+        climate: { x: 0.018, y: 0.633, z: 0.334, w: 0.131, h: 0.03 },
+      }
+    case 'coupe':
+      return { cluster: driver, radio: { x: 0.021, y: 0.779, z: 0.357, w: 0.25, h: 0.137, yaw: 0.125 } }
+    case 'fastback':
+      return { cluster: driver, radio: { x: 0.009, y: 0.747, z: 0.36, w: 0.225, h: 0.121 } }
+    case 'gt':
+      return { cluster: driver, radio: { x: 0.046, y: 0.786, z: 0.356, w: 0.299, h: 0.135, yaw: 0.072 } }
+    case 'sport':
+      return { cluster: driver, radio: { x: 0.016, y: 0.739, z: 0.336, w: 0.222, h: 0.131, yaw: 0.198 } }
+    case 'sedan':
+      return { cluster: driver, radio: { x: 0.042, y: 0.83, z: 0.358, w: 0.285, h: 0.112 } }
+    case 'suv':
+      return { cluster: driver, radio: { x: 0.032, y: 0.77, z: 0.376, w: 0.222, h: 0.154 } }
+    case 'hatch':
+      return { cluster: driver, radio: { x: 0.028, y: 0.821, z: 0.376, w: 0.215, h: 0.123, yaw: 0.053 } }
+  }
+}
+
+export function steeringPose(shape: Shape) {
+  const angle = shape === 'yarix' ? 0.261 : shape === 'verto' || shape === 'suv' ? 0.216 : 0.2
+  return { x: -0.405, y: 0.795 + baseHeight[shape], z: 0.212, angle }
+}

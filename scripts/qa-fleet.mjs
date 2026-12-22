@@ -99,6 +99,38 @@ try {
     await ready()
     assert.equal(await p.evaluate(() => nightTest.view.vehicles[0].exterior.glass.isEnabled()), false)
     await capture(m.shape + '-cabin')
+    await click('angle.seats')
+    await ready()
+    const pose = () =>
+      p.evaluate(() => {
+        const v = nightTest.view
+        return [
+          v.inspection?.key,
+          v.camera.rotation.y,
+          v.camera.fov,
+          v.vehicles[0].exterior.glass.isEnabled(),
+          !!v.vehicles[0].driver,
+        ]
+      })
+    const initial = await pose()
+    assert.equal(initial[0], 'seats')
+    assert.deepEqual(initial.slice(3), [false, false])
+    await capture(m.shape + '-seats')
+    if (id === 7) {
+      await p.mouse.move(820, 442)
+      await p.mouse.down()
+      await p.mouse.move(942, 502, { steps: 4 })
+      await p.mouse.up()
+      await p.mouse.wheel(0, -352)
+      await ready()
+      const close = await pose()
+      assert.equal(close[0], 'seats')
+      assert.notEqual(close[1], initial[1])
+      assert.ok(close[2] < initial[2])
+      await click('angle.cabin')
+      await ready()
+      assert.equal((await pose())[0], 'cabin')
+    }
     await click('angle.front')
     await click('inspect')
     if (id === 7) {
@@ -112,6 +144,32 @@ try {
           ),
         ),
       )
+      for (const [width, height] of [
+        [320, 640],
+        [390, 844],
+        [661, 370],
+        [768, 506],
+        [844, 390],
+        [1024, 720],
+      ]) {
+        await p.setViewportSize({ width, height })
+        await click('angle.cabin')
+        await ready()
+        const issues = await p.evaluate(() => {
+          const box = document.querySelector('.garage-camera').getBoundingClientRect()
+          const shop = document.querySelector('.shop').getBoundingClientRect()
+          return [
+            box.left < 0,
+            box.right > innerWidth,
+            innerWidth <= 660 ? shop.top < box.bottom : shop.right > box.left,
+          ]
+        })
+        assert.deepEqual(issues, [false, false, false], 'camera controls at ' + width)
+        if (width === 390) await capture('phone-cabin', true)
+        await click('angle.seats')
+        if (width === 661) await capture('landscape-seats', true)
+      }
+      await click('angle.front')
       await p.setViewportSize({ width: 1600, height: 900 })
     }
   }

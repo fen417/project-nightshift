@@ -105,7 +105,3 @@ def hardware(body):
             y=body.shoulder(z)-.117
             m.tube('seam',[body.sill(s,z+r*signed_cube(cos(a),sharp),y+r*signed_cube(sin(a),sharp),.005)
                            for a in steps(0,2*pi,28)],.0037,5)
-        if p.name in ('fastback','sedan','coupe'):
-            # Separate the luggage lid from the rear wings.
-            m.tube('seam',[body.top(s*mix(.736,.693,u),mix(p.back,-END,u),.003)
-                           for u in steps(0,1,17)],.004,5)

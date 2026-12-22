@@ -1,3 +1,4 @@
+import bow from '../../shared/glazing.json'
 import bodyProfiles from '../../shared/bodyProfiles.json'
 import { dimensions, highRoof, models, stock, wheelRadius, type Build } from '../../shared/catalog'
 import { clamp, ground, type Pose } from '../../shared/roads'
@@ -72,9 +73,8 @@ export function trafficShell(b: Build, far = false) {
       z = mix(foot, mix(p.sail, p.crown, u), v)
     const top = p.height - 0.036 - p.front_drop * u ** 3 - p.rear_drop * (1 - u) ** 3
     return [
-      s * (mix(edge(z), p.roof_width, v) + 0.026 * Math.sin(v * Math.PI)),
-      mix(deck(foot), top, v) +
-        (p.lift - (tall ? 0.018 : 0.047) * Math.sin(Math.PI * u)) * Math.sin(v * Math.PI),
+      s * (mix(edge(z), p.roof_width, v) + bow.side * Math.sin(v * Math.PI)),
+      mix(deck(foot), top, v) + p.lift * Math.sin(v * Math.PI),
       z,
     ]
   }
@@ -152,7 +152,7 @@ export function trafficShell(b: Build, far = false) {
           return [
             0,
             y + mix(end ? 0.03 : 0.03 - p.dip, 0.045, f),
-            z + (end ? 0.07 : -0.065) * Math.sin(Math.PI * f),
+            z + (end ? bow.front : -bow.rear) * Math.sin(Math.PI * f),
           ]
         }
         glass.quad(window(s, end, v), mid(v), mid(t), window(s, end, t), tint, 2)
@@ -381,8 +381,9 @@ export function trafficShell(b: Build, far = false) {
         6,
       )
     }
-    inside.box([s * 0.42, 0.766, -0.54], 0.55, 0.58, 0.181, 0x202535)
-    inside.box([s * 0.42, Math.min(1.089, p.height - 0.184), -0.54], 0.31, 0.268, 0.159, 0x161c27)
+    const shoulder = Math.min(0.991, p.height - 0.301)
+    inside.box([s * 0.403, (shoulder + 0.436) / 2, -0.423], 0.475, shoulder - 0.436, 0.128, 0x202535)
+    inside.box([s * 0.403, shoulder + 0.068, -0.473], 0.239, 0.159, 0.127, 0x161c27)
     inside.box([s * 0.753, 0.565, 0], 0.073, 0.49, 1.6, 0x111825)
     if (b.wing && !tall) {
       const y = b.wing === 1 ? 1.115 : 1.228

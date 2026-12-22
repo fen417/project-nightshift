@@ -400,6 +400,56 @@ void main(){
  else if(C.a<6.5)c=c*(.37+signals.z*1.67)+env*.21;
  else if(C.a<7.5)c=c*(.37+signals.w*1.67)+env*.21;
  else if(C.a<8.5)c=env*.9+spec+c*.23;
+ else if(C.a>29.5){
+    float mesh=step(30.5,C.a);
+    float key=sat(dot(n,normalize(v+vec3(-.32,.72,-.11))));
+    vec2 q=(localPoint.xy+localPoint.z*vec2(.61,.44))*367.;
+    float scale=max(length(dFdx(q)),length(dFdy(q)));
+    float weave=sin(6.283*q.y)*sin(6.283*(q.x-.45*q.y));
+    float grain=mix(noise(q)-.5,.5*weave,mesh)*(1.-smoothstep(.23,.75,scale));
+    c=C.rgb*(.45+.41*nl+.215*key+.149*grain);
+    float edge=pow(1.-facing,2.);
+    c+=vec3(.047,.062,.085)*edge*key;
+    c+=vec3(.068,.088,.118)*pow(1.-facing,2.9)+env*(.066-.046*mesh);
+    c+=vec3(.054,.061,.079)*pow(key,15.)*(1.-.66*mesh);
+ }
+ else if(C.a>28.5){
+    float satin=.48+.28*nl+.07*sin(localPoint.y*1650.)*(1.-smoothstep(.24,.78,d));
+    if(C.a>29.15){
+       float grain=noise(vec2(localPoint.x*6.,localPoint.y*214.+3.75*sin(localPoint.x*7.1)));
+       c=C.rgb*(.593+.418*nl+.32*grain)+min(env,vec3(.88))*(.065+.16*fres)+spec*.09;
+    }else c=C.rgb*satin+env*(.075+.13*fres)+spec*.126;
+ }
+ else if(C.a>27.5){
+    // Upholstery twill fades to its average as the weave becomes subpixel.
+    vec2 weave=vec2(localPoint.x+localPoint.z*.31,localPoint.y+localPoint.z*.93)*223.;
+    float cloth=sin(weave.x*6.2832)*cos(weave.y*6.2832+weave.x*1.57);
+    float visible=1.-smoothstep(.12,.57,max(length(dFdx(weave)),length(dFdy(weave))));
+    float pattern=1.;
+    if(abs(C.a-28.)>.08){
+      // Insert UVs follow the contours of the upholstery. Filter fine grids
+      // at a distance, keeping the larger stripes and quilted edges.
+      vec2 mark=U*vec2(13.,18.);
+      float detail=1.-smoothstep(.08,.51,max(length(dFdx(mark)),length(dFdy(mark))));
+      float stripe=cos(mark.x*6.283)*cos(mark.y*6.283);
+      if(C.a<27.75)pattern+=.038*detail*(stripe+sin(6.28*(mark.x+mark.y))*.63);
+      else if(C.a<27.95){
+        vec2 check=abs(fract(mark*.375)-.5);
+        vec2 fill=1.-smoothstep(vec2(.18),vec2(.22),check);
+        vec2 line=1.-smoothstep(vec2(.018),vec2(.049),check);
+        pattern+=detail*(.061*(fill.x+fill.y-1.)+.107*(line.x+line.y));
+      }else if(C.a<28.2)pattern+=detail*.026*(cos(mark.x*6.28)+cos(mark.x*6.28+mark.y*3.14));
+      else if(C.a<28.32){
+         float hole=1.-smoothstep(.17,.28,length(fract(mark*2.)-.5));
+         pattern+=detail*(.038-.26*hole);
+      }else{
+         vec2 diamond=abs(fract((mark.x+vec2(1.,-1.)*mark.y)*.326)-.5);
+         pattern+=detail*(.028-.153*(1.-smoothstep(.012,.076,min(diamond.x,diamond.y))));
+      }
+      pattern*=.72+.28*smoothstep(.0,.113,min(min(U.x,1.-U.x),min(U.y,1.-U.y)));
+    }
+    c=c*(.465+.55*nl+.077*cloth*visible)*pattern+vec3(.071,.083,.099)*fres+min(env,vec3(.62))*.026;
+ }
  else if(C.a>26.5)c=sideView>.5?texture2D(backView,U).rgb*vec3(.8,.91,.97)+vec3(.027,.04,.062):c*.17+env*.59;
  else if(C.a>25.5)c=texture2D(livery,U).rgb*(.72+.21*nl);
  else if(C.a>23.5){
@@ -412,8 +462,10 @@ void main(){
     c=c*(.39+.19*nl+relief)+env*(.21+.16*clearLens+fres*.37)+spec*.33;
     c+=C.rgb*pow(rib*prism,4.)*.19*(1.-smoothstep(3.,6.,d));
  }else if(C.a>22.5){
-    float leather=noise((localPoint.xy+localPoint.z)*466.);
-    c=c*(.65+nl*.57)*(.78+.39*leather)+vec3(.119,.143,.193)*fres+env*.019;
+    vec2 grain=(localPoint.xy+localPoint.z*vec2(.46,.83))*297.;
+    float clarity=1.-smoothstep(.24,.96,max(length(dFdx(grain)),length(dFdy(grain))));
+    float leather=(noise(grain)-.5)*clarity;
+    c=c*(.61+nl*.55)*(.982+.083*leather)+vec3(.081,.102,.139)*fres+min(env,vec3(.7))*(.025+.042*pow(nh,17.));
     if(localPoint.y<.74&&localPoint.z>.1)c*=.49+.51*smoothstep(.394,.74,localPoint.y);
  }else if(C.a>21.5){
     vec2 uv=vec2(.5+sign(localPoint.x)*localPoint.z/.814,1.-.25*sticker+.25*(localPoint.y-.66)/.291);

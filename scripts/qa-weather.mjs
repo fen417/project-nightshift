@@ -90,6 +90,13 @@ try {
       for (let i = 0; !v.vehicles[0].exterior && i < 140; i++) await frames(1, 0.01)
       if (!v.vehicles[0].exterior) throw Error('GLB did not load')
       await frames(10, 0.06)
+      const player = v.vehicles[0],
+        driver = player.driver
+      if (!driver || driver.hands.parent !== player.steer || driver.arms.length !== 2)
+        throw Error('steering rig missing')
+      if ([driver.hands, ...driver.arms].some((m) => m.isEnabled() !== (camera === 1 && !back)))
+        throw Error('driver visible in wrong view')
+      if (v.vehicles.slice(1).some((other) => other.driver)) throw Error('duplicate driver')
       const m = v.vehicles[0].screen.motor
       const cover = shelter(s.player.x, s.player.z)
       window.pose = async (phase) => {

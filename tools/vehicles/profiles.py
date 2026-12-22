@@ -62,7 +62,9 @@ class Profile:
 
 
 # The game uses the same section data for its moving wipers and traffic shells.
-sections = json.loads((Path(__file__).resolve().parents[2] / 'shared' / 'bodyProfiles.json').read_text(encoding='utf-8'))
+shared = Path(__file__).resolve().parents[2] / 'shared'
+sections = json.loads((shared / 'bodyProfiles.json').read_text(encoding='utf-8'))
+glass = json.loads((shared / 'glazing.json').read_text(encoding='utf-8'))
 
 colors = {
     'coupe': (.7,.8,.92),

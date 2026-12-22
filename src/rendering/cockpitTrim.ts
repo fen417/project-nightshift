@@ -1,311 +1,250 @@
-import { highRoof, type Model } from '../../shared/catalog'
-import profiles from '../../shared/bodyProfiles.json'
-import { clamp, mix } from '../../shared/roads'
 import { Batch, type Point } from './geometry'
-const black = 0x070a0e,
-  graphite = 0x181e26,
-  satin = 0x677281
+import { printKey } from './keycaps'
+import { panel, padded, sweep, surface, curve } from './trimGeometry'
+import { black, graphite, satin } from './dashControls'
+import { baseHeight, family, type Shape } from './cabinLayout'
 
-// A seam follows the outer radius of each control and its mounting bezel.
-export function dial(m: Batch, x: number, y: number, z: number, r: number, trim: number) {
-  const point = (j: number, w: number, d: number): Point => [
-    x + Math.cos((j * Math.PI) / 16) * w,
-    y + Math.sin((j * Math.PI) / 16) * w,
-    z + d,
-  ]
-  for (let j = 0; j < 32; j++) {
-    for (const [rad, h, r2, h2, c, k] of [
-      [r * 1.045, 0.022, r * 1.045, 0.004, black, 0],
-      [r * 1.045, 0.004, r * 0.96, -0.001, satin, 13],
-      [r * 0.96, -0.001, r * 0.822, 0.003, black, 0],
-      [r * 0.816, 0.003, r * 0.793, -0.019, j % 2 === 0 ? 0x516274 : graphite, 13],
-      [r * 0.793, -0.019, r * 0.709, -0.022, satin, 13],
-      [r * 0.709, -0.022, 0, -0.024, graphite, 23],
-    ])
-      m.quad(point(j, rad, h), point(j + 1, rad, h), point(j + 1, r2, h2), point(j, r2, h2), c, k)
-  }
-  m.beam(point(7, r * 0.59, -0.025), point(7, r * 0.78, -0.025), 0.0019, trim, 3)
-  m.box([x, y - 0.006, z - 0.026], r * 0.44, 0.0016, 0.001, 0x96a1ad)
-}
-
-export function shift(m: Batch, shape: Model['shape'], trim: number) {
-  const auto = ['suv', 'sport', 'sedan', 'gt'].includes(shape)
-  const rise = shape === 'verto' ? 0.049 : shape === 'volf' ? 0.019 : shape === 'yarix' ? 0.009 : 0
-  const x = auto ? 0.027 : 0.034
-  const point = (i: number, y: number, w: number, z: number, depth: number, fold: number): Point => {
-    const a = (i * Math.PI) / 12
-    const f = (q: number) => Math.sign(q) * Math.abs(q) ** 0.71 * (1 + fold * Math.sin(6 * a))
-    return [x + f(Math.cos(a)) * w, y, z + depth * f(Math.sin(a))]
-  }
-  const y = 0.488 + rise
-  const levels = [
-    [0.417, 0.086, 0.172, 0.102, 0, graphite, 23],
-    [y, 0.081, 0.17, 0.092, 0, satin, 13],
-    [y + 0.007, 0.074, 0.17, 0.086, 0, black, 0],
-    [y + 0.008, 0.069, 0.17, 0.082, 0, graphite, 23],
-    [y + 0.029, 0.053, 0.176, 0.064, 0.078, graphite, 23],
-    [y + 0.045, 0.041, 0.169, 0.052, 0.109, graphite, 23],
-    [y + 0.068, 0.016, 0.17, 0.016, 0, satin, 13],
-    [y + 0.084, 0.016, 0.171, 0.018, 0, black, 0],
-    [y + 0.091, 0.031, 0.17, auto ? 0.057 : 0.032, 0, graphite, 23],
-    [y + 0.127, 0.037, 0.165, auto ? 0.067 : 0.039, 0, satin, 13],
-    [y + 0.14, 0.031, 0.164, auto ? 0.058 : 0.031, 0, black, 0],
-    [y + 0.144, 0.026, 0.164, auto ? 0.047 : 0.026, 0, 0x182333, 13],
-    [y + 0.148, 0, 0.164, 0, 0, black, 0],
-  ]
-  for (let i = 0; i < 24; i++) {
-    const section = (j: number, k: number) => {
-      const [h, w, z, d, f] = levels[k]
-      return point(j, h, w, z, d, f)
-    }
-    for (let j = 1; j < levels.length; j++)
-      m.quad(
-        section(i, j - 1),
-        section(i + 1, j - 1),
-        section(i + 1, j),
-        section(i, j),
-        levels[j - 1][5],
-        levels[j - 1][6],
-      )
-  }
-  if (auto) {
-    for (let j = 0; j < 4; j++)
-      m.box([0.078, 0.506, 0.168 + j * 0.017], 0.014, 0.004, 0.006, j === 3 ? trim : 0x647285, 3)
-    m.box([x, y + 0.148, 0.161], 0.006, 0.002, 0.043, trim, 3)
-  } else {
-    m.box([x, y + 0.149, 0.164], 0.038, 0.001, 0.0016, 0xc6d5dc, 3)
-    for (let i = -1; i <= 1; i++) m.box([x + i * 0.014, y + 0.149, 0.164], 0.0016, 0.001, 0.025, 0xc6d5dc, 3)
-  }
-  for (let i = 0; i < 3; i++) {
-    m.box([-0.075, 0.48, 0.127 + i * 0.044], 0.042, 0.014, 0.033, black)
-    m.box([-0.075, 0.488, 0.127 + i * 0.044], 0.014, 0.003, 0.002, i === 1 ? trim : 0x7b8c96, 3)
-  }
-}
-
-// The horn pad, spoke roots and switch pods follow the steering wheel.
-// The column shrouds and stalks stay attached to the dash.
-export function commuterHub(m: Batch, shape: Model['shape'], trim: number) {
-  const simple = shape === 'yarix',
+export function tunnel(m: Batch, shape: Shape, trim: number) {
+  const small = shape === 'yarix',
+    plus = shape === 'volf',
     van = shape === 'verto'
-  const width = simple ? 0.093 : van ? 0.089 : 0.081
-  const radial = (i: number, r: number, h: number): Point => {
-    const a = (i * Math.PI) / 24
-    const curve = (f: number) => Math.sign(f) * Math.abs(f) ** (simple ? 0.63 : van ? 0.791 : 0.97)
-    return [width * r * curve(Math.cos(a)), 0.0705 * r * curve(Math.sin(a)) - 0.011, h]
-  }
-  const skin = simple ? 0x313946 : van ? 0x383532 : 0x202430
-  const shell = [
-    [1, 0.022, black, 0],
-    [1, -0.022, skin, 23],
-    [0.92, -0.033, simple ? skin : satin, simple ? 23 : 13],
-    [0.884, -0.036, black, 0],
-    [0.856, -0.038, skin, 23],
-    [0.77, -0.042, skin, 23],
-    [0.47, -0.046, skin, 23],
-    [0, -0.047, skin, 23],
-  ]
-  for (let i = 0; i < 48; i++)
-    for (let j = 1; j < shell.length; j++) {
-      const [r, z, c, k] = shell[j - 1],
-        [t, u] = shell[j]
-      m.quad(radial(i, r, z), radial(i + 1, r, z), radial(i + 1, t, u), radial(i, t, u), c, k)
-    }
-  for (const side of [-1, 1]) {
-    const at = (x: number, y: number, z: number): Point => [side * x, y, z]
-    const upper = at(0.154, van ? 0.046 : 0.028, -0.005)
-    m.quad(at(0.046, 0.027, -0.029), upper, at(0.159, -0.033, -0.009), at(0.056, -0.049, -0.026), skin, 23)
-    m.beam(at(0.072, 0.022, -0.027), upper, 0.006, van ? satin : skin, van ? 13 : 23)
-    m.beam(at(0.056, -0.052, -0.026), at(0.161, -0.035, -0.01), 0.006, skin, 23)
-    const root = simple ? 0.04 : van ? 0.014 : 0.084
-    m.quad(
-      at(0.026, -0.052, -0.027),
-      at(0.069, -0.046, -0.028),
-      at(root + 0.026, -0.148 + root * 0.19, -0.008),
-      at(root - 0.016, -0.162 + root * 0.17, -0.007),
-      skin,
-      23,
-    )
-    if (!simple) {
-      m.beam(at(0.056, -0.054, -0.031), at(root + 0.016, -0.147 + root * 0.18, -0.012), 0.006, satin, 13)
-      for (let j = -1; j <= 1; j++) {
-        m.box(at(0.117, 0.014 * j - 0.004, -0.028), 0.048, 0.012, 0.009, black)
-        m.box(at(0.117, 0.014 * j - 0.004, -0.033), 0.011, 0.0014, 0.002, trim, 3)
-        if (j > 0) m.box(at(0.117, 0.014 * j - 0.004, -0.033), 0.0014, 0.007, 0.002, trim, 3)
-      }
-    } else {
-      for (let j = 0; j < 3; j++)
-        m.beam(at(0.114, 0.004 - 0.009 * j, -0.021), at(0.141, 0.005 - 0.009 * j, -0.019), 0.0014, black)
-    }
-  }
-  // Small, raised enamel badge on the horn. Use the same V motif as the wheel caps.
-  for (let i = 0; i < 24; i++) {
-    const f = (i: number, r: number): Point => [
-      Math.cos((i * Math.PI) / 12) * r,
-      -0.002 + Math.sin((i * Math.PI) / 12) * r,
-      -0.048,
+  pedals(m, shape, trim)
+  const top = small ? 0.325 : van ? 0.331 : plus ? 0.419 : 0.469
+  const x = plus ? -0.013 : 0,
+    z = small ? 0.067 : 0.142
+  const skin = small ? 0x4f5764 : 0x272a30
+  padded(m, [0, (top + 0.164) * 0.5, 0.09], [0.122, (top - 0.164) * 0.5, 0.434], skin, 23, 0.33)
+  if (!small && !van) {
+    const face = (u: number, v: number): Point => [
+      (u - 0.5) * (0.218 + 0.091 * v),
+      top - 0.016 + (0.533 - top + 0.016) * v,
+      0.228 + 0.166 * v,
     ]
-    m.quad(f(i, 0.023), f(i + 1, 0.023), f(i + 1, 0.02), f(i, 0.02), 0xb1bbc2, 13)
-    m.quad(f(i, 0.02), f(i + 1, 0.02), f(i + 1, 0), f(i, 0), 0x0c1724)
+    surface(m, 8, 3, face, graphite)
+    for (const u of [0, 1]) {
+      surface(
+        m,
+        1,
+        5,
+        (t, v) => {
+          const [x, y, z] = face(u, v)
+          return [x, y - 0.19 * t, z]
+        },
+        skin,
+      )
+      sweep(
+        m,
+        [
+          [...face(u, 0), 0.004],
+          [...face(u, 0.5), 0.005],
+          [...face(u, 1), 0.005],
+        ],
+        satin,
+        13,
+      )
+    }
   }
-  for (const s of [-1, 1]) m.beam([s * 0.013, 0.005, -0.05], [0, -0.013, -0.05], 0.0028, 0xa2b5c8, 13)
+  if (!van) {
+    const gaiter = (u: number, w: number, d: number, h: number, pinch: number): Point => {
+      const a = 2 * Math.PI * u,
+        f = 1 + pinch * Math.cos(a * 6 + h * 34)
+      return [x + w * curve(Math.cos(a), 0.638) * f, top + h, z + d * curve(Math.sin(a), 0.638) * f]
+    }
+    padded(m, [x, top, z], [0.092, 0.012, 0.109], small ? skin : 0xb9b9bc, small ? 23 : 29, 0.41)
+    padded(m, [x, top + 0.01, z], [0.08, 0.008, 0.096], black, 23, 0.44)
+    const profile = [
+      [0.073, 0.089, 0.015, 0],
+      [0.064, 0.076, 0.021, 0.041],
+      [0.05, 0.061, 0.043, 0.112],
+      [0.035, 0.049, 0.053, 0.09],
+      [0.018, 0.022, 0.089, 0.016],
+    ]
+    surface(
+      m,
+      36,
+      profile.length - 1,
+      (u, v) => {
+        const [w, d, h, f] = profile[Math.round(v * (profile.length - 1))]
+        return gaiter(u, w, d, h, f)
+      },
+      0x171b21,
+      23,
+      true,
+    )
+    sweep(
+      m,
+      [
+        [x, top + 0.081, z, 0.017],
+        [x, top + 0.132, z - 0.008, 0.014],
+      ],
+      satin,
+      13,
+      16,
+      [1, 0, 0],
+    )
+    padded(
+      m,
+      [x, top + 0.138, z - 0.006],
+      [0.036, 0.041, small ? 0.045 : 0.061],
+      small ? 0x6d7280 : graphite,
+      23,
+      small ? 0.794 : 0.61,
+    )
+    const side = plus ? -1 : 1
+    padded(m, [x + side * 0.082, top + 0.009, z], [0.016, 0.004, 0.079], black, 23, 0.36, undefined, 12)
+    for (let i = 0; i < 4; i++) {
+      printKey(
+        m,
+        'DNRP'[i],
+        x + side * 0.082,
+        top + 0.014,
+        z - 0.045 + i * 0.03,
+        0.021,
+        0.021,
+        0xd3dbe6,
+        black,
+        Math.PI / 2,
+      )
+    }
+    padded(
+      m,
+      [x, top + 0.17, z - 0.006],
+      [0.028, 0.011, small ? 0.026 : 0.047],
+      small ? 0x434859 : satin,
+      small ? 23 : 29,
+      0.548,
+      undefined,
+      16,
+    )
+    padded(
+      m,
+      [x - 0.032, top + 0.14, z - 0.003],
+      [0.009, 0.016, 0.021],
+      plus ? satin : 0x242830,
+      23,
+      0.55,
+      undefined,
+      12,
+    )
+    if (!family(shape)) {
+      for (const s of [-1, 1])
+        sweep(
+          m,
+          [
+            [x + s * 0.029, top + 0.012, z - 0.075, 0.001],
+            [x + s * 0.019, top + 0.038, z - 0.061, 0.0012],
+            [x + s * 0.012, top + 0.077, z - 0.024, 0.001],
+          ],
+          trim,
+          23,
+          6,
+        )
+    }
+  }
+  if (small || van) {
+    for (const s of [-1, 1]) {
+      const cx = small ? 0.054 * s : 0.044,
+        cz = small ? 0.254 : -0.043 + s * 0.069
+      const profile = [
+        [0.05, -0.016],
+        [0.051, 0.018],
+        [0.049, 0.023],
+        [0.046, 0.025],
+        [0.042, 0.022],
+        [0.04, 0.017],
+        [0.039, 0.002],
+        [0.001, 0.002],
+      ]
+      const cup = (u: number, i: number): Point => {
+        const [r, dy] = profile[i]
+        return [cx + r * Math.cos(u * 2 * Math.PI), top + dy, cz + r * Math.sin(u * 2 * Math.PI)]
+      }
+      surface(m, 24, 4, (u, t) => cup(u, Math.round(t * 4)), skin, 23, true)
+      surface(m, 24, 3, (u, t) => cup(u, 4 + Math.round(t * 3)), black, 0, true)
+    }
+  }
+  if (family(shape)) {
+    sweep(
+      m,
+      [
+        [-0.084, top - 0.027, -0.262, 0.024],
+        [-0.086, top + 0.044, -0.181, 0.018],
+        [-0.086, top + 0.067, -0.058, 0.018],
+        [-0.086, top + 0.068, -0.043, 0.008],
+      ],
+      black,
+      23,
+      12,
+    )
+    padded(m, [-0.086, top + 0.067, -0.045], [0.008, 0.009, 0.014], satin, 13, 0.61, undefined, 12)
+  } else padded(m, [0, top + 0.014, -0.18], [0.115, 0.048, 0.156], skin, 23, 0.454)
 }
 
-export function fitCabin(inside: Batch, dash: Batch, shape: Model['shape'], raised: number, trim: number) {
-  const p = profiles[shape],
-    util = shape === 'suv',
-    yarix = shape === 'yarix',
-    wagon = shape === 'verto'
-  const sport = shape === 'gt' || shape === 'sport'
-  const skin = yarix ? 0x384453 : wagon ? 0x514944 : util ? 0x453533 : sport ? 0x1c2024 : 0x272e38
-  const accent = util ? 0x9a6e43 : sport ? 0x773531 : yarix ? 0x4d6374 : wagon ? 0x786e61 : 0x545f71
-  const roof = (u: number, t: number, h = 0): Point => [
-    (p.roof_width - 0.011) * u,
-    p.height - 0.058 - p.front_drop * t ** 3 - p.rear_drop * (1 - t) ** 3 + 0.045 * (1 - u * u) + h,
-    mix(p.sail, p.crown, t),
-  ]
-  for (let i = 0; i < 16; i++) {
-    const a = i / 8 - 1,
-      b = (i + 1) / 8 - 1
-    for (let j = 0; j < 8; j++) {
-      const t = j / 8,
-        v = (j + 1) / 8
-      inside.quad(roof(a, t), roof(b, t), roof(b, v), roof(a, v), graphite, 23)
-    }
-    inside.quad(roof(a, 1), roof(b, 1), roof(b, 1, 0.022), roof(a, 1, 0.022), black)
-    inside.beam(roof(a, 1), roof(b, 1), 0.005, black)
-    if (Math.abs(a + 0.0625) > 0.21 && Math.abs(a + 0.0625) < 0.89) {
-      inside.quad(
-        roof(a, 0.81, -0.01),
-        roof(b, 0.81, -0.01),
-        roof(b, 0.95, -0.01),
-        roof(a, 0.95, -0.01),
-        skin,
+// The toe board is the lower portion of the dash. Suspend both the pedal
+// arms and their pivots from it, above the carpet in every seat position.
+function pedals(m: Batch, shape: Shape, trim: number) {
+  const sport = ['sport', 'gt', 'coupe', 'fastback'].includes(shape)
+  const base = 0.264 - baseHeight[shape] * 0.48
+  const pedal = (x: number, w: number, h: number, offset: number, rest = false) => {
+    const z = 0.514 + offset
+    const y = base + 0.094 + (rest ? 0.009 : 0)
+    if (!rest)
+      sweep(
+        m,
+        [
+          [x + 0.015, 0.562, 0.566, 0.015, 0.011],
+          [x, 0.469, z + 0.037, 0.011, 0.008],
+          [x, y, z + 0.012, 0.012, 0.008],
+        ],
+        0x282b34,
         23,
+        7,
+        [1, 0, 0],
+        0.5,
       )
-      inside.beam(roof(a, 0.81, -0.009), roof(b, 0.81, -0.009), 0.004, black)
+    const tilt = rest ? 0.73 : 0.418
+    const before = m.pos.length,
+      start = m.norm.length
+    panel(m, [x, 0, 0], w, h, 0.019, 0.011, black)
+    panel(m, [x, 0, -0.003], w - 0.006, h - 0.007, 0.007, 0.009, sport ? satin : 0x272b30, sport ? 29 : 23)
+    const n = Math.floor(h / 0.015)
+    for (let i = 0; i < n; i++) {
+      const py = (i - (n - 1) * 0.5) * 0.014
+      if (sport) {
+        for (let k = -1; k <= 1; k++) m.box([x + w * k * 0.251, py, -0.005], w * 0.145, 0.006, 0.004, black)
+      } else m.box([x, py, -0.005], w * 0.75, 0.006, 0.004, 0x11151a)
     }
-  }
-  // Inner skins close the gap between seat trim, beltline and screen. Hide
-  // the reverse face of wet exterior paint from the driver's seat.
-  for (const s of [-1, 1]) {
-    const rail = (z: number, h: number, w: number): Point => {
-      const top = p.belt + p.kick * clamp((p.screen - z) / (p.screen - p.back))
-      return [s * w, top + h, z]
-    }
-    for (let i = 0; i < 9; i++) {
-      const foot = (v: number): Point => {
-        const z = mix(p.screen, p.crown, v)
-        return [
-          s *
-            (mix((highRoof(shape) ? 0.834 : 0.81) + 0.016 * Math.exp(-((z + 0.55) ** 2)), p.roof_width, v) +
-              0.026 * Math.sin(v * Math.PI) -
-              0.016),
-          mix(p.belt, p.height - 0.036 - p.front_drop, v) + p.lift * Math.sin(v * Math.PI) - 0.012,
-          z,
-        ]
+    for (const [v, index] of [
+      [m.pos, before],
+      [m.norm, start],
+    ] as const)
+      for (let i = index; i < v.length; i += 3) {
+        const dy = v[i + 1],
+          dz = v[i + 2]
+        v[i + 1] = dy * Math.cos(tilt) - dz * Math.sin(tilt) + (v === m.pos ? y : 0)
+        v[i + 2] = dy * Math.sin(tilt) + dz * Math.cos(tilt) + (v === m.pos ? z : 0)
       }
-      inside.beam(foot(i / 9), foot((i + 1) / 9), 0.019, graphite, 23)
-    }
-    const z0 = -1.16,
-      z1 = p.screen
-    inside.quad(
-      rail(z0, -0.026, 0.804),
-      rail(z1, -0.026, 0.804),
-      rail(z1, -0.077, 0.691),
-      rail(z0, -0.077, 0.691),
-      skin,
+  }
+  pedal(-0.243, 0.052, 0.134, 0.037)
+  pedal(-0.388, 0.105, 0.07, 0)
+  pedal(-0.581, 0.078, 0.151, 0.066, true)
+  // Heel pad, bound mat and rubber traction ribs.
+  padded(m, [-0.395, base + 0.037, 0.302], [0.163, 0.007, 0.114], black, 23, 0.46, undefined, 12)
+  for (let j = 0; j < 9; j++)
+    m.box([-0.395, base + 0.044, 0.226 + j * 0.019], 0.27, 0.003, 0.005, 0x282832, 23)
+  for (const s of [-1, 1])
+    sweep(
+      m,
+      [
+        [s * 0.18, base + 0.027, 0.435, 0.002],
+        [s * 0.187, base + 0.026, 0.096, 0.002],
+        [s * 0.228, base + 0.027, -0.086, 0.002],
+        [s * 0.422, base + 0.031, -0.104, 0.002],
+        [s * 0.59, base + 0.028, -0.071, 0.002],
+        [s * 0.6, base + 0.027, 0.407, 0.002],
+      ],
+      sport ? trim : 0x3c3d44,
       23,
+      5,
     )
-    inside.quad(
-      rail(z0, -0.077, 0.691),
-      rail(z1, -0.077, 0.691),
-      rail(z1, -0.247, 0.708),
-      rail(z0, -0.247, 0.708),
-      skin,
-      23,
-    )
-    inside.beam(rail(-0.67, -0.103, 0.689), rail(0.793, -0.103, 0.689), 0.004, satin, 13)
-    inside.quad(
-      rail(-0.59, -0.109, 0.691),
-      rail(0.664, -0.109, 0.691),
-      rail(0.617, -0.162, 0.696),
-      rail(-0.51, -0.162, 0.696),
-      accent,
-      sport ? 14 : 23,
-    )
-    inside.box(rail(0.23, -0.14, 0.684), 0.018, 0.039, 0.197, black)
-    inside.beam(rail(0.185, -0.145, 0.666), rail(0.319, -0.142, 0.666), 0.009, satin, 13)
-    inside.beam(rail(0.04, -0.158, 0.689), [s * 0.65, 0.596, 0.122], 0.019, graphite, 23)
-    inside.beam([s * 0.671, 0.595, 0.008], [s * 0.659, 0.595, 0.36], 0.023, skin, 23)
-    // The small triangular sail covers the inner mounting of the mirror.
-    const end = rail(p.screen - 0.032, 0.007, 0.788),
-      post = rail(p.screen - 0.459, 0.005, 0.799)
-    inside.quad(post, end, rail(p.screen - 0.27, 0.143, 0.776), rail(p.screen - 0.41, 0.115, 0.779), black)
-    const mount = (z: number, t: number): Point => [s * (0.793 - 0.027 * t), p.belt + 0.031 + t * 0.105, z]
-    for (let j = 0; j < 9; j++) {
-      inside.beam(
-        mount(p.screen - 0.397 + j * 0.012, 0),
-        mount(p.screen - 0.385 + j * 0.012, j < 4 ? 0.76 : 0.67),
-        0.0025,
-        graphite,
-      )
-    }
-    // Return the dash to the base of the pillar, with a paired demister slot.
-    const side = (t: number, u: number): Point => {
-      const x = 0.794 * u,
-        z = mix(0.655, p.screen + 0.018, t)
-      return [s * x, mix(0.852 + raised, p.belt + 0.018 + 0.03 * (1 - u * u), t), z]
-    }
-    for (let j = 0; j < 12; j++) {
-      inside.quad(side(0, j / 12), side(1, j / 12), side(1, (j + 1) / 12), side(0, (j + 1) / 12), skin, 23)
-    }
-    if (p.screen > 0.82) {
-      const gap = (u: number, t: number) => {
-        const v = side(t, u)
-        v[1] += 0.004
-        return v
-      }
-      for (const t of [0.68, 0.754])
-        inside.quad(gap(0.16, t), gap(0.83, t), gap(0.83, t + 0.041), gap(0.16, t + 0.041), black)
-    }
-    // A recessed side cheek, ridged push-buttons and satin edge rail.
-    const taper = yarix ? 0.035 : wagon ? 0.019 : 0.001
-    const face = (w: number, y: number, z: number): Point => [0.041 + s * w, y, z]
-    dash.quad(
-      face(0.155, 0.879, 0.367),
-      face(0.192, 0.854, 0.399),
-      face(0.191 - taper, 0.512, 0.305),
-      face(0.152 - taper, 0.513, 0.305),
-      accent,
-      sport ? 14 : 23,
-    )
-    dash.beam(face(0.193, 0.854, 0.397), face(0.192 - taper, 0.514, 0.302), 0.0045, satin, 13)
-    dash.box(face(0.121, 0.657, 0.332), 0.026, 0.017, 0.026, graphite, 23)
-    for (let j = 0; j < 3; j++) dash.box(face(0.12, 0.652 + j * 0.004, 0.318), 0.015, 0.001, 0.002, trim, 3)
-    dash.beam(face(0.094, 0.43, 0.075), face(0.106, 0.523, 0.32), 0.025, skin, 23)
-  }
-  // Join the passenger pad and glovebox into the footwell.
-  dash.box([0.449, 0.633, 0.456], 0.471, 0.216, 0.119, skin, 23)
-  dash.quad(
-    [0.218, 0.524, 0.402],
-    [0.69, 0.524, 0.402],
-    [0.69, 0.342, 0.739],
-    [0.226, 0.342, 0.739],
-    graphite,
-    23,
-  )
-  dash.box([0.461, 0.742, 0.373], 0.293, 0.014, 0.027, accent, 13)
-  for (let j = 0; j < 16; j++) dash.box([0.323 + j * 0.018, 0.755, 0.387], 0.011, 0.0019, 0.004, satin, 13)
-  dash.box([0.015, 0.423, 0.186], 0.227, 0.102, 0.235, graphite, 23)
-  dash.box([-0.075, 0.476, 0.17], 0.05, 0.006, 0.15, 0x3a424f, 13)
-  dash.box([0.012, 0.397, -0.049], 0.226, 0.097, 0.245, skin, 23)
-  for (const side of [-1, 1]) {
-    const x = 0.012 + side * 0.096
-    dash.beam([x, 0.445, -0.161], [x, 0.445, 0.066], 0.0018, satin, 13)
-  }
-  if (yarix) {
-    dash.box([-0.397, 0.767, 0.387], 0.278, 0.088, 0.068, skin, 23)
-    dash.box([-0.397, 0.771, 0.348], 0.246, 0.043, 0.009, black)
-    dash.box([-0.397, 0.747, 0.342], 0.253, 0.009, 0.012, satin, 13)
-  }
 }

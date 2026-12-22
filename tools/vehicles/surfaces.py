@@ -1,6 +1,7 @@
 """Parametric fenders, aperture, bonnet, greenhouse and door skins."""
 from math import cos, sin, pi, sqrt, exp
-from mesh import ramp, steps, mix
+from mesh import ramp, steps, mix, lerp, signed_cube
+from profiles import glass
 
 WHEEL = 1.34
 END = 2.235
@@ -300,8 +301,12 @@ class Body:
                 seam_z=steps(a,b,29)
                 def seam(z):
                     t=ramp(a,b,z)
-                    detail=.116 if p.compact else .072
-                    return self.top(s*(self.base(z)-.018-detail*t*t),z,.003)
+                    if key=='paint':
+                        # One line from the edge of the rear screen to the lamp.
+                        x=mix(.655 if p.name=='sedan' else .684, self.base(b)-.057, t)
+                    else:
+                        x=self.base(z)-.018-(.116 if p.compact else .072)*t*t
+                    return self.top(s*x,z,.003)
                 m.tube('seam',[seam(z) for z in seam_z],.0037,5)
                 m.patch('stripe__accent',steps(.15,.245,4),steps(a,b,22),lambda u,z:self.top(s*u,z,.004))
         if p.name=='sport':
@@ -318,28 +323,34 @@ class Body:
         p=self.p
         foot=mix(p.back,p.screen,u)
         z=mix(foot,mix(p.sail,p.crown,u),v)
-        x=mix(self.base(z),p.roof_width,v)+.026*sin(pi*v)+extrude
+        x=mix(self.base(z),p.roof_width,v)+glass['side']*sin(pi*v)+extrude
         # Independent fall at each end. The centre of the roof is almost level.
         top=p.height-.036-p.front_drop*u**3-p.rear_drop*(1-u)**3
-        bulge=(.018 if p.tall else .047)*sin(pi*u)
-        y=mix(self.deck(foot),top,v)+(p.lift-bulge)*sin(pi*v)
+        y=mix(self.deck(foot),top,v)+p.lift*sin(pi*v)
         return s*x,y,z
 
     def screen(self,front,u,v):
         x,y,z=self.window(1,int(front),v)
         f=1-u*u
         bottom=.03 if front else .03-self.dip
-        return x*u,y+f*mix(bottom,.045,v),z+(.07 if front else -.065)*f*sin(v*pi)
+        return x*u,y+f*mix(bottom,.045,v),z+(glass['front'] if front else -glass['rear'])*f*sin(v*pi)
 
     def roof(self,u,v,rise=0):
         x,y,z=self.window(1,v,1)
         return x*u,y+.045*(1-u*u)+rise,z
+
+    def roof_edge(self,s,u,t):
+        a=self.roof(s*.964,u)
+        b=self.window(s,u,.945,.016)
+        x,y,z=lerp(a,b,t)
+        return x+s*.013*sin(t*pi),y+.014*sin(t*pi),z
 
     def cabin(self):
         p,m=self.p,self.m
         m.patch('roof',steps(-1,1,20),steps(0,1,18),self.roof)
         sides=steps(0,1,28)
         height=steps(0,1,16)
+        trim=steps(.012,.942,15)
         for s in [-1,1]:
             m.patch('stripe__accent',steps(.15,.245,4),steps(0,1,16),lambda x,u:self.roof(s*x/p.roof_width,u,.004))
             m.patch('tint',sides,height,lambda u,v:self.window(s,u,v))
@@ -361,15 +372,15 @@ class Body:
                 return rail(a-t*inset,v,.003+.011*sin(t*pi*.75))
             for edge in [pillar,post]:
                 m.patch('paint',steps(0,1,8),height,edge)
-                m.tube('black',[edge(1,v) for v in height],.012,6)
+                m.tube('black',[edge(1,v) for v in trim],.012,6)
             def divider(z,lean,w,material='black',distance=.013):
                 def line(t,v):
                     return rail(z+lean*v+t*w,v,distance+.005*(1-t*t))
-                m.patch(material,[-1,-.78,0,.78,1],height,line)
-                m.tube('seam',[line(.03,v) for v in height],.0042,5)
+                m.patch(material,[-1,-.78,0,.78,1],trim,line)
+                m.tube('seam',[line(.03,v) for v in trim],.0042,5)
                 if material=='paint':
                     for t in [-1,1]:
-                        m.tube('black',[line(t,v) for v in height],.011,5)
+                        m.tube('black',[line(t,v) for v in trim],.011,5)
             if p.four:
                 divider(self.post,-.076,.067 if p.tall else .055,'paint' if p.name=='yarix' else 'black')
                 if p.name in ('verto','suv','hatch'):
@@ -378,11 +389,18 @@ class Body:
                     divider(-.919 if p.name=='yarix' else -1.011,.096,.019)
                 if p.name in ('volf','verto'):
                     # Fixed leading pane shares the slant of the screen pillar.
-                    pts=[rail(mix(.757,.397,v),v,.011) for v in steps(.009,.812,16)]
-                    m.tube('black',pts,.021,7)
+                    a,b=0.,1.
+                    for _ in range(14):
+                        v=(a+b)*.5
+                        if mix(.757,.397,v)<post(1,v)[2]:
+                            a=v
+                        else:
+                            b=v
+                    pts=[rail(mix(.757,.397,v),v,.011) for v in steps(.014,a,13)]
+                    m.tube('black',pts,.018,7)
                 if p.name in ('yarix','volf'):
                     # Painted window frame between the rear door seal and glass.
-                    m.tube('seam',[rail(limit(v)-.056,v,.018) for v in height],.0038,5)
+                    m.tube('seam',[rail(limit(v)-.056,v,.018) for v in trim],.0038,5)
             elif p.name!='sport':
                 divider(-.687,.106,.024)
             # Rubber and brightwork stop at the pillars instead of running
@@ -394,7 +412,7 @@ class Body:
             m.tube('black',[belt(u,.018) for u in sides],.014,6)
             if p.name in ('sedan','gt','suv','verto','volf'):
                 m.tube('metal',[belt(u,.012,.017) for u in sides],.005,5)
-            m.tube('paint',[self.window(s,u,.977,.002) for u in sides],.026,9)
+            m.patch('paint',sides,steps(0,1,7),lambda u,t:self.roof_edge(s,u,t))
             m.tube('black',[belt(u,.943,.012) for u in sides],.012,6)
             if p.name in ('gt','sedan','fastback','volf'):
                 m.tube('metal',[belt(u,.953,.023) for u in sides],.005,5)
@@ -417,9 +435,27 @@ class Body:
         for front in [False,True]:
             m.patch('tint',steps(-1,1,30),height,lambda u,v:self.screen(front,u,v))
             for u in [-1,1]:
-                m.tube('paint',[self.screen(front,u,v) for v in height],.03 if front else .035,9)
-                m.pod('paint',self.screen(front,u,.988),(.069,.063,.069),.91,10,6)
-                m.pod('paint',self.screen(front,u,.01),(.061,.044,.058),.808,10,5)
+                # Blend the return of the pillar into the side pressing. The
+                # flange lies over the ceramic border all the way to the sill.
+                def fold(t,v):
+                    s=1 if front else -1
+                    f=.034 if front else .05
+                    a=self.screen(front,u*(1-f),v)
+                    span=mix(p.screen-p.back,p.crown-p.sail,v)
+                    inset=(.069 if front else .089)/span
+                    b=self.window(u,int(front)-s*inset,v,.017)
+                    x,y,z=lerp(a,b,t)
+                    bevel=sin(.72*pi*t)
+                    section=(x+u*.013*bevel,y+.006*(1-t)+.011*bevel,
+                             z+s*(.006*(1-t)+.023*bevel))
+                    return lerp(section,self.roof_edge(u,int(front),t),ramp(.85,1,v))
+                m.patch('paint',steps(0,1,7),height,fold)
+                # Close the lower end into the shoulder, away from the glass.
+                def root(t,h):
+                    x,y,z=fold(t,0)
+                    return x-u*.006*h,y-.032*h,z
+                m.patch('paint',steps(0,1,7),[0,1],root)
+                m.tube('rubber',[fold(0,v) for v in height],.004,5)
             # Baked ceramic surround with radiused corners, flush against glass.
             def gasket(u,v):
                 x,y,z=self.screen(front,u,v)
@@ -430,10 +466,10 @@ class Body:
                     return gasket(u*(1-t*w),v)
                 m.patch('black',[0,.5,1],height,frame)
             for v in [0,1]:
-                across=steps(-1,1,28)
+                across=steps(-.966 if front else -.951,.966 if front else .951,28)
                 w=.032 if front else .05
                 m.patch('black',across,[0,1],lambda u,t:gasket(u,v+(1-2*v)*w*t))
-                m.tube('rubber',[gasket(u,v) for u in across],.011,6)
+                m.tube('rubber',[gasket(u,v) for u in across],.008,6)
 
     def mirror(self,s):
         p,m=self.p,self.m
@@ -443,10 +479,42 @@ class Body:
         casing='rubber' if p.name=='yarix' else 'paint' if p.tall or p.four else 'accent'
         m.pod('rubber',(x,y,z),(.066,.107,.137),.73,12,5)
         m.tube('black',[(x,y,z),(s*.902,y+.008,z+.018),(s*.97,y+h-.016,z+.027)],.036,9)
-        m.pod(casing,(s*1.028,y+h,z+.025),(.232,.134 if p.tall else .111,.155),.654,18,8)
-        m.pod('rubber',(s*1.028,y+h,z-.051),(.221,.112,.036),.63,14,6)
-        m.pod('wingglass',(s*1.028,y+h,z-.067),(.197,.092,.016),.61,16,6)
+        # Continuous return from the lens to the housing. Both use the same
+        # tilted opening. The lip projects beyond the glass even when seen
+        # across the cabin from the driver's side.
+        sharp = .76 if p.name=='yarix' else .61 if p.tall else .71
+        height = .048 if p.tall else .043
+        twist = .031 if s<0 else .046
+        def point(u,v,d):
+            return (s*(1.028+.098*u),y+h+height*v*(1-.083*u)+.006*u,
+                    z-.053+d-twist*u*(1-ramp(.01,.159,d)))
+        count=24
+        def loft(key,sections,reverse=False,cap=None):
+            def section(a,w,k,d):
+                return point(w*signed_cube(cos(a),sharp),k*signed_cube(sin(a),sharp),d)
+            angles=steps(0,(-s if reverse else s)*2*pi,count)[:-1]
+            part=m.parts[key]
+            part.grid([[section(a,*size) for a in angles] for size in sections],loop=True)
+            if cap is not None:
+                centre=len(part.points)
+                first=centre-count
+                part.points.append(point(0,0,cap))
+                for i in range(count):
+                    part.faces.append((first+i,first+(i+1)%count,centre))
+        opening=(1,1,0)
+        seam=(1.173,1.267,.016)
+        loft('wingglass',[opening,(.66,.66,-.002)],True,-.003)
+        loft('rubber',[opening,(1.025,1.052,-.008),(1.088,1.155,-.009),
+                       (1.153,1.242,-.003),seam])
+        shell=[seam,(1.18,1.307,.042),(1.123,1.242,.084),
+               (.97,1.10,.113),(.716,.832,.134),(.355,.441,.149)]
+        loft(casing,shell,cap=.154)
         if p.name!='yarix':
-            path=[(s*1.141,y+h-.011,z+.023),(s*1.129,y+h-.009,z+.075),(s*1.081,y+h-.007,z+.102),(s*1.025,y+h-.007,z+.104)]
-            m.tube('opal',path,.008,6)
-            m.tube('turnL' if s<0 else 'turnR',[(x+s*.003,a,b+.004) for x,a,b in path],.005,6)
+            # Follow the shell out to the turn repeater, including its wrap
+            # around the corner. Keep the light out of the mirror aperture.
+            a=-.105
+            path=[point(w*signed_cube(cos(a),sharp),k*signed_cube(sin(a),sharp),d)
+                  for w,k,d in shell[1:]]
+            m.tube('opal',path,.0068,6)
+            lit=[(x+s*.004*(1-t),y,z+.005*t) for (x,y,z),t in zip(path,steps(0,1,len(path)-1))]
+            m.tube('turnL' if s<0 else 'turnR',lit,.0044,6)

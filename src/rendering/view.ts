@@ -33,7 +33,7 @@ import type { Weather } from '../../shared/weather'
 import type { Run } from '../../shared/race'
 import { settings } from '../settings'
 export { cameraNames } from './cameraRig'
-import { CameraRig } from './cameraRig'
+import { CabinInspection, CameraRig } from './cameraRig'
 export class View {
   engine: Engine
   scene: Scene
@@ -48,6 +48,7 @@ export class View {
   stream
   gate
   finish
+  radio = ''
   cameraIndex = 0
   orbit = -2.36
   zoom = 7.38
@@ -55,7 +56,7 @@ export class View {
   private garage = false
   inspectMode = false
   night = true
-  private showCabin = false
+  inspection?: CabinInspection
   private focus?: number[]
   private exterior
   private workshop?: Workshop
@@ -231,10 +232,20 @@ export class View {
     this.inspectMode = enabled
     this.camera.getProjectionMatrix(true)
   }
+  dragGarage(dx: number, dy: number) {
+    this.focus = undefined
+    if (this.inspection) return this.inspection.drag(dx, dy)
+    this.orbit -= dx * 0.009
+    this.elevation = clamp(this.elevation + dy * 0.012, 0.39, 4)
+  }
+  zoomGarage(factor: number) {
+    this.focus = undefined
+    if (this.inspection) return this.inspection.scale(factor)
+    this.zoom = clamp(this.zoom * factor, 3.6, 8.3)
+  }
   inspectAngle(key?: string) {
-    this.showCabin = key === 'cabin'
-    if (this.showCabin) this.focus = undefined
-    if (!key) {
+    this.inspection = key === 'cabin' || key === 'seats' ? new CabinInspection(key) : undefined
+    if (!key || this.inspection) {
       this.focus = undefined
       return
     }
@@ -269,7 +280,7 @@ export class View {
   }
   use(cars: Car[], garage = false) {
     if (this.garage !== garage) {
-      this.showCabin = false
+      this.inspection = undefined
       this.look = false
       this.garage = garage
       if (garage) this.workshop ??= new Workshop(this.scene, this.mirror)
@@ -298,6 +309,7 @@ export class View {
           : undefined,
         !i || cars.length <= 4 ? this.material(vehicle, true) : undefined,
         display,
+        i === 0 && !garage,
       )
     })
     this.vehicles.forEach((car, i) => {
@@ -332,6 +344,7 @@ export class View {
         m.name !== 'terrain' &&
         (garage || m.name !== 'rim') &&
         m.name !== 'dash' &&
+        m.name !== 'interior mirror' &&
         m.name !== 'steering',
     )
     this.rear.setCars(this.vehicles[0].root)
@@ -430,7 +443,7 @@ export class View {
   ) {
     const c = cars[0],
       cam = this.camera,
-      idx = garage ? (this.showCabin ? 1 : 4) : this.cameraIndex
+      idx = garage ? (this.inspection ? 1 : 4) : this.cameraIndex
     this.time = replay?.timestamp ?? this.time + dt
     if (garage && this.focus) {
       const k = 1 - Math.exp(-7.5 * dt)
@@ -451,11 +464,7 @@ export class View {
       aspect = innerWidth / innerHeight
     const [sx, sz] = dimensions[c.spec.shape]
     this.rig.position(cam, c, idx, this.look, dt, t, this)
-    if (garage && this.showCabin) {
-      cam.position.z -= 0.129
-      cam.setTarget(new Vector3(0.11, cam.position.y - 0.409, 0.754))
-      cam.fov = 1.17
-    }
+    if (garage) this.inspection?.position(cam, c, this.inspectMode)
     if (replay && run) this.rig.replay(cam, c, run, replay.shot)
     if (!garage) {
       const range = [142, 193, 252, 310][grade]
@@ -493,7 +502,12 @@ export class View {
           history && grade > 0,
         )
       if (history) this.trails.wheel(other, t, w.wet, grade)
-      if (!i && idx === 1 && !this.look) v.instruments?.update(c, t, run)
+      if (!i) {
+        const inCabin = idx === 1 && !this.look
+        v.driver?.update(inCabin && !garage, v.steer.rotation.z)
+        v.cabinMirror?.setEnabled(!inCabin || this.inspection?.key === 'cabin')
+      }
+      if (!i && idx === 1 && !this.look) v.instruments?.update(c, t, run, this.radio, garage)
       if (d < 75 && shadows.length < 32)
         shadows.push(other.x, other.z, Math.sin(other.yaw), Math.cos(other.yaw))
     })

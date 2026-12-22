@@ -106,6 +106,20 @@ try {
   } else await click('resume')
   await p.waitForSelector('.hud')
   assert.equal(await p.locator('.now-playing').count(), 0)
+  if (!live) {
+    await p.evaluate(() => {
+      const v = nightTest.view
+      v.cameraIndex = 1
+      const paint = v.vehicles[0].instruments.texture.getContext()
+      const draw = paint.fillText.bind(paint)
+      window.radioMessages = []
+      paint.fillText = (label, ...args) => {
+        if (v.radio && label === v.radio.toUpperCase()) window.radioMessages.push(v.radio)
+        draw(label, ...args)
+      }
+    })
+    await p.waitForFunction((track) => window.radioMessages.includes(track), first)
+  }
   const order = [first]
   for (let i = 1; i <= 4; i++) {
     if (live || i === 1) await p.keyboard.press('n')
@@ -121,6 +135,7 @@ try {
     }
     const title = await notice(order.at(-1))
     assert.equal(title, names[(names.indexOf(first) + i) % names.length])
+    if (!live) await p.waitForFunction((track) => window.radioMessages.at(-1) === track, title)
     order.push(title)
     assert.equal(await p.locator('.now-playing').count(), 1)
     if (i < 4) {

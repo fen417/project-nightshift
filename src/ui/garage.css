@@ -212,7 +212,7 @@
   display: flex;
   align-items: center;
   gap: 0.4em;
-  padding: 0.87rem 1.08rem;
+  padding: 0.87rem clamp(0.49rem, 1.24vw, 1.08rem);
   font-weight: 750;
   font-size: 0.77rem;
   letter-spacing: 0.04em;
@@ -220,6 +220,11 @@
 .garage-camera button:last-child {
   color: var(--a);
   border-left: 1px solid var(--line);
+}
+.garage-camera button[aria-pressed='true'] {
+  color: var(--a);
+  background: #18424b;
+  box-shadow: inset 0 -2px var(--a);
 }
 .garage-camera button:hover,
 .wallet.snap:hover {
@@ -243,6 +248,13 @@
   }
   .garage-camera {
     right: calc((100% - 335px) / 2);
+  }
+}
+@media (min-width: 661px) and (max-width: 840px) {
+  .garage-camera:not(:first-child) button {
+    padding-inline: clamp(2px, 3vw - 18px, 8px);
+    font-size: clamp(10px, 1.4vw, 12px);
+    letter-spacing: 0;
   }
 }
 @media (max-height: 565px) {
@@ -296,8 +308,9 @@
     bottom: max(4vh, 18px);
   }
   .garage-camera button {
-    padding: 0.7rem 0.36rem;
+    padding: 0.7rem clamp(3px, 1.28vw, 7px);
     font-size: clamp(9px, 2.5vw, 12px);
+    letter-spacing: 0;
   }
   .purchase {
     padding-block: 0.66rem;

@@ -170,6 +170,7 @@ export class Replay {
     }
     // Replay effects run on tape time. The live world stays paused throughout.
     const timestamp = Math.max(0, this.originalTime - this.tape.end) + this.position
+    if (this.playing) v.radio = this.audio?.playlist.title ?? ''
     v.render(dt, s.cars, s.weather, r, false, s.time, undefined, { shot, timestamp })
     if (this.playing)
       this.audio?.update(c, s.cars, s.weather, input.gas, shot === 4, 0, {

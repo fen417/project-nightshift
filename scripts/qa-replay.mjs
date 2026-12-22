@@ -96,6 +96,11 @@ try {
     await click('film.angle')
     await page.waitForTimeout(80)
     assert.equal(await page.evaluate(() => nightTest.film.shot), i)
+    await page.waitForFunction(
+      () => nightTest.view.vehicles[0].driver.hands.isEnabled() === (nightTest.view.cameraIndex === 1),
+    )
+    if (i < 7)
+      assert.equal(await page.evaluate(() => nightTest.view.vehicles[0].driver.hands.isEnabled()), i === 4)
     await shot('shot-' + i)
   }
   await page.keyboard.press('c')

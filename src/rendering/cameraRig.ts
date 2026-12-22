@@ -1,6 +1,8 @@
 import type { Run } from '../../shared/race'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
+import profiles from '../../shared/bodyProfiles.json'
+import { baseHeight, cameraHeights, inspectionEye } from './cabinLayout'
 import { dimensions } from '../../shared/catalog'
 import type { Car } from '../../shared/physics'
 import { angle, clamp, ground, offset } from '../../shared/roads'
@@ -12,6 +14,56 @@ export interface Orbit {
   elevation: number
   zoom: number
   inspectMode: boolean
+}
+
+// Garage look-around is independent of the player's seat settings, road
+// camera and the orbit outside the car. Both viewpoints stay inside the glass.
+export class CabinInspection {
+  private yaw = 0
+  private pitch = 0
+  private zoom = 1
+  private aim = new Vector3()
+  constructor(readonly key: 'cabin' | 'seats') {}
+  drag(dx: number, dy: number) {
+    const speed = (1.3 * this.zoom) / Math.max(320, Math.min(innerWidth, innerHeight))
+    this.yaw = clamp(this.yaw - speed * dx, -1.23, 1.23)
+    this.pitch = clamp(this.pitch + speed * dy, -0.87, 0.91)
+  }
+  scale(factor: number) {
+    this.zoom = clamp(this.zoom * factor, 0.34, 1.23)
+  }
+  position(cam: FreeCamera, car: Car, full: boolean) {
+    const shape = car.spec.shape,
+      [width, length] = dimensions[shape],
+      p = profiles[shape],
+      lift = baseHeight[shape],
+      seats = this.key === 'seats'
+    const z = seats ? Math.min(0.419, p.crown + 0.342) * length : inspectionEye.z * length
+    const y =
+      (seats ? p.height - (p.crown < 0.13 ? 0.231 : 0.142) : inspectionEye.y + lift) -
+      car.build.height * 0.027
+    const aspect = innerWidth / innerHeight
+    const portrait = innerWidth <= 660
+    const viewport = full ? aspect : portrait ? aspect * 2 : aspect * (1 - Math.max(0.32, 335 / innerWidth))
+    const tight = clamp((1.24 - viewport) / 0.75)
+    const narrow = clamp((1.65 - viewport) / 0.93)
+    const vertical = clamp((0.85 - viewport) / 0.4)
+    const x = seats ? 0 : (inspectionEye.x - 0.15 * narrow - 0.105 * vertical) * width
+    cam.position.set(x, y, z)
+    const yaw = (seats ? Math.PI + 0.355 * vertical : 0.044 + 0.1 * narrow - 0.165 * vertical) + this.yaw
+    const pitch = (seats ? (p.crown < 0.13 ? -0.307 : -0.452) : -0.312) + this.pitch
+    cam.setTarget(
+      this.aim.set(
+        x + Math.sin(yaw) * Math.cos(pitch),
+        y + Math.sin(pitch),
+        z + Math.cos(yaw) * Math.cos(pitch),
+      ),
+    )
+    cam.rotation.z = 0
+    const fov = (seats ? (p.crown < 0.13 ? 1.265 : 1.108) : 1.092) + tight * 0.35 + narrow * 0.153
+    const height = full ? 1 : portrait ? 0.505 : 0.955
+    cam.fov = 2 * Math.atan((Math.tan(fov * 0.5) * this.zoom) / height)
+  }
 }
 
 export class CameraRig {
@@ -78,18 +130,7 @@ export class CameraRig {
       chase = index === 0
     const shape = c.spec.shape,
       [width, length] = dimensions[shape]
-    const [eyeHeight, seatForward, panelHeight] = {
-      coupe: [1.081, -0.202, 1.211],
-      fastback: [1.12, -0.189, 1.271],
-      yarix: [1.145, -0.19, 1.26],
-      volf: [1.194, -0.188, 1.31],
-      verto: [1.215, -0.173, 1.35],
-      hatch: [1.111, -0.19, 1.24],
-      sedan: [1.107, -0.184, 1.236],
-      gt: [1.064, -0.123, 1.179],
-      sport: [1.014, -0.085, 1.144],
-      suv: [1.268, -0.161, 1.42],
-    }[shape]
+    const [eyeHeight, seatForward, panelHeight] = cameraHeights[shape]
     const k = 1 - Math.exp(-dt * 9)
     this.heading += angle(c.yaw - this.heading) * (1 - Math.exp(-dt * settings.follow))
     this.height += (c.y - this.height) * (1 - Math.exp(-dt * 16))
@@ -130,7 +171,7 @@ export class CameraRig {
       ? 0.84 + ground(look.x, look.z) - ground(c.x, c.z)
       : retreat
         ? 0.82 + ground(look.x, look.z) - ground(c.x, c.z)
-        : (index === 1 ? high - 1.14 : index === 2 ? 0.49 : 1.16) - c.pitch * 9
+        : (index === 1 ? high - 1.54 : index === 2 ? 0.49 : 1.16) - c.pitch * 9
     cam.setTarget(this.aim.set(look.x, c.y + target, look.z))
     cam.rotation.z = driver ? this.lean : 0
     const fov = retreat

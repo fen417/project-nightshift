@@ -25,7 +25,23 @@ function dial(
   color: string,
   tach = false,
   unit = 'km/h',
+  style: 'standard' | 'ice' | 'blue' = 'standard',
 ) {
+  const mint = style === 'ice',
+    blue = style === 'blue'
+  const ink = mint ? '#173339' : blue ? '#a2bfff' : '#eff9ff'
+  if (mint || blue) {
+    const disc = g.createRadialGradient(x, y, r * 0.47, x, y, r)
+    disc.addColorStop(0, mint ? '#122128' : '#10111a')
+    disc.addColorStop(0.24, mint ? '#213638' : '#0d121e')
+    disc.addColorStop(0.26, mint ? '#84b0a2' : '#10172d')
+    disc.addColorStop(0.84, mint ? '#a3cfbc' : '#08122d')
+    disc.addColorStop(1, mint ? '#53877f' : '#081434')
+    g.beginPath()
+    g.arc(x, y, r, 0, Math.PI * 2)
+    g.fillStyle = disc
+    g.fill()
+  }
   const angle = (t: number) => Math.PI * (0.74 + 1.52 * t)
   const ring = (d: number, w: number, c: string, a = 0, b = 2 * Math.PI) => {
     g.beginPath()
@@ -50,14 +66,14 @@ function dial(
     const dx = r * Math.cos(a),
       dy = r * Math.sin(a)
     const major = i % 5 === 0
-    g.strokeStyle = tach && i / n / 5 > 0.81 ? '#ff422a' : major ? '#edf7ff' : color
+    g.strokeStyle = tach && i / n / 5 > 0.81 ? '#ff422a' : major ? ink : mint ? '#254444' : color
     g.lineWidth = major ? 3.6 : 1.7
     g.beginPath()
     g.moveTo(x + dx * 0.913, y + dy * 0.913)
     g.lineTo(x + dx * (major ? 0.787 : 0.854), y + dy * (major ? 0.787 : 0.854))
     g.stroke()
     if (major) {
-      g.fillStyle = '#eff9ff'
+      g.fillStyle = ink
       g.fillText(String((i / 5) * step), x + dx * 0.649, y + dy * 0.649 + r * 0.069)
     }
   }
@@ -69,7 +85,7 @@ function dial(
   g.lineTo(x + r * 0.86 * Math.cos(a), y + r * 0.86 * Math.sin(a))
   g.stroke()
   ring(0.079 * r, 8, '#aec5cd')
-  g.fillStyle = color
+  g.fillStyle = mint ? '#c8f8e7' : color
   g.font = 'bold ' + Math.round(r * 0.143) + 'px Arial'
   g.fillText(tach ? '×1000' : unit, x, y + 0.44 * r)
 }
@@ -96,40 +112,69 @@ function segment(g: Screen, x: number, digit: number, color: string) {
   }
   g.restore()
 }
-export function gauges(g: Screen, c: Car) {
+export function gauges(g: Screen, c: Car, parked = false) {
   const shape = c.spec.shape,
     color = illumination[shape]
   const speed = Math.round(Math.abs(c.speed) * 3.6),
     tach = c.rpm / 1000
-  const gear = c.gear < 0 ? 'R' : String(c.gear)
+  const gear = parked ? 'P' : c.gear < 0 ? 'R' : c.gear === 0 ? 'N' : String(c.gear)
   const max = Math.ceil(c.spec.max / 40) * 40
   g.fillStyle = '#030811'
   g.fillRect(0, 0, 568, 256)
   g.textAlign = 'center'
   if (shape === 'yarix') {
-    g.fillStyle = '#02110f'
+    g.fillStyle = '#030c0c'
     g.fillRect(0, 0, 568, 256)
     const value = String(speed).padStart(3, ' ')
-    for (let i = 0; i < 3; i++) if (value[i] !== ' ') segment(g, 64 + i * 91, Number(value[i]), color)
-    g.fillStyle = color
-    g.font = 'bold 24px monospace'
-    g.fillText('km/h', 356, 187)
-    g.fillText('RPM', 472, 198)
-    g.font = 'bold 57px monospace'
-    g.fillText(gear, 362, 116)
-    g.font = 'bold 34px monospace'
-    g.fillText(String(Math.round(c.rpm)), 473, 145)
-    for (let j = 0; j < 27; j++) {
-      g.fillStyle = tach * 3.45 > j ? (j > 21 ? '#ff6841' : color) : '#0c3028'
-      g.fillRect(42 + j * 18, 231 - j * 0.41, 14, 8 + j * 0.46)
+    g.save()
+    g.translate(115, 5)
+    g.scale(0.833, 1)
+    for (let i = 0; i < 3; i++) if (value[i] !== ' ') segment(g, 235 + i * 87, Number(value[i]), color)
+    g.restore()
+    for (let j = 0; j <= 28; j++) {
+      const x = 53 + j * 7.94,
+        y = 154 - 63 * Math.sin(j / 22)
+      g.fillStyle = tach * 3.5 >= j ? (j >= 23 ? '#ff6437' : color) : '#12312b'
+      g.fillRect(x, y, 5, 17 + j * 0.27)
+      if (j % 4 === 0) {
+        g.font = 'bold 23px monospace'
+        g.fillStyle = j >= 24 ? '#ec4e2d' : color
+        g.fillText(String(j / 4), x, y - 7)
+      }
     }
-  } else if (shape === 'verto') {
-    dial(g, 94, 132, 80, tach, 8, 1, color, true)
-    dial(g, 291, 125, 104, speed, max, 20, color)
-    dial(g, 480, 126, 73, Math.abs(c.accel), 16, 4, '#ffd197', false, 'm/s²')
     g.fillStyle = color
-    g.font = 'bold 34px monospace'
-    g.fillText(gear, 291, 214)
+    g.font = 'bold 22px monospace'
+    g.fillText('×1000 r/min', 193, 169)
+    g.font = 'bold 28px monospace'
+    g.fillText('km/h', 477, 229)
+    g.font = 'bold 36px monospace'
+    g.fillText(gear, 89, 205)
+    g.font = 'bold 23px monospace'
+    g.fillText('GEAR', 142, 205)
+    g.fillText(String(Math.round(c.rpm)).padStart(4, '0') + ' RPM', 248, 206)
+  } else if (shape === 'volf') {
+    dial(g, 119, 132, 100, tach, 8, 1, '#5c83ff', true, '', 'blue')
+    dial(g, 449, 132, 100, speed, max, 20, '#5c83ff', false, 'km/h', 'blue')
+    g.fillStyle = '#310b11'
+    g.fillRect(229, 57, 109, 145)
+    g.fillStyle = '#ff4d36'
+    g.font = 'bold 48px monospace'
+    g.fillText(String(speed), 284, 111)
+    g.font = 'bold 20px monospace'
+    g.fillText('km/h', 284, 137)
+    g.fillRect(236, 147, 95, 2)
+    g.font = 'bold 35px monospace'
+    g.fillText(gear, 284, 186)
+  } else if (shape === 'verto') {
+    const scale = '#88bfb3'
+    dial(g, 91, 143, 77, tach, 8, 1, scale, true, '', 'ice')
+    dial(g, 284, 125, 110, speed, max, 20, scale, false, 'km/h', 'ice')
+    dial(g, 475, 143, 76, Math.abs(c.accel), 16, 4, scale, false, 'm/s²', 'ice')
+    g.fillStyle = '#071414'
+    g.fillRect(236, 189, 96, 34)
+    g.fillStyle = '#9ad4bc'
+    g.font = 'bold 29px monospace'
+    g.fillText(gear + ' ' + speed, 284, 217)
   } else if (shape === 'sport' || shape === 'hatch' || shape === 'gt') {
     const cx = 284
     dial(g, cx, 126, 117, tach, 8, 1, color, true)
@@ -149,7 +194,7 @@ export function gauges(g: Screen, c: Car) {
   } else {
     dial(g, 125, 128, 108, tach, 8, 1, color, true)
     dial(g, 443, 128, 108, speed, max, max > 240 ? 40 : 20, color)
-    const lcd = shape === 'volf' ? '#ff5a57' : color
+    const lcd = color
     g.fillStyle = lcd
     g.font = 'bold 57px monospace'
     g.fillText(String(speed), 284, 132)

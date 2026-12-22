@@ -90,12 +90,14 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
     for (const p of parts) {
       positions.set(p.positions, start * 3)
       if (p.kind === 27) {
-        const y0 = Math.min(...p.positions.filter((_, i) => i % 3 === 1))
+        const heights = p.positions.filter((_, i) => i % 3 === 1)
+        const y0 = Math.min(...heights),
+          dy = Math.max(...heights) - y0
         for (let i = 0; i < p.positions.length; i += 3) {
           const x = p.positions[i]
           const offset = x - Math.sign(x) * 1.028
           uvs[2 * (start + i / 3)] = 0.5 - Math.sign(x) * 0.333 - offset * 1.53
-          uvs[2 * (start + i / 3) + 1] = 0.06 + (0.88 * (p.positions[i + 1] - y0)) / 0.092
+          uvs[2 * (start + i / 3) + 1] = 0.06 + (0.88 * (p.positions[i + 1] - y0)) / dy
         }
       }
       // Front and rear plates share a livery but have different stamping sizes

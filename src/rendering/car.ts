@@ -1,3 +1,5 @@
+import { cabinMirror } from './cabinShell'
+import { Driver, handwheelAngle } from './driver'
 import { Windscreen } from './windscreen'
 import { trafficIndicator } from '../../shared/traffic'
 import type { Scene } from '@babylonjs/core/scene'
@@ -5,6 +7,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { Vector4 } from '@babylonjs/core/Maths/math.vector'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { WheelSet, tireWidth } from './wheels'
+import { steeringPose } from './cabinLayout'
 import { cabin } from './interior'
 import { Instruments } from './cluster'
 import { Batch, type Point } from './geometry'
@@ -61,6 +64,8 @@ function wheel(b: Build, side: number) {
   return m
 }
 export class CarView {
+  driver?: Driver
+  cabinMirror?: Mesh
   instruments?: Instruments
   screen?: Windscreen
   root: TransformNode
@@ -89,6 +94,7 @@ export class CarView {
     onDetail: ((body: Mesh, glass: Mesh) => void) | undefined,
     public pane?: ShaderMaterial,
     display?: ShaderMaterial,
+    driving = false,
   ) {
     this.root = new TransformNode('car', scene)
     this.frame = new TransformNode('sprung mass', scene)
@@ -106,7 +112,8 @@ export class CarView {
         this.detail,
         display,
         room?.raised ?? 0,
-        models[b.id].shape === 'yarix',
+        models[b.id].shape,
+        room?.inside.legends ?? [],
       )
     m.effects.mesh('plume', scene, fx).parent = this.detail
     m.body.smoothPanels()
@@ -123,8 +130,21 @@ export class CarView {
     const plate = (this.plate = m.labels.mesh('plate', scene, signs))
     plate.parent = this.detail
     this.steer = room ? room.wheelIn.mesh('steering', scene, mat) : new TransformNode('steering', scene)
-    this.steer.parent = this.detail
-    this.steer.position.set(-0.405, 0.801 + (room?.raised ?? 0), 0.247)
+    if (room) {
+      this.cabinMirror = cabinMirror(models[b.id].shape).mesh('interior mirror', scene, mat)
+      this.cabinMirror.parent = this.detail
+      const shaft = new TransformNode('steering shaft', scene)
+      const mount = steeringPose(models[b.id].shape)
+      // Undo chassis stretch before tilting and turning the wheel.
+      const rack = new TransformNode('steering mount', scene)
+      rack.parent = this.detail
+      rack.position.set(mount.x, mount.y, mount.z)
+      rack.scaling.set(1 / w, 1, 1 / l)
+      shaft.parent = rack
+      shaft.rotation.x = mount.angle
+      this.steer.parent = shaft
+      if (driving) this.driver = new Driver(shaft, this.steer, mat)
+    } else this.steer.parent = this.detail
     this.inside.setEnabled(hero || !!onDetail)
     this.steer.setEnabled(hero)
     // Don't rotate wheels inside a non-uniformly scaled chassis. Only
@@ -240,7 +260,7 @@ export class CarView {
       w.position.y = wheelRadius(c.spec.shape) + c.wheels[i]
       w.rotation.set(c.tires[i].rotation, c.tires[i].steer, 0)
     })
-    this.steer.rotation.z = -c.steering * 2.8
+    this.steer.rotation.z = handwheelAngle(c.steering)
     const blink = Math.sin(t * 9) > 0
     const indication = trafficIndicator(c) ?? (Math.abs(c.steering) > 0.16 ? Math.sign(c.steering) : 0)
     this.mat.setVector4(

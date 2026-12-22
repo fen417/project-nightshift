@@ -67,6 +67,11 @@ export class Playlist {
       if (this.requested && m.error) this.skip()
     }
   }
+  get title() {
+    return this.enabled && this.requested && this.announced && !this.media.paused
+      ? tracks[this.current].title
+      : ''
+  }
   private get enabled() {
     return !this.disposed && !settings.districtMusic && settings.music > 0 && this.failures < tracks.length
   }

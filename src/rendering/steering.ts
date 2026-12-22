@@ -1,0 +1,326 @@
+import { Batch, type Point } from './geometry'
+import { padded, panel, surface, sweep } from './trimGeometry'
+import { family, type Shape } from './cabinLayout'
+import { black, button, ring, satin } from './dashControls'
+
+const tau = 2 * Math.PI
+export const wheelRadius = 0.174
+export const flatWheel = (shape: Shape) => ['coupe', 'sport', 'gt', 'fastback'].includes(shape)
+export function rimCenter(angle: number, flat: boolean) {
+  const y = Math.sin(angle) * wheelRadius
+  return flat && y < -0.129 ? -0.129 - 0.024 * Math.tanh((-y - 0.129) / 0.024) : y
+}
+
+function compactHub(m: Batch, hide: number) {
+  // An early three-spoke wheel. The horn pad flares into two short
+  // lateral grips and tapers continuously into the lower spoke.
+  const cross = [
+    [-0.123, 0.037, 0.013],
+    [-0.121, 0.039, 0.021],
+    [-0.105, 0.042, 0.023],
+    [-0.078, 0.054, 0.026],
+    [-0.054, 0.073, 0.029],
+    [-0.038, 0.094, 0.031],
+    [-0.026, 0.121, 0.032],
+    [-0.021, 0.126, 0.033],
+    [0.013, 0.126, 0.033],
+    [0.019, 0.122, 0.032],
+    [0.026, 0.092, 0.031],
+    [0.041, 0.056, 0.026],
+    [0.048, 0.031, 0.021],
+    [0.05, 0.003, 0.008],
+  ]
+  sweep(
+    m,
+    cross.map(([y, w, d]) => [0, y, -0.019, w, d]),
+    hide,
+    23,
+    40,
+    [1, 0, 0],
+    0.49,
+  )
+  for (const s of [-1, 1]) {
+    padded(m, [s * 0.148, -0.002, -0.006], [0.031, 0.026, 0.02], hide, 23, 0.44)
+    padded(m, [s * 0.125, -0.002, -0.013], [0.0018, 0.024, 0.021], 0x171f27, 23, 0.38)
+  }
+  padded(m, [0, -0.143, -0.008], [0.036, 0.037, 0.019], hide, 23, 0.43)
+  padded(m, [0, -0.122, -0.017], [0.038, 0.0024, 0.019], 0x313948, 23, 0.44)
+  padded(m, [0, -0.117, -0.02], [0.039, 0.0054, 0.019], hide, 23, 0.44)
+}
+
+export function steering(shape: Shape, trim: number) {
+  const m = new Batch()
+  const compact = shape === 'yarix',
+    plus = shape === 'volf',
+    van = shape === 'verto',
+    city = family(shape)
+  const luxe = shape === 'sedan' || shape === 'suv',
+    retro = shape === 'fastback',
+    hatch = shape === 'hatch',
+    gt = shape === 'gt'
+  const flat = flatWheel(shape),
+    hide = compact
+      ? 0x8b96a4
+      : plus
+        ? 0x272a2e
+        : van
+          ? 0x383a40
+          : luxe
+            ? 0x332821
+            : gt
+              ? 0x302129
+              : hatch
+                ? 0x282f38
+                : 0x181e26
+  const at = (a: number, t: number, offset = 0): Point => {
+    const r = (city ? 0.017 : 0.0182) + 0.0035 * Math.cos(a) ** 8 + offset
+    return [
+      Math.cos(a) * (wheelRadius + r * Math.cos(t)),
+      rimCenter(a, flat) + Math.sin(a) * r * Math.cos(t),
+      r * Math.sin(t),
+    ]
+  }
+  surface(m, 96, 16, (u, v) => at(tau * u, tau * v), hide, 23, true, true)
+  if (!compact) {
+    const color = flat ? trim : luxe ? 0xb78a64 : 0x71747a
+    for (let j = 0; j < 124; j++) {
+      const a = (tau * j) / 124
+      m.beam(at(a, -2.346, 0.0007), at(a + 0.031, -2.346, 0.0007), 0.00078, color, 23)
+    }
+  }
+  if (luxe || retro) {
+    const from = retro ? 0.74 : 0.526
+    for (const phase of [0, Math.PI]) {
+      surface(
+        m,
+        48,
+        12,
+        (u, v) => at(from + (Math.PI - 2 * from) * u + phase, tau * v, 0.00092),
+        retro ? 0x282a2b : 0x533424,
+        retro ? 14 : 29.29,
+        false,
+        true,
+      )
+      for (const end of [from, Math.PI - from])
+        surface(m, 16, 2, (u, v) => at(end + phase + 0.041 * (v - 0.5), tau * u, 0.00144), satin, 29, true)
+    }
+  }
+  if (flat && !gt && !retro)
+    surface(
+      m,
+      14,
+      5,
+      (u, v) => at(Math.PI * 0.5 + (v - 0.5) * 0.115, tau * u, 0.00083),
+      shape === 'sport' ? 0xd74125 : trim,
+      23,
+      true,
+    )
+  for (const s of [-1, 1]) {
+    if (compact) continue
+    const end = plus ? 0.027 : 0.037
+    // Broad moulded top spokes, narrowing to meet the finger rests.
+    padded(m, [s * 0.109, -0.005, -0.007], [0.074, end, 0.023], hide, 23, 0.46, ([x, y, z], u, v) => [
+      x,
+      y + 0.012 * s * u - 0.006 * u * u,
+      z + 0.012 * s * u + 0.004 * v * v,
+    ])
+    if ((!city || van) && !retro) {
+      const x = s * 0.111
+      if (!van) padded(m, [x, -0.008, -0.03], [0.05, 0.029, 0.009], 0x262d34, 14, 0.44, undefined, 12)
+      for (let i = 0; i < 3; i++) {
+        const y = 0.007 - 0.014 * i
+        button(
+          m,
+          x,
+          y,
+          van ? -0.035 : -0.042,
+          0.037 - 0.003 * i,
+          0.011,
+          van ? 0x77818b : 0x708794,
+          van ? 0x252931 : black,
+        )
+        if (i === 0) m.box([x, y, van ? -0.036 : -0.043], 0.0014, 0.006, 0.001, 0x8f9bac)
+      }
+      if (!van)
+        sweep(
+          m,
+          [
+            [s * 0.065, 0.015, -0.038, 0.0035],
+            [s * 0.12, 0.023, -0.038, 0.0035],
+            [s * 0.162, 0.022, -0.018, 0.003],
+          ],
+          satin,
+          13,
+        )
+    }
+    if (retro) {
+      padded(m, [s * 0.112, -0.003, -0.029], [0.04, 0.024, 0.009], 0x72787e, 29, 0.58, undefined, 12)
+      for (let j = 0; j < 3; j++)
+        ring(
+          m,
+          s * (0.091 + j * 0.021),
+          0,
+          -0.039,
+          0.0078 - j * 0.0008,
+          [
+            [1, 0.002],
+            [1, -0.001],
+            [0.867, 0],
+            [0.031, 0.001],
+          ],
+          black,
+          0,
+          14,
+        )
+    }
+    if (flat && !retro) {
+      // Brushed paddles sit behind the horizontal spokes, within finger reach.
+      padded(
+        m,
+        [s * 0.121, 0.002, 0.044],
+        [0.014, 0.051, 0.01],
+        gt ? 0x8a7261 : 0x646c71,
+        29,
+        0.496,
+        ([x, y, z], _, t) => [x - s * 0.006 * t * t, y, z - 0.008 * t * t],
+        16,
+      )
+      m.box([s * 0.118, 0.042, 0.028], 0.012, 0.002, 0.002, black, 0)
+      if (s > 0) m.box([s * 0.118, 0.042, 0.028], 0.002, 0.012, 0.002, black, 0)
+    }
+    if (plus || van) {
+      for (const a of [0.776, -1.024]) {
+        const q = s < 0 ? Math.PI - a : a
+        surface(m, 12, 1, (u, t) => at(q + 0.016 * t, tau * u, 0.00051), black, 0, true)
+      }
+    }
+  }
+  if (compact) compactHub(m, hide)
+  else if (luxe) {
+    for (const s of [-1, 1]) {
+      padded(
+        m,
+        [s * 0.072, -0.082, -0.009],
+        [0.026, 0.083, 0.018],
+        hide,
+        23,
+        0.55,
+        ([x, y, z], _, v) => [x - s * 0.026 * v, y - 0.023 * v, z - 0.01 * v],
+        16,
+      )
+      sweep(
+        m,
+        [
+          [s * 0.048, -0.047, -0.033, 0.005],
+          [s * 0.074, -0.088, -0.026, 0.004],
+          [s * 0.098, -0.132, -0.017, 0.003],
+        ],
+        satin,
+        29,
+        8,
+      )
+    }
+  } else if (city || hatch || retro) {
+    padded(m, [0, -0.105, -0.011], [0.041, 0.073, 0.026], hide, 23, 0.52, ([x, y, z], _, v) => [
+      x * (1 + 0.232 * v + 0.128 * v * v),
+      y,
+      z - 0.015 * v,
+    ])
+    if (retro || hatch)
+      panel(m, [0, -0.119, -0.034], 0.059, 0.025, 0.011, 0.01, retro ? 0x888c91 : 0x485367, 29)
+    if (plus)
+      padded(
+        m,
+        [0, -0.118, -0.033],
+        [0.036, 0.013, 0.008],
+        0xc3c6c9,
+        29,
+        0.39,
+        ([x, y, z], _, v) => [x, y, z - 0.003 * v],
+        12,
+      )
+  } else {
+    for (const s of [-1, 1])
+      sweep(
+        m,
+        [
+          [s * 0.051, -0.044, -0.019, 0.015, 0.012],
+          [s * 0.037, -0.082, -0.018, 0.014, 0.012],
+          [s * 0.018, -0.138, -0.008, 0.012, 0.01],
+          [s * 0.022, -0.163, -0.002, 0.014, 0.012],
+        ],
+        0x727984,
+        13,
+        12,
+        [1, 0, 0],
+        0.56,
+      )
+  }
+  if (!compact) {
+    const width = plus ? 0.102 : van ? 0.087 : luxe ? 0.09 : retro ? 0.066 : 0.079
+    const height = plus ? 0.074 : luxe ? 0.063 : retro ? 0.066 : 0.069
+    const deform = (p: Point, u: number, v: number): Point => [
+      p[0] * (city ? 0.93 + 0.249 * v - 0.043 * v * v : 1),
+      p[1],
+      p[2] + 0.015 * u * u - 0.003 * v,
+    ]
+    padded(
+      m,
+      [0, -0.018, -0.017],
+      [width + 0.004, height + 0.003, 0.031],
+      black,
+      23,
+      luxe ? 0.46 : retro ? 0.935 : 0.763,
+      deform,
+      28,
+    )
+    padded(
+      m,
+      [0, -0.016, -0.027],
+      [width, height, 0.026],
+      hide,
+      23,
+      luxe ? 0.44 : retro ? 0.926 : 0.744,
+      deform,
+      28,
+    )
+  }
+  const radius = compact ? 0.019 : plus ? 0.025 : retro ? 0.031 : luxe ? 0.024 : 0.022
+  ring(
+    m,
+    0,
+    -0.002,
+    -0.053,
+    radius,
+    [
+      [1.15, 0.005],
+      [1.097, 0.001],
+      [1.002, 0],
+      [0.88, 0.001],
+      [0.018, 0.0003],
+    ],
+    compact ? 0x8c96a3 : black,
+    23,
+  )
+  ring(
+    m,
+    0,
+    -0.002,
+    -0.054,
+    radius,
+    [
+      [1, 0.003],
+      [0.991, 0],
+      [0.923, -0.0005],
+      [0.88, 0],
+    ],
+    compact ? 0x747f8d : 0xacb7c0,
+    13,
+  )
+  for (const s of [-1, 1]) {
+    m.beam([s * radius * 0.63, 0.005, -0.055], [0, -0.012, -0.055], 0.0023, compact ? 0x76808a : 0xc4cbd2, 13)
+  }
+  for (let j = -3; j <= 3; j++)
+    m.box([0.004 * j, -0.039, -0.052], 0.002, 0.004, 0.001, compact ? 0x535b65 : 0x1e232a, 23)
+  return m
+}

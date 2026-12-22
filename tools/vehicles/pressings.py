@@ -100,10 +100,6 @@ def cowl(body):
                     [(a,b+.004,c) for a,b,c in [section(s*x,.828),section(s*(x+.014),.828)]])
         x,y,z=body.top(s*.434,p.screen+.138)
         m.pod('rubber',(x,y+.005,z),(.032,.018,.033),.62,10,4)
-        if p.compact:
-            # Fitted interior windshield trim behind the glass.
-            m.tube('black',[(x-s*.021,y,z-.012) for x,y,z in
-                            [body.screen(True,s,v) for v in steps(0,.976,16)]],.021,6)
         # Two rubber rivet bosses at the root of each blade shroud.
         for x in [.106,.692]:
             m.pod('black',section(s*x,.38),(.024,.012,.022),.69,8,4)

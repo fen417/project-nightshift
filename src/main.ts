@@ -80,6 +80,13 @@ function config() {
   page = 'config'
   screen(options())
 }
+function highlightInterior() {
+  for (const b of ui.querySelectorAll<HTMLButtonElement>(
+    '[data-act="angle.cabin"],[data-act="angle.seats"]',
+  )) {
+    b.setAttribute('aria-pressed', String(b.dataset.act === 'angle.' + game!.view.inspection?.key))
+  }
+}
 function showGarage(reset = false) {
   const old = ui.querySelector('.shop-body')?.scrollTop || 0
   ui.innerHTML = garage.panel(!!street.exit)
@@ -88,6 +95,7 @@ function showGarage(reset = false) {
   game!.view.inspect(garage.inspect)
   game!.view.night = garage.night
   game!.preview(garage.preview)
+  highlightInterior()
 }
 window.addEventListener('pagehide', save)
 window.addEventListener('storage', (e) => {
@@ -343,6 +351,7 @@ function action(act: string) {
   if (page === 'garage' && act !== 'home') {
     if (code === 'angle') {
       game!.view.inspectAngle(arg)
+      highlightInterior()
       return
     }
     if (code === 'snapshot') {

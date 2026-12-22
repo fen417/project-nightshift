@@ -1,9 +1,9 @@
 import { clamp } from '../../shared/roads'
 
-export const parked = 0.063
+export const parked = 0.078
 export const travel = 1.655
 export const pivots = [-0.55, 0.065] as const
-export const hinge = -0.05
+export const hinge = -0.019
 export const bladeStart = 0.133,
   bladeEnd = 0.735
 

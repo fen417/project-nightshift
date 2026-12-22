@@ -81,7 +81,6 @@ export class Game {
       if (this.state !== 'garage') return
       canvas.setPointerCapture(e.pointerId)
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      this.view.inspectAngle()
     }
     canvas.onpointerup =
       canvas.onpointercancel =
@@ -94,16 +93,13 @@ export class Game {
       if (!old || this.state !== 'garage') return
       const previous = fingers.size >= 2 ? gap() : 0
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      if (previous) this.view.zoom = Math.max(3.6, Math.min(8.3, (this.view.zoom * previous) / gap()))
-      else {
-        this.view.orbit -= (e.clientX - old.x) * 0.009
-        this.view.elevation = Math.max(0.39, Math.min(4, this.view.elevation + (e.clientY - old.y) * 0.012))
-      }
+      if (previous) this.view.zoomGarage(previous / gap())
+      else this.view.dragGarage(e.clientX - old.x, e.clientY - old.y)
     }
     canvas.onwheel = (e) => {
       if (this.state !== 'garage') return
-      this.view.inspectAngle()
-      this.view.zoom = Math.max(3.6, Math.min(8.3, this.view.zoom + e.deltaY * 0.006))
+      e.preventDefault()
+      this.view.zoomGarage(Math.exp(e.deltaY * 0.0011))
     }
   }
   snapshot() {
@@ -307,6 +303,7 @@ export class Game {
         return
       }
     }
+    this.view.radio = this.audio?.playlist.title ?? ''
     this.view.render(dt, s.cars, s.weather, s.run, garage, s.time, this.roam?.gps.guide)
     if (!garage && this.roam) this.hud?.locate(s, this.view)
   }
