@@ -151,7 +151,7 @@ export class CityAudio {
       voice.move(c, car, t, wet)
     }
   }
-  private landmarks(c: Car, t: number, clock: number, industrial: boolean) {
+  private landmarks(c: Car, t: number, clock: number, industrial: boolean, freeCity: boolean) {
     const mix = this.mixer
     const ship = relative(c, harbour)
     if (ship.distance < 262) {
@@ -182,7 +182,7 @@ export class CityAudio {
     }
     // Siren is a distant city ambience. It never belongs to a civilian NPC.
     const cycle = (t + 17) % 47
-    const call = clamp((cycle - 32) * 0.5) * clamp((46 - cycle) * 0.42)
+    const call = freeCity ? 0 : clamp((cycle - 32) * 0.5) * clamp((46 - cycle) * 0.42)
     smooth(this.howl.gain, this.area === 0 ? call * 0.046 : 0, t, 0.25)
     if (call > 0) {
       const p = relative(c, { x: 49 + 12 * (cycle - 32), z: 99, y: 4 })
@@ -205,7 +205,15 @@ export class CityAudio {
       }
     }
   }
-  update(c: Car, others: Car[], w: Weather, cabin: boolean, wiper?: WiperMotor, clock?: number) {
+  update(
+    c: Car,
+    others: Car[],
+    w: Weather,
+    cabin: boolean,
+    wiper?: WiperMotor,
+    clock?: number,
+    freeCity = false,
+  ) {
     const mix = this.mixer,
       t = mix.ctx.currentTime
     const speed = Math.abs(c.speed),
@@ -252,7 +260,7 @@ export class CityAudio {
       mix.note(mix.buses.world, t, 144, 0.047, 0.12, 62, 'triangle')
     this.previousPhase = phase
     this.passers(c, others, wet, t)
-    this.landmarks(c, t, clock ?? t, industrial)
+    this.landmarks(c, t, clock ?? t, industrial, freeCity)
     return { wet, enclosed, bridge, area: this.area }
   }
 }

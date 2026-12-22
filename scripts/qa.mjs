@@ -140,6 +140,7 @@ try {
     await click(p, 'home')
     await p.reload()
     await click(p, 'career')
+    await click(p, 'map')
     await click(p, 'run.0')
     await p.waitForSelector('.hud')
     await p.keyboard.down('w')

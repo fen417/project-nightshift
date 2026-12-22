@@ -13,7 +13,7 @@ import { overpass, spanStreet, streetLamp } from './fixtures'
 import { dressing, parking } from './pavement'
 import { axis, landmarks, trainBody, trainPose, viaduct } from './landmarks'
 import { Batch, pt, type Point } from './geometry'
-import { curbs, edge, facilityAt } from '../../shared/curbs'
+import { curbs, edge, facilityAt, yardAt } from '../../shared/curbs'
 import { crossing, areaOf, ground, offset, roads, type Pose } from '../../shared/roads'
 
 const base = (p: Pose) => ground(p.x, p.z)
@@ -117,7 +117,7 @@ export function buildCity(
           geo.quad(A(0, 0.12), A(sidewalk, 0.12), B(sidewalk, 0.12), B(0, 0.12), 0x556277, 10, sidewalk, 4)
         geo.quad(A(-0.05, -0.2), A(-0.05, 0.16), B(-0.05, 0.16), B(-0.05, -0.2), 0xa0abb7)
         light.spot(a, 2.53, 6.54, 0, 0, 0.52)
-        if (ri < 5 && !facilityAt(ri, start, side)) {
+        if (ri < 5 && !facilityAt(ri, start, side) && !yardAt(ri, start, side)) {
           geo.beam(A(0.07, 0.53), B(0.07, 0.53), 0.13, 0x738397)
           if (start % 4 === 0) geo.box(A(0.13, 0.32), 0.16, 0.69, 0.16, 0x475268)
           if (start % 8 === 0)
@@ -132,14 +132,17 @@ export function buildCity(
         spanStreet(geo, bloom, light, ri, i)
         streetDetail(geo, light, ri, i)
         for (const side of [-1, 1]) {
-          const safe = !atJunction && !facilityAt(ri, i, side, 27)
+          const safe = !atJunction && !yardAt(ri, i, side) && !facilityAt(ri, i, side, 27)
           if (safe && i % 16 === 0) dressing(geo, ri, i, side, light)
           const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
-          if (i % 32 === 0 && !tunnel) streetLamp(geo, bloom, light, ri, i, side)
+          if (i % 32 === 0 && !tunnel && !yardAt(ri, i, side)) streetLamp(geo, bloom, light, ri, i, side)
           if (i % 24 === 0) {
             const kind = lot(geo, ri, i, side)
             const front = offset(p, side * (width + 2.77))
-            if (kind === 'venue') {
+            if (kind === 'yard') {
+              light.lamps.add(front, base(p) + 5.67, 10, 0.48, 0x4bf3ae)
+              light.spot(offset(p, side * (width + 4.3)), 9, 19, 0x38f7a6, 0.89)
+            } else if (kind === 'venue') {
               const color = facilityAt(ri, i, side)?.shop ? 0x92c1ff : 0xffb957
               light.lamps.add({ ...front, yaw: p.yaw + Math.PI / 2 }, base(front) + 4.92, 11, 0.53, color)
               light.spot(offset(p, side * (width + 8)), 16.5, 20.3, color, 1.09)

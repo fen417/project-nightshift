@@ -82,6 +82,17 @@ varying vec2 U;
 uniform vec3 eye;
 uniform vec4 climate,driver;
 uniform vec3 airGlow,fillLight;
+uniform vec4 beaconA,beaconB;
+vec3 emergencyLight(vec4 lamp){
+ vec2 v=P.xz-lamp.xy;
+ float d2=dot(v,v);
+ return (vec3(1.,.022,.055)*lamp.z+vec3(.034,.19,1.)*lamp.w)
+    *max(0.,1.-d2*.0034)/(1.+.054*d2);
+}
+vec3 strobes(){
+ if(beaconA.z==0.)return vec3(0.);
+ return emergencyLight(beaconA)+emergencyLight(beaconB);
+}
 uniform float time;
 float sat(float a){return clamp(a,0.,1.);}
 float sq(float a){return a*a;}
@@ -288,6 +299,7 @@ void main(){
  if(i==0)c+=trim*exp(-sq((abs(t.x)-.98)*3.4)-sq(t.y*.7));
  else c+=vec3(.14,.22,.3)*head(t);
  }
+ c+=strobes()*(.29+wet*.48)*(1.04+grit);
  c*=1.-.94*shade;
  c*=1.-poolLight.a*.61;
  c*=.84+.16*onRoad;
@@ -301,6 +313,7 @@ export const vehicle =
   streetReflections +
   `
 uniform float indoor,sticker,tint,finish;
+uniform vec4 unitPaint;
 varying float detailLevel;
 uniform vec4 detailBlend;
 uniform float sideView;
@@ -399,6 +412,23 @@ void main(){
  vec2 arch=vec2(abs(localPoint.z)-1.34,localPoint.y-.323);
  float lip=smoothstep(.82,.943,abs(localPoint.x))*exp(-sq((length(arch)-.396)*12.));
  c*=1.-.17*lip;
+ if(unitPaint.a>.5 && abs(localPoint.x)>.823){
+   float z=localPoint.z*sign(localPoint.x);
+   float y=localPoint.y-.626;
+   float dy=y-smoothstep(.73,1.7,abs(z))*.13;
+   float band=(1.-smoothstep(.088,.106,abs(dy)))*(1.-smoothstep(1.82,1.92,abs(z)));
+   float check=mod(floor(z*8.)+step(.0,dy),2.);
+   vec3 ink=mix(unitPaint.rgb,vec3(.93,.97,1.),.72*check*smoothstep(.55,.64,abs(z)));
+   c=mix(c,ink*(.55+.34*nl)+env*.16,band);
+   if(abs(z)<.43&&abs(y)<.187){
+     float shield=abs(z*1.26)+max(0.,-y*.93);
+     if(shield<.26 && y<.169){
+       vec3 badge=shield>.227||y>.141?vec3(1.,.86,.44):vec3(.045,.138,.29);
+       if(abs(y+abs(z)*.73-.074)<.024||abs(y+abs(z)*.73)<.023)badge=vec3(.9,.95,1.);
+       c=badge*(.84+.28*nl)+env*.13;
+     }
+   }
+ }
  c+=C.rgb*vec3(.033,.041,.062)*pow(sat(n.y),3.)*(1.-sat(finish-.5));
  }else if(C.a<2.5){
    c=c+env*((indoor>.5?.165:.27)+fres*.46)+spec*.58;
@@ -549,6 +579,7 @@ void main(){
    }
    c*=.62+.38*smoothstep(.045,.47,localPoint.y);
  }
+ if(indoor<.5 && C.a<2.5)c+=strobes()*(.067+.36*fres+.09*nl);
  c=c*(1.-.22*bead)+vec3(.58,.78,1.)*glint*1.2;
  gl_FragColor=vec4(mist(c,d),alpha);
 }`

@@ -4,6 +4,7 @@ import { districts, events, finale } from '../../shared/race'
 import { closest, routeSegments } from '../../shared/roadGraph'
 import {
   category,
+  escapePlace,
   tint,
   places,
   contracts,
@@ -18,22 +19,31 @@ import { repair } from '../career'
 import { keyText } from '../input'
 import { capturedColor, ownerColor, crest, crewColors, raceBrief, raceIcon, territoryStrip } from './career'
 import { unread } from './radio'
-const categories: Category[] = ['race', 'shop', 'station', 'job']
-const filtered = (k: Category) => places.filter((p) => p.kind === k)
+const categories: Category[] = ['race', 'shop', 'station', 'job', 'hideout']
+const filtered = (k: Category) =>
+  places.filter((p) => (k === 'hideout' || k === 'breaker' ? escapePlace(p) : p.kind === k))
 export const metres = (d: number) =>
   d > 999
     ? (d / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' км'
     : Math.max(0, Math.round(d)) + ' м'
 const area = (p: Place) => (p.kind === 'race' ? events[p.id].area : areaOf(p.ri, p.s))
 const zone = (p: Place) => districts[area(p)].name
-const symbols = { race: 'flag', station: 'pin', job: 'cup', shop: 'car', pin: 'pin' } as const
+const symbols = {
+  race: 'flag',
+  station: 'pin',
+  job: 'cup',
+  shop: 'car',
+  pin: 'pin',
+  hideout: 'hideout',
+  breaker: 'breaker',
+} as const
 const visited = (r: Roam, p: Place) => {
   const a = r.career.p
   return p.kind === 'job'
     ? a.jobs.includes('delivery-' + p.id)
     : p.kind === 'race'
       ? a.wins.includes(p.id)
-      : p.kind !== 'pin' && a.discovered.includes(p.id)
+      : !escapePlace(p) && p.kind !== 'pin' && a.discovered.includes(p.id)
 }
 export function pointColor(r: Roam, p: Place) {
   if (p.kind === 'race')
@@ -58,6 +68,18 @@ function details(r: Roam, p: Place) {
       <div class="line">Время<b>${j.time} с</b></div><div class="line">Оплата<b>${money(r.reward(p.id))}</b></div>`
     )
   }
+  if (p.kind === 'hideout')
+    return (
+      head +
+      '<p>Уйдите из поля зрения и заедьте под зелёный навес. На скорости до 12 км/ч время поиска идёт в пять раз быстрее.</p>'
+    )
+  if (p.kind === 'breaker')
+    return (
+      head +
+      (r.available(p)
+        ? '<p>На скорости от 24 км/ч сбейте одну из полосатых опор. Завал выведет из строя экипажи под конструкцией.</p>'
+        : '<p>Проезд расчищают после обрушения.</p>')
+    )
   if (p.kind === 'pin') return head + '<p>Нажмите на любую улицу, чтобы перенести отметку.</p>'
   return (
     head +
@@ -93,13 +115,15 @@ export function mapPanel(r: Roam, p: Place, player: Pose) {
     aria-label="${q.label}${locked ? ' · закрыто' : won ? ' · пройдено' : ''}" title="${q.label}">${q.kind === 'race' ? raceIcon(q.id) : icon(symbols[q.kind])}${locked ? icon('lock') : won ? icon('check') : ''}</button>`
     })
     .join('')
-  const info = r.delivery
-    ? contracts[r.delivery.id].name
-    : p.kind === 'job'
-      ? 'Заказы　' + c.p.jobs.length + ' / ' + contracts.length
-      : racing
-        ? 'Победы　' + c.p.wins.length + ' / ' + events.length
-        : 'Открыто точек　' + c.p.discovered.length + ' / ' + depots.length
+  const info = escapePlace(p)
+    ? 'Уходы ' + c.p.escapes + ' · Задержания ' + c.p.arrests + ' · Выведено ' + c.p.takedowns
+    : r.delivery
+      ? contracts[r.delivery.id].name
+      : p.kind === 'job'
+        ? 'Заказы　' + c.p.jobs.length + ' / ' + contracts.length
+        : racing
+          ? 'Победы　' + c.p.wins.length + ' / ' + events.length
+          : 'Открыто точек　' + c.p.discovered.length + ' / ' + depots.length
   return `<div class="explorer" style="--spot:${pointColor(r, p)};--team:${crewColors[a]}">
     <div class="atlas-top">
       <button data-act="resume" class="return-road icon">${icon('back')} На дорогу</button>
@@ -111,7 +135,7 @@ export function mapPanel(r: Roam, p: Place, player: Pose) {
     </div>
     <div class="atlas-grid">
     <div class="atlas-pane">
-      <div class="street-tabs">${r.delivery ? '<b>Доставка</b>' : categories.map((k) => `<button data-act="spot.${k === 'race' ? c.next : numberOf(filtered(k)[0])}" class="${k === p.kind ? 'chosen' : ''}">${icon(symbols[k])}${category[k]}</button>`).join('')}
+      <div class="street-tabs">${r.delivery ? '<b>Доставка</b>' : categories.map((k) => `<button data-act="spot.${k === 'race' ? c.next : numberOf(filtered(k)[0])}" class="${k === p.kind || (k === 'hideout' && escapePlace(p)) ? 'chosen' : ''}">${icon(symbols[k])}${category[k]}</button>`).join('')}
        <span>${info}</span>
       </div>
       <div class="street-chart">
@@ -134,12 +158,12 @@ export function mapPanel(r: Roam, p: Place, player: Pose) {
         ${
           r.delivery
             ? `<button class="primary wide-btn" data-act="resume">Продолжить · ${dist}</button><button class="ghost wide-btn" data-act="abandon">Снять заказ</button>`
-            : `<button class="primary wide-btn" data-act="route" ${r.available(p) ? '' : 'disabled'}>${icon(r.available(p) ? 'pin' : 'lock')} ${r.available(p) ? 'Проложить GPS' : 'Старт закрыт'} <b id="walk-distance">${dist}</b></button>
+            : `<button class="primary wide-btn" data-act="route" ${r.available(p) ? '' : 'disabled'}>${icon(r.available(p) ? 'pin' : 'lock')} ${r.available(p) ? 'Проложить GPS' : p.kind === 'breaker' ? 'Обрушено' : 'Старт закрыт'} <b id="walk-distance">${dist}</b></button>
         <div class="route-options">
-        ${racing && r.available(p) ? `<button data-act="run.${p.id}">${icon('flag')} ${travel < 15 ? 'На старт' : 'Быстрый старт'}</button>` : ''}
+        ${racing && !r.pursuit?.active && r.available(p) ? `<button data-act="run.${p.id}">${icon('flag')} ${travel < 15 ? 'На старт' : 'Быстрый старт'}</button>` : ''}
         ${r.destination ? '<button data-act="clear">Убрать GPS</button>' : ''}
         </div>
-        ${r.available(p) && p.kind !== 'pin' ? `<small>У цели сбросьте скорость до 12 км/ч и нажмите <b>${keyText('use')}</b></small>` : ''}`
+        ${escapePlace(p) ? '<small>Укрытия отмечены зелёным, конструкции оранжевым</small>' : r.pursuit?.active ? '<small>Сначала избавьтесь от погони</small>' : r.available(p) && p.kind !== 'pin' ? `<small>У цели сбросьте скорость до 12 км/ч и нажмите <b>${keyText('use')}</b></small>` : ''}`
         }
       </div>
     </article>

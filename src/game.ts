@@ -3,11 +3,13 @@ import { Tape } from './replay/tape'
 import { Replay } from './replay/replay'
 import type { Link } from './client'
 import { View, cameraNames } from './rendering/view'
+import { Pursuit } from '../shared/police/pursuit'
 import { Session } from '../shared/session'
 import { step } from '../shared/physics'
 import { settings } from './settings'
 import { Controls } from './input'
 import { Sound } from './audio'
+import { Dispatcher } from './audio/dispatch'
 import { HUD } from './ui/hud'
 import { nowPlaying } from './ui/nowPlaying'
 import { tune, type Build } from '../shared/catalog'
@@ -21,6 +23,7 @@ export class Game {
   link?: Link
   session?: Session
   audio?: Sound
+  private subtitles?: Dispatcher
   hud?: HUD
   state: 'driving' | 'garage' | 'stopped' | 'pause' = 'stopped'
   previous = 0
@@ -158,11 +161,15 @@ export class Game {
       !garage && !event,
       spawn,
     ))
+    if (roam && s.traffic) {
+      roam.pursuit = s.pursuit = new Pursuit(s.player, s.traffic, roam.career.p.wanted)
+      s.cars.push(...s.pursuit.cars)
+    }
     this.canvas.hidden = false
     this.view.quality()
     this.view.resize()
     this.view.inspect(false)
-    this.view.use(s.cars, garage)
+    this.view.use(s.cars, garage, s.pursuit)
     await this.view.prepare(s.cars, s.weather, s.run, garage)
     if (event && !garage) this.tape = new Tape(s)
     this.previousModel = JSON.stringify({ ...build, plate: '' })
@@ -227,6 +234,7 @@ export class Game {
     this.session = undefined
     this.profile = undefined
     this.roam = undefined
+    this.subtitles = undefined
     this.audio?.silence()
     this.acc = 0
   }
@@ -254,6 +262,10 @@ export class Game {
   reset() {
     if (this.link) {
       this.link.pending = true
+      return
+    }
+    if (this.roam?.pursuit?.active) {
+      this.toast('Возврат на дорогу недоступен в погоне')
       return
     }
     if (this.roam?.delivery) this.roam.cancel('Заказ прерван из-за возврата на дорогу')
@@ -288,8 +300,9 @@ export class Game {
           () => this.pause(),
           () => this.command('map'),
           () => this.command('use'),
+          () => this.command('phone'),
         ]
-        ;[3, 1, 9, 8, 5].forEach((j, i) => {
+        ;[3, 1, 9, 8, 5, 12].forEach((j, i) => {
           const b = !!pad.buttons[j]?.pressed
           if (b && !this.controls.padActions[i]) actions[i]()
           this.controls.padActions[i] = b
@@ -297,7 +310,10 @@ export class Game {
       }
       if (this.state !== 'driving' || !this.session) return
       const input = this.controls.sample()
-      this.acc += dt
+      // The simulated fall and collisions advance on the same slowed clock.
+      // Steering stays live. The rig is restored immediately on skip.
+      if (s.pursuit?.cut && input.hand) s.pursuit.skip()
+      this.acc += dt * (s.pursuit?.cut ? 0.435 : 1)
       while (this.acc >= step) {
         if (this.link) this.link.predict(input)
         else {
@@ -311,7 +327,14 @@ export class Game {
         this.profile.topSpeed = Math.max(this.profile.topSpeed, Math.round(s.peak))
       }
       this.roam?.update(s.player, s.time)
+      if (
+        this.roam?.phone?.tick(s.time, !s.pursuit?.active && !s.pursuit?.cut && !this.roam.delivery) &&
+        !this.muted
+      ) {
+        this.audio?.message()
+      }
       this.view.look = this.controls.active('look')
+      if ((this.muted || !this.audio) && s.pursuit) (this.subtitles ??= new Dispatcher()).captions(s.pursuit)
       this.hud?.update(s, this.view)
       if (this.link) {
         const text = this.hud!.el('stats')
@@ -332,6 +355,7 @@ export class Game {
           s.countdown,
           {
             run: s.run,
+            pursuit: s.pursuit,
             wiper: settings.windscreen ? this.view.vehicles[0]?.screen?.motor : undefined,
             clock: this.view.clock,
             reverse: input.brake,
@@ -344,7 +368,7 @@ export class Game {
         return
       }
     }
-    this.view.radio = this.audio?.playlist.title ?? ''
+    this.view.radio = !this.muted && !garage ? (this.audio?.playlist.title ?? '') : ''
     this.view.render(dt, s.cars, s.weather, s.run, garage, s.time, this.roam?.gps.guide, undefined, this.roam)
     if (!garage && this.roam) this.hud?.locate(s, this.view)
   }

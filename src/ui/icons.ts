@@ -1,4 +1,7 @@
 const paths = {
+  message: 'M3 3H21V17H12L6 21V17H3ZM7 8H17M7 12H14',
+  hideout: 'M2 10L12 3l10 7v11H2zM6 21v-9h12v9M6 15h12',
+  breaker: 'M12 2L1 21h22zM12 9v5m0 3v1',
   pilot: 'M7 20H3a9 9 0 0 1 18 0h-4M12 11a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Z M9 19h6M12 16v6',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
   target: 'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 1v6m0 10v6M1 12h6m10 0h6',

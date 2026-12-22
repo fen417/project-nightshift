@@ -1,3 +1,6 @@
+import { ResponseView, responseFinish } from './pursuitView'
+import type { Pursuit } from '../../shared/police/pursuit'
+import { policeUnit } from '../../shared/police/unit'
 import { Effect } from '@babylonjs/core/Materials/effect'
 import { TyreTrails } from './tyreTrails'
 import { Rain } from './rain'
@@ -43,6 +46,7 @@ export class View {
   scene: Scene
   camera: FreeCamera
   mirror: MirrorTexture
+  private response?: ResponseView
   private rear
   vehicles: CarView[] = []
   city
@@ -212,6 +216,9 @@ export class View {
           'driver',
           'cars',
           'signals',
+          'beaconA',
+          'beaconB',
+          'unitPaint',
           'mirrors',
           'trim',
           'damage',
@@ -313,13 +320,19 @@ export class View {
   }
   registration(cars: Car[]) {
     const values = cars.slice(0, 4).map((c) => c.build.plate || '')
+    if (cars.length > 4 && cars.some((c) => policeUnit(c))) {
+      values[1] = 'ДПС 12'
+      values[2] = 'ДПС 07'
+    }
     const key = values.join('|')
     if (key === this.registrationKey) return
     this.registrationKey = key
     plates(this.markings, values)
     this.markings.update()
   }
-  use(cars: Car[], garage = false) {
+  use(cars: Car[], garage = false, pursuit?: Pursuit) {
+    this.response?.dispose()
+    this.response = undefined
     this.registration(cars)
     if (this.garage !== garage) {
       this.inspection = undefined
@@ -354,7 +367,10 @@ export class View {
         i === 0 && !garage,
       )
     })
+    if (pursuit)
+      this.response = new ResponseView(this.scene, this.city, this.glow, pursuit, this.vehicles, cars)
     this.vehicles.forEach((car, i) => {
+      const unit = policeUnit(cars[i])
       for (const m of [car.mat, car.pane])
         if (m) {
           m.setFloat('indoor', garage ? 1 + Number(this.night) : 0)
@@ -362,7 +378,8 @@ export class View {
           m.setTexture('backView', i || garage ? this.markings : this.rear.texture)
           m.setFloat('sideView', 0)
           m.setFloat('finish', cars[i].build.finish)
-          m.setFloat('plateSlot', Math.min(3, i))
+          m.setFloat('plateSlot', unit ? 1 + (unit.id % 2) : i && pursuit ? 3 : Math.min(3, i))
+          m.setVector4('unitPaint', responseFinish(cars[i]))
           m.setFloat('sticker', cars[i].build.sticker)
           m.setFloat('tint', cars[i].build.tint)
           m.setTexture('livery', this.markings)
@@ -488,7 +505,8 @@ export class View {
     const c = cars[0],
       cam = this.camera,
       photo = this.photo,
-      idx = photo ? (photo.cabin ? 1 : 4) : garage ? (this.inspection ? 1 : 4) : this.cameraIndex
+      cut = this.response?.pursuit.cut,
+      idx = photo ? (photo.cabin ? 1 : 4) : garage ? (this.inspection ? 1 : 4) : cut ? 0 : this.cameraIndex
     this.time = replay?.timestamp ?? this.time + dt
     if (garage && this.focus && !photo) {
       const k = 1 - Math.exp(-7.5 * dt)
@@ -513,6 +531,7 @@ export class View {
       cam.rotation.z = 0
       this.rig.position(cam, c, idx, this.look, dt, t, this)
       if (garage) this.inspection?.position(cam, c, this.inspectMode)
+      if (cut) this.response?.cutscene(cam)
       if (replay && run) this.rig.replay(cam, c, run, replay.shot)
     }
     if (!garage) {
@@ -562,6 +581,8 @@ export class View {
         shadows.push(other.x, other.z, Math.sin(other.yaw), Math.cos(other.yaw))
     })
     while (shadows.length < 32) shadows.push(-5000, 0, 0, 1)
+    const lamps = this.response?.update()
+    const off = Vector4.Zero()
     for (const m of [
       this.dome,
       this.city,
@@ -569,6 +590,8 @@ export class View {
       this.glow,
       ...this.vehicles.flatMap((v) => (v.pane ? [v.mat, v.fx, v.pane] : [v.mat, v.fx])),
     ]) {
+      m.setVector4('beaconA', lamps?.[0] ?? off)
+      m.setVector4('beaconB', lamps?.[1] ?? off)
       m.setVector3('eye', cam.position)
       m.setVector4('climate', climate)
       m.setVector3('airGlow', this.skyLight.haze)
@@ -616,14 +639,14 @@ export class View {
       const progress = run?.progress ?? guide?.progress ?? 0
       const len = run?.event.length ?? guide?.path.length ?? 0
       const s = Math.floor(progress / 11) * 11 + 11 * (i + 1)
-      a.setEnabled(!photo && !replay && !!road && s < len && settings.guide)
+      a.setEnabled(!cut && !photo && !replay && !!road && s < len && settings.guide)
       if (!road || !a.isEnabled()) return
       const p = road.at(s + (run?.event.start ?? 0))
       const q = offset(p, 0, 1)
       a.position.set(p.x, ground(p.x, p.z) + 0.099, p.z)
       a.rotation.set(ground(p.x, p.z) - ground(q.x, q.z), p.yaw, 0)
     })
-    this.markers(c, photo ? undefined : roam)
+    this.markers(c, photo || cut || roam?.pursuit?.active ? undefined : roam)
     const finish = run && run.gate === run.gates.length - 1
     this.gate.setEnabled(!photo && !replay && !!run && !finish)
     this.finish.setEnabled(!photo && !!finish && !replay)

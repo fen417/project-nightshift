@@ -19,6 +19,7 @@ try {
   const profile = () => page.evaluate(() => JSON.parse(localStorage.getItem('nightshift.career-v1')))
   await page.goto('http://127.0.0.1:5190/?qa')
   await click('career')
+  await click('map')
   await click('radio')
   await page.waitForSelector('.broadcast')
   await click('career')
@@ -68,6 +69,7 @@ try {
       await page.reload()
     }
     await click('career')
+    if (last) await click('map')
   }
   await click('radio.11')
   assert.equal(await page.locator('.broadcast nav button').count(), 20)

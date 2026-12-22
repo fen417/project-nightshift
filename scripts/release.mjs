@@ -59,6 +59,8 @@ try {
     // A fresh player can enter this timed event. Let the clock expire
     // after driving and recovering. Use only the shipped game controls.
     await click(p, 'career')
+    await p.waitForSelector('.hud')
+    await p.keyboard.press('m')
     await click(p, 'event.1')
     await click(p, 'run.1')
     await drive(p)
@@ -90,6 +92,8 @@ try {
     console.log('Timed result, reset, replay, video and unchanged career', movie.suggestedFilename(), bytes)
   } else {
     await click(p, 'career')
+    await p.waitForSelector('.hud')
+    await p.keyboard.press('m')
     await click(p, 'run.0')
     await drive(p)
     await p.keyboard.press('c')

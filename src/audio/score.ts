@@ -63,6 +63,7 @@ export class Score {
   private music: GainNode
   private stereo: StereoPannerNode
   private when = 0
+  private playing = false
   private area = 0
   beat = 0
   constructor(mixer: Mixer) {
@@ -128,7 +129,13 @@ export class Score {
       s.note(this.keys, t + step * 3, f * 0.997, 0.042, step * 3.7, f, 'sine', 0.014, 0.08)
     }
   }
+  rest() {
+    if (!this.playing) return
+    this.playing = false
+    smooth(this.music.gain, 0, this.studio.ctx.currentTime, 0.045)
+  }
   update(speed: number, area: number, countdown: number, run?: Run) {
+    this.playing = true
     const t = this.studio.ctx.currentTime
     const energy = urgency(speed, run)
     smooth(this.music.gain, countdown > 0 ? 0.41 : 0.82 + 0.16 * energy, t, 0.14)

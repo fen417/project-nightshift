@@ -1,4 +1,4 @@
-import { facilities, facilityModel } from './curbs'
+import { hideouts, facilities, facilityModel } from './curbs'
 import { clamp, mix, offset, roads, type Pose } from './roads'
 
 // Two independent quantities. Rainfall stops at the portal, but tyres carry
@@ -37,6 +37,7 @@ for (let s = tunnelStart; s <= tunnelEnd; s += 4) {
 }
 for (const s of bridges) stamp(roads[0].at(s), 105, 11.3, 0.32)
 for (let s = 20; s < roads[2].length - 24; s += 4) stamp(roads[2].at(s + 2), 6, 5, 0.21)
+for (const y of hideouts) stamp(y.point, 8.65, 21.4, 0.45)
 for (const f of facilities)
   if (!f.shop) stamp(offset(facilityModel(f.ri, f.s, f.side), 0, -6), 21.68, 9.66, 0.45)
 

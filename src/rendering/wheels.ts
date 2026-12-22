@@ -475,7 +475,9 @@ export class WheelSet {
       const hub = this.hubs[i]
       hub.setEnabled(visible)
       if (!visible) continue
-      hub.position.y = wheelRadius(c.spec.shape) + c.wheels[i]
+      const radius = wheelRadius(c.spec.shape)
+      hub.position.y = radius + c.wheels[i]
+      hub.scaling.y = (radius - (c.flats & (1 << i) ? 0.073 : 0)) / 0.34
       hub.rotation.y = c.tires[i].steer
       this.wheels[i].rotation.x = c.tires[i].rotation
     }

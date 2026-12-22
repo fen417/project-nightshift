@@ -113,6 +113,7 @@ try {
   assert.equal(saved.credits, 6800)
   assert.equal(saved.cars[0].mods.brakes, 1)
   await click('career')
+  await click('map')
   await click('event.0')
   await click('route')
   await at(0)

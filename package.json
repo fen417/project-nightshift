@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -26,6 +26,7 @@
     "qa:keyboard": "node scripts/qa-keyboard.mjs",
     "mastery": "tsx scripts/tour.ts --mastery",
     "tour": "tsx scripts/tour.ts",
+    "qa:pursuit": "node scripts/qa-pursuit.mjs",
     "qa:roadmap": "node scripts/qa-roadmap.mjs",
     "qa:direct": "node --import tsx scripts/qa.mjs --direct",
     "qa:database": "node --import tsx scripts/qa.mjs --network --database",

@@ -1,4 +1,4 @@
-import { facilityAt, facilityModel, facilities, edge } from '../../shared/curbs'
+import { yardAt, facilityAt, facilityModel, facilities, edge } from '../../shared/curbs'
 import { areaOf, offset, ground, random, roads, type Pose } from '../../shared/roads'
 import { coastUse } from './waterfront'
 import { blockUse, feature } from './blocks'
@@ -97,6 +97,47 @@ export function lot(b: Batch, ri: number, i: number, side: number) {
     area = areaOf(ri, i),
     q = road.at(i, side * (road.halfWidth + 18.5))
   q.yaw += (side * Math.PI) / 2
+  const yard = yardAt(ri, i, side, 0.1)
+  if (yard) {
+    const a = new Front(b, { ...yard.point, yaw: q.yaw })
+    const mint = 0x3df3ad,
+      trim = 0x526879,
+      shutter = area === 2 ? 0x826657 : 0x415367
+    // Keep the canopy above the high side of the graded yard and put
+    // its structural wall behind the expanded physics curb.
+    const canopy = new Front(b, a.p, a.y + 1.36)
+    a.box(0, 2.91, 8.24, 21.7, 7.89, 6.04, 0x27354b)
+    canopy.box(0, 4.78, 0, 21.84, 0.32, 8.84, 0x273845)
+    canopy.box(0, 4.88, -4.31, 21.89, 0.91, 0.36, dark)
+    canopy.box(0, 4.53, -4.52, 21.88, 0.067, 0.055, mint, 2)
+    canopy.box(0, 5.33, 0, 21.97, 0.16, 9.01, trim)
+    for (const x of [-10.4, -3.54, 3.54, 10.4]) {
+      a.box(x, 2.52, 5.12, 0.39, 7.66, 0.62, trim)
+      a.box(x, 2.92, 4.76, 0.105, 4.82, 0.092, mint, 2)
+      canopy.box(x, 4.53, 0.21, 0.22, 0.24, 9.39, trim)
+      // Wall-mounted braces leave the entire approach open to traffic.
+      b.beam(canopy.at(x, 2.82, 4.98), canopy.at(x, 4.46, 1.14), 0.17, trim)
+    }
+    for (const x of [-7, 0, 7]) {
+      a.box(x, 2.38, 5.14, 6.33, 6.41, 0.26, shutter)
+      for (let j = 0; j < 20; j++) a.panel(x, 0.21 + j * 0.27, 4.99, 6.34, 0.055, dark)
+      canopy.box(x, 4.46, -1.41, 4.92, 0.08, 0.23, 0xccfff4, 2)
+      for (const s of [-1, 1]) {
+        b.beam(canopy.at(x, 4.63, -4.555), canopy.at(x + s * 0.78, 5.08, -4.555), 0.11, mint, 2)
+        a.panel(x + s * 2, 2.49, 4.957, 1.56, 0.36, 0x83bcae)
+      }
+    }
+    for (const side of [-1, 1]) {
+      const x = side * 10.8
+      canopy.box(x, 5.04, -3.36, 0.15, 2.48, 2.1, dark)
+      for (const s of [-1, 1]) {
+        b.beam(canopy.at(x, 5.69, -3.44), canopy.at(x, 5.24, -3.44 + s * 0.73), 0.11, mint, 2)
+        b.beam(canopy.at(x, 5.24, -3.44 + s * 0.73), canopy.at(x, 4.46, -3.44 + s * 0.73), 0.11, mint, 2)
+        b.beam(canopy.at(x, 4.46, -3.44 + s * 0.73), canopy.at(x, 4.11, -3.44), 0.11, mint, 2)
+      }
+    }
+    return 'yard'
+  }
   const stop = facilityAt(ri, i, side, 0.1)
   if (stop) {
     const model = facilityModel(ri, i, side)

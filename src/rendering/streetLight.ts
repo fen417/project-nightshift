@@ -165,6 +165,7 @@ void main(){
  if(k<1.5 || k>8.5 && k<14.5 || k>21.5){
    vec4 incident=irradiance(P);
    float fadeHeight=1.-smoothstep(2.,13.,abs(P.y-eye.y));
+   c+=strobes()*(base*.31+.12)*(1.-smoothstep(4.,12.,P.y));
    c+=incident.rgb*(.082+base*.32)*fadeHeight;
    c*=1.-incident.a*.69*fadeHeight;
  }

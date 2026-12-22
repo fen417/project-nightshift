@@ -23,7 +23,7 @@ export function axisValue(v: number, zone: number) {
 }
 export class Controls {
   keys = new Set<string>()
-  padActions = [false, false, false, false, false]
+  padActions = [false, false, false, false, false, false]
   touch = new Set<string>()
   gamepad = currentPad
   active(key: Key) {

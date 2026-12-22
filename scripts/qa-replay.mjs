@@ -32,6 +32,7 @@ try {
   await server.listen()
   await page.goto('http://127.0.0.1:5198/?qa')
   await click('career')
+  await click('map')
   await click('run.0')
   await page.waitForSelector('.hud')
   // Accelerate only the fixed-step simulation. Use the normal input recorder.

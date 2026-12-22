@@ -12,6 +12,8 @@ import { ProfileScreen, warning } from './ui/profiles'
 import { keyText } from './input'
 import { menuPad } from './ui/gamepad'
 import { lanePose } from '../shared/roadGraph'
+import { phonePanel } from './ui/messages'
+import { ring } from '../shared/roads'
 import { StreetUI } from './ui/street'
 import { Roam, addressFor } from './world/roam'
 import { starts, type Place } from './world/venues'
@@ -53,6 +55,7 @@ let game: Game | undefined,
   page = '',
   lastEvent: Event | undefined
 let photoReturn = ''
+let story = false
 function toast(s: string) {
   alert.textContent = s
   clearTimeout(alarm)
@@ -176,13 +179,14 @@ function screen(content: string, overlay = false) {
   ui.innerHTML = `<div class="screen">${overlay ? '' : `<header><button class="icon" data-act="home">${icon('back')} Главное меню</button>${status()}</header>`}${content}</div>`
 }
 function home() {
+  story = false
   street.close()
   cancelSearch()
   attempt++
   link?.leave()
   link = undefined
   street.exit = undefined
-  if (['drive', 'pause', 'result', 'map', 'stop'].includes(page)) save()
+  if (['drive', 'pause', 'result', 'map', 'stop', 'phone'].includes(page)) save()
   if (page === 'profiles') profiles.close()
   game?.stop()
   page = 'home'
@@ -243,7 +247,7 @@ function pause() {
   page = 'pause'
   screen(
     `<div class="panel center"><h3>${lastEvent?.title ?? 'Свободная езда'}</h3><h2>Пауза</h2>
- <div class="actions">${btn('resume', 'Продолжить', true)}${!lastEvent ? btn('map', 'Карта города') : btn('cruise', 'Выйти в город')}${btn('photomode', 'Фоторежим · ' + keyText('photo'))}${btn('retry', 'Сначала')}${btn('home', 'В меню')}</div>
+ <div class="actions">${btn('resume', 'Продолжить', true)}${!lastEvent ? btn('map', 'Карта города') : btn('cruise', 'Выйти в город')}${btn('photomode', 'Фоторежим · ' + keyText('photo'))}${game?.roam?.pursuit?.active ? '' : btn('retry', 'Сначала')}${btn('home', 'В меню')}</div>
  <p>${keyText('gas')} / ${keyText('brake')} — газ и тормоз, ${keyText('left')} / ${keyText('right')} — руль, ${keyText('hand')} — ручник, ${keyText('camera')} — камера, ${keyText('look')} — оглянуться, ${keyText('reset')} — на трассу</p></div>`,
     true,
   )
@@ -262,7 +266,7 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, m
     }
     if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
     game.muted = muted
-    const roam = !event && !garage ? new Roam(career, toast, save) : undefined
+    const roam = !event && !garage ? new Roam(career, toast, save, story) : undefined
     if (dest) roam?.set(dest)
     await game.start(career.build, event, garage, garage ? undefined : career.p, roam, spawn)
     back.hidden = true
@@ -386,6 +390,35 @@ function action(act: string) {
     } else if (code === 'film') game?.film?.command(arg)
     return
   }
+  if (code === 'phone' && page === 'drive' && game?.roam?.phone && game.session && !game.roam.pursuit?.cut) {
+    game.suspend()
+    game.roam.phone.read()
+    page = 'phone'
+    screen(phonePanel(game.roam, game.session.player), true)
+    const thread = ui.querySelector<HTMLElement>('.sms-history')!
+    thread.scrollTop = thread.scrollHeight
+    ui.querySelector<HTMLButtonElement>('.sms-actions button')?.focus({ preventScroll: true })
+    return
+  }
+  if (code === 'acceptsms' && page === 'phone' && game?.roam?.phone) {
+    const r = game.roam,
+      phone = r.phone!,
+      dest = phone.target
+    if (!dest || r.delivery || r.pursuit?.active || !r.available(dest)) return
+    r.set(dest)
+    phone.respond()
+    toast('Маршрут · ' + dest.label)
+    action('resume')
+    return
+  }
+  if (game?.roam?.pursuit?.cut && code === 'skip') {
+    game.roam.pursuit.skip()
+    return
+  }
+  if (game?.roam?.pursuit?.active && ['run', 'retry', 'workshop'].includes(code)) {
+    toast('Сначала оторвитесь от погони')
+    return
+  }
   if (game?.roam && street.act(page, game, code, arg)) return
   if (page === 'net' && direct && code === 'room') {
     void connect(false, arg)
@@ -496,9 +529,13 @@ function action(act: string) {
       home()
       break
     case 'career':
-      campaign()
+      if (page === 'home') {
+        story = true
+        void play(undefined, false, streetSpawn() ?? ring.at(ring.length - 58, 3.34))
+      } else campaign()
       break
     case 'free':
+      story = false
       void play()
       break
     case 'garage':
@@ -609,13 +646,25 @@ window.onkeydown = (e) => {
     if (k === 'Enter' && e.target instanceof HTMLInputElement) profiles.act('confirm')
     return
   }
+  if (page === 'phone' && (k === 'Escape' || k === settings.keys.phone || k === settings.keys.use)) {
+    e.preventDefault()
+    if (!e.repeat)
+      action(k === settings.keys.use && ui.querySelector('[data-act=acceptsms]') ? 'acceptsms' : 'resume')
+    return
+  }
   if ((page === 'map' || page === 'stop') && (k === 'Escape' || k === settings.keys.map)) {
     e.preventDefault()
     if (!e.repeat) action('resume')
     return
   }
   if (page === 'drive' && game) {
+    if (!e.repeat && game.roam?.pursuit?.cut && k === settings.keys.hand) {
+      game.roam.pursuit.skip()
+      e.preventDefault()
+      return
+    }
     if (k === 'Escape') pause()
+    else if (!e.repeat && game.roam?.phone && plain && k === settings.keys.phone) action('phone')
     else if (!e.repeat && game.roam && k === settings.keys.map) action('map')
     else if (!e.repeat && game.roam && k === settings.keys.use) action('use')
     else if (!e.repeat && k === settings.keys.camera) game.camera()
@@ -651,7 +700,7 @@ window.onkeydown = (e) => {
   }
   if (k === 'Escape') {
     action(
-      ['map', 'stop', 'pause'].includes(page)
+      ['map', 'stop', 'pause', 'phone'].includes(page)
         ? 'resume'
         : page === 'radio'
           ? 'career'
@@ -689,7 +738,7 @@ const closePad = menuPad(
     else if (page === 'garage' && garage.inspect) action('inspect')
     else
       action(
-        ['map', 'stop', 'pause'].includes(page)
+        ['map', 'stop', 'pause', 'phone'].includes(page)
           ? 'resume'
           : page === 'radio'
             ? 'career'
@@ -700,6 +749,7 @@ const closePad = menuPad(
   },
 )
 window.onpagehide = (e) => {
+  if (game?.roam && game.session) save()
   cancelSearch()
   if (!e.persisted) street.close()
   if (!e.persisted) {

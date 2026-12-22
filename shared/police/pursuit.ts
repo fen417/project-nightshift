@@ -1,0 +1,669 @@
+import { step, type Car } from '../physics'
+import { angle, clamp, crossing, distance, mod, offset, roads, type Pose } from '../roads'
+import { closest, lanePose } from '../roadGraph'
+import { laneCentre, stopLine } from '../traffic/paths'
+import { overlap } from '../traffic/spacing'
+import type { Traffic } from '../traffic'
+import { Unit, lineOfSight, policeUnit } from './unit'
+import { divisions } from './fleet'
+import {
+  ahead,
+  sideOf,
+  inYard,
+  hits,
+  reserved,
+  puncture,
+  structures,
+  streetItems,
+  type Collapse,
+  type Block,
+  type Breakable,
+} from './sites'
+
+export type Dispatch =
+  | 'speed'
+  | 'crash'
+  | 'damage'
+  | 'identify'
+  | 'dispatch'
+  | 'level'
+  | 'spotted'
+  | 'search'
+  | 'evade'
+  | 'bust'
+  | 'disabled'
+  | 'collapse'
+  | 'reckless'
+  | 'mess'
+  | 'contact'
+  | 'block'
+  | 'breach'
+  | 'spikes'
+  | 'flat'
+  | 'slow'
+export type Phase = 'quiet' | 'pursuit' | 'search'
+export interface Outcome {
+  busted: boolean
+  level: number
+  disabled: number
+  seconds: number
+  credits: number
+}
+
+const rosters = [[0], [1, 0], [2, 1, 0], [3, 2, 1, 1], [4, 3, 2, 2, 1]]
+const home = [
+  { ri: 0, s: 294, dir: -1 },
+  { ri: 3, s: 710, dir: 1 },
+  { ri: 4, s: 515, dir: -1 },
+  { ri: 10, s: 872, dir: 1 },
+]
+const shotLength = 0.87
+export class Pursuit {
+  readonly units: Unit[]
+  readonly objects = streetItems()
+  readonly fallen = new Map<number, Collapse>()
+  readonly cars: Car[] = []
+  block?: Block
+  cut?: Collapse
+  lastFall?: Collapse
+  phase: Phase = 'quiet'
+  heat = 0
+  limit = 60
+  observed = false
+  arrest = 0
+  unseen = 0
+  searching = 0
+  hiding = false
+  disabled = 0
+  started = 0
+  now = 0
+  nearest?: Unit
+  nearestDistance = Infinity
+  lastSeen: Pose
+  notice = ''
+  transmission = ''
+  readonly signals: Dispatch[] = []
+  private hold = false
+  private crossed = false
+  get street() {
+    return this.road.ri
+  }
+  private emit(event: Dispatch) {
+    if (this.signals.length < 24) this.signals.push(event)
+  }
+  until = 0
+  lastBreak = -100
+  lastFlat = -100
+  lastCrash = -100
+  outcome?: Outcome
+  private respawn = 0
+  private dispatchAt = 0
+  private standByUntil = 0
+  private barrierAt = 0
+  private road: ReturnType<typeof closest>
+  private recovery = 0
+  private speeding = 0
+  private observeAt = 0
+  private offenceAt = -10
+  private activeSpeed = 0
+  private roadAt = 0
+  private notifyAt = 0
+  private side = 1
+  private sight?: Unit
+  private sent = 0
+  private reported = false
+  private moving: Car[] = []
+  private returnTo = new Map<Unit, Pose>()
+  get active() {
+    return this.phase !== 'quiet'
+  }
+  get level() {
+    return this.active ? Math.min(5, 1 + Math.floor(this.heat / 100)) : 0
+  }
+  get progress() {
+    return this.cut ? clamp((this.now - this.cut.at) / shotLength) : 0
+  }
+  get searchTime() {
+    return 9 + this.level * 2
+  }
+  get loseTime() {
+    return 2.6 + this.level * 0.46
+  }
+  get unitCount() {
+    return this.units.filter((u) => u.duty === 'chase' || u.duty === 'block').length
+  }
+  get elapsed() {
+    return this.active ? this.now - this.started : 0
+  }
+  constructor(
+    readonly player: Car,
+    readonly traffic: Traffic,
+    wanted = 0,
+  ) {
+    this.road = closest(player)
+    this.limit = roads[this.road.ri].speedLimit
+    this.lastSeen = { x: player.x, z: player.z, yaw: player.yaw }
+    this.units = [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 4].map(
+      (tier, id) => new Unit(player.world, player, id, tier),
+    )
+    this.cars = this.units.map((u) => u.car)
+    this.patrol()
+    this.respawn = 5
+    if (wanted > 0) {
+      this.heat = clamp(wanted, 1, 499)
+      this.start('Розыск возобновлён')
+    }
+  }
+  skip() {
+    this.cut = undefined
+  }
+  say(text: string, duration = 2.7) {
+    this.notice = text
+    this.until = this.now + duration
+  }
+  private clear(p: Pose, gap = 9) {
+    return (
+      distance(p, this.player) > gap &&
+      !this.traffic.drivers.some((d) => distance(d.c, p) < gap) &&
+      !this.units.some((u) => u.duty !== 'reserve' && distance(u.car, p) < gap)
+    )
+  }
+  private patrol() {
+    for (const [id, post] of home.entries()) {
+      const u = this.units[id]
+      if (u.duty !== 'reserve' || (this.now < u.since + 12 && u.since > 0)) continue
+      const { ri, dir } = post,
+        r = roads[ri]
+      for (let k = 0; k < 18; k++) {
+        const s = mod(post.s + 19 * k + Math.floor(this.now * 4), r.length)
+        const p = lanePose({ ri, s, dir }, laneCentre(ri))
+        if (
+          s < stopLine + 3 ||
+          s > r.length - stopLine - 3 ||
+          crossing(p, 7) ||
+          distance(p, this.player) < 160 ||
+          !this.clear(p, 14)
+        )
+          continue
+        u.place(p, 6, this.now, 'patrol')
+        this.traffic.patrol(u.car, ri, s, dir, 9273 + id * 374 + this.sent)
+        break
+      }
+    }
+  }
+  private activate(u: Unit) {
+    if (u.duty === 'patrol') this.traffic.dispatch(u.car)
+    u.set('chase', this.now)
+    u.seen = true
+    this.dispatchAt = this.now + 2.8
+  }
+  private start(reason: string, witness?: Unit, call: Dispatch = 'identify') {
+    this.started = this.now
+    this.phase = 'pursuit'
+    this.heat = Math.max(1, this.heat)
+    this.outcome = undefined
+    this.disabled = this.sent = this.unseen = this.searching = this.arrest = 0
+    this.hold = false
+    this.reported = !witness
+    this.emit(witness ? call : 'dispatch')
+    this.barrierAt = this.now + 6
+    this.dispatchAt = this.now
+    this.remember()
+    if (witness) this.activate(witness)
+    else this.reinforce()
+    this.say(reason, 3.4)
+  }
+  private remember() {
+    this.lastSeen = { x: this.player.x, z: this.player.z, yaw: this.player.yaw }
+  }
+  private close(busted: boolean) {
+    const level = this.level,
+      seconds = Math.floor(this.elapsed)
+    const credits = busted
+      ? -(180 + level * 120)
+      : Math.min(2450, 100 * level + Math.min(10, this.disabled) * 80 + Math.min(400, seconds * 2))
+    this.emit(busted ? 'bust' : 'evade')
+    this.outcome = { busted, level, disabled: this.disabled, seconds, credits }
+    this.phase = 'quiet'
+    this.heat = this.speeding = this.unseen = this.searching = this.arrest = 0
+    this.hiding = this.observed = false
+    this.sight = this.nearest = undefined
+    this.nearestDistance = Infinity
+    this.until = 0
+    this.recovery = this.now + (busted ? 24 : 15)
+    for (const u of this.units) if (u.siren) u.set('return', this.now)
+    this.block = undefined
+    this.player.flats = 0
+  }
+  private offence(points: number, reason: string, call: Dispatch = 'damage', witness = this.sight) {
+    if (this.now < this.recovery) return
+    this.offenceAt = this.now
+    const before = this.level
+    this.heat = Math.min(499, this.heat + points)
+    if (!before) {
+      if (witness || this.heat >= 66)
+        this.start(witness ? reason : 'Вызов по рации · ' + reason, witness, call)
+      else this.say(reason + ' · есть свидетели', 2.3)
+    } else {
+      if (this.phase === 'search' && points >= 18) {
+        this.phase = 'pursuit'
+        this.reported = true
+        this.remember()
+        this.unseen = this.searching = 0
+        this.dispatchAt = this.now
+        this.say('Шум выдал позицию')
+      }
+      if (this.level > before) this.escalate()
+    }
+  }
+  private escalate() {
+    this.emit('level')
+    this.dispatchAt = this.now
+    this.barrierAt = Math.min(this.barrierAt, this.now + 3.5)
+    this.say('Подкрепление · ' + divisions[this.level - 1].name)
+  }
+  private reinforce() {
+    const team = rosters[this.level - 1],
+      live = this.units.filter((u) => u.duty === 'chase')
+    this.dispatchAt = this.now + 1.5
+    if (!team || live.length >= team.length) return
+    const need = [...team]
+    for (const q of live) {
+      const k = need.indexOf(q.tier)
+      if (k >= 0) need.splice(k, 1)
+    }
+    const u =
+      need.map((tier) => this.units.find((q) => q.tier === tier && q.duty === 'reserve')).find(Boolean) ??
+      this.units.find((q) => q.duty === 'reserve' && q.tier < this.level)
+    if (!u) return
+    const origin = this.reported && this.unseen > 0 ? this.lastSeen : this.player
+    const { ri, s } = closest(origin),
+      r = roads[ri],
+      dir = Math.cos(origin.yaw - r.at(s).yaw) > 0 ? 1 : -1
+    const lead = this.sent % 3 === 1 && this.level >= 2
+    for (const delta of [0, 14, 31, 49, 66, 78, 94, 115]) {
+      const interception = (lead || delta > 90) && delta < 105
+      const along = interception ? 88 + delta : -(this.sent === 0 ? 43 : 61) - delta
+      let at = s + dir * along
+      if (!r.loop && (at < 12 || at > r.length - 12)) continue
+      at = mod(at, r.length)
+      const p = lanePose(
+        { ri, s: at, dir: interception ? -dir : dir },
+        laneCentre(ri) * (this.sent % 2 ? 1 : -0.3),
+      )
+      if (crossing(p, 3) || !this.clear(p, 12) || distance(p, this.player) < 37) continue
+      const speed = interception ? 12 : clamp(Math.abs(this.player.speed) + 4, 14, u.spec.pace * 0.85)
+      u.place(p, speed, this.now, 'chase')
+      this.sent++
+      this.dispatchAt = this.now + clamp(7.3 - this.level * 0.77, 2.8, 6.9)
+      return
+    }
+    // A short street can have no free approach. Use an existing patrol
+    // on a connecting street instead of spawning inside a junction.
+    const cruiser = this.units
+      .filter((q) => q.duty === 'patrol')
+      .sort((a, b) => distance(a.car, origin) - distance(b.car, origin))[0]
+    if (cruiser && distance(cruiser.car, origin) < 225) this.activate(cruiser)
+  }
+  private roadblock() {
+    this.barrierAt = this.now + 1.2
+    if (this.block || Math.abs(this.player.speed) < 6) return
+    const { ri, s } = this.road,
+      r = roads[ri],
+      w = r.halfWidth,
+      dir = Math.cos(this.player.yaw - r.at(s).yaw) > 0 ? 1 : -1
+    const length = clamp(Math.abs(this.player.speed) * 4.7, 122, 257)
+    const pool = this.units
+      .filter((u) => u.duty === 'reserve' && u.tier < this.level)
+      .sort((a, b) => Math.abs(a.tier - 2) - Math.abs(b.tier - 2))
+    if (!pool.length) return
+    for (let k = 0; k < 10; k++) {
+      let at = s + dir * (length + 13 * k)
+      if (!r.loop && (at < 28 || at > r.length - 28)) break
+      at = mod(at, r.length)
+      const point = lanePose({ ri, s: at, dir })
+      if (
+        reserved(ri, at, 19) ||
+        crossing(point, 15) ||
+        distance(point, this.player) < 95 ||
+        Math.abs(angle(r.at(at + 12).yaw - r.at(at - 12).yaw)) > 0.28 ||
+        !this.clear(point, 12)
+      )
+        continue
+      const gap = this.side * (w - 2.95)
+      this.side *= -1
+      // Always leave a marked, spike-free shoulder wide enough for any build.
+      // A single broken barricade is another way through.
+      const sign = Math.sign(gap)
+      const blocked = 2 * w - 5.6
+      const count = blocked >= 10.3 && pool.length >= 2 ? 2 : 1
+      for (let j = 0; j < count; j++) {
+        const q = offset(point, sign * (-w + 2.86 + j * 5.01))
+        q.yaw = angle(point.yaw + sign * (Math.PI / 2 - 0.22 + j * 0.45))
+        pool[j].place(q, 0, this.now, 'block')
+      }
+      const traps: Breakable[] = []
+      const left = blocked - 5.01 * count
+      const n = Math.max(1, Math.ceil(left / 2.2))
+      for (let i = 0; i < n; i++) {
+        const p = offset(point, sign * (-w + 5.01 * count + (left * (i + 0.5)) / n), -0.48)
+        traps.push({ point: p, kind: 'barrier', broken: -1, dir: 1 })
+      }
+      const spikes =
+        this.level >= 3
+          ? { point: offset(point, sign * (-w + blocked * 0.5), -5.25), width: blocked }
+          : undefined
+      this.emit(spikes ? 'spikes' : 'block')
+      this.crossed = false
+      this.block = { ri, s: at, point, dir, gap, width: w, traps, spikes, at: this.now }
+      this.say(spikes ? 'Впереди шипы' : 'Впереди заслон')
+      this.barrierAt = this.now + Math.max(14, 37 - this.level * 4.6)
+      return
+    }
+  }
+  get warning() {
+    const b = this.block
+    if (
+      !b ||
+      b.ri !== this.road.ri ||
+      ahead(b.point, this.player) > 4 ||
+      Math.cos(this.player.yaw - b.point.yaw) < 0.12
+    )
+      return undefined
+    return { meters: Math.round(distance(this.player, b.point)), right: b.gap > 0, spikes: !!b.spikes }
+  }
+  private checkBlock() {
+    const b = this.block
+    if (!b) return
+    const d = distance(b.point, this.player),
+      age = this.now - b.at
+    if (
+      age > 24 ||
+      (d > 44 && ahead(b.point, this.player) > 20) ||
+      (this.road.ri !== b.ri && age > 6 && d > 90)
+    ) {
+      for (const u of this.units)
+        if (u.duty === 'block') u.set(this.phase === 'pursuit' ? 'chase' : 'return', this.now)
+      this.block = undefined
+      return
+    }
+    if (d > 22) return
+    if (!this.crossed && ahead(b.point, this.player) > 3) {
+      this.crossed = true
+      this.emit('breach')
+    }
+    if (b.spikes && puncture(this.player, b.spikes)) {
+      if (this.now - this.lastFlat > 1) {
+        this.emit('flat')
+        this.say('Прокол · потеря сцепления')
+      }
+      this.lastFlat = this.now
+    }
+    this.hitObjects(b.traps, true)
+  }
+  private hitObjects(items: Breakable[], heavy = false) {
+    const c = this.player
+    const speed = Math.hypot(c.speed, c.lateral)
+    if (speed < (heavy ? 0.8 : 2.2)) return
+    for (const obj of items) {
+      if (Math.abs(c.x - obj.point.x) > 6 || Math.abs(c.z - obj.point.z) > 6 || obj.broken >= 0) continue
+      const rail = obj.kind === 'barrier'
+      if (!hits(c, obj.point, rail ? 1.02 : 0.57, rail ? 0.24 : 0.59)) continue
+      obj.broken = this.now
+      obj.dir = Math.sign(Math.cos(c.yaw - obj.point.yaw) * c.speed) || 1
+      this.lastBreak = this.now
+      if (!heavy && this.active) this.emit('mess')
+      this.offence(heavy ? 24 : 23, heavy ? 'Прорыв заслона' : 'Повреждение имущества')
+      const v = c.body.linvel(),
+        loss = heavy ? 0.78 : 0.955
+      c.body.setLinvel({ x: v.x * loss, y: v.y, z: v.z * loss }, true)
+    }
+  }
+  private structures() {
+    const c = this.player
+    for (const q of structures) {
+      const fall = this.fallen.get(q.id)
+      if (fall) {
+        const age = this.now - fall.at
+        if (age > 100 && distance(c, q.point) > 170) this.fallen.delete(q.id)
+        else if (age > 0.34 && age < 5.8) {
+          for (const u of this.units) {
+            if (
+              !u.siren ||
+              Math.abs(ahead(q.point, u.car)) > 5.3 ||
+              Math.abs(sideOf(q.point, u.car)) > q.span + 1.95
+            )
+              continue
+            this.disable(u, true)
+          }
+        }
+        continue
+      }
+      if (
+        Math.abs(c.x - q.point.x) > 17 ||
+        Math.abs(c.z - q.point.z) > 17 ||
+        Math.hypot(c.speed, c.lateral) < 6.6
+      )
+        continue
+      const foot = q.feet.findIndex((p) => hits(c, p, 0.62, 0.75))
+      if (foot === -1) continue
+      const impact = {
+        site: q,
+        side: foot === 0 ? -1 : 1,
+        dir: Math.sign(c.speed * Math.cos(c.yaw - q.point.yaw)) || 1,
+        at: this.now,
+      }
+      this.fallen.set(q.id, impact)
+      this.lastFall = this.cut = impact
+      this.lastBreak = this.now
+      this.emit('collapse')
+      this.offence(72, 'Обрушение конструкции')
+    }
+    if (this.cut && this.progress >= 1) this.skip()
+  }
+  private disable(u: Unit, crushed: boolean) {
+    u.health = 0
+    u.set('wreck', this.now)
+    const v = u.car.body.linvel(),
+      loss = crushed ? 0.12 : 0.54
+    u.car.body.setLinvel({ x: v.x * loss, y: 0, z: v.z * loss }, true)
+    u.car.body.setAngvel({ x: 0, y: crushed ? 0.65 : 2.3, z: 0 }, true)
+    u.car.build.wear[0] = 1
+    this.disabled++
+    this.emit('disabled')
+    this.lastCrash = this.now
+    this.standByUntil = Math.max(this.standByUntil, this.now + (crushed ? 6.3 : 3.7))
+    this.offence(39, 'Разбит экипаж')
+    this.say((crushed ? 'Под завалом' : 'Экипаж выведен') + ' · ×' + this.disabled)
+  }
+  private collisions() {
+    const c = this.player
+    let rammed = false
+    for (const u of this.units) {
+      if (!u.siren && u.duty !== 'patrol') continue
+      const q = u.car
+      if (this.now - u.lastHit < 0.53) continue
+      const hit = (c.collision > 1.85 || q.collision > 1.85) && overlap(c, q, 0.34)
+      if (hit && this.now >= this.recovery) {
+        if (u.duty === 'patrol') {
+          if (!this.active) this.start('Столкновение с патрулём', u)
+          else this.activate(u)
+        }
+        rammed = true
+        if (Math.hypot(c.speed, c.lateral) > 3.65 || c.collision > 6) {
+          this.emit('reckless')
+          this.offence(24, 'Таран')
+        }
+      }
+      if (!u.siren) continue
+      // A side hit is more damaging than an armoured head-on contact.
+      // A police car can also wreck itself on a wall or in traffic.
+      const side = Math.abs(Math.sin(c.yaw - q.yaw))
+      const damage = hit
+        ? Math.max(c.collision * 0.72, q.collision) * (1.05 + side * 0.85)
+        : Math.max(0, q.collision - 3.6) * 0.68
+      if (damage < 1.12) continue
+      u.lastHit = this.now
+      u.health -= damage / u.spec.armor
+      if (u.health <= 0) this.disable(u, false)
+      else if (hit) this.say('Таран · прочность экипажа ' + Math.round(u.health * 100) + '%', 1.45)
+    }
+    if (!rammed && c.collision > 2.75 && this.now - this.notifyAt > 0.72) {
+      this.notifyAt = this.now
+      const civilian = this.traffic.drivers.some((d) => !policeUnit(d.c) && overlap(c, d.c, 0.36))
+      if (civilian && this.active) this.emit('contact')
+      this.offence(
+        Math.min(54, (civilian ? 19 : 8) + c.collision * 1.33),
+        civilian ? 'ДТП' : 'Авария',
+        'crash',
+      )
+    }
+  }
+  private scan() {
+    const c = this.player
+    this.observeAt = this.now + 0.1
+    this.sight = this.nearest = undefined
+    this.nearestDistance = Infinity
+    this.hiding = this.active && Math.hypot(c.speed, c.lateral) < 3.35 && !!inYard(c)
+    for (const u of this.units) {
+      u.seen = false
+      if (!u.siren && u.duty !== 'patrol') continue
+      const d = distance(c, u.car),
+        watch = u.duty === 'patrol'
+      if (u.siren && d < this.nearestDistance) {
+        this.nearest = u
+        this.nearestDistance = d
+      }
+      if (this.hiding && d > 22) continue
+      const range = watch ? 88 : this.phase === 'search' ? 64 + this.level * 4 : 94 + this.level * 8
+      if (d > range || (watch && d > 30 && ahead(u.car, c) < d * 0.06)) continue
+      if (!lineOfSight(u.car, c, range)) continue
+      u.seen = true
+      if (this.active && watch && this.unitCount < divisions[this.level - 1].count + 1) this.activate(u)
+      if (!this.sight || d < distance(this.sight.car, c)) this.sight = u
+    }
+    this.observed = !!this.sight && this.now >= this.recovery
+    if (this.nearestDistance <= 22) this.hiding = false
+  }
+  private updateAlert() {
+    const c = this.player
+    const speed = Math.hypot(c.speed, c.lateral) * 3.6
+    if (this.now >= this.roadAt) {
+      this.roadAt = this.now + 0.16
+      this.road = closest(c, this.road.ri)
+      this.limit = roads[this.road.ri].speedLimit
+    }
+    if (this.now >= this.observeAt) this.scan()
+    if (!this.active) {
+      if (this.now - this.offenceAt > 6) this.heat = Math.max(0, this.heat - step * 2.85)
+      this.speeding = this.observed && speed > this.limit + 12 ? this.speeding + step : 0
+      if (this.speeding > 0.36)
+        this.offence(
+          clamp((speed - this.limit) * 0.58, 15, 72),
+          'Превышение · ' + Math.round(speed) + ' / ' + this.limit + ' км/ч',
+          'speed',
+        )
+      return
+    }
+    if (this.sight?.seen) {
+      this.remember()
+      if (this.reported) this.emit('identify')
+      this.reported = false
+      if (this.phase === 'search') {
+        this.emit('spotted')
+        this.say('Снова в поле зрения')
+      }
+      this.phase = 'pursuit'
+      this.unseen = this.searching = 0
+      this.activeSpeed = c.speed
+      const before = this.level
+      this.heat = Math.min(499, this.heat + step * (1.53 + clamp((speed - this.limit) / 36, 0, 3.6)))
+      if (before < this.level) this.escalate()
+    } else {
+      this.sight = undefined
+      this.unseen += step
+      this.activeSpeed = 0
+      if (this.phase === 'pursuit' && this.unseen >= this.loseTime + (this.reported ? 2 : 0)) {
+        this.phase = 'search'
+        this.emit('search')
+        this.say('Оторвался · спрячься под зелёной крышей')
+      }
+    }
+    const detained = speed < 7 && this.nearestDistance < 6.65 && !!this.nearest?.seen
+    this.arrest = clamp(this.arrest + step * (detained ? 1 / 3.7 : -0.62))
+    if (!this.hold && this.arrest > 0.17) {
+      this.hold = true
+      this.emit('slow')
+    }
+    if (this.arrest === 0) this.hold = false
+    if (this.arrest >= 1) {
+      this.close(true)
+      return
+    }
+    if (this.phase === 'search') {
+      this.searching += step * (this.hiding ? 5 : 1)
+      if (this.searching >= this.searchTime) this.close(false)
+    } else if (this.observed || this.reported || this.unseen < 0.32) {
+      if (this.now >= this.dispatchAt && this.now >= this.standByUntil) this.reinforce()
+      if (this.level >= 2 && this.now >= this.barrierAt && this.now >= this.standByUntil) this.roadblock()
+    }
+  }
+  before(wet: number) {
+    this.moving.length = this.traffic.obstacles.length = 0
+    for (const d of this.traffic.drivers) this.moving.push(d.c)
+    for (const u of this.units) {
+      if (u.duty === 'reserve' || u.duty === 'patrol') continue
+      this.moving.push(u.car)
+      if (u.duty === 'block' || u.duty === 'wreck' || Math.abs(u.car.speed) < 3)
+        this.traffic.obstacles.push(u.car)
+    }
+    let role = 0
+    for (const u of this.units) {
+      const c = u.car
+      if (u.duty === 'reserve' || u.duty === 'patrol') continue
+      if (u.duty === 'block' || u.duty === 'wreck') {
+        c.before({ gas: 0, steer: 0, hand: true, brake: Math.abs(c.speed) > 0.2 ? 1 : 0 }, wet)
+      } else if (u.duty === 'return') {
+        let dest = this.returnTo.get(u)
+        if (!dest || distance(dest, c) < 8) {
+          const loc = closest(c),
+            r = roads[loc.ri]
+          dest = r.at(loc.s + (Math.cos(c.yaw - r.at(loc.s).yaw) > 0 ? 85 : -85))
+          this.returnTo.set(u, dest)
+        }
+        c.before(u.steer(this.now, dest, 10, this.moving, 0), wet)
+      } else {
+        const target = this.sight ? this.player : this.lastSeen
+        c.before(u.steer(this.now, target, this.activeSpeed, this.moving, role++), wet)
+      }
+    }
+  }
+  after(time: number) {
+    this.now = time
+    for (const u of this.units) {
+      if (u.duty === 'reserve' || u.duty === 'patrol') continue
+      u.car.after()
+      const d = distance(u.car, this.player),
+        age = time - u.since
+      if (
+        (u.duty === 'return' && (age > 16 || d > 105)) ||
+        (u.duty === 'wreck' && (age > 9 || d > 130)) ||
+        (u.duty === 'chase' && d > 174 && age > 4)
+      ) {
+        this.returnTo.delete(u)
+        u.set('reserve', time)
+      }
+    }
+    this.updateAlert()
+    this.collisions()
+    this.hitObjects(this.objects)
+    this.structures()
+    this.checkBlock()
+    if (this.now >= this.respawn) {
+      if (!this.active) this.patrol()
+      this.respawn = this.now + 5
+      for (const o of this.objects)
+        if (o.broken >= 0 && this.now - o.broken > 75 && distance(o.point, this.player) > 160) o.broken = -1
+    }
+  }
+}

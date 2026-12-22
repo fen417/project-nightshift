@@ -20,12 +20,20 @@ export const fresh = () => ({
   selected: 0,
   street: undefined as { ri: number; s: number; dir: number } | undefined,
   races: 0,
+  wanted: 0,
+  escapes: 0,
+  arrests: 0,
+  takedowns: 0,
+  maxHeat: 0,
   distance: 0,
   driftBest: 0,
   topSpeed: 0,
   discovered: [] as number[],
   jobs: [] as string[],
   inbox: [] as string[],
+  smsRead: [] as string[],
+  smsSeen: [] as string[],
+  smsRoutes: [] as string[],
 })
 export type Profile = ReturnType<typeof fresh>
 
@@ -113,6 +121,11 @@ export function decodeProfile(data: unknown): Profile | null {
       if (s >= 0) p.street = { ri, s, dir: data.street.dir === -1 ? -1 : 1 }
     }
   }
+  p.wanted = integer(data.wanted, 0, 499)
+  p.escapes = integer(data.escapes)
+  p.arrests = integer(data.arrests)
+  p.takedowns = integer(data.takedowns)
+  p.maxHeat = integer(data.maxHeat, 0, 5)
   p.races = integer(data.races, p.wins.length)
   p.distance = scalar(data.distance, 0, 0, 1e12)
   p.driftBest = integer(data.driftBest)
@@ -120,6 +133,13 @@ export function decodeProfile(data: unknown): Profile | null {
   p.discovered = list(data.discovered, depots.length - 1)
   p.jobs = safeList(data.jobs).filter((k) => contracts.some((_, i) => k === stamp(i)))
   p.inbox = safeList(data.inbox)
+  const message = /^(call|retry|win[0-9]{1,2})$/
+  p.smsRead = safeList(data.smsRead).filter((x) => message.test(x))
+  p.smsSeen = safeList(data.smsSeen).filter((x) => message.test(x))
+  p.smsRoutes = safeList(data.smsRoutes).filter((x) => {
+    const [key, id] = x.split('-')
+    return message.test(key) && /^\d\d?$/.test(id) && Number(id) < events.length
+  })
   p.bonuses = list(data.bonuses, events.length - 1).filter((i) => p.wins.includes(i))
   if (object(data.scores)) {
     for (const i of p.wins) {

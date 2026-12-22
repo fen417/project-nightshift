@@ -19,9 +19,25 @@ export const facilities = [
 export function facilityAt(ri: number, s: number, side: number, len = 24) {
   return facilities.find((f) => f.ri === ri && f.side === side && Math.abs(f.s - s) < len)
 }
+// Recessed service yards are part of the road mesh and of the same collision
+// boundary as the rest of the street. They do not change saved depot IDs.
+export const hideouts = [
+  { ri: 5, s: 288, side: 1, name: 'Арка садовника' },
+  { ri: 1, s: 384, side: -1, name: 'Двор типографии' },
+  { ri: 3, s: 696, side: 1, name: 'Лесопилка' },
+  { ri: 12, s: 480, side: -1, name: 'Сухой док' },
+].map((f) => ({ ...f, point: roads[f.ri].at(f.s, f.side * (roads[f.ri].halfWidth + 4.2)) }))
+export function yardAt(ri: number, s: number, side: number, len = 30) {
+  return hideouts.find((y) => y.ri === ri && y.side === side && Math.abs(s - y.s) < len)
+}
 export function edge(ri: number, s: number, side: number) {
   const road = roads[ri],
     stop = facilityAt(ri, s, side, 26)
+  const yard = yardAt(ri, s, side)
+  if (yard) {
+    const u = clamp((30 - Math.abs(s - yard.s)) / 19)
+    return side * (road.halfWidth + 8.5 * u * u * (3 - 2 * u))
+  }
   const t = stop ? clamp((26 - Math.abs(s - stop.s)) / 15) : 0
   return side * (road.halfWidth + 5 * t * t * (3 - 2 * t))
 }

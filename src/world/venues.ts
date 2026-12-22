@@ -1,9 +1,10 @@
 import { events, kinds } from '../../shared/race'
-import { entrance, facilities } from '../../shared/curbs'
+import { structures, structureNames } from '../../shared/police/sites'
+import { entrance, facilities, hideouts } from '../../shared/curbs'
 import { roads, type Pose } from '../../shared/roads'
 import { closest, type Address } from '../../shared/roadGraph'
 
-export type Category = 'race' | 'shop' | 'station' | 'job' | 'pin'
+export type Category = 'race' | 'shop' | 'station' | 'job' | 'pin' | 'hideout' | 'breaker'
 export interface Place extends Address {
   kind: Category
   id: number
@@ -115,7 +116,21 @@ export const jobs: Place[] = contracts.map((contract, id) => ({
   label: contract.name,
   detail: 'Заказ · ' + depots[contract.route[0]].label,
 }))
-export const places = [...starts, ...depots, ...jobs]
+export const yards: Place[] = hideouts.map((h, id) => ({
+  ...h,
+  id,
+  kind: 'hideout',
+  label: h.name,
+  detail: 'Укрытие · зелёный навес',
+}))
+export const breakers: Place[] = structures.map((q) => ({
+  ...q,
+  kind: 'breaker',
+  label: structureNames[q.kind] + ' ' + String(q.id + 1).padStart(2, '0'),
+  detail: 'Обрушение · оранжевые опоры',
+}))
+export const escapePlace = (p: Place) => p.kind === 'hideout' || p.kind === 'breaker'
+export const places = [...starts, ...depots, ...jobs, ...yards, ...breakers]
 export const pin = (p: Pose): Place => {
   const a = closest(p)
   return {
@@ -133,6 +148,8 @@ export const category: { [K in Category]: string } = {
   station: 'АЗС',
   job: 'Заказы',
   pin: 'Отметка',
+  hideout: 'Погоня',
+  breaker: 'Снос',
 }
 export const tint: { [K in Category]: string } = {
   race: '#42ffe0',
@@ -140,5 +157,7 @@ export const tint: { [K in Category]: string } = {
   station: '#fda361',
   job: '#ffd771',
   pin: '#fb78bc',
+  hideout: '#55f3a5',
+  breaker: '#ff9741',
 }
 export const numberOf = (p: Place) => (p.kind === 'pin' ? -1 : places.indexOf(p))

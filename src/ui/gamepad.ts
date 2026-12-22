@@ -4,7 +4,7 @@ const enabled =
   'button:not(:disabled),select:not(:disabled),input:not(:disabled):not([type="hidden"]), summary'
 type Direction = 'left' | 'right' | 'up' | 'down'
 const focusFirst =
-  '.menu button.sel,.atlas-grid .primary:enabled,.stage-choices .chosen,.results .primary,.panel .primary,.tabs .chosen, .broadcast nav .chosen,.options select'
+  '.menu button.sel,.atlas-grid .primary:enabled,.stage-choices .chosen,.results .primary,.sms-actions .primary,.panel .primary,.tabs .chosen, .broadcast nav .chosen,.options select'
 function pick(root: HTMLElement) {
   const el = document.activeElement
   if (el instanceof HTMLElement && root.contains(el) && el.matches(enabled)) return el

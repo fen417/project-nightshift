@@ -89,6 +89,7 @@ try {
   await click('home')
   await page.setViewportSize({ width: 1440, height: 900 })
   await click('career')
+  await click('map')
   await click('run.0')
   await page.waitForSelector('.hud')
   await ready()

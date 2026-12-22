@@ -9,7 +9,16 @@ const live = process.argv.includes('--public')
 const site = live ? 'https://fen417.github.io/project-nightshift/' : 'http://127.0.0.1:5224/?qa'
 const shots = process.env.CAPTURES
 const browser = await chromium.launch({ headless: true, channel: process.env.CHANNEL || 'chrome' })
-const names = ['After Dark', 'Break The Law', 'Full Throttle', 'Redline Fever']
+const names = [
+  'After Dark',
+  'Break The Law',
+  'Full Throttle',
+  'Redline Fever',
+  'Neon Rebellion',
+  'Outrun the Night',
+  'Static Overdrive',
+]
+const stems = names.map((name) => '/' + name.toLowerCase().replaceAll(' ', '-'))
 const problems = []
 let server
 async function open(width, height, hasTouch = false) {
@@ -21,7 +30,8 @@ async function open(width, height, hasTouch = false) {
   const music = new Set()
   p.on('response', (r) => {
     if (r.status() >= 400) problems.push(r.status() + ' ' + r.url())
-    if (/\/(after-dark|break-the-law|full-throttle|redline-fever).*\.mp3/.test(r.url())) music.add(r.url())
+    const path = new URL(r.url()).pathname
+    if (path.endsWith('.mp3') && stems.some((stem) => path.includes(stem))) music.add(r.url())
   })
   const click = (act) => p.click('[data-act="' + act + '"]', { timeout: 16000 })
   const snap = async (name) => {
@@ -121,7 +131,7 @@ try {
     await p.waitForFunction((track) => window.radioMessages.includes(track), first)
   }
   const order = [first]
-  for (let i = 1; i <= 4; i++) {
+  for (let i = 1; i <= names.length; i++) {
     if (live || i === 1) await p.keyboard.press('n')
     else {
       await p.waitForFunction(
@@ -149,7 +159,7 @@ try {
       await check('desktop-' + width)
     }
   }
-  assert.equal(music.size, 4)
+  assert.equal(music.size, names.length)
   console.log(order.join(' / '), 'pause, resume, title expiry, cycle')
   await p.keyboard.press('Escape')
   await click('home')

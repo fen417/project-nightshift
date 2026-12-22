@@ -1,5 +1,5 @@
 import type { Roam } from '../world/roam'
-import { contracts, places, starts, type Place } from '../world/venues'
+import { yards, contracts, places, starts, type Place } from '../world/venues'
 import type { Pose } from '../../shared/roads'
 import type { Game } from '../game'
 import { type Career, repair } from '../career'
@@ -36,10 +36,20 @@ export class StreetUI {
       car = g.session!.player
     g.suspend()
     this.page('map')
+    if (
+      !at &&
+      !roam.delivery &&
+      roam.pursuit?.active &&
+      roam.destination?.kind !== 'hideout' &&
+      roam.destination?.kind !== 'breaker'
+    ) {
+      const dist = (q: Place) => (q.point.x - car.x) ** 2 + (q.point.z - car.z) ** 2
+      at = [...yards].sort((a, b) => dist(a) - dist(b))[0]
+    }
     const chosen = (this.chosen =
       roam.destination && roam.delivery
         ? roam.destination
-        : (at ?? roam.destination ?? roam.pending ?? starts[roam.career.next]))
+        : (at ?? roam.destination ?? roam.phone?.target ?? roam.pending ?? starts[roam.career.next]))
     if (chosen.kind === 'race' && roam.available(chosen)) roam.career.p.selected = chosen.id
     this.screen(mapPanel(roam, chosen, car), true)
     this.release = drawTerritories(
@@ -55,6 +65,10 @@ export class StreetUI {
     if (focus && !fresh) focus.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   visit(r: Roam, g: Game) {
+    if (r.pursuit?.active) {
+      this.toast('Сначала оторвитесь от полиции')
+      return
+    }
     const p = r.pending
     if (!p || !r.available(p)) return
     if (!r.stopped) {

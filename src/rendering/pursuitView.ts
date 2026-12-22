@@ -1,0 +1,251 @@
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
+import type { Scene } from '@babylonjs/core/scene'
+import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
+import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
+import { clamp, distance, ground, offset, random, type Pose } from '../../shared/roads'
+import type { Pursuit } from '../../shared/police/pursuit'
+import { structures, type Breakable, type Block, type Structure } from '../../shared/police/sites'
+import { policeUnit, type Unit } from '../../shared/police/unit'
+import type { Car } from '../../shared/physics'
+import type { CarView } from './car'
+import { Batch, RGB } from './geometry'
+import { item, policeKit, roadblock, span, support } from './pursuitProps'
+
+function place(m: TransformNode, p: Pose, h = 0) {
+  m.position.set(p.x, ground(p.x, p.z) + h, p.z)
+  m.rotation.y = p.yaw
+}
+const zero = new Vector4(0, 0, 0, 0)
+const flash = (u: Unit, t: number) => Math.sin(t * 11 + u.id * 1.74) > 0
+export class ResponseView {
+  private root
+  private props: Array<() => void> = []
+  private barricade?: Block
+  private group?: TransformNode
+  private traps: Array<() => void> = []
+  private bursts
+  constructor(
+    private scene: Scene,
+    private city: ShaderMaterial,
+    private glow: ShaderMaterial,
+    readonly pursuit: Pursuit,
+    views: CarView[],
+    cars: Car[],
+  ) {
+    this.root = new TransformNode('street incidents', scene)
+    for (const [i, c] of cars.entries()) {
+      const u = policeUnit(c)
+      if (u) this.cruiser(u, views[i])
+    }
+    for (const q of structures) this.structure(q)
+    for (const o of pursuit.objects) this.props.push(this.obstacle(o, this.root))
+    this.bursts = this.fragments()
+  }
+  private cruiser(u: Unit, view: CarView) {
+    const { metal, red, blue, ruby, ice } = policeKit(u)
+    const kit = metal.mesh('unit equipment', this.scene, this.city)
+    kit.parent = view.frame
+    const lenses = [red, blue, ruby, ice].map((a, i) => {
+      const mesh = a.mesh('lightbar', this.scene, i > 1 ? this.glow : this.city)
+      mesh.parent = view.frame
+      return mesh
+    })
+    const plume = new Batch()
+    for (let i = 0; i < 3; i++) {
+      const y = 0.27 + i * 0.55,
+        r = 0.61 + i * 0.31,
+        x = i * 0.17
+      plume.quad([x - r, y - r, 0], [x + r, y - r, 0], [x + r, y + r, 0], [x - r, y + r, 0], 0xefae8e, 6)
+      plume.quad([0, y - r, x - r], [0, y - r, x + r], [0, y + r, x + r], [0, y + r, x - r], 0xb9b7bf, 6)
+    }
+    const smoke = plume.mesh('plume', this.scene, view.fx)
+    smoke.parent = view.frame
+    smoke.position.set(0.08, 0.86, 1.54)
+    this.props.push(() => {
+      const t = this.pursuit.now
+      const hot = flash(u, t)
+      lenses.forEach((m, i) => m.setEnabled(u.siren && hot === (i % 2 === 0)))
+      smoke.setEnabled(u.health < 0.27 && u.duty !== 'reserve')
+      if (smoke.isEnabled()) {
+        view.fx.setVector4('spray', new Vector4(1, u.duty === 'wreck' ? 1.26 : 0.65, 0, 0))
+        smoke.scaling.setAll(0.83 + 0.14 * Math.sin(t * 7))
+      }
+    })
+  }
+  private structure(q: Structure) {
+    const p = q.point
+    const frame = new TransformNode('breakable gantry', this.scene)
+    frame.parent = this.root
+    place(frame, p)
+    const feet = q.feet.map((a, i) => {
+      const s = i > 0 ? 1 : -1
+      const post = support(q, s).mesh('crash support', this.scene, this.city)
+      post.parent = frame
+      post.position.set(s * q.span, ground(a.x, a.z) - frame.position.y, 0)
+      return post
+    })
+    const beam = span(q).mesh('suspended load', this.scene, this.city)
+    beam.parent = frame
+    const fallHeight = q.kind === 'freight' ? 0.76 : 0.66
+    this.props.push(() => {
+      const sim = this.pursuit,
+        fall = sim.fallen.get(q.id)
+      const age = fall ? sim.now - fall.at : 0
+      const visible = distance(p, sim.player) < 185 && age < 6.5
+      frame.setEnabled(visible)
+      if (!visible) return
+      const dir = fall?.dir ?? 1,
+        side = fall?.side ?? 1
+      const t = clamp(age / 0.79),
+        k = t * t
+      const shock = Math.max(0, age - 0.79)
+      const settle = clamp((age - 5.61) / 0.89)
+      const bounce = Math.abs(Math.sin(shock * 11)) * Math.exp(-shock * 4)
+      beam.rotation.set(
+        -dir * (0.18 * k + 0.24 * bounce),
+        side * 0.1 * k,
+        side * (-0.124 * Math.sin(t * Math.PI) + 0.041 * bounce),
+      )
+      beam.position.set(
+        -side * 0.47 * k,
+        5.9 - (5.9 - fallHeight) * k + bounce * 0.91 - settle * 4.65,
+        -dir * (1.49 * t + 1.73 * k),
+      )
+      for (const [i, post] of feet.entries()) {
+        const hit = (i === 0 ? -1 : 1) === side
+        const phase = clamp((age - (hit ? 0 : 0.14)) / (hit ? 0.59 : 0.73))
+        post.rotation.x = dir * (hit ? 1 : -1) * phase * phase * 1.54
+        post.rotation.z = (i === 0 ? 1 : -1) * 0.27 * phase
+        post.position.y = ground(q.feet[i].x, q.feet[i].z) - frame.position.y - 1.34 * settle
+      }
+    })
+  }
+  private obstacle(o: Breakable, parent: TransformNode) {
+    const mesh = item(o.kind).mesh('breakable', this.scene, this.city)
+    mesh.parent = parent
+    const y = ground(o.point.x, o.point.z)
+    return () => {
+      const d = distance(o.point, this.pursuit.player)
+      const age = o.broken < 0 ? 0 : this.pursuit.now - o.broken
+      mesh.setEnabled(d < 124 && age < 4.4)
+      if (!mesh.isEnabled()) return
+      const k = clamp(age / 1.4),
+        delta = 1 - (1 - k) ** 2,
+        t = age - 0.8
+      const up =
+        age < 0.8
+          ? Math.max(0, 4.7 * age - 6.2 * age ** 2)
+          : Math.abs(Math.sin(t * 12)) * Math.exp(-t * 4) * 0.33
+      const p = offset(o.point, Math.sin(o.point.z) * delta * 1.48, delta * o.dir * 5.3)
+      const h = y + (o.kind === 'barrier' ? 0.5 : 0.538)
+      mesh.position.set(
+        p.x,
+        h + up - (o.kind === 'barrier' ? delta * 0.28 : 0) - clamp(age - 3.34) * 1.33,
+        p.z,
+      )
+      mesh.rotation.set(delta * o.dir * 4.691, o.point.yaw + delta * 2.69, delta * 0.26)
+    }
+  }
+  private checkpoint(b?: Block) {
+    if (b === this.barricade) return
+    this.group?.dispose()
+    this.traps = []
+    this.barricade = b
+    if (!b) return
+    this.group = new TransformNode('police cordon', this.scene)
+    this.group.parent = this.root
+    const props = roadblock(b).mesh('spike strip', this.scene, this.city)
+    props.parent = this.group
+    place(props, b.point)
+    // Follow the street crossfall and longitudinal grade along the strip.
+    const f = offset(b.point, 0, 1),
+      r = offset(b.point, 1)
+    props.rotation.x = props.position.y - ground(f.x, f.z)
+    props.rotation.z = ground(r.x, r.z) - props.position.y
+    for (const o of b.traps) this.traps.push(this.obstacle(o, this.group))
+  }
+  private fragments() {
+    const seed = random(812)
+    const fragments = Array.from({ length: 15 }, (_, i) => {
+      const b = new Batch()
+      const hot = i > 8
+      for (let j = 0; j < (hot ? 5 : 1); j++)
+        b.box(
+          [seed() * 0.73, seed() * 0.53, seed() * 0.69],
+          hot ? 0.03 : 0.14,
+          hot ? 0.028 : 0.086,
+          seed() * (hot ? 0.276 : 1.39) + 0.11,
+          hot ? 0xffaa37 : [0xa4774c, 0x748698, 0x302b27][i % 3],
+          hot ? 2 : 0,
+        )
+      const mesh = b.mesh('fragment', this.scene, this.city)
+      mesh.parent = this.root
+      return { mesh, hot, x: seed() * 2 - 1, z: seed() * 2 - 1, v: seed() * 4 }
+    })
+    return () => {
+      const s = this.pursuit
+      const last = s.lastFall
+      for (const { mesh, hot, x, z, v } of fragments) {
+        const age = last ? s.now - last.at : Infinity
+        mesh.setEnabled(!!last && age < (hot ? 1.32 : 4.4))
+        if (!last || !mesh.isEnabled()) continue
+        const a = clamp(age / 1.45),
+          t = a * (2 - a)
+        const at = last.site.point,
+          span = last.site.span
+        const p = offset(at, span * (last.side * (1 - t) * 0.915 + x * t), z * t * 10.74)
+        const floor = ground(p.x, p.z)
+        const y = Math.max(0.08, 0.32 + (v + 3.2) * age - 5.27 * age ** 2)
+        mesh.position.set(p.x, floor + y - clamp(age - 3.68) * 0.62, p.z)
+        mesh.rotation.set(t * 3.15, p.yaw + z * t * 8.7, t * 6.28)
+        mesh.scaling.setAll(hot ? clamp(1.7 - age * 1.25) : 1)
+      }
+    }
+  }
+  cutscene(cam: FreeCamera) {
+    const sim = this.pursuit,
+      shot = sim.cut
+    if (!shot) return
+    const { site, side, dir } = shot
+    const x = sim.progress
+    const h = ground(site.point.x, site.point.z)
+    const knock = clamp((x - 0.87) * 8) * Math.sin(72 * x)
+    // All three moves stay over the road. The freight shot descends from
+    // above, scaffolding is seen from the pursuing cars, boards from ahead.
+    const freight = site.kind === 'freight',
+      behind = site.kind === 'truss'
+    const across = freight ? 0.26 + 0.48 * x : behind ? 0.85 - 0.58 * x : 0.87 - 0.46 * x
+    const back = freight ? 13.7 - 3.2 * x : behind ? -15.7 + 4.9 * x : 10.1 + 5.25 * x
+    const lift = freight ? 9.15 - 5.42 * x : behind ? 2.34 + 2.2 * x : 1.26 + 3.4 * x
+    const eye = offset(site.point, -side * site.span * across, dir * back)
+    const center = offset(site.point, side * site.span * (0.47 - 0.41 * x), dir * (2.24 - 4.36 * x))
+    cam.position.set(eye.x, ground(eye.x, eye.z) + lift + knock * 0.106, eye.z)
+    cam.setTarget(new Vector3(center.x, h + 3.12 - 1.62 * x, center.z))
+    cam.rotation.z = side * (0.043 - 0.081 * x) + 0.013 * knock
+    cam.fov =
+      (freight ? 1.02 : behind ? 0.93 + 0.086 * x : 0.98 - 0.22 * x) +
+      Math.max(0, 1.36 - innerWidth / innerHeight) * 0.41
+  }
+  update() {
+    const sim = this.pursuit
+    this.checkpoint(sim.block)
+    for (const fn of this.props) fn()
+    for (const fn of this.traps) fn()
+    this.bursts()
+    const closest = sim.units
+      .filter((u) => u.siren && distance(u.car, sim.player) < 75)
+      .sort((a, b) => distance(a.car, sim.player) - distance(b.car, sim.player))
+    const beacon = (u?: Unit) =>
+      u ? new Vector4(u.car.x, u.car.z, flash(u, sim.now) ? 1 : 0.13, flash(u, sim.now) ? 0.13 : 1) : zero
+    return [beacon(closest[0]), beacon(closest[1])]
+  }
+  dispose() {
+    this.root.dispose()
+  }
+}
+export function responseFinish(c: Car) {
+  const u = policeUnit(c)
+  const col = u ? RGB(u.spec.stripe) : 0
+  return new Vector4((col >> 16) / 255, ((col >> 8) & 255) / 255, (col & 255) / 255, u ? 1 : 0)
+}

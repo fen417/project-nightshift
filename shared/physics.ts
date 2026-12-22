@@ -6,7 +6,7 @@ import { Transmission } from './vehicle/transmission'
 import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
 import { curbs } from './curbs'
 import { angle, clamp, ground, offset, surface, type Pose } from './roads'
-import { dimensions, tune, wheelRadius, type Build, type Model } from './catalog'
+import { dimensions, tune, wheelRadius, wheelSites, type Build, type Model } from './catalog'
 export const step = 1 / 100
 export interface Input {
   gas: number
@@ -37,12 +37,7 @@ export function worldForCity() {
   )
   return world
 }
-export const wheelSites = [
-  [-0.83, 1.34],
-  [0.83, 1.34],
-  [-0.83, -1.34],
-  [0.83, -1.34],
-]
+export { wheelSites } from './catalog'
 const zero = { x: 0, y: 0, z: 0 }
 export type Assist = 'Arcade' | 'Balanced' | 'Simulation'
 export class Car implements Pose {
@@ -79,6 +74,9 @@ export class Car implements Pose {
   }
   slip = 0
   impact = 0
+  // Instantaneous collision delta, independent of the fading audiovisual cue.
+  collision = 0
+  flats = 0
   braking = false
   accel = 0
   wheels = [0, 0, 0, 0]
@@ -133,6 +131,7 @@ export class Car implements Pose {
       this.prevX =
       this.prevZ =
       this.steering =
+      this.collision =
       this.impact =
       this.slip =
       this.accel =
@@ -205,7 +204,8 @@ export class Car implements Pose {
       const front = i < 2
       const p = offset(this, x, z)
       const h = surface(p.x, p.z) - this.y
-      const stroke = h - this.roll * x + this.pitch * z
+      const flat = (this.flats & (1 << i)) !== 0
+      const stroke = h - this.roll * x + this.pitch * z - (flat ? 0.073 : 0)
       const share = (front ? cfg.front : 1 - cfg.front) * 0.5
       // Sample the broad slope separately from the small asphalt irregularities.
       const gradientX = ground(p.x + 0.5, p.z) - ground(p.x - 0.5, p.z)
@@ -240,7 +240,8 @@ export class Car implements Pose {
       const mu = tireGrip * (1 - waterSensitivity * moisture)
       const pool = (this.water[i] = waterDepth(p.x, p.z, moisture))
       const film = pool * clamp((Math.abs(along) - 9) / 29) * (this.build.compound === 2 ? 0.062 : 0.13)
-      const contactMu = mu * (1 - film) * clamp(1 - 0.067 * (load / reference - 1), 0.85, 1.08)
+      const contactMu =
+        mu * (flat ? 0.49 : 1) * (1 - film) * clamp(1 - 0.067 * (load / reference - 1), 0.85, 1.08)
       tire.solve(
         step,
         load,
@@ -256,7 +257,10 @@ export class Car implements Pose {
       )
       slip = Math.max(slip, tire.slip)
       const tx = tire.fy * c + tire.fx * s,
-        tz = tire.fx * c - tire.fy * s
+        tz =
+          tire.fx * c -
+          tire.fy * s -
+          (flat ? clamp(vz, -1, 1) * load * (0.068 + Math.min(0.25, speed * 0.005)) : 0)
       totalX += tx
       totalZ += tz
       b.applyImpulseAtPoint(
@@ -302,7 +306,8 @@ export class Car implements Pose {
       dz = v.z - this.prevZ,
       dv = Math.hypot(dx, dz)
     this.impact = Math.max(this.impact - step * 2.6, 0)
-    if (dv > 1.65) {
+    this.collision = dv > 1.65 ? dv : 0
+    if (this.collision) {
       const along = dx * sin + dz * cos,
         side = dx * cos - dz * sin
       const zone = Math.abs(along) > Math.abs(side) ? (along < 0 ? 0 : 1) : side > 0 ? 2 : 3

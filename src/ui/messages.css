@@ -1,0 +1,275 @@
+.sms-key,
+#incoming {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
+  background: #0b1a2bdb;
+  text-shadow: 0 0.1rem 0.25rem #000;
+  border: 1px solid #bcd1e631;
+}
+.sms-key {
+  top: calc(5.7vh + 4.1rem);
+  left: calc(var(--edge) + 8rem);
+  padding: 0.54rem 0.8rem;
+}
+.sms-key i {
+  position: absolute;
+  top: -0.22rem;
+  right: -0.24rem;
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  background: #77ffdc;
+  box-shadow: 0 0 0.55rem #4effde;
+}
+.sms-key:hover,
+#incoming:hover {
+  background: #16384a;
+}
+#incoming {
+  left: var(--edge);
+  top: calc(5.7vh + 7.42rem);
+  width: min(24rem, 32vw);
+  gap: 0.75rem;
+  padding: 0.87rem 0.91rem;
+  text-align: left;
+  border-left: 3px solid #61f9d1;
+  align-items: flex-start;
+  background: linear-gradient(115deg, #0b202dea, #080f20f5);
+  box-shadow: 0 0.7rem 1.9rem #02091952;
+  animation: incoming 0.27s ease-out;
+}
+#incoming > span {
+  display: grid;
+  gap: 0.34rem;
+  flex: 1;
+  min-width: 0;
+}
+#incoming strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 1rem;
+  color: #effefa;
+}
+#incoming em {
+  font: 500 0.69rem var(--mono);
+  color: #acc5ce;
+}
+#incoming span span {
+  font:
+    480 0.9rem/1.4 system-ui,
+    sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #dbe8ec;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+#incoming small {
+  font: 700 0.7rem var(--mono);
+  color: #61f9d1;
+  text-transform: uppercase;
+}
+#incoming .caller,
+.sms-top .caller {
+  width: 2.86rem;
+  height: 2.86rem;
+  flex-shrink: 0;
+  stroke: none;
+  fill: none;
+}
+@keyframes incoming {
+  from {
+    opacity: 0;
+    transform: translateX(-1rem);
+  }
+}
+.screen > .handset {
+  animation: none;
+}
+.handset {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  left: var(--edge, 5vw);
+  top: 50%;
+  transform: translateY(-50%);
+  background: #091423f7;
+  width: min(27rem, 92vw);
+  height: min(45rem, 90dvh);
+  border: 1px solid #758caf47;
+  border-radius: 1.4rem;
+  box-shadow: 0 2rem 7rem #020514ab;
+  color: #eef3f8;
+  overflow: hidden;
+}
+.sms-top,
+.sms-actions {
+  background: #102030eb;
+  padding: 0.96rem 1.2rem;
+}
+.sms-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 1px solid #7493ae30;
+}
+.sms-top > button {
+  color: #c7d9ea;
+}
+.sms-top > span {
+  font: 700 0.77rem var(--mono);
+  color: #71ecd4;
+  margin-left: auto;
+}
+.sms-top div,
+.sms-pin div {
+  display: grid;
+  gap: 0.19rem;
+}
+.sms-top strong {
+  font-size: 1.14rem;
+}
+.sms-top small,
+.sms-actions p,
+.sms-pin span {
+  font-size: 0.81rem;
+  line-height: 1.41;
+  color: #acc1d2;
+  margin: 0;
+}
+.sms-history {
+  display: flex;
+  flex: 1;
+  min-height: 2rem;
+  overflow: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.49rem;
+  padding: 0.75rem 1.12rem 1.13rem;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.sms-history > * {
+  flex-shrink: 0;
+}
+.sms-subject {
+  align-self: center;
+  text-transform: uppercase;
+  font: 640 0.68rem var(--mono);
+  color: #98b0c9;
+  letter-spacing: 0.074em;
+  margin: 0.41rem 0;
+}
+.bubble,
+.sms-pin {
+  border-radius: 1rem 1rem 1rem 0.14rem;
+  padding: 0.73rem 0.9rem;
+  background: #1c3045;
+  font:
+    470 0.93rem/1.43 system-ui,
+    sans-serif;
+  max-width: 92%;
+}
+.bubble.mine {
+  align-self: flex-end;
+  background: #196864;
+  border-radius: 1rem 1rem 0.14rem 1rem;
+}
+.sms-pin {
+  display: flex;
+  align-items: center;
+  gap: 0.72rem;
+  background: #112e37;
+  color: #70ffe5;
+  border: 1px solid #3778699e;
+  width: 92%;
+}
+.sms-pin svg {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+.sms-actions {
+  display: grid;
+  gap: 0.62rem;
+  border-top: 1px solid #7493ae30;
+}
+.sms-actions button {
+  justify-content: center;
+  height: 2.65rem;
+  padding: 0.57rem 1rem;
+}
+@media (max-width: 680px) {
+  .sms-key {
+    left: calc(var(--edge) + 6.12rem);
+    padding: 0.42rem 0.54rem;
+    font-size: 0.7rem;
+  }
+  #incoming {
+    width: min(85vw, 20.1rem);
+    top: calc(5.7vh + 7.1rem);
+  }
+  .handset {
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .sms-key {
+    top: calc(5.7vh + 2.75rem);
+    left: calc(var(--edge) + 5.54rem);
+    font-size: 0.68rem;
+    padding: 0.28rem;
+  }
+  #incoming {
+    top: calc(5.7vh + 5rem);
+    width: 32vw;
+    padding: 0.52rem;
+    gap: 0.37rem;
+  }
+  #incoming .caller {
+    width: 1.94rem;
+    height: 1.94rem;
+  }
+  #incoming span span {
+    font-size: 0.73rem;
+    -webkit-line-clamp: 3;
+  }
+  #incoming strong {
+    font-size: 0.83rem;
+  }
+  .handset {
+    height: 96dvh;
+    width: 70vw;
+  }
+  .sms-actions {
+    grid-template-columns: 1.5fr 1fr;
+    gap: 0.36rem;
+  }
+  .sms-actions p {
+    grid-column: 1/-1;
+  }
+  .sms-top,
+  .sms-actions {
+    padding: 0.33rem 0.8rem;
+  }
+  .sms-top .caller {
+    width: 2.11rem;
+    height: 2.11rem;
+  }
+  .sms-actions button {
+    font-size: 0.79rem;
+    height: 2.06rem;
+    padding: 0.23rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #incoming {
+    animation: none;
+  }
+}

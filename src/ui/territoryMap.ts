@@ -3,6 +3,7 @@ import { boundaries, districtFor } from '../../shared/territories'
 import { events } from '../../shared/race'
 import { closest, directions } from '../../shared/roadGraph'
 import type { Roam } from '../world/roam'
+import { drawPatrol } from './pursuit'
 import { pin, places, tint, type Place } from '../world/venues'
 import { capturedColor, crewColors, ownerColor, seals } from './career'
 
@@ -253,6 +254,7 @@ export function drawTerritories(
       stroke(gps, capturedColor, 2.9 / scale)
       g.setLineDash([])
     }
+    if (r.pursuit) drawPatrol(g, r.pursuit, scale, true)
     g.restore()
     if (outline && capture !== undefined) {
       outline.setAttribute(

@@ -15,6 +15,7 @@ try {
   const click = (k) => page.click('[data-act="' + k + '"]', { timeout: 8000 })
   await page.goto('http://127.0.0.1:5191/?qa')
   await click('career')
+  await click('map')
   await click('run.0')
   await page.waitForSelector('.hud')
   await driveKeyboard(page)

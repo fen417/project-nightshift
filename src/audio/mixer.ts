@@ -1,7 +1,7 @@
 import { random } from '../../shared/roads'
 import { settings } from '../settings'
 
-export const channels = ['engine', 'world', 'music', 'ui'] as const
+export const channels = ['engine', 'world', 'police', 'music', 'ui'] as const
 function context() {
   // A device running at 192 kHz should not quadruple HRTF, compressor and
   // ambience work. Permit native rates when the device cannot resample.
@@ -65,7 +65,9 @@ export class Mixer {
   readonly mix = this.ctx.createDynamicsCompressor()
   readonly output = this.ctx.createGain()
   readonly buffer = this.ctx.createBuffer(1, this.ctx.sampleRate * 4, this.ctx.sampleRate)
+  duck = false
   readonly buses = {
+    police: gain(this.mix),
     engine: gain(this.mix),
     world: gain(this.mix),
     music: gain(this.mix),
@@ -73,7 +75,7 @@ export class Mixer {
   }
   private rng = random(0xd05)
   private active = new Set<AudioScheduledSourceNode>()
-  private volumes = { engine: -1, world: -1, ui: -1, music: -1 }
+  private volumes = { police: -1, engine: -1, world: -1, ui: -1, music: -1 }
   constructor() {
     const data = this.buffer.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = this.rng() * 2 - 1
@@ -92,14 +94,14 @@ export class Mixer {
   levels(immediate = false) {
     const t = this.ctx.currentTime
     for (const key of channels) {
-      const value = settings[key]
+      const value = settings[key] * (key === 'music' && this.duck ? 0.44 : 1)
       if (!immediate && value === this.volumes[key]) continue
       this.volumes[key] = value
       const vol = this.buses[key].gain
       if (immediate) {
         vol.cancelScheduledValues(t)
         vol.setValueAtTime(value, t)
-      } else smooth(vol, value, t, 0.012)
+      } else smooth(vol, value, t, key === 'music' ? 0.083 : 0.012)
     }
   }
   // Loops have separate playback offsets to avoid correlated wind/road noise.

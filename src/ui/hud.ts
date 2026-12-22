@@ -1,6 +1,9 @@
+import { phoneHUD, updatePhone } from './messages'
+import { chaseMarkup, drawPatrol, locateUnit, updatePolice } from './pursuit'
+import { policeUnit } from '../../shared/police/unit'
 import { districts, type Run } from '../../shared/race'
 import type { Roam } from '../world/roam'
-import { places, starts, tint } from '../world/venues'
+import { escapePlace, places, starts, tint } from '../world/venues'
 import { metres, pointColor } from './cityMap'
 import { ownerColor } from './career'
 import { boundaries, districtFor } from '../../shared/territories'
@@ -82,12 +85,28 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
     for (const p of places) {
       if (
         (p.kind === 'job' && roam.destination !== p) ||
+        (roam.pursuit?.active && !escapePlace(p) && roam.destination !== p) ||
+        (p.kind === 'breaker' && !roam.pursuit?.active && roam.destination !== p) ||
         distance(s, p.point) > size / scale ||
         !roam.available(p)
       )
         continue
       g.beginPath()
-      if (p.kind === 'race') {
+      if (escapePlace(p)) {
+        const { x, z } = p.point
+        if (p.kind === 'breaker') {
+          g.moveTo(x, z + 7)
+          g.lineTo(x + 7, z - 6)
+          g.lineTo(x - 7, z - 6)
+        } else {
+          g.moveTo(x, z + 9)
+          g.lineTo(x + 8, z + 2)
+          g.lineTo(x + 8, z - 6)
+          g.lineTo(x - 8, z - 6)
+          g.lineTo(x - 8, z + 2)
+        }
+        g.closePath()
+      } else if (p.kind === 'race') {
         const { x, z } = p.point
         const a = p === roam.destination ? 10 : 6.7
         g.moveTo(x - a, z)
@@ -103,12 +122,13 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
       g.stroke()
     }
   cars?.slice(1).forEach((p) => {
-    if (!p.body.isEnabled()) return
+    if (policeUnit(p) || !p.body.isEnabled()) return
     g.beginPath()
     g.arc(p.x, p.z, 5, 0, 7)
     g.fillStyle = '#ff7747'
     g.fill()
   })
+  if (roam?.pursuit) drawPatrol(g, roam.pursuit, scale)
   g.restore()
   g.save()
   g.translate(center, size * 0.65)
@@ -139,6 +159,8 @@ export class HUD {
     online = false,
   ) {
     root.innerHTML = `<div class="hud">
+ ${session.pursuit ? chaseMarkup() : ''}
+ ${roam?.phone ? phoneHUD() : ''}
  <aside id="position"></aside><div id="split"></div>
  <section id="nav"></section>
  <aside id="time"></aside>
@@ -156,9 +178,10 @@ export class HUD {
   locate(s: Session, v: View) {
     const b = this.el('route-beacon')
     const r = this.roam!
+    if (s.pursuit) locateUnit(s.pursuit, v)
     let dest = r.destination
     let d = dest ? distance(s.player, dest.point) : Infinity
-    if (!dest && !r.pending) {
+    if (!dest && !r.pending && !s.pursuit?.active) {
       for (const place of starts) {
         const delta = distance(s.player, place.point)
         if (delta < Math.min(d, 96) && r.available(place) && v.project(place.point, 3.31)) {
@@ -226,7 +249,15 @@ export class HUD {
     if (r.pending) {
       const label = active
         ? 'Передать груз'
-        : { race: 'На старт', shop: 'Гараж', station: 'Сервис', job: 'Взять заказ', pin: '' }[r.pending.kind]
+        : {
+            race: 'На старт',
+            shop: 'Гараж',
+            station: 'Сервис',
+            job: 'Взять заказ',
+            pin: '',
+            hideout: '',
+            breaker: '',
+          }[r.pending.kind]
       const title = r.stopped ? `<strong>${keyText('use')}</strong> ${label}` : 'Замедлитесь до 12 км/ч'
       const msg = title + ' · ' + r.pending.label
       if (btn.innerHTML !== msg) btn.innerHTML = msg
@@ -252,6 +283,8 @@ export class HUD {
           : `ВРЕМЯ<b>${clock(now)}</b>`
     let note = count ? String(count) : r && now < 0.9 ? 'СТАРТ' : ''
     if (this.roam) this.street(session, this.roam)
+    if (session.pursuit) updatePolice(session.pursuit)
+    if (this.roam?.phone) updatePhone(this.roam.phone, session.time)
     if (r && e) {
       const p = r.route.at(e.start + r.next),
         a = angle(Math.atan2(p.x - c.x, p.z - c.z) - c.yaw)

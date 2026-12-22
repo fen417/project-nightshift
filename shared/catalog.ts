@@ -239,6 +239,12 @@ export const plateText = (value: unknown) =>
         .slice(0, 8)
     : ''
 
+export const wheelSites = [
+  [-0.83, 1.34],
+  [0.83, 1.34],
+  [-0.83, -1.34],
+  [0.83, -1.34],
+]
 export interface Build {
   plate: string
   id: number

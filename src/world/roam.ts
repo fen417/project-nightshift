@@ -1,8 +1,10 @@
+import { Phone } from './sms'
+import type { Pursuit } from '../../shared/police/pursuit'
 import { GPS, closest } from '../../shared/roadGraph'
 import { distance, roads, type Pose } from '../../shared/roads'
 import type { Car } from '../../shared/physics'
 import { type Career, repair } from '../career'
-import { places, contracts, depots, stamp, type Place } from './venues'
+import { escapePlace, places, contracts, depots, stamp, type Place } from './venues'
 
 export function addressFor(p: Pose, road = -1) {
   const { ri, s } = closest(p, road)
@@ -15,6 +17,46 @@ interface Delivery {
   deadline: number
 }
 export class Roam {
+  pursuit?: Pursuit
+  phone?: Phone
+  private lastHeat = 0
+  private police() {
+    const s = this.pursuit
+    if (!s) return
+    const p = this.career.p
+    p.wanted = s.active ? Math.max(1, Math.floor(s.heat)) : 0
+    if (s.active) {
+      p.maxHeat = Math.max(p.maxHeat, s.level)
+      if (this.lastHeat !== s.level) {
+        this.lastHeat = s.level
+        this.save()
+      }
+    }
+    if (!s.outcome) return
+    const { busted, level, credits, disabled } = s.outcome
+    s.outcome = undefined
+    this.lastHeat = 0
+    const amount = Math.max(-p.credits, credits)
+    p.credits += amount
+    p.takedowns += disabled
+    if (busted) {
+      p.arrests++
+      if (this.delivery) this.cancel('Задержание · заказ сорван')
+    } else {
+      p.escapes++
+      const badge = level === 5 ? 'Легенда розыска' : 'Невидимка'
+      if (!p.badges.includes(badge)) p.badges.push(badge)
+    }
+    if (this.destination && escapePlace(this.destination)) this.set()
+    s.say(
+      (busted ? 'Задержан · штраф ' : 'Погоня окончена · +') +
+        Math.abs(amount) +
+        ' CR · выведено ' +
+        disabled,
+      5,
+    )
+    this.save()
+  }
   gps = new GPS()
   destination?: Place
   delivery?: Delivery
@@ -28,11 +70,15 @@ export class Roam {
     readonly career: Career,
     private toast: (message: string) => void,
     private save: () => void,
-  ) {}
+    story = false,
+  ) {
+    if (story) this.phone = new Phone(career, save)
+  }
   remember(p: Pose) {
     this.career.p.street = addressFor(p, this.road)
   }
   available(p: Place) {
+    if (p.kind === 'breaker') return !this.pursuit?.fallen.has(p.id)
     if (p.kind === 'race') return this.career.open(p.id)
     return true
   }
@@ -97,6 +143,7 @@ export class Roam {
   }
   update(c: Car, time: number, interacting = false) {
     this.now = time
+    this.police()
     if (this.delivery) {
       if (time > this.delivery.deadline) this.cancel('Время доставки истекло')
       else if (contracts[this.delivery.id].fragile && c.impact > 0.15)
@@ -111,23 +158,41 @@ export class Roam {
     this.road = closest(c, this.road).ri
     const near = (p: Place) => distance(p.point, c)
     const dest = this.destination
+    if (
+      dest &&
+      escapePlace(dest) &&
+      ((dest.kind === 'hideout' && near(dest) < 5) ||
+        (dest.kind === 'breaker' && (!this.available(dest) || near(dest) < 8)))
+    ) {
+      this.set()
+      if (!this.pursuit?.active)
+        this.toast(
+          dest.kind === 'hideout'
+            ? 'Укрытие · ' + dest.label
+            : 'Сбейте оранжевую опору на скорости от 24 км/ч',
+        )
+    }
     if (dest?.kind === 'pin' && near(dest) < 12) {
       this.set()
       this.toast('Вы на месте')
     }
-    if (this.delivery || (this.destination && near(this.destination) < 15)) {
+    if (this.pursuit?.active) this.pending = undefined
+    else if (this.delivery || (this.destination && near(this.destination) < 15)) {
       this.pending =
-        this.destination && this.destination.kind !== 'pin' && near(this.destination) < 15
+        this.destination &&
+        !escapePlace(this.destination) &&
+        this.destination.kind !== 'pin' &&
+        near(this.destination) < 15
           ? this.destination
           : undefined
     } else
       this.pending = places
-        .filter((p) => this.available(p) && near(p) < 13)
+        .filter((p) => !escapePlace(p) && this.available(p) && near(p) < 13)
         .sort((a, b) => near(a) - near(b))[0]
     for (const d of depots) {
       if (near(d) < 17 && !this.career.p.discovered.includes(d.id)) {
         this.career.p.discovered.push(d.id)
-        if (!this.delivery) this.toast('Открыто · ' + d.label)
+        if (!this.delivery && !this.pursuit?.active) this.toast('Открыто · ' + d.label)
         this.save()
       }
     }

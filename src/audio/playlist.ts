@@ -1,8 +1,10 @@
+import type { Pursuit } from '../../shared/police/pursuit'
+import { PursuitMusic, pursuitTitle } from './pursuitMusic'
 import { settings } from '../settings'
 import { gain, smooth, type Mixer } from './mixer'
 
-// Original stereo streams. Measured integrated loudness is matched in the
-// player, leaving the MP3 frames intact. Only the current track gets a URL.
+// Stereo streams. Match integrated loudness in the player and assign a URL
+// only to the current song, including when a pursuit temporarily takes over.
 export const tracks = [
   {
     title: 'After Dark',
@@ -24,6 +26,21 @@ export const tracks = [
     url: new URL('../../assets/music/redline-fever.mp3', import.meta.url).href,
     lufs: -13.8,
   },
+  {
+    title: 'Neon Rebellion',
+    url: new URL('../../assets/music/neon-rebellion.mp3', import.meta.url).href,
+    lufs: -13.4,
+  },
+  {
+    title: 'Outrun the Night',
+    url: new URL('../../assets/music/outrun-the-night.mp3', import.meta.url).href,
+    lufs: -14.3,
+  },
+  {
+    title: 'Static Overdrive',
+    url: new URL('../../assets/music/static-overdrive.mp3', import.meta.url).href,
+    lufs: -13.6,
+  },
 ] as const
 
 export const trackLevel = (lufs: number) => 10 ** ((-12.7 - lufs) / 20)
@@ -43,10 +60,14 @@ export class Playlist {
   private blocked = false
   private disposed = false
   private intro = false
+  private readonly pursuit: PursuitMusic
+  private interrupted = false
+  private pauseAt = 0
   constructor(
     private studio: Mixer,
     private announce: (title: string) => void,
   ) {
+    this.pursuit = new PursuitMusic(studio)
     const m = this.media
     m.preload = 'none'
     this.node = studio.ctx.createMediaElementSource(m)
@@ -68,12 +89,19 @@ export class Playlist {
     }
   }
   get title() {
+    if (this.interrupted) return pursuitTitle
     return this.enabled && this.requested && this.announced && !this.media.paused
       ? tracks[this.current].title
       : ''
   }
   private get enabled() {
-    return !this.disposed && !settings.districtMusic && settings.music > 0 && this.failures < tracks.length
+    return (
+      !this.disposed &&
+      !this.interrupted &&
+      !settings.districtMusic &&
+      settings.music > 0 &&
+      this.failures < tracks.length
+    )
   }
   private retry = () => {
     this.unblock()
@@ -120,7 +148,7 @@ export class Playlist {
     smooth(this.level.gain, target, time, 0.16)
   }
   next() {
-    if (this.disposed) return
+    if (this.disposed || this.interrupted) return
     const advance = this.requested || this.blocked
     this.pause()
     this.current = (this.current + 1) % tracks.length
@@ -133,8 +161,30 @@ export class Playlist {
     this.requested = false
     this.media.pause()
   }
-  // True selects the original district score, including as an offline fallback.
-  update(countdown: number) {
+  resetPursuit() {
+    this.pursuit.reset()
+    this.interrupted = false
+  }
+  // True selects the district score, including as an offline fallback.
+  update(countdown: number, pursuit?: Pursuit) {
+    if (this.pursuit.update(pursuit)) {
+      const t = this.studio.ctx.currentTime
+      if (!this.interrupted) {
+        this.interrupted = true
+        this.pauseAt = t + 0.2
+        this.unblock()
+        smooth(this.level.gain, 0, t, 0.038)
+        this.announce(pursuitTitle)
+      }
+      if (t >= this.pauseAt) this.pause()
+      return false
+    }
+    if (this.interrupted) {
+      this.interrupted = false
+      this.pause()
+      this.announced = false
+      if (this.media.ended) this.next()
+    }
     if (!this.enabled) {
       this.pause()
       return settings.districtMusic || this.failures >= tracks.length
@@ -150,6 +200,7 @@ export class Playlist {
   dispose() {
     if (this.disposed) return
     this.disposed = true
+    this.resetPursuit()
     this.pause()
     const m = this.media
     m.onplaying = m.onended = m.onerror = null

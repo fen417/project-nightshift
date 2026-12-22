@@ -103,6 +103,38 @@ export class Traffic {
     }
   }
 
+  // A patrolling cruiser follows the same signal, queue and turn logic as
+  // normal traffic. The very same rigid body becomes dynamic on dispatch.
+  patrol(c: Car, ri: number, s: number, dir: number, seed: number) {
+    const driver: Driver = {
+      c,
+      ri,
+      road: roads[ri],
+      s,
+      dir,
+      lane: laneCentre(ri),
+      turn: 0,
+      preference: random(seed),
+      cruise: 0.81,
+      wait: 0,
+      covered: 0,
+      indicator: 0,
+    }
+    c.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true)
+    c.speed = 6
+    this.drivers.push(driver)
+    indicators.set(c, driver)
+  }
+  dispatch(c: Car) {
+    const d = indicators.get(c)
+    if (!d) return
+    this.drivers.splice(this.drivers.indexOf(d), 1)
+    indicators.delete(c)
+    c.body.setBodyType(R.RigidBodyType.Dynamic, true)
+    c.body.setLinvel({ x: Math.sin(c.yaw) * c.speed, y: 0, z: Math.cos(c.yaw) * c.speed }, true)
+    c.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+  }
+  readonly obstacles: Car[] = []
   // Two cars can use the junction at the same time only if they are going
   // straight in opposite directions. Don't commit to a queue without room
   // for the whole car on the far side of the box.
@@ -177,6 +209,13 @@ export class Traffic {
           back = q.meters > q.alongside + 1
         a.indicator = !out && !back ? 0 : q.offset > 0 === out ? 1 : -1
       }
+    }
+    for (const other of this.obstacles) {
+      if (Math.abs(other.x - c.x) > 75 || Math.abs(other.z - c.z) > 75) continue
+      const pos = road.nearest(other)
+      const ahead = aheadOf(a, pos.s)
+      if (ahead > 0 && ahead < 75 && pos.d < road.halfWidth + 2 && Math.abs(pos.lane * dir - a.lane) < 3.7)
+        target = Math.min(target, stopSpeed(ahead - 8, 0))
     }
     const bend = angle(road.at(a.s + dir * 25).yaw - road.at(a.s).yaw)
     if (Math.abs(bend) > 0.17) target = Math.min(target, Math.sqrt(110 / Math.abs(bend)))

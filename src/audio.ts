@@ -1,3 +1,5 @@
+import type { Pursuit } from '../shared/police/pursuit'
+import { PoliceAudio } from './audio/police'
 import type { Car } from '../shared/physics'
 import type { Run } from '../shared/race'
 import type { Weather } from '../shared/weather'
@@ -10,6 +12,7 @@ import { Playlist } from './audio/playlist'
 
 export interface SoundFrame {
   run?: Run
+  pursuit?: Pursuit
   wiper?: WiperMotor
   clock?: number
   reverse?: number
@@ -17,6 +20,7 @@ export interface SoundFrame {
 }
 
 export class Sound extends Mixer {
+  private response?: PoliceAudio
   readonly motor = new Motor(this)
   readonly city = new CityAudio(this)
   readonly score = new Score(this)
@@ -62,8 +66,15 @@ export class Sound extends Mixer {
   cue(f = 660, level = 0.14, life = 0.125, end = f * 0.66, type: OscillatorType = 'sine', vol = 1) {
     this.note(this.buses.ui, this.ctx.currentTime, f, level * vol, life, end, type, 0.004, 0.18)
   }
+  message() {
+    const t = this.ctx.currentTime
+    this.note(this.buses.ui, t, 987.77, 0.147, 0.198, 988, 'sine', 0.008)
+    this.note(this.buses.ui, t + 0.102, 1318.51, 0.123, 0.359, 1318, 'sine', 0.009)
+  }
   start() {
     this.clear()
+    this.response?.reset()
+    this.playlist.resetPursuit()
     this.levels(true)
     this.lastCue = -1
     this.motor.start()
@@ -72,6 +83,7 @@ export class Sound extends Mixer {
   }
   seek(car: Car, gas: number) {
     this.clear()
+    this.playlist.resetPursuit()
     this.lastCue = 0
     this.motor.seek(car, gas)
     this.city.reset()
@@ -87,10 +99,20 @@ export class Sound extends Mixer {
     frame: SoundFrame = {},
   ) {
     if (this.disposing) return
+    if (frame.pursuit) (this.response ??= new PoliceAudio(this)).update(frame.pursuit, cabin)
     this.levels()
-    const { wet, enclosed, bridge, area } = this.city.update(c, others, w, cabin, frame.wiper, frame.clock)
+    const { wet, enclosed, bridge, area } = this.city.update(
+      c,
+      others,
+      w,
+      cabin,
+      frame.wiper,
+      frame.clock,
+      !!frame.pursuit,
+    )
     this.motor.update(c, gas, cabin, countdown, frame.reverse ?? 0, wet, enclosed, bridge, !!frame.hand)
-    if (this.playlist.update(countdown)) this.score.update(c.speed, area, countdown, frame.run)
+    if (this.playlist.update(countdown, frame.pursuit)) this.score.update(c.speed, area, countdown, frame.run)
+    else this.score.rest()
     const count = Math.ceil(countdown)
     if (count !== this.lastCue) {
       this.lastCue = count
@@ -100,6 +122,7 @@ export class Sound extends Mixer {
   dispose() {
     if (this.disposing) return
     this.disposing = true
+    this.response?.reset()
     this.requests.abort()
     this.playlist.dispose()
     if (this.ctx.state !== 'closed') {

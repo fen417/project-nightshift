@@ -12,6 +12,7 @@ export const bindings = {
   use: 'KeyE',
   track: 'KeyN',
   photo: 'KeyP',
+  phone: 'KeyT',
 }
 export type Key = keyof typeof bindings
 export const names: Record<Key, string> = {
@@ -27,6 +28,7 @@ export const names: Record<Key, string> = {
   use: 'Действие в городе',
   track: 'Следующий трек',
   photo: 'Фоторежим',
+  phone: 'Сообщения Мики',
 }
 export const defaults = {
   quality: 2,
@@ -47,8 +49,10 @@ export const defaults = {
   offset: 0,
   music: 0.35,
   districtMusic: false,
+  radioText: true,
   engine: 0.46,
   world: 0.4,
+  police: 0.61,
   ui: 0.4,
   guide: true,
   adaptive: true,
@@ -81,7 +85,10 @@ export function write(name: string, value: unknown) {
   }
 }
 const range: Record<
-  Exclude<keyof Settings, 'keys' | 'mode' | 'guide' | 'adaptive' | 'stats' | 'windscreen' | 'districtMusic'>,
+  Exclude<
+    keyof Settings,
+    'keys' | 'mode' | 'guide' | 'adaptive' | 'stats' | 'windscreen' | 'districtMusic' | 'radioText'
+  >,
   [number, number]
 > = {
   quality: [0, 3],
@@ -102,6 +109,7 @@ const range: Record<
   music: [0, 1],
   engine: [0, 1],
   world: [0, 1],
+  police: [0, 1],
   ui: [0, 1],
 }
 export function restoreSettings(data: Settings) {
@@ -112,7 +120,7 @@ export function restoreSettings(data: Settings) {
       s[k] = k === 'quality' || k === 'weather' ? Math.round(data[k]) : data[k]
   }
   if (['Arcade', 'Balanced', 'Simulation'].includes(data.mode)) s.mode = data.mode
-  for (const k of ['adaptive', 'stats', 'guide', 'windscreen', 'districtMusic'] as const)
+  for (const k of ['adaptive', 'stats', 'guide', 'windscreen', 'districtMusic', 'radioText'] as const)
     if (typeof data[k] === 'boolean') s[k] = data[k]
   const chosen = new Set<string>()
   for (const k of Object.keys(bindings) as Key[]) {
@@ -130,12 +138,12 @@ export function restoreSettings(data: Settings) {
   // Add new commands without taking an existing player's binding.
   const occupied = new Set(
     Object.entries(s.keys)
-      .filter(([key]) => key !== 'track' && key !== 'photo')
+      .filter(([key]) => key !== 'track' && key !== 'photo' && key !== 'phone')
       .map(([, v]) => v),
   )
-  for (const key of ['track', 'photo'] as const) {
+  for (const key of ['track', 'photo', 'phone'] as const) {
     if (occupied.has(s.keys[key])) {
-      s.keys[key] = [bindings[key], 'KeyB', 'KeyT', 'KeyO', ...Object.values(bindings)].find(
+      s.keys[key] = [bindings[key], 'KeyB', 'KeyT', 'KeyO', 'KeyU', ...Object.values(bindings)].find(
         (k) => !occupied.has(k),
       )!
     }

@@ -1,5 +1,5 @@
 import { crossing, ground, offset, random, roads } from '../../shared/roads'
-import { facilityAt } from '../../shared/curbs'
+import { facilityAt, yardAt } from '../../shared/curbs'
 import { Front } from './frontage'
 import type { GroundLight } from './groundLight'
 import { type Batch, type Point, pt } from './geometry'
@@ -278,7 +278,7 @@ export function streetDetail(b: Batch, light: GroundLight, ri: number, i: number
   if (ri < 10) return
   const road = roads[ri]
   const p = road.at(i)
-  if (crossing(p, 15) || [-1, 1].some((s) => facilityAt(ri, i, s, 28))) return
+  if (crossing(p, 15) || [-1, 1].some((s) => yardAt(ri, i, s) || facilityAt(ri, i, s, 28))) return
   const w = road.halfWidth + 1.41
   const a = new Front(b, p)
   // Paired braced gates cast a warm pool on to the narrow market street.

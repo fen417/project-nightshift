@@ -6,7 +6,9 @@ import { Run, events, districts, autopilot, standings, type Event } from './race
 import { colors, type Driver } from './network'
 import { Traffic } from './traffic'
 import { Weather } from './weather'
+import type { Pursuit } from './police/pursuit'
 export class Session {
+  pursuit?: Pursuit
   world = worldForCity()
   traffic?: Traffic
   cars: Car[] = []
@@ -101,10 +103,12 @@ export class Session {
     this.time = (Math.round(this.time / step) + 1) * step
     this.weather.update(this.time, step)
     if (this.traffic) {
+      this.pursuit?.before(this.weather.wet)
       this.traffic.tick(this.time, step, this.player)
       this.player.before(input, this.weather.wet)
       this.world.step()
       this.player.after()
+      this.pursuit?.after(this.time)
       this.measure()
       return
     }
