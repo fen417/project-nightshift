@@ -980,7 +980,7 @@ SOFTWARE.
 
 NIGHTSHIFT · Sound effects
 
-The source recordings listed below were released under CC0 1.0.
+The Freesound field recordings below were released under CC0 1.0.
 https://creativecommons.org/publicdomain/zero/1.0/
 
 Audio excerpts from Freesound were trimmed, filtered, layered, level-matched
@@ -1014,3 +1014,7 @@ https://freesound.org/people/RutgerMuller/sounds/104026/
 
 skid.mp3 | Car peels off | therisingorder
 https://freesound.org/people/therisingorder/sounds/271337/
+
+NIGHTSHIFT · Police radio
+Russian voices generated with ElevenLabs (elevenlabs.io).
+Original dialogue and audio editing for NIGHTSHIFT. Voices Sarah, Eric, Roger and Brian.
