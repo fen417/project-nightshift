@@ -8,7 +8,7 @@ import type { Pose } from '../../shared/roads'
 export type Point = [number, number, number]
 export const RGB = (hex: string | number) => (typeof hex === 'number' ? hex : parseInt(hex.slice(1), 16))
 // Small height offsets keep coplanar road markings stable at intersections.
-export const roadLayer = (ri: number) => ri * 0.0025
+export { roadLayer } from '../../shared/roads'
 export const pt = (p: Pose, y: number, x = 0, z = 0): Point => [
   p.x + x * Math.cos(p.yaw) + z * Math.sin(p.yaw),
   y,

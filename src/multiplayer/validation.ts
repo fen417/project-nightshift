@@ -1,11 +1,19 @@
 import { validTurnSide } from '../../shared/vehicle/turnSignal'
 import { nitroRules } from '../../shared/vehicle/nitro'
 import { models, plateText } from '../../shared/catalog'
-import { networkVersion, venues, type Lobby, type Result, type Snapshot } from '../../shared/network'
+import {
+  isBotId,
+  maxRaceEntrants,
+  networkVersion,
+  venues,
+  type Lobby,
+  type Result,
+  type Snapshot,
+} from '../../shared/network'
 
 const validId = (id: string) => typeof id === 'string' && /^[a-z0-9_-]{1,64}$/i.test(id)
 const ok = (num: number) => Number.isFinite(num) && Math.abs(num) < 1e6
-const seat = (n: number) => Number.isInteger(n) && n >= 1 && n <= 4
+const seat = (n: number) => Number.isInteger(n) && n >= 1 && n <= maxRaceEntrants
 const unique = (rows: { id: string }[]) => new Set(rows.map((d) => d.id)).size === rows.length
 export const validLobby = (l: Lobby, self: string) =>
   !!l &&
@@ -17,18 +25,31 @@ export const validLobby = (l: Lobby, self: string) =>
     (d) =>
       d &&
       validId(d.id) &&
+      (d.bot === undefined || typeof d.bot === 'boolean') &&
+      (d.bot ? isBotId(d.id) && d.ready : !isBotId(d.id)) &&
       (d.plate === undefined || d.plate === plateText(d.plate)) &&
       Number.isInteger(d.model) &&
       !!models[d.model] &&
       typeof d.ready === 'boolean',
   ) &&
   unique(l.racers) &&
-  l.racers.some((d) => d.id === self)
+  l.racers.some((d) => d.id === l.owner && !d.bot) &&
+  l.racers.some((d) => d.id === self && !d.bot)
 export function validFrame(f: Snapshot, order: string[], gates: number) {
   return (
     !!f &&
     ok(f.clock) &&
     ok(f.countdown) &&
+    (f.loading === undefined || typeof f.loading === 'boolean') &&
+    (!f.loading ||
+      (f.clock === 0 &&
+        f.countdown > 0 &&
+        Number.isInteger(f.required) &&
+        f.required! >= 1 &&
+        f.required! <= order.length &&
+        Number.isInteger(f.loaded) &&
+        f.loaded! >= 0 &&
+        f.loaded! <= f.required!)) &&
     Array.isArray(f.states) &&
     f.states.length === order.length &&
     f.states.every(
@@ -45,6 +66,10 @@ export function validFrame(f: Snapshot, order: string[], gates: number) {
         Number.isFinite(d.nitroDelay) &&
         d.nitroDelay >= 0 &&
         d.nitroDelay <= nitroRules.recoveryDelay &&
+        (d.vy === undefined || ok(d.vy)) &&
+        (d.yawRate === undefined || ok(d.yawRate)) &&
+        (d.tow === undefined || (Number.isSafeInteger(d.tow) && d.tow >= 0)) &&
+        (d.impact === undefined || (Number.isFinite(d.impact) && d.impact >= 0 && d.impact <= 1)) &&
         Number.isFinite(d.sent) &&
         typeof d.brake === 'boolean' &&
         typeof d.failed === 'boolean' &&

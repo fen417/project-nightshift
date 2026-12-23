@@ -67,7 +67,8 @@ palette={
  'carbon':('#151c26','rubber'),'rubber':('#111721','rubber'),'vent':('#151b2b','rubber'),
 }
 
-for shape in ['yarix','volf','verto']:
+for src in sorted(source.glob('*.json')):
+    shape=src.stem
     if not (source/(shape+'.json')).is_file():continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     data=json.loads((source/(shape+'.json')).read_text())
@@ -123,6 +124,9 @@ for shape in ['yarix','volf','verto']:
     scene.cycles.samples=32
     scene.cycles.use_denoising=False
     scene.render.resolution_x=900;scene.render.resolution_y=600;scene.render.resolution_percentage=100
+    if os.environ.get('NS_LOBBY_PREVIEW'):
+        scene.cycles.samples=8
+        scene.render.resolution_x=360;scene.render.resolution_y=240
     scene.render.image_settings.file_format='PNG'
     scene.render.film_transparent=False
     scene.view_settings.view_transform='AgX'

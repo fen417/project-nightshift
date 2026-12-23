@@ -7,6 +7,10 @@ export interface Receiver {
 }
 export interface Transport {
   ready(): void
+  changeModel(model: number): void
+  setEvent(event: number): void
+  setBots(count: number): void
+  loaded(): void
   drive(input: Command): void
   close(): void
 }

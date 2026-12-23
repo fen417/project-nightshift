@@ -12,13 +12,15 @@ import { refineVehicleOptics } from '../src/rendering/vehicleOptics.ts'
 import { dimensions, wheelRadius, wheelSites, models, stock } from '../shared/catalog.ts'
 const folder = mkdtempSync(join(tmpdir(), 'nightshift-preview-'))
 const audit = !!process.env.NS_BODY_VIEWS
-const pick = process.argv.slice(2)
-const shapes = ['yarix','volf','verto'].filter(k=>!pick.length||pick.includes(k))
-if (pick.some(k=>!shapes.includes(k))) throw new Error('Select yarix, volf or verto')
-const out = resolve(process.env.NS_BODY_VIEWS || 'public/starters')
+const lobby = process.argv.includes('--lobby')
+const pick = process.argv.slice(2).filter(x=>x!=='--lobby')
+const ids = lobby ? [0,1,2,3,4,5,6] : [7,8,9]
+const shapes = ids.map(i=>models[i].shape).filter(k=>!pick.length||pick.includes(k))
+if (pick.some(k=>!shapes.includes(k))) throw new Error('Unknown model for this preview set')
+const out = resolve(process.env.NS_BODY_VIEWS || (lobby ? 'public/roster' : 'public/starters'))
 mkdirSync(out,{recursive:true})
 try {
- for (const id of [7,8,9]) {
+ for (const id of ids) {
   const model=models[id], shape=model.shape, b=stock(id)
   if(!shapes.includes(shape)) continue
   const bytes=readFileSync(resolve('assets/models',shape+'.glb'))
@@ -30,7 +32,7 @@ try {
   const wheels=previewWheelMesh(b).map(w=>({positions:w.pos,normals:w.norm,indices:w.idx,colors:w.col}))
   writeFileSync(join(folder,shape+'.json'),JSON.stringify({shape,model,paint:b.paint,dimensions:dimensions[shape],wheelRadius:wheelRadius(shape),wheelSites,body,wheels}))
  }
- execFileSync(process.env.BLENDER_BIN||'blender',['--background','--factory-startup','--python-exit-code','1','--python',resolve('tools/vehicles/preview.py'),'--',folder,audit ? out : folder],{stdio:'inherit'})
+ execFileSync(process.env.BLENDER_BIN||'blender',['--background',...(lobby ? ['--threads','2'] : []),'--factory-startup','--python-exit-code','1','--python',resolve('tools/vehicles/preview.py'),'--',folder,audit ? out : folder],{stdio:'inherit',env:{...process.env,NS_LOBBY_PREVIEW:lobby?'1':''}})
  if (!audit) for(const shape of shapes)
   execFileSync('ffmpeg',['-loglevel','error','-y','-i',join(folder,shape+'.png'),'-c:v','libwebp','-quality','92',join(out,shape+'.webp')],{stdio:'inherit'})
 } finally { rmSync(folder,{recursive:true,force:true}) }

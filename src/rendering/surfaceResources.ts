@@ -26,6 +26,12 @@ export class SurfaceResources {
   ) {
     scene.onDisposeObservable.addOnce(() => this.cancel())
   }
+  get pending() {
+    return !!this.worker
+  }
+  useFallback() {
+    if (this.worker) this.cancel()
+  }
   private cancel() {
     this.worker?.terminate()
     this.worker = undefined

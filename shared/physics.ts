@@ -6,8 +6,10 @@ import { nitroRules, stepNitro } from './vehicle/nitro'
 import { Tire, ackermann } from './vehicle/tire'
 import { Transmission } from './vehicle/transmission'
 import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
+import { bodyDatum, LandingContacts } from './vehicle/landing'
+import { pavementLift } from './vehicle/roadSkin'
 import { curbs } from './curbs'
-import { angle, clamp, ground, offset, surface, type Pose } from './roads'
+import { angle, clamp, ground, offset, type Pose } from './roads'
 import { dimensions, tune, wheelRadius, wheelSites, type Build, type Model } from './catalog'
 export const step = 1 / 100
 export interface Input {
@@ -24,6 +26,11 @@ export const rotation = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w:
 export function worldForCity() {
   const world = new R.World({ x: 0, y: -9.81, z: 0 })
   world.timestep = step
+  // These faces mark the edge of the playable street, not a physical launch ramp.
+  // Continue the same lateral boundary across a crest or compressed suspension;
+  // real intersections/driveways are still cut out of curbs before tessellation.
+  const below = 6,
+    above = 12
   // One fixed trimesh keeps the number of broad-phase pairs independent of street length.
   const vertices: number[] = [],
     indices: number[] = []
@@ -32,11 +39,17 @@ export function worldForCity() {
       const start = vertices.length / 3
       const y = ground(a.x, a.z),
         h = ground(b.x, b.z)
-      vertices.push(a.x, y - 0.85, a.z, b.x, h - 0.85, b.z, b.x, h + 2.3, b.z, a.x, y + 2.3, a.z)
+      vertices.push(a.x, y - below, a.z, b.x, h - below, b.z, b.x, h + above, b.z, a.x, y + above, a.z)
       indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
     }
   world.createCollider(
-    R.ColliderDesc.trimesh(new Float32Array(vertices), new Uint32Array(indices))
+    // Weld adjacent faces and use their surface normals, from either side. A
+    // raw diagonal inside a coplanar quad can otherwise act like a ramp in CCD.
+    R.ColliderDesc.trimesh(
+      new Float32Array(vertices),
+      new Uint32Array(indices),
+      R.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED,
+    )
       .setFriction(0.02)
       .setRestitution(0.12),
   )
@@ -98,6 +111,7 @@ export class Car implements Pose {
   wheels = [0, 0, 0, 0]
   loads = [0, 0, 0, 0]
   water = [0, 0, 0, 0]
+  private readonly landing = new LandingContacts()
   private pv = 0
   private rv = 0
   private axleSpeeds = [0, 0, 0, 0]
@@ -139,8 +153,8 @@ export class Car implements Pose {
     this.x = p.x
     this.z = p.z
     this.yaw = p.yaw
-    this.y = ground(p.x, p.z)
-    this.body.setTranslation({ x: p.x, y: this.y + 0.59, z: p.z }, true)
+    this.y = ground(p.x, p.z) + pavementLift(p.x, p.z)
+    this.body.setTranslation({ x: p.x, y: this.y + bodyDatum, z: p.z }, true)
     this.body.setRotation(rotation(p.yaw), true)
     this.body.setLinvel(zero, true)
     this.body.setAngvel(zero, true)
@@ -230,7 +244,7 @@ export class Car implements Pose {
         arm = z - offsetZ
       const front = i < 2
       const p = offset(this, x, z)
-      const h = surface(p.x, p.z) - this.y
+      const h = this.landing.tireSurface(i, this.x, this.z, this.yaw, car.shape, p.x, p.z) - this.y
       const flat = (this.flats & (1 << i)) !== 0
       const stroke = h - this.roll * x + this.pitch * z - (flat ? 0.073 : 0)
       const share = (front ? cfg.front : 1 - cfg.front) * 0.5
@@ -240,8 +254,6 @@ export class Car implements Pose {
       const vertical = v.y + this.rv * x - this.pv * z
       const closing = gradientX * v.x + gradientZ * v.z - vertical
       const load = (this.loads[i] = suspensionLoad(kg, spring, share, stroke, closing))
-      const droop = Math.min(0.155, (kg * 9.81 * share) / spring + 0.028)
-      this.wheels[i] = clamp(stroke, -droop, 0.145) + this.roll * x - this.pitch * z
       heave += load
       pitchT -= load * arm
       rollT += load * x
@@ -318,14 +330,41 @@ export class Car implements Pose {
     b.setAngularDamping(contact * (input.hand ? 0.7 : 1.35 + assist * 2))
     this.slip += (clamp(slip) - this.slip) * 0.12
   }
-  after() {
+  // Re-sample road support after any accepted replica pose correction too.
+  // This only resolves real contact and updates wheels; it never records another impact.
+  acceptSupport(v = this.body.linvel()) {
     const p = this.body.translation(),
-      q = this.body.rotation(),
-      v = this.body.linvel()
+      q = this.body.rotation()
     this.x = p.x
-    this.y = p.y - 0.59
     this.z = p.z
     this.yaw = angle(2 * Math.atan2(q.y, q.w))
+    const contact = this.landing
+    contact.solve(
+      p,
+      this.yaw,
+      v,
+      this.body.angvel().y,
+      this.pitch,
+      this.roll,
+      this.pv,
+      this.rv,
+      this.spec,
+      this.build.height,
+      this.flats,
+      this.wheels,
+    )
+    this.y = contact.y
+    // LandingContacts already resolves the nonpenetrating normal impulse.
+    // Preserve these rates even at a saturated render angle: the dampers
+    // need them on steep grades to maintain the axle loads.
+    this.pv = contact.pv
+    this.rv = contact.rv
+    if (this.y > p.y - bodyDatum) this.body.setTranslation({ x: p.x, y: this.y + bodyDatum, z: p.z }, true)
+    if (contact.vy !== v.y) this.body.setLinvel({ x: v.x, y: contact.vy, z: v.z }, true)
+  }
+  after() {
+    const v = this.body.linvel()
+    this.acceptSupport(v)
     const cos = Math.cos(this.yaw),
       sin = Math.sin(this.yaw)
     const dx = v.x - this.prevX,

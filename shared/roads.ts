@@ -35,6 +35,8 @@ export const ground = (x: number, z: number) => {
   const foundry = rise((-z - 582) / 489)
   return mix(mix(mix(city + rim, 1.65, quay), 3.4, foundry), 24.8, apron)
 }
+// Small real offsets also used by asphalt meshes and road paint at junctions.
+export const roadLayer = (ri: number) => ri * 0.0025
 export const surface = (x: number, z: number) =>
   ground(x, z) + 0.009 * Math.sin(z * 1.7 + x) * Math.sin(x * 0.15) + 0.006 * Math.cos(z * 0.5 + x * 0.8)
 type XY = [number, number]

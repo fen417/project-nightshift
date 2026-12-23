@@ -1,12 +1,13 @@
-import { Peer, type DataConnection } from 'peerjs'
-import { venues, type Lobby } from '../../shared/network'
+import * as peerjs from 'peerjs'
+import type { Peer, DataConnection } from 'peerjs'
+import { maxRaceEntrants, venues, type Lobby } from '../../shared/network'
 import { models } from '../../shared/catalog'
 
 // A signalling server can resolve a known Peer ID even when the server
 // does not expose a list of clients. One open lobby holds this ID. The
 // game channel retains its own invite code if the directory changes hands.
 const indexId =
-  'fen417-nightshift-public-lobbies-v2' + (import.meta.env?.DEV && location.search === '?qa' ? '-qa' : '')
+  'fen417-nightshift-public-lobbies-v5' + (import.meta.env?.DEV && location.search === '?qa' ? '-qa' : '')
 const label = 'liora-list-2'
 export const options = { secure: true, debug: 0, referrerPolicy: 'no-referrer' as const }
 export const roomPattern = /^[A-HJ-NP-Z2-9]{8}$/
@@ -32,7 +33,7 @@ export function validListing(raw: unknown): raw is Listing {
     !!models[r.model] &&
     Number.isInteger(r.players) &&
     r.players >= 1 &&
-    r.players <= 4 &&
+    r.players <= maxRaceEntrants &&
     Number.isInteger(r.ready) &&
     r.ready >= 0 &&
     r.ready <= r.players
@@ -96,7 +97,12 @@ function catalogue(peer: Peer, own: () => Listing) {
         return
       }
       const { code, event, players, ready, model } = data
-      const changed = !entry.row || entry.row.players !== players || entry.row.ready !== ready
+      const changed =
+        !entry.row ||
+        entry.row.players !== players ||
+        entry.row.ready !== ready ||
+        entry.row.model !== model ||
+        entry.row.event !== event
       entry.at = now
       entry.row = { code, event, players, ready, model }
       send(c, 1)
@@ -172,7 +178,7 @@ export function advertise(peer: Peer, room: Listing, visible: (online: boolean) 
   }
   function elect() {
     if (done) return
-    const p = (owner = new Peer(indexId, options))
+    const p = (owner = new peerjs.Peer(indexId, options))
     p.on('open', () => {
       if (owner !== p) return
       clearTimeout(timer)
@@ -242,7 +248,7 @@ export function browse(ticket: () => string, notify: (rows: Listing[], state: Di
   function find() {
     if (done) return
     reset()
-    const p = (client = new Peer('browse-' + ticket(), options))
+    const p = (client = new peerjs.Peer('browse-' + ticket(), options))
     timer = window.setTimeout(() => retry('retry'), 11000)
     p.on('connection', (c) => c.close())
     p.on('error', (err) => {

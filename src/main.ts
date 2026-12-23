@@ -1,7 +1,10 @@
 import './style.css'
 import './ui/garage.css'
 import { menuSoundtrack } from './audio/menuMusic'
-import { network, lobby, podium, local, invite, showRooms } from './ui/network'
+import { network, podium, local, invite, showRooms } from './ui/network'
+import { lobbyShell, updateLobby } from './ui/lobbyGrid'
+import { gridLoading } from './ui/gridLoading'
+import { nextPaint, paintOverlay } from './multiplayer/gridWarmup'
 import type { Link } from './client'
 import type { Game } from './game'
 import type { Session } from '../shared/session'
@@ -252,6 +255,11 @@ ui.addEventListener('focusin', (e) => {
   }
 })
 ui.onchange = (e) => {
+  const field = e.target
+  if (page === 'lobby' && link && field instanceof HTMLSelectElement && !field.disabled) {
+    if (field.id === 'lobby-event') link.setEvent(Number(field.value))
+    if (field.id === 'lobby-bots') link.setBots(Number(field.value))
+  }
   if ((e.target as HTMLElement).dataset.color) showGarage()
 }
 const status = () =>
@@ -441,35 +449,70 @@ async function connect(create: boolean, chosen?: string) {
   page = 'joining'
   screen('<div class="panel"><h2>Соединение…</h2></div>')
   try {
-    const [{ Link }, { Game }] = await Promise.all([import('./client'), import('./game')])
+    const { Link } = await import('./client')
     if (page !== 'joining' || attempt !== ticket) return
-    if (!game) {
-      game = new Game(ui, canvas, finish, pause, toast, action)
-    }
-    if (page !== 'joining' || attempt !== ticket) return
-    if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
-    game.muted = muted
     let grid: import('../shared/network').Lobby
     const l: Link = (link = new Link({
       grid: (id, r, self) => {
+        if (attempt !== ticket) return
+        if (page !== 'lobby') screen(lobbyShell(id, direct, visibility), true)
         page = 'lobby'
         grid = r
-        screen(lobby(id, r, self, direct, visibility))
+        updateLobby(ui, grid, self, import.meta.env.BASE_URL)
       },
       start: (s) => {
+        if (attempt !== ticket) {
+          s.dispose()
+          return
+        }
+        page = 'gridstart'
         backgroundMusic.scene(undefined)
-        back.hidden = true
-        page = 'drive'
-        game!.online(s, l)
+        const humans = grid.racers.filter((d) => !d.bot).length,
+          panel = gridLoading(ui, grid.event, humans)
+        const live = () => attempt === ticket && page === 'gridstart' && link === l && !l.closed
+        void (async () => {
+          let owned = false
+          const counts = () => panel.update(l.latest?.loaded ?? 0, l.latest?.required ?? humans)
+          const clock = window.setInterval(counts, 200)
+          try {
+            await paintOverlay()
+            if (!live()) return
+            if (!game) {
+              const { Game } = await import('./game')
+              if (!live()) return
+              game = new Game(ui, canvas, finish, pause, toast, action)
+            }
+            if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
+            game.muted = muted
+            back.hidden = true
+            owned = true
+            if (!(await game.prepareOnline(s, l, live, panel.stage)) || !live()) return
+            panel.stage('peers')
+            l.loaded()
+            while (live() && l.loading) await nextPaint()
+            if (live() && game.driveOnline(s, l)) page = 'drive'
+          } catch (error) {
+            if (live()) {
+              console.warn(error)
+              home()
+              toast(error instanceof Error ? error.message : 'Не удалось подготовить сетевой заезд')
+            }
+          } finally {
+            clearInterval(clock)
+            if (!owned) s.dispose()
+          }
+        })()
       },
       finish: (rows, self) => {
-        game!.stop()
+        if (attempt !== ticket) return
+        game?.stop()
         back.hidden = false
         canvas.hidden = true
         page = 'podium'
         screen(podium(rows, self, grid))
       },
       disconnected: (why) => {
+        if (attempt !== ticket) return
         home()
         toast(why || 'Соединение потеряно')
       },
@@ -491,6 +534,23 @@ async function connect(create: boolean, chosen?: string) {
   }
 }
 function action(act: string) {
+  if (page === 'gridstart' && act !== 'home') return
+  if (page === 'lobby' && link) {
+    if (act === 'lobbycars') {
+      ui.querySelector<HTMLElement>('.pit-model[aria-pressed="true"]')?.focus()
+      return
+    }
+    if (/^lobbymodel\.\d+$/.test(act)) {
+      link.changeModel(Number(act.split('.')[1]))
+      return
+    }
+    if (act === 'fillbots') {
+      const pick = ui.querySelector<HTMLSelectElement>('#lobby-bots')
+      if (pick && !pick.disabled)
+        link.setBots(Math.max(...[...pick.options].filter((o) => !o.disabled).map((o) => Number(o.value))))
+      return
+    }
+  }
   if (page === 'arrival') {
     if (act === 'standings') showStandings()
     return
@@ -676,7 +736,7 @@ function action(act: string) {
       void connect(act === 'create')
       break
     case 'ready':
-      link?.ready()
+      if (page === 'lobby') link?.ready()
       break
     case 'home':
       home()

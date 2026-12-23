@@ -79,6 +79,7 @@ export class CarView {
     return this.exterior?.body.isEnabled() ? this.exterior.body : this.body
   }
   private detailRequest = 0
+  detailState: 'waiting' | 'ready' | 'proxy' = 'proxy'
   private requested = false
   private fade = new Vector4()
   private body
@@ -208,6 +209,7 @@ export class CarView {
   requestDetail(b: Build, onDetail: (body: Mesh, glass: Mesh) => void) {
     if (this.requested) return
     this.requested = true
+    this.detailState = 'waiting'
     const ticket = ++this.detailRequest
     const style = structuredClone(b)
     loadAsset(b.id)
@@ -219,11 +221,17 @@ export class CarView {
         high.glass.setEnabled(false)
         if (this.pane) high.glass.material = this.pane
         onDetail(high.body, high.glass)
+        this.detailState = 'ready'
       })
-      .catch((e) => console.warn('Using built-in vehicle LOD', e))
+      .catch((e) => {
+        if (ticket !== this.detailRequest) return
+        this.detailState = 'proxy'
+        console.warn('Using built-in vehicle LOD', e)
+      })
   }
   releaseDetail() {
     this.requested = false
+    this.detailState = 'proxy'
     this.detailRequest++
     if (!this.exterior) return
     this.exterior.body.dispose()

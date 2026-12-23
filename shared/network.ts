@@ -2,18 +2,24 @@ import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
 import type { Pose } from './roads'
 // Course geometry/record IDs are unchanged for existing profiles.
-// The reservoir and boost impulse are authoritative in 0.21; reject older rooms instead
-// of predicting with different dynamics. Keep the wire key for old clients.
+// 0.23 changes shared contact/landing dynamics. Reject mixed simulations while
+// preserving course IDs and save compatibility.
 export const courseVersion = 2
-export const networkVersion = 4
+export const networkVersion = 5
+export const maxRaceEntrants = 6
+export const loadTimeoutSeconds = 75
+export const botId = (slot: number) => 'ai-seat-' + slot
+export const isBotId = (id: string) => id.startsWith('ai-seat-')
 export const venues = [0, 4, 9, 12, 17, 20, 21, 23, 26, 31]
 export interface Driver {
   id: string
   model: number
   plate?: string
   ready: boolean
+  bot?: boolean
 }
 export interface Lobby {
+  owner: string
   courseVersion: number
   event: number
   racers: Driver[]
@@ -29,6 +35,11 @@ export interface State extends Pose {
   nitroCharge: number
   nitroLevel: number
   nitroDelay: number
+  // Optional replica hints; absence does not break snapshot decoding.
+  vy?: number
+  yawRate?: number
+  tow?: number
+  impact?: number
   speed: number
   vx: number
   vz: number
@@ -48,6 +59,9 @@ export interface Snapshot {
   clock: number
   countdown: number
   states: State[]
+  loading?: boolean
+  loaded?: number
+  required?: number
 }
 export interface Result {
   id: string
@@ -56,4 +70,4 @@ export interface Result {
   prize: number
   failed: boolean
 }
-export const colors = ['#dceaff', '#ff6433', '#377dff', '#b677ff']
+export const colors = ['#dceaff', '#ff6433', '#377dff', '#b677ff', '#55cc90', '#ffc65a']

@@ -113,10 +113,9 @@ test('network authority times the remote driver intention; new cosmetic state is
     note = n
   })
   try {
-    for (const id of ['self', 'other']) {
-      h.join(id, 0)
-      h.toggle(id)
-    }
+    for (const id of ['self', 'other']) h.join(id, 0)
+    for (const id of ['self', 'other']) h.toggle(id)
+    for (const id of ['self', 'other']) h.loaded(id)
     const s = h.game!
     s.countdown = 0
     for (let n = 0; n < 30; n++) {

@@ -131,7 +131,8 @@ export class Session {
       r.position = staggerGrid && rivals ? [2, 1, 3, 4][i] : this.runs.length - i
     })
   }
-  static grid(id: number, drivers: Driver[]) {
+  private networkBots = new Map<number, Rival>()
+  static grid(id: number, drivers: Driver[], authority = false) {
     const event = events[id]
     const s = new Session(stock(drivers[0].model), 'Balanced', 2)
     s.event = event
@@ -149,10 +150,15 @@ export class Session {
         s.player.build.plate = b.plate
       } else {
         const car = new Car(s.world, b, p)
-        car.turnSignal = new HumanTurnSignal()
+        if (!d.bot) car.turnSignal = new HumanTurnSignal()
         s.cars.push(car)
       }
       const r = new Run(event)
+      if (authority && d.bot) {
+        // Rival has three calibrated racing-line personalities. Run it on the
+        // host's 100 Hz clock, never in a replica or with an out-of-range style.
+        s.networkBots.set(i, new Rival(s.cars[i], r, s.networkBots.size % 3, 1))
+      }
       r.position = i + 1
       s.runs.push(r)
     })
@@ -196,7 +202,9 @@ export class Session {
       if (!car.body.isEnabled()) continue
       const run = this.runs[i]
       const control = network
-        ? network[i]
+        ? run.done
+          ? idle
+          : (this.networkBots.get(i)?.drive(this.cars, this.weather.wet) ?? network[i])
         : i === 0
           ? input
           : run.done

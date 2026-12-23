@@ -117,10 +117,9 @@ test('host consumes authoritative boost, rejects malformed control and resource 
     notice = n
   })
   try {
-    for (const id of ['p', 'q']) {
-      h.join(id, 0)
-      h.toggle(id)
-    }
+    for (const id of ['p', 'q']) h.join(id, 0)
+    for (const id of ['p', 'q']) h.toggle(id)
+    for (const id of ['p', 'q']) h.loaded(id)
     const s = h.game!,
       c = s.player
     s.countdown = 0

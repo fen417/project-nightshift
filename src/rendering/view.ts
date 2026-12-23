@@ -1,3 +1,4 @@
+import { nextPaint, warmGrid, type WarmStage } from '../multiplayer/gridWarmup'
 import { ResponseView, responseFinish } from './pursuitView'
 import type { Pursuit } from '../../shared/police/pursuit'
 import { policeUnit } from '../../shared/police/unit'
@@ -592,6 +593,64 @@ export class View {
         break
       await new Promise(requestAnimationFrame)
     } while (performance.now() < until)
+  }
+  async prepareGrid(
+    cars: Car[],
+    weather: Weather,
+    run: Run,
+    current: () => boolean,
+    stage: (phase: WarmStage, done?: number, total?: number) => void,
+  ) {
+    // Wait for the actual attachment callback, not just HTTP fetch completion:
+    // decoding, per-car paint/optics and GPU mesh creation happen after fetch.
+    const racers = this.vehicles.slice(0, cars.length)
+    let rendered = false,
+      sceneReady = false,
+      bakeUntil = 0
+    return warmGrid({
+      current: () => current() && !this.scene.isDisposed,
+      now: () => performance.now(),
+      next: nextPaint,
+      stage,
+      models: () => ({
+        total: racers.length,
+        pending: racers.filter((v) => v.detailState === 'waiting').length,
+      }),
+      fallback: () => {
+        for (const v of racers) if (v.detailState === 'waiting') v.releaseDetail()
+      },
+      draw: () => {
+        bakeUntil ||= performance.now() + 4500
+        if (this.surfaceMaps.pending && performance.now() < bakeUntil) return false
+        this.surfaceMaps.useFallback()
+        this.render(0, cars, weather, run, false)
+        if (!rendered) {
+          // Babylon starts compiling even the optional instancing/material variants in parallel.
+          rendered = true
+          sceneReady = this.scene.isReady(false)
+        }
+        const active = this.scene.getActiveMeshes()
+        const essentials = !!active.length && this.engine._drawCalls.current > 0 && this.lens.ready
+        if (!essentials) return false
+        // isReady(true) on every candidate can also ask for an unused variant
+        // (e.g. the player's dash in a rear/reflection pass). Check the main
+        // frame's actual submesh effects, plus the road and city programs.
+        if (!sceneReady) {
+          let roadDrawn=false, cityDrawn=false
+          for (let i=0;i<active.length;i++) {
+            const mesh=active.data[i]
+            if(!mesh.isEnabled() || !mesh.isVisible || !mesh.getTotalVertices() || !mesh.subMeshes?.length) continue
+            const attached=mesh.subMeshes.filter(sub=>sub.effect)
+            if(attached.some(sub=>!sub.effect!.isReady())) return false
+            if(!attached.length) continue
+            roadDrawn ||= mesh.material===this.road
+            cityDrawn ||= mesh.material===this.city
+          }
+          if(!roadDrawn || !cityDrawn) return false
+        }
+        return racers.every((v) => v.shadowBody().isReady(true))
+      },
+    })
   }
   project(p: Pose, height: number) {
     const v = new Vector3(p.x, ground(p.x, p.z) + height, p.z)

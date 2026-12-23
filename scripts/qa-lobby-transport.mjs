@@ -1,0 +1,118 @@
+// Actual localhost WebSockets, dedicated room, SDK and two unmodified Links.
+// No public directory, privileged inputs, teleports or server state writes.
+import assert from 'node:assert/strict'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { createServer } from 'node:net'
+import { Link } from '../src/client.ts'
+import { autopilot } from '../shared/race.ts'
+const probe = createServer()
+await new Promise((ok) => probe.listen(0, '127.0.0.1', ok))
+const port = probe.address().port
+await new Promise((ok) => probe.close(ok))
+process.env.HOST = '127.0.0.1'
+process.env.PORT = String(port)
+delete process.env.DATABASE_URL
+const { server } = await import('../server/index.ts')
+const url = 'ws://127.0.0.1:' + port
+const seats = [],
+  errors = []
+const until = async (f, timeout = 5500) => {
+  const begin = Date.now()
+  while (!f()) {
+    if (errors.length) throw Error(errors.join(';'))
+    if (Date.now() - begin > timeout) throw Error('Timed out: ' + String(f))
+    await sleep(20)
+  }
+}
+function seat() {
+  const state = { grid: null, rows: null, starts: 0, link: null, room: '', timer: null }
+  seats.push(state)
+  state.link = new Link({
+    grid(code, g) {
+      state.grid = g
+      state.room = code
+    },
+    start() {
+      state.starts++
+    },
+    finish(rows) {
+      state.rows = rows
+      clearInterval(state.timer)
+    },
+    disconnected(why) {
+      errors.push(why ?? 'disconnected')
+    },
+  })
+  return state
+}
+try {
+  const [a, b] = [seat(), seat()]
+  await a.link.connect({ server: url, event: 0, model: 0, code: '' })
+  await until(() => a.room)
+  await b.link.connect({ server: url, event: 0, model: 1, code: a.room })
+  await until(() => b.grid?.racers.length === 2 && a.grid?.racers.length === 2)
+  assert.equal(a.grid.owner, a.link.self)
+  assert.equal(b.grid.owner, a.link.self)
+  b.link.setBots(4)
+  b.link.setEvent(12)
+  b.link.changeModel(8)
+  await until(() => a.grid.racers[1].model === 8)
+  assert.equal(a.grid.event, 0)
+  assert.equal(a.grid.racers.length, 2)
+  b.link.ready()
+  await until(() => a.grid.racers[1].ready)
+  a.link.setEvent(4)
+  await until(() => b.grid.event === 4)
+  assert.ok(!a.grid.racers[1].ready && !b.grid.racers[1].ready)
+  a.link.setEvent(0)
+  b.link.changeModel(0)
+  a.link.setBots(4)
+  await until(() => b.grid.racers.length === 6 && b.grid.event === 0 && a.grid.racers[1].model === 0)
+  a.link.ready()
+  b.link.ready()
+  await until(() => a.starts === 1 && b.starts === 1)
+  a.link.loaded()
+  await until(() => b.link.latest?.loaded === 1 && b.link.latest?.required === 2)
+  await sleep(1100)
+  assert.ok(a.link.loading && b.link.loading)
+  assert.equal(a.link.latest.clock, 0)
+  assert.equal(b.link.latest.countdown, 4)
+  b.link.loaded()
+  await until(() => !a.link.loading && !b.link.loading)
+  const observed = [a.link.s.countdown, b.link.s.countdown]
+  assert.ok(observed.every((n) => n >= 3.7 && n <= 4))
+  for (const [i, seat] of seats.entries()) {
+    let last = performance.now(),
+      acc = 0
+    seat.timer = setInterval(() => {
+      const now = performance.now()
+      acc += Math.min(0.12, (now - last) * 0.001)
+      last = now
+      while (acc >= 0.01) {
+        const s = seat.link.s
+        seat.link.predict(autopilot(s.player, s.run, i, 1))
+        acc -= 0.01
+      }
+    }, 9)
+  }
+  await until(() => a.rows && b.rows, 140000)
+  assert.deepEqual(a.rows, b.rows)
+  assert.equal(a.rows.length, 6)
+  assert.deepEqual(
+    a.rows.map((r) => r.pos),
+    [1, 2, 3, 4, 5, 6],
+  )
+  assert.ok(a.rows.every((r) => Number.isFinite(r.prize)))
+  assert.ok(a.rows.filter((r) => r.id.startsWith('ai-') && !r.failed).length >= 3)
+  console.log(
+    'actual Colyseus/SDK/Link six-seat race:',
+    JSON.stringify({ countdown: observed, loadWaitMs: 1100, finish: a.rows }),
+  )
+} finally {
+  for (const s of seats) {
+    clearInterval(s.timer)
+    s.link.leave()
+    s.link.s?.dispose()
+  }
+  await server.gracefullyShutdown(false)
+}

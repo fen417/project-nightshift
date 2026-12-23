@@ -1,3 +1,4 @@
+import type { WarmStage } from './multiplayer/gridWarmup'
 import { PhotoMode } from './photo'
 import { Tape } from './replay/tape'
 import { Replay } from './replay/replay'
@@ -212,14 +213,26 @@ export class Game {
       this.toast('Звук недоступен')
     }
   }
-  online(s: Session, link: Link) {
+  async prepareOnline(
+    s: Session,
+    link: Link,
+    current: () => boolean,
+    stage: (phase: WarmStage, done?: number, total?: number) => void,
+  ) {
     this.stop()
     this.session = s
     this.link = link
     this.canvas.hidden = false
     this.view.quality()
     this.view.resize()
+    this.view.inspect(false)
     this.view.use(s.cars)
+    return this.view.prepareGrid(s.cars, s.weather, s.run!, () => current() && this.session === s, stage)
+  }
+  driveOnline(s: Session, link: Link) {
+    if (this.session !== s || this.link !== link || link.closed || link.loading) return false
+    this.controls.clear()
+    this.acc = 0
     this.hud = new HUD(this.ui, s, undefined, undefined, true)
     this.state = 'driving'
     this.previous = performance.now()
@@ -227,6 +240,7 @@ export class Game {
       this.sound()
       this.audio?.start()
     }
+    return true
   }
   stop() {
     this.photo?.close()
@@ -344,10 +358,10 @@ export class Game {
       this.acc += dt * (s.pursuit?.cut ? 0.435 : 1)
       let tickInput = input
       while (this.acc >= step) {
+        // Network playback now advances on these same fixed ticks too.
+        if (this.acc < 2 * step) this.view.capture(s.cars)
         if (this.link) this.link.predict(tickInput)
         else {
-          // Retain the pose immediately before the final local tick of this frame.
-          if (this.acc < 2 * step) this.view.capture(s.cars)
           s.tick(tickInput)
           this.tape?.record(s, tickInput)
         }
@@ -413,7 +427,7 @@ export class Game {
       s.hotRun?.gps.guide ?? this.roam?.gps.guide,
       undefined,
       this.roam,
-      this.link || garage ? undefined : this.acc / step,
+      garage ? undefined : this.acc / step,
     )
     if (!garage && (this.roam || s.hotRun)) this.hud?.locate(s, this.view)
   }

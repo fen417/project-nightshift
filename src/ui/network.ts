@@ -1,12 +1,11 @@
 import './network.css'
 import type { Discovery, Listing } from '../multiplayer/directory'
-import { venues, colors, type Lobby, type Result } from '../../shared/network'
+import { venues, maxRaceEntrants, type Lobby, type Result } from '../../shared/network'
 import { events, kinds } from '../../shared/race'
 import { models } from '../../shared/catalog'
 import { clock, icon } from './icons'
 import { read, write } from '../settings'
 
-const safe = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
 export const local = ['localhost', '127.0.0.1'].includes(location.hostname)
 export const invite = () => location.hash.match(/^#join=([A-Z2-9]{8})$/)?.[1] ?? ''
 const points = read('network', { sp: 0, wins: 0, played: 0 })
@@ -25,15 +24,6 @@ export function network(id: number, direct: boolean) {
  <button class="primary wide-btn" data-act="create">Создать ${icon('go')}</button><p>Из лобби можно скопировать приглашение.</p></section>
  <section><h3>03　/　Войти по коду</h3><label>Код комнаты<input id="code" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="32" value="${direct ? invite() : ''}" placeholder="Код от друга"></label>
  <button class="ghost wide-btn" data-act="join">Войти</button><p>Маршрут определяет создатель. Для гонки берём заводскую комплектацию. Установленный номер будет виден участникам.</p></section></div>`
-}
-export function lobby(id: string, grid: Lobby, self: string, direct: boolean, visibility?: string) {
-  const player = grid.racers.find((d) => d.id === self)
-  return `<div class="panel"><h3>${direct ? 'WebRTC' : 'Colyseus'}　/　Код комнаты</h3>${visibility ? '<div class="publication" role="status">' + visibility + '</div>' : ''}
- <div class="invite"><code>${safe(id)}</code><button class="ghost" data-act="copy">${direct ? 'Скопировать ссылку' : 'Скопировать код'}</button></div>
- <h2>${events[grid.event].title}</h2>
- ${grid.racers.map((d, i) => `<div class="line"><b style="color:${colors[i]}">0${i + 1}　${models[d.model].name} ${d.id === self ? '· Вы' : ''}</b> <em>${d.ready ? icon('check') : 'Ожидание'}</em></div>`).join('')}
- <p>В комнате от двух до четырёх гонщиков. Старт после готовности всех участников. В заезде Esc открывает меню; для остальных гонка продолжается.${direct ? '' : ' При обрыве связи в гонке сервер держит место 8 секунд. Гонка продолжается.'}</p>
- <button data-act="ready" class="primary wide-btn">${player?.ready ? 'Отменить готовность' : 'Готов'}</button></div>`
 }
 export function podium(rows: Result[], self: string, grid: Lobby) {
   const result = rows.find((d) => d.id === self)!
@@ -59,7 +49,7 @@ export function showRooms(rows: Listing[], state: Discovery) {
   const hint = document.querySelector('#room-hint')
   const refresh = document.querySelector<HTMLButtonElement>('[data-act="discover"]')
   if (!list || !hint || !refresh) return
-  const count = rows.filter((r) => r.players < 4).length
+  const count = rows.filter((r) => r.players < maxRaceEntrants).length
   const text = {
     search: 'Поиск открытых комнат…',
     online: 'Можно войти в ' + count + ' из ' + rows.length + ' · список обновляется',
@@ -72,7 +62,7 @@ export function showRooms(rows: Listing[], state: Discovery) {
     .slice()
     .sort(
       (a, b) =>
-        Number(a.players === 4) - Number(b.players === 4) ||
+        Number(a.players === maxRaceEntrants) - Number(b.players === maxRaceEntrants) ||
         b.players - a.players ||
         a.code.localeCompare(b.code),
     )
@@ -82,7 +72,7 @@ export function showRooms(rows: Listing[], state: Discovery) {
   list.innerHTML = newList
     .map(
       (r) =>
-        `<article class="public-room"><div><strong>${events[r.event].title}</strong><small>${Math.round(events[r.event].length)} м　·　${models[r.model].name}　·　${r.code}</small></div><span>${r.players} / 4<small>Готовы ${r.ready}</small></span><button data-act="room.${r.code}" class="${r.players < 4 ? 'primary' : 'ghost'}" ${r.players < 4 ? '' : 'disabled'}>${r.players < 4 ? 'Войти' : 'Заполнена'}</button></article>`,
+        `<article class="public-room"><div><strong>${events[r.event].title}</strong><small>${Math.round(events[r.event].length)} м　·　${models[r.model].name}　·　${r.code}</small></div><span>${r.players} / ${maxRaceEntrants}<small>Готовы ${r.ready}</small></span><button data-act="room.${r.code}" class="${r.players < maxRaceEntrants ? 'primary' : 'ghost'}" ${r.players < maxRaceEntrants ? '' : 'disabled'}>${r.players < maxRaceEntrants ? 'Войти' : 'Заполнена'}</button></article>`,
     )
     .join('')
 }

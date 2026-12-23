@@ -36,8 +36,8 @@ test('accepts only finite, bounded controls and valid seat assignments', () => {
   host.toggle('a')
   assert.ok(!host.game)
   assert.ok(!host.join('a', 1))
-  for (const id of ['b', 'c', 'd']) assert.ok(host.join(id, 1))
-  assert.ok(!host.join('e', 1))
+  for (const id of ['b', 'c', 'd', 'e', 'f']) assert.ok(host.join(id, 1))
+  assert.ok(!host.join('g', 1))
   assert.equal(host.lobby.courseVersion, networkVersion)
   assert.notEqual(networkVersion, courseVersion)
   assert.ok(!validLobby({ ...host.lobby, courseVersion }, 'b'))
@@ -45,19 +45,18 @@ test('accepts only finite, bounded controls and valid seat assignments', () => {
   assert.ok(!validLobby(host.lobby, 'z'))
   host.leave('b')
   assert.ok(!host.lobby.racers.some((d) => d.ready))
-  for (const id of ['a', 'c', 'd']) host.toggle(id)
+  for (const id of ['a', 'c', 'd', 'e', 'f']) host.toggle(id)
   assert.ok(host.game)
-  assert.ok(!host.join('e', 1))
+  assert.ok(!host.join('g', 1))
   host.dispose()
-  assert.ok(!host.join('e', 1))
+  assert.ok(!host.join('g', 1))
 })
 
 function start(emit: (n: Notice) => void) {
   const h = new RaceHost(0, emit)
-  for (const id of ['a', 'b']) {
-    h.join(id, 0)
-    h.toggle(id)
-  }
+  for (const id of ['a', 'b']) h.join(id, 0)
+  for (const id of ['a', 'b']) h.toggle(id)
+  for (const id of ['a', 'b']) h.loaded(id)
   for (let i = 0; i < 101; i++) h.advance(0.04)
   return h
 }

@@ -1,11 +1,14 @@
+import R from '#rapier'
+import { RaceTimeline, discontinuity, inwardGuard, stamp } from './multiplayer/timeline'
 import { type Command, type Result, type Lobby, type Snapshot, type State } from '../shared/network'
 import type { Notice } from '../shared/host'
 import type { Transport, Request } from './multiplayer/transport'
-import { networkVersion } from '../shared/network'
+import { loadTimeoutSeconds, networkVersion } from '../shared/network'
 import { validFrame, validLobby, validPodium } from './multiplayer/validation'
 import { Session } from '../shared/session'
-import { angle, clamp, ground, mix } from '../shared/roads'
+import { angle, clamp, mix } from '../shared/roads'
 import { type Input, idle, rotation, step } from '../shared/physics'
+import { bodyDatum } from '../shared/vehicle/landing'
 
 export interface Callbacks {
   grid: (roomId: string, l: Lobby, self: string) => void
@@ -25,18 +28,38 @@ export class Link {
   last = 0
   pending = false
   ping = 0
+  loading = false
+  private assetsReady = false
+  private ackAt = -Infinity
   reconnecting = false
   closed = false
   latest?: Snapshot
   previous?: Snapshot
   received = 0
   order: string[] = []
-  private watchdog = 0
+  private watchdog?: ReturnType<typeof setInterval>
   private mode: 'direct' | 'server' = 'server'
   get direct() {
     return this.mode === 'direct'
   }
-  constructor(private callbacks: Callbacks) {}
+  private readonly timeline = new RaceTimeline()
+  private replica?: Session
+  private applied = new Map<string, State>()
+  private rttReady = false
+  constructor(
+    private callbacks: Callbacks,
+    private now = () => performance.now(),
+  ) {}
+  private replicas(s: Session) {
+    if (s === this.replica) return
+    this.replica = s
+    // Only RaceHost solves vehicle-to-vehicle impulses. Keep the render bodies
+    // enabled (visibility, HUD) but outside Rapier contact/query groups here.
+    for (const c of s.cars.slice(1)) {
+      c.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true)
+      for (let n = 0; n < c.body.numColliders(); n++) c.body.collider(n).setCollisionGroups(0)
+    }
+  }
   async connect(request: Request) {
     this.mode = request.server ? 'server' : 'direct'
     const { open } = this.direct
@@ -49,6 +72,25 @@ export class Link {
       return
     }
     this.connection = transport
+    if (this.loading && this.assetsReady) this.ack()
+  }
+  changeModel(model: number) {
+    if (!this.s && !this.closed) this.connection?.changeModel(model)
+  }
+  setBots(count: number) {
+    if (!this.s && !this.closed) this.connection?.setBots(count)
+  }
+  setEvent(event: number) {
+    if (!this.s && !this.closed) this.connection?.setEvent(event)
+  }
+  private ack() {
+    this.ackAt = this.now()
+    this.connection?.loaded()
+  }
+  loaded() {
+    if (!this.s || !this.loading || this.closed || this.assetsReady) return
+    this.assetsReady = true
+    this.ack()
   }
   ready() {
     this.connection?.ready()
@@ -56,8 +98,12 @@ export class Link {
   recovering() {
     if (this.closed || !this.s) return
     this.reconnecting = true
+    this.ackAt = -Infinity
     this.pending = false
     this.previous = this.latest = undefined
+    this.timeline.clear()
+    this.applied.clear()
+    this.rttReady = false
   }
   disconnected(reason?: string) {
     if (this.closed) return
@@ -67,7 +113,10 @@ export class Link {
   receive(room: string, self: string, notice: Notice) {
     if (this.closed) return
     this.self = self
-    if ((notice.type === 'grid' || notice.type === 'start') && notice.body?.courseVersion !== networkVersion) {
+    if (
+      (notice.type === 'grid' || notice.type === 'start') &&
+      notice.body?.courseVersion !== networkVersion
+    ) {
       this.disconnected('В этой комнате другая версия игровой симуляции. Обновите игру и сервер.')
       return
     }
@@ -76,22 +125,45 @@ export class Link {
     } else if (notice.type === 'start') {
       const l = notice.body
       if (this.s || !validLobby(l, self) || l.racers.length < 2) return
+      this.loading = true
       this.order = l.racers.map((d) => d.id)
       const i = this.order.indexOf(self)
       const s = (this.s = Session.grid(l.event, l.racers))
       rotateSeat(s.cars, i)
       rotateSeat(s.runs, i)
       rotateSeat(this.order, i)
-      this.received = performance.now()
-      this.watchdog = window.setInterval(() => {
-        if (performance.now() - this.received > 12000) this.disconnected('Нет данных гонки больше 12 секунд')
+      this.received = this.now()
+      this.watchdog = setInterval(() => {
+        const timeout = this.loading ? (loadTimeoutSeconds + 5) * 1000 : 12000
+        if (this.now() - this.received > timeout)
+          this.disconnected(
+            this.loading ? 'Создатель не завершил подготовку трассы.' : 'Нет данных гонки больше 12 секунд',
+          )
       }, 1500)
       this.callbacks.start(s)
     } else if (notice.type === 'frame') {
       const f = notice.body
       if (!this.s || !validFrame(f, this.order, this.s.run!.gates.length) || f.clock < this.s.time) return
+      const now = this.now()
+      if (f.loading) {
+        if (!this.loading) return // late heartbeat after an already running race
+        this.latest = f
+        this.received = now
+        this.reconnecting = false
+        // All loading frames deliberately share the same frozen race stamp.
+        // A lost ack or a reconnected socket must not strand a prepared driver.
+        if (this.assetsReady && now - this.ackAt >= 1000) this.ack()
+        return
+      }
+      if (this.loading) {
+        this.loading = false
+        this.previous = this.latest = undefined
+        this.timeline.clear()
+      }
+      if (!this.timeline.push(f, now)) return
+      this.replicas(this.s)
       this.reconnecting = false
-      this.received = performance.now()
+      this.received = now
       this.previous = this.latest
       this.latest = f
       this.s.time = f.clock
@@ -108,6 +180,16 @@ export class Link {
         r.failed = a.failed
         if (!i) this.reconcile(a)
       }
+    } else if (
+      notice.type === 'cancel' &&
+      this.s &&
+      (notice.body === 'load-timeout' || notice.body === 'not-enough-drivers')
+    ) {
+      this.disconnected(
+        notice.body === 'load-timeout'
+          ? 'Не все водители успели загрузить трассу. Заезд отменён без результатов.'
+          : 'На старте осталось недостаточно участников. Заезд отменён без результатов.',
+      )
     } else if (notice.type === 'end' && this.s && validPodium(notice.body, this.order)) {
       this.leave()
       this.callbacks.finish(notice.body, self)
@@ -115,83 +197,195 @@ export class Link {
   }
   private reconcile(d: State) {
     const c = this.s!.player,
-      v = c.body.linvel()
-    if (d.sent) this.ping = Math.round(this.ping * 0.87 + clamp(this.received - d.sent, 0, 1000) * 0.13)
-    const lag = clamp(this.ping * 0.00045, 0, 0.12)
-    const x = d.x + lag * d.vx,
-      z = d.z + lag * d.vz
-    const snap = !this.previous || Math.hypot(c.x - x, c.z - z) > 3.5 || d.done
-    if (snap) {
-      c.reset(d)
+      former = this.previous?.states.find((v) => v.id === d.id)
+    if (d.sent && d.sent !== former?.sent) {
+      const rtt = clamp(this.received - d.sent, 0, 1000)
+      this.ping = Math.round(this.rttReady ? mix(this.ping, rtt, 0.13) : rtt)
+      this.rttReady = true
+    }
+    const cut =
+      !former || discontinuity(former, d) || Math.hypot(c.x - d.x, c.z - d.z) > 14 || (d.done && !former.done)
+    c.nitroCharge = d.nitroCharge
+    c.nitroDelay = d.nitroDelay
+    if (cut || d.done) {
+      if (cut) c.reset(d)
+      c.yaw = d.yaw
+      c.body.setRotation(rotation(c.yaw), true)
+      c.x = d.x
+      c.y = d.y
+      c.z = d.z
+      c.body.setTranslation({ x: d.x, y: d.y + 0.59, z: d.z }, true)
+      c.body.setLinvel({ x: d.vx, y: d.vy ?? 0, z: d.vz }, true)
+      c.body.setAngvel({ x: 0, y: d.yawRate ?? 0, z: 0 }, true)
       c.speed = d.speed
       c.lateral = lateralSpeed(d)
       c.gear = d.gear
       c.rpm = d.rpm
       c.freeRoll(0)
+    } else if (
+      !d.done &&
+      (Math.hypot(d.vx - former.vx, d.vz - former.vz) > 2.2 || (d.impact ?? 0) > (former.impact ?? 0) + 0.12)
+    ) {
+      // This impulse already happened in the host world. Adopt its result
+      // once, not velocity + an extra collision against a lagging replica.
+      c.body.setLinvel({ x: d.vx, y: d.vy ?? c.body.linvel().y, z: d.vz }, true)
+      if (d.yawRate !== undefined) c.body.setAngvel({ x: 0, y: d.yawRate, z: 0 }, true)
+      c.speed = d.vx * Math.sin(c.yaw) + d.vz * Math.cos(c.yaw)
+      c.lateral = d.vx * Math.cos(c.yaw) - d.vz * Math.sin(c.yaw)
     }
-    c.nitroCharge = d.nitroCharge
     c.nitroLevel = d.nitroLevel
-    c.nitroDelay = d.nitroDelay
-    const k = snap ? 1 : 0.31
-    c.x = mix(c.x, x, k)
-    c.z = mix(c.z, z, k)
-    c.y = mix(c.y, d.y, k)
-    c.yaw += angle(d.yaw - c.yaw) * k
-    c.body.setTranslation({ x: c.x, y: c.y + 0.59, z: c.z }, true)
-    c.body.setRotation(rotation(c.yaw), true)
-    c.body.setLinvel({ x: mix(v.x, d.vx, k), y: v.y, z: mix(v.z, d.vz, k) }, true)
+    if (d.impact !== undefined) c.impact = Math.max(c.impact, d.impact)
+  }
+  // Continuous fixed-step correction, not a visible displacement on each
+  // delivery. Do not chase an obsolete host pose during a network stall.
+  private correct(d: State, age: number) {
+    if (age > 0.2) return
+    const c = this.s!.player,
+      v = c.body.linvel(),
+      w = c.body.angvel()
+    const lead = clamp(age + this.ping * 0.00045, 0, 0.13)
+    const dx = d.x + d.vx * lead - c.x,
+      dz = d.z + d.vz * lead - c.z
+    const k = Math.min(0.075, 0.09 / Math.max(0.001, Math.hypot(dx, dz)))
+    const start = c.body.translation()
+    let x = c.x + dx * k,
+      z = c.z + dz * k
+    let yaw = c.yaw + angle(d.yaw + (d.yawRate ?? 0) * lead - c.yaw) * 0.085
+    let y = c.y + clamp((d.y + (d.vy ?? 0) * lead - c.y) * 0.085, -0.035, 0.035) + bodyDatum
+    const hull = c.body.collider(0),
+      local = hull.translationWrtParent()!
+    const centre = (bx: number, by: number, bz: number, a: number) => ({
+      x: bx + local.x * Math.cos(a) + local.z * Math.sin(a),
+      y: by + local.y,
+      z: bz - local.x * Math.sin(a) + local.z * Math.cos(a),
+    })
+    // Rapier already solved this step; correcting towards stale pre-impact motion
+    // must not push the accepted hull further through the city wall. Compare against
+    // its *existing* contact so a real separating host correction remains possible.
+    const to = centre(x, y, z, yaw),
+      rot = rotation(yaw)
+    const wall = c.world.intersectionWithShape(to, rot, hull.shape, R.QueryFilterFlags.ONLY_FIXED)
+    if (wall) {
+      const depth = wall.contactShape(hull.shape, to, rot, 0)?.distance ?? 0
+      const old =
+        wall.contactShape(hull.shape, centre(start.x, start.y, start.z, c.yaw), c.body.rotation(), 0)
+          ?.distance ?? 0
+      if (depth < old - 0.0002) {
+        x = start.x
+        y = start.y
+        z = start.z
+        yaw = c.yaw
+      }
+    }
+    c.body.setTranslation({ x, y, z }, true)
+    c.body.setRotation(rotation(yaw), true)
+    const vx = mix(v.x, d.vx, 0.065),
+      vz = mix(v.z, d.vz, 0.065)
+    c.body.setLinvel({ x: vx, y: d.vy === undefined ? v.y : mix(v.y, d.vy, 0.07), z: vz }, true)
+    if (d.yawRate !== undefined) c.body.setAngvel({ x: w.x, y: mix(w.y, d.yawRate, 0.12), z: w.z }, true)
+    c.acceptSupport()
+    c.speed = vx * Math.sin(c.yaw) + vz * Math.cos(c.yaw)
+    c.lateral = vx * Math.cos(c.yaw) - vz * Math.sin(c.yaw)
   }
   neutral() {
     this.pending = false
     if (this.closed || this.reconnecting || !this.s) return
-    const now = performance.now()
+    const now = this.now()
     this.connection?.drive({ ...idle, seq: ++this.seq, sent: now })
     this.last = now
   }
   predict(input: Input) {
-    if (this.reconnecting) return
+    if (this.reconnecting || this.loading) return
     const s = this.s!,
-      now = performance.now()
+      now = this.now()
     if (now - this.last > 30 || this.pending) {
       const data: Command = { ...input, sent: now, seq: ++this.seq, reset: this.pending }
       this.connection?.drive(data)
       this.pending = false
       this.last = now
     }
-    if (!this.latest || this.latest.countdown) return
-    const f = this.latest
-    const t = clamp((now - this.received) / 40)
+    if (!this.latest) return
+    this.timeline.advance(now)
+    if (this.latest.countdown) return // the playout clock runs; the grid stays still
+    const f = this.latest,
+      player = s.player
     for (let i = 1; i < s.cars.length; i++) {
       const c = s.cars[i],
-        b = f.states.find((p) => p.id === this.order[i])!
-      const a = this.previous?.states.find((p) => p.id === b.id) ?? b
-      c.x = mix(a.x, b.x, t)
-      c.z = mix(a.z, b.z, t)
-      c.y = ground(c.x, c.z)
-      c.yaw = a.yaw + angle(b.yaw - a.yaw) * t
-      c.body.setTranslation({ x: c.x, y: c.y + 0.59, z: c.z }, true)
-      c.body.setRotation(rotation(c.yaw), true)
-      c.body.setLinvel({ x: b.vx, y: 0, z: b.vz }, true)
-      c.body.setEnabled(!b.failed)
-      c.gear = b.gear
-      c.rpm = b.rpm
-      if (c.turnSignal) c.turnSignal.lit = b.turnLamp ?? 0
-      c.nitroCharge = b.nitroCharge
-      c.nitroLevel = b.nitroLevel
-      c.nitroDelay = b.nitroDelay
-      c.speed = b.speed
-      c.lateral = lateralSpeed(b)
-      c.freeRoll(
-        b.speed * step,
-        clamp((angle(b.yaw - a.yaw) * 2.68) / (0.04 * Math.max(3, Math.abs(b.speed))), -0.55, 0.55),
-      )
-      c.braking = b.brake
+        id = this.order[i],
+        latest = f.states.find((p) => p.id === id)!
+      const near = clamp((20 - Math.hypot(latest.x - player.x, latest.z - player.z)) / 12)
+      const b = this.timeline.sample(id, 0.085 * near),
+        v = b.source,
+        old = this.applied.get(id)
+      if (old && v !== old && discontinuity(old, v)) c.resetSerial++
+      this.applied.set(id, v)
+      c.x = b.x
+      c.y = b.y
+      c.z = b.z
+      c.yaw = b.yaw
+      const pos = { x: c.x, y: c.y + 0.59, z: c.z },
+        rot = rotation(c.yaw)
+      c.body.setEnabled(!latest.failed)
+      c.body.setTranslation(pos, true)
+      c.body.setRotation(rot, true)
+      c.body.setNextKinematicTranslation(pos)
+      c.body.setNextKinematicRotation(rot)
+      c.gear = latest.gear
+      c.rpm = latest.rpm
+      if (c.turnSignal) c.turnSignal.lit = latest.turnLamp ?? 0
+      c.nitroCharge = latest.nitroCharge
+      c.nitroLevel = latest.nitroLevel
+      c.nitroDelay = latest.nitroDelay
+      c.speed = latest.speed
+      c.lateral = lateralSpeed(latest)
+      c.braking = latest.brake
+      if (latest.impact !== undefined) c.impact = latest.impact
+      const a = this.previous?.states.find((p) => p.id === id) ?? latest
+      const rate =
+        latest.yawRate ?? angle(latest.yaw - a.yaw) / Math.max(0.01, stamp(f) - stamp(this.previous ?? f))
+      c.freeRoll(c.speed * step, clamp((rate * 2.68) / Math.max(3, Math.abs(c.speed)), -0.55, 0.55))
     }
     if (!s.run!.done) {
-      s.player.turnSignal?.tick(input)
-      s.player.before(input, s.weather.wet)
+      const startX = player.x,
+        startZ = player.z
+      player.turnSignal?.tick(input)
+      player.before(input, s.weather.wet)
       s.world.step()
-      s.player.after()
+      player.after()
+      const age = Math.max(0, (now - this.received) * 0.001)
+      if (age < 0.13)
+        for (let i = 1; i < s.cars.length; i++) {
+          const c = s.cars[i]
+          if (
+            !c.body.isEnabled() ||
+            Math.abs(c.y - player.y) > 1 ||
+            Math.hypot(c.x - player.x, c.z - player.z) > 6
+          )
+            continue
+          const footprint = (v: typeof c) => {
+            const h = v.body.collider(0).halfExtents()!,
+              offset = v.spec.shape === 'yarix' ? 0.12 : 0
+            return {
+              x: v.x + offset * Math.sin(v.yaw),
+              z: v.z + offset * Math.cos(v.yaw),
+              yaw: v.yaw,
+              hx: h.x,
+              hz: h.z,
+            }
+          }
+          const guard = inwardGuard(footprint(player), footprint(c), player.x - startX, player.z - startZ)
+          if (guard) {
+            // Keep the solved rigid pose intact until correct() validates the combined displacement.
+            player.x += guard.x
+            player.z += guard.z
+          }
+        }
+      // Only guard the newly predicted motion, never obstruct an authoritative
+      // separation, rest pose or recovery correction.
+      this.correct(
+        f.states.find((d) => d.id === this.order[0])!,
+        age,
+      )
     }
   }
   leave() {

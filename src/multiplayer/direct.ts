@@ -1,7 +1,9 @@
-import { Peer, type DataConnection } from 'peerjs'
+import { maxRaceEntrants } from '../../shared/network'
+import * as peerjs from 'peerjs'
+import type { DataConnection } from 'peerjs'
 import { advertise, browse, options, roomPattern, listing } from './directory'
 import { RaceHost, type Notice } from '../../shared/host'
-import type { Open, Transport } from './transport'
+import type { Open, Receiver, Request, Transport } from './transport'
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 function ticket() {
@@ -11,20 +13,28 @@ const label = 'nightshift-2'
 const channel = (code: string) => label + '-' + code
 export const findRooms = (report: Parameters<typeof browse>[1]) => browse(ticket, report)
 
-export const open: Open = ({ model, plate, code, event, publish }, receiver) =>
-  new Promise<Transport>((resolve, reject) => {
+export const open: Open = (request, receiver) => openDirect(request, receiver)
+
+// The signaling constructor is the only seam in the in-process transport test;
+// production always uses PeerJS and its normal WebRTC data channel.
+export function openDirect(
+  { model, plate, code, event, publish }: Request,
+  receiver: Receiver,
+  makePeer = (id: string) => new peerjs.Peer(id, options),
+): Promise<Transport> {
+  return new Promise<Transport>((resolve, reject) => {
     const owner = !code
     const room = owner ? ticket() : code.replace(/[\s-]/g, '').toUpperCase()
     if (!roomPattern.test(room)) return reject(Error('Нужны 8 символов из приглашения'))
     const self = owner ? channel(room) : 'driver-' + ticket()
-    const peer = new Peer(self, options)
+    const peer = makePeer(self)
     const guests = new Map<string, DataConnection>()
     let up: DataConnection | undefined
     let entry: ReturnType<typeof advertise> | undefined
-    let clock = 0,
+    let clock: ReturnType<typeof setInterval> | undefined,
       active = false,
       closing = false
-    const timeout = window.setTimeout(
+    const timeout = setTimeout(
       () => fail('Нет ответа. Проверьте код комнаты или подключение к PeerServer.'),
       16000,
     )
@@ -37,7 +47,7 @@ export const open: Open = ({ model, plate, code, event, publish }, receiver) =>
       entry?.close()
       authority?.dispose()
       // Allow the ordered data channel to flush the final standings before destroying the host.
-      if (finished) window.setTimeout(() => peer.destroy(), 900)
+      if (finished) setTimeout(() => peer.destroy(), 900)
       else peer.destroy()
     }
     function fail(why: string) {
@@ -50,6 +60,20 @@ export const open: Open = ({ model, plate, code, event, publish }, receiver) =>
       ready: () => {
         if (authority) authority.toggle(self)
         else if (up?.open) void up.send({ type: 'ready' })
+      },
+      changeModel: (model) => {
+        if (authority) authority.changeModel(self, model)
+        else if (up?.open) void up.send({ type: 'model', body: model })
+      },
+      setBots: (count) => {
+        if (authority) authority.setBots(self, count)
+      },
+      setEvent: (event) => {
+        if (authority) authority.setEvent(self, event)
+      },
+      loaded: () => {
+        if (authority) authority.loaded(self)
+        else if (up?.open) void up.send({ type: 'loaded' })
       },
       drive: (body) => {
         if (authority) authority.drive(self, body)
@@ -80,7 +104,7 @@ export const open: Open = ({ model, plate, code, event, publish }, receiver) =>
           receiver.receive(room, self, notice)
           if (notice.type === 'start') {
             let last = performance.now()
-            clock = window.setInterval(() => {
+            clock = setInterval(() => {
               const now = performance.now()
               authority?.advance((now - last) / 1000)
               last = now
@@ -116,7 +140,7 @@ export const open: Open = ({ model, plate, code, event, publish }, receiver) =>
         conn.label !== label ||
         conn.serialization !== 'json' ||
         authority.game ||
-        guests.size >= 3 ||
+        authority.lobby.racers.length >= maxRaceEntrants ||
         guests.has(conn.peer) ||
         !/^driver-[A-Z2-9]{8}$/.test(conn.peer)
       ) {
@@ -127,7 +151,7 @@ export const open: Open = ({ model, plate, code, event, publish }, receiver) =>
         windowAt = performance.now(),
         lastReady = -500
       conn.on('open', () => {
-        if (guests.has(conn.peer) || guests.size >= 3 || authority.game) {
+        if (guests.has(conn.peer) || authority.lobby.racers.length >= maxRaceEntrants || authority.game) {
           conn.close()
           return
         }
@@ -161,6 +185,8 @@ export const open: Open = ({ model, plate, code, event, publish }, receiver) =>
           authority.toggle(conn.peer)
           lastReady = now
         }
+        if (raw.type === 'model' && 'body' in raw) authority.changeModel(conn.peer, raw.body)
+        if (raw.type === 'loaded') authority.loaded(conn.peer)
         if (raw.type === 'drive' && 'body' in raw) authority.drive(conn.peer, raw.body)
       })
     })
@@ -177,3 +203,4 @@ export const open: Open = ({ model, plate, code, event, publish }, receiver) =>
       if (!active || (owner && !authority?.game)) fail('Связь с PeerServer прервалась')
     })
   })
+}

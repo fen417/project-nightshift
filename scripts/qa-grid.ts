@@ -59,6 +59,7 @@ try {
         }
         assert.equal(room.sessionId, seats[i])
         starts[i]++
+        room.send('loaded')
       }),
     )
     room.onDrop(() => {

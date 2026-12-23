@@ -1,0 +1,10 @@
+# Online grid and loading contract
+
+Six total seats are shared by humans and optional AI. The creator starts alone with zero AI. Before preparation each human can select their stock model; only the current owner can set the venue or bot count. A changed lineup, model, or event clears human ready flags. AI seats have a reserved identity, and are always ready. The owner can free or add these seats manually. In a dedicated lobby the next connected human inherits ownership; the creator closing a WebRTC room still closes that room.
+
+When everyone readies up and there are at least two total entrants, the host locks the grid and publishes one start notice. This opens preparation; it is **not** green. During loading no control is applied, the race clock is 0 and the countdown is 4. Progress heartbeats count real humans only. Each client sends loaded after successful render preparation. A reconnect can resend the acknowledgement. Once all remaining humans are ready, the same countdown advances for everyone. An unprepared client times out after 75 seconds and the host cancels without a podium; if someone leaves during loading, a remaining grid with a human and at least two entrants can continue. After green, existing race timeout and finish rules apply.
+
+Bots run the stock Rival racing controller in the authoritative physics loop (100 Hz). The wire carries poses, input and the final standings, not speculative bot progress. Six places have explicit finite prizes. Course/save version stays 2; public simulations use network version 5.
+
+- Tests: `node --import tsx --test tests/networkLobby.test.ts tests/directLobby.test.ts`. Direct-handler tests exercise the real room code with an in-process delivery double; they do not prove public ICE connectivity.
+- Real local dedicated transport plus countdown plus entire race: `node --import tsx scripts/qa-lobby-transport.mjs`. Creates a local-only server, two actual SDK/Link clients with automated driver input, four AI, and checks that both receive the same podium.

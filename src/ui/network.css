@@ -97,3 +97,457 @@
     font-size: 0.8rem;
   }
 }
+
+/* Scrutineering card: a calm matrix for comparing braking, not ten unrelated gauges. */
+.screen:has(.pit) {
+  padding-top: clamp(12px, 2.5vh, 28px);
+  padding-bottom: 2.5rem;
+}
+.pit {
+  max-width: 1230px;
+  margin: 1rem auto;
+  color: #eef8ff;
+  --pit-border: #6c94a644;
+  --pit-ink: #0a1722;
+  --pit-mono: 'IBM Plex Mono', monospace;
+}
+.pit h2,
+.pit h3,
+.grid-loading h2 {
+  margin: 0;
+}
+.pit h3 {
+  font-size: 1.25rem;
+  letter-spacing: 0;
+  color: #f0f7ff;
+  text-transform: none;
+}
+.pit-banner,
+.pit-strip,
+.pit-invite,
+.pit-model-name,
+.pit-workbench,
+.pit-selected,
+.pit-field li {
+  display: flex;
+  align-items: center;
+}
+.pit-banner {
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.pit-banner h2 {
+  font-size: clamp(1.7rem, 3.6vw, 3.1rem);
+  letter-spacing: -0.035em;
+}
+.pit-kicker,
+.pit-strip,
+.pit-invite > span {
+  font: 600 0.66rem/1.4 var(--pit-mono, monospace);
+  letter-spacing: 0.12em;
+  color: var(--a);
+}
+.pit-invite {
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.pit-invite code {
+  color: white;
+  font: 600 1.05rem var(--pit-mono);
+  letter-spacing: 0.08em;
+  user-select: text;
+}
+.pit-invite .ghost,
+.pit-owner .ghost {
+  min-height: 34px;
+  font-size: 0.79rem;
+  padding: 0.42rem 0.65rem;
+}
+.pit-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.56fr) minmax(260px, 0.8fr);
+  align-items: start;
+  gap: 14px;
+}
+.pit-fleet,
+.pit-stack > section {
+  background: linear-gradient(130deg, #112435ee, #091522f5);
+  border: 1px solid var(--pit-border);
+  border-radius: 8px;
+  box-shadow: 0 12px 40px #02071360;
+}
+.pit-fleet,
+.pit-race,
+.pit-field {
+  padding: clamp(0.7rem, 1.1vw, 1.08rem);
+}
+.pit-strip {
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 0.45rem;
+}
+.pit-strip b,
+.pit-note,
+.pit-model-name small,
+.pit-field small {
+  color: #a9bdcb;
+}
+.pit-fleet p,
+.pit-race p,
+.pit-field p {
+  font-size: 0.78rem;
+  margin: 0.25rem 0 0.7rem;
+  line-height: 1.45;
+}
+.pit-row-head,
+.pit-model {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1.7fr) repeat(4, minmax(0, 1fr));
+  column-gap: clamp(6px, 0.9vw, 15px);
+  align-items: center;
+}
+.pit-row-head {
+  padding: 0.4rem 0.55rem;
+  color: #a6c3d4;
+  font-size: 0.66rem;
+}
+.pit-model {
+  width: 100%;
+  border-radius: 3px;
+  text-align: left;
+  color: #e8f3ff;
+  background: #102031;
+  border: 1px solid transparent;
+  border-bottom-color: #6f93a32b;
+  min-height: 43px;
+  padding: 0.36rem 0.52rem;
+  line-height: 1.15;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pit-model:nth-child(2n) {
+  background: #0b1927;
+}
+.pit-model:hover,
+.pit-model:focus-visible {
+  background: #20374a;
+}
+.pit-model[aria-pressed='true'] {
+  background: #113337;
+  border-color: #5ce3d8;
+}
+.pit-model-name {
+  gap: 0.5rem;
+  min-width: 0;
+}
+.pit-model-name > i {
+  width: 4px;
+  height: 26px;
+  background: var(--paint);
+  border-radius: 2px;
+  flex: none;
+}
+.pit-model-name strong,
+.pit-model-name small,
+.pit-metric b,
+.pit-selected strong,
+.pit-selected small {
+  display: block;
+}
+.pit-model-name strong {
+  font-size: 0.89rem;
+  line-height: 1.05;
+}
+.pit-model-name small {
+  font-size: 0.66rem;
+  margin-top: 2px;
+}
+.pit-metric {
+  display: block;
+  min-width: 0;
+}
+.pit-metric b {
+  font: 500 0.78rem/1.2 var(--pit-mono);
+  white-space: nowrap;
+}
+.pit-metric small {
+  display: none;
+}
+.pit-metric i {
+  display: block;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #70cfc3 0 var(--amount), #354555 var(--amount) 100%);
+  margin-top: 0.27rem;
+}
+.pit-fleet .pit-note {
+  margin: 0.65rem 0 0;
+  font-size: 0.73rem;
+}
+.pit-stack {
+  display: grid;
+  gap: 8px;
+}
+.pit-selected {
+  overflow: hidden;
+  min-height: 78px;
+  position: relative;
+  padding: 0.7rem 0.85rem;
+}
+.pit-selected img {
+  position: absolute;
+  inset: 0 0 0 auto;
+  height: 100%;
+  width: 54%;
+  object-fit: cover;
+  mask-image: linear-gradient(90deg, transparent, black 22%);
+}
+.pit-selected div {
+  position: relative;
+  max-width: 65%;
+  text-shadow: 0 1px 8px #071019;
+}
+.pit-selected strong {
+  font-size: 1.28rem;
+  line-height: 1.1;
+}
+.pit-selected small {
+  font-size: 0.72rem;
+  color: #d0dee4;
+  margin-top: 0.2rem;
+}
+.pit-owner:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.4rem;
+}
+.pit-owner label {
+  display: block;
+  color: #c8d9e6;
+  font-size: 0.72rem;
+}
+.pit-owner label:first-child {
+  grid-column: 1/-1;
+}
+.pit-owner select {
+  display: block;
+  width: 100%;
+  margin-top: 0.13rem;
+  min-width: 0;
+  border: 1px solid #416074;
+  border-radius: 4px;
+  background: #102234;
+  color: white;
+  padding: 0.3rem 0.4rem;
+  min-height: 34px;
+  font: inherit;
+  font-size: 0.84rem;
+}
+.pit-field ol {
+  list-style: none;
+  padding: 0;
+  margin: 0.3rem 0 0.65rem;
+}
+.pit-field li {
+  gap: 0.5rem;
+  min-height: 24px;
+  border-bottom: 1px solid #64849a2b;
+  font-size: 0.81rem;
+}
+.pit-field li i {
+  font: 500 0.68rem var(--pit-mono);
+  color: var(--seat);
+}
+.pit-field li span {
+  flex: 1;
+}
+.pit-field .pit-open {
+  color: #a3b4c2;
+}
+.pit-open i {
+  opacity: 0.55;
+}
+.pit-field small {
+  font-size: 0.68rem;
+}
+.pit-field .pit-status {
+  margin: 0.4rem 0 0;
+}
+.pit :is(button, select):focus-visible,
+.grid-loading button:focus-visible {
+  outline: 2px solid #f8db87;
+  outline-offset: 2px;
+}
+.grid-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 1rem;
+  background:
+    linear-gradient(100deg, #06101bf5, #0b1c2cef),
+    url(/cover.webp) center/cover;
+}
+.grid-load-card {
+  width: min(33rem, 100%);
+  padding: clamp(1rem, 4vw, 2.4rem);
+  background: #0f1e2b;
+  border: 1px solid #59788c;
+  border-top: 3px solid var(--a);
+  border-radius: 5px;
+}
+.grid-load-card h2 {
+  font-size: clamp(1.9rem, 5vw, 3.15rem);
+  overflow-wrap: anywhere;
+}
+.grid-load-route {
+  margin: 0.2rem 0 1.6rem;
+}
+.grid-load-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.32rem;
+}
+.grid-load-steps span {
+  border-top: 3px solid #304859;
+  padding-top: 0.4rem;
+  font-size: 0.72rem;
+  color: #aebdc9;
+}
+.grid-loading:not([data-stage]) .grid-load-steps :first-child,
+.grid-loading[data-stage='cars'] .grid-load-steps :first-child,
+.grid-loading[data-stage='materials'] .grid-load-steps :nth-child(-n + 2),
+.grid-loading[data-stage='peers'] .grid-load-steps span {
+  border-color: var(--a);
+  color: #e5fcf9;
+}
+.grid-load-label {
+  margin: 1rem 0 0.15rem;
+  font-size: 1.1rem;
+}
+.grid-load-peers {
+  display: block;
+  color: #a8c5d5;
+}
+.grid-load-card button {
+  margin-top: 1.6rem;
+}
+@media (max-width: 830px) {
+  .pit-workbench {
+    grid-template-columns: minmax(0, 1.5fr) minmax(215px, 0.85fr);
+    gap: 8px;
+  }
+  .pit-invite > span {
+    display: none;
+  }
+  .pit-model {
+    column-gap: 5px;
+  }
+  .pit-row-head {
+    column-gap: 5px;
+  }
+  .pit-model-name strong {
+    font-size: 0.77rem;
+  }
+  .pit-metric b {
+    font-size: 0.67rem;
+  }
+  .pit-field small {
+    font-size: 0.65rem;
+  }
+}
+@media (max-width: 650px) {
+  .pit-banner {
+    display: block;
+  }
+  .pit-invite {
+    justify-content: flex-start;
+    margin: 0.45rem 0;
+  }
+  .pit-workbench {
+    display: flex;
+    flex-direction: column;
+  }
+  .pit-stack {
+    order: -1;
+    width: 100%;
+  }
+  .pit-fleet {
+    width: 100%;
+  }
+  .pit-selected {
+    min-height: 85px;
+  }
+  .pit-field li {
+    min-height: 27px;
+  }
+  .pit-row-head {
+    display: none;
+  }
+  .pit-model {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    min-height: 68px;
+    gap: 5px;
+    padding: 0.4rem;
+  }
+  .pit-model-name {
+    grid-column: 1/-1;
+  }
+  .pit-model-name > i {
+    height: 16px;
+  }
+  .pit-model-name > span {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .pit-model-name strong {
+    font-size: 0.88rem;
+  }
+  .pit-model-name small {
+    margin: 0;
+  }
+  .pit-metric small {
+    font-size: 0.58rem;
+    display: block;
+    color: #bcd0de;
+  }
+  .pit-metric b {
+    font-size: 0.72rem;
+  }
+}
+.pit-jump {
+  display: none;
+}
+@media (max-width: 650px) {
+  .pit-jump {
+    display: block;
+    min-height: 32px;
+    padding: 0.15rem 0;
+    color: var(--a);
+    font-size: 0.77rem;
+    background: transparent;
+  }
+}
+.pit-topline {
+  margin-bottom: 0.5rem;
+}
+.pit-topline .ghost {
+  font-size: 0.75rem;
+  min-height: 31px;
+  padding: 0.25rem 0.6rem;
+}
+/* The Pit uses solid panels; avoid compositing a full-screen live rain blur
+   behind the entire comparison table on integrated/mobile GPUs. */
+.screen:has(.pit) {
+  backdrop-filter: none;
+  background: linear-gradient(112deg, #06101cf5, #102234eb);
+}
+body:has(.pit) #back::after {
+  animation-play-state: paused;
+}

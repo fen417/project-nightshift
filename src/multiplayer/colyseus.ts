@@ -29,11 +29,19 @@ export const open: Open = async ({ server, code, model, plate, event }, receiver
     deliver({ type: 'start', body })
   })
   room.onMessage('frame', (body: Snapshot) => deliver({ type: 'frame', body }))
+  room.onMessage('cancel', (body: 'load-timeout' | 'not-enough-drivers') => deliver({ type: 'cancel', body }))
   room.onMessage('end', (body: Result[]) => deliver({ type: 'end', body }))
   room.onLeave(() => receiver.disconnected())
   room.send('list')
   return {
     ready: () => room.send('ready'),
+    changeModel: (model) => room.send('model', model),
+    setBots: (count) => room.send('bots', count),
+    setEvent: (event) => room.send('event', event),
+    loaded: () => {
+      if (room.connection.isOpen && !room.reconnection.isReconnecting) room.send('loaded')
+    },
+
     drive: (d) => {
       if (room.connection.isOpen && !room.reconnection.isReconnecting) room.send('drive', d)
     },

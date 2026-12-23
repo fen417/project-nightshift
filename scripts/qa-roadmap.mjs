@@ -255,8 +255,11 @@ async function rooms() {
           publish: listed ? () => {} : undefined,
         },
         {
-          receive(code) {
-            ids.push(code)
+          receive(code, _self, notice) {
+            if (!ids.includes(code)) ids.push(code)
+            // Raw transport fixture has no graphics. Confirm its headless seat
+            // when the real room begins preparing, not when the lobby is ready.
+            if (notice.type === 'start') queueMicrotask(() => peer.loaded())
           },
           disconnected() {},
           recovering() {},
@@ -279,7 +282,7 @@ async function rooms() {
   await host.waitForSelector(act('room.' + publicId))
   await click(guest, 'room.' + publicId)
   assert.equal(await guest.locator('code').innerText(), publicId)
-  await host.waitForFunction(() => document.querySelector('.public-room span')?.textContent.includes('2 / 4'))
+  await host.waitForFunction(() => document.querySelector('.public-room span')?.textContent.includes('2 / 6'))
   await click(guest, 'ready')
   await host.waitForFunction(() =>
     document.querySelector('.public-room span')?.textContent.includes('Готовы 1'),

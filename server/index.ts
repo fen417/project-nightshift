@@ -2,12 +2,12 @@ import { Server, Room, type Client } from '@colyseus/core'
 import { WebSocketTransport } from '@colyseus/ws-transport'
 import R from '@dimforge/rapier3d-compat'
 import { RaceHost } from '../shared/host'
-import type { Result } from '../shared/network'
+import { maxRaceEntrants, type Result } from '../shared/network'
 import { record, initStore } from './store'
 
 const reconnectSeconds = 8
 class Street extends Room {
-  maxClients = 4
+  maxClients = maxRaceEntrants
   maxMessagesPerSecond = 80
   private host!: RaceHost
   private podium?: Result[]
@@ -19,6 +19,7 @@ class Street extends Room {
         void this.lock()
         this.setSimulationInterval((dt) => this.host.advance(dt * 0.001), 1000 / 25)
       }
+      if (notice.type === 'cancel') this.clock.setTimeout(() => void this.disconnect(), 900)
       if (notice.type === 'end') {
         this.podium = notice.body
         void record(this.roomId, this.host.lobby.event, notice.body).catch((e) =>
@@ -29,6 +30,10 @@ class Street extends Room {
     })
     this.onMessage('list', (client) => client.send('grid', this.host.lobby))
     this.onMessage('ready', (client) => this.host.toggle(client.sessionId))
+    this.onMessage('model', (client, model: unknown) => this.host.changeModel(client.sessionId, model))
+    this.onMessage('bots', (client, count: unknown) => this.host.setBots(client.sessionId, count))
+    this.onMessage('event', (client, event: unknown) => this.host.setEvent(client.sessionId, event))
+    this.onMessage('loaded', (client) => this.host.loaded(client.sessionId))
     this.onMessage('drive', (client, data: unknown) => {
       this.host.drive(client.sessionId, data)
     })
