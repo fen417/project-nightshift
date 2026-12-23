@@ -1,3 +1,4 @@
+import { isLumenRoad } from '../../shared/lumen'
 import { qualifierTally } from '../careerKings'
 import { kings } from '../../shared/streetKings'
 import type { Spectator } from '../multiplayer/spectator'
@@ -236,10 +237,11 @@ export class HUD {
       ri = r.road,
       active = r.delivery
     const area = districtFor(car),
-      where = districts[area].name
+      inLumen = isLumenRoad(ri),
+      where = inLumen ? 'Люмен' : districts[area].name
     const captured = r.career.controls(area)
     const open = r.career.areaOpen(area)
-    const status = captured
+    const status = inLumen ? 'Свободная поездка' : captured
       ? 'Захвачен'
       : open
         ? r.career.needsRival(area)
@@ -250,8 +252,9 @@ export class HUD {
     if (this.district !== district) {
       this.district = district
       const info = this.el('position')
-      info.style.borderColor = ownerColor(r.career, area)
-      info.innerHTML = `<span style="color:${ownerColor(r.career, area)}">${where} · ${status}</span><b class="district">${roadNames[ri]}</b>`
+      const color = inLumen ? tint.landmark : ownerColor(r.career, area)
+      info.style.borderColor = color
+      info.innerHTML = `<span style="color:${color}">${where} · ${status}</span><b class="district">${roadNames[ri]}</b>`
     }
     if (active) this.el('time').innerHTML = `ДОСТАВКА<b>${clock(active.deadline - r.now)}</b>`
     const route = r.gps.guide
@@ -287,6 +290,7 @@ export class HUD {
             station: 'Сервис',
             job: 'Взять заказ',
             pin: '',
+            landmark: '',
             hideout: '',
             breaker: '',
           }[r.pending.kind]

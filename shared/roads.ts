@@ -1,3 +1,4 @@
+import { lumenNodes, lumenRoads } from './lumen'
 import { districtFor } from './territories'
 
 export const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
@@ -535,6 +536,7 @@ export const roads = [
     9,
     70,
   ),
+  ...lumenRoads.map(({ points, width, speed }) => new Road(points, false, 14, width, speed)),
 ]
 export const roadNames = [
   'Кольцо Лиоры',
@@ -559,6 +561,7 @@ export const roadNames = [
   'Высотное шоссе',
   'Литейный тракт',
   'Старый карьер',
+  ...lumenRoads.map(r => r.name),
 ]
 export function areaOf(road: number, s: number) {
   return districtFor(roads[road].at(s))
@@ -611,9 +614,12 @@ export const junctionDefs = [
   [17, 5, 20],
   [17, 16, 21],
   [14, 3, 21],
+  ...lumenNodes,
 ]
 export const junctions = junctionDefs.map(([r, k, second]) => {
-  let p = roads[r].at(roads[r].knots[k])
+  const road = roads[r]
+  const station = k === road.knots.length && !road.loop ? road.length : road.knots[k]
+  let p = road.at(station)
   if (r === 2 && second === 1) {
     // Find the shared centre of the two interior boulevards.
     for (let j = 0; j < 9; j++) for (const road of [roads[second], roads[r]]) p = road.at(road.nearest(p).s)

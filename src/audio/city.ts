@@ -1,3 +1,5 @@
+import { roadCouldBeCloser } from '../../shared/roadBounds'
+import { isLumenRoad } from '../../shared/lumen'
 import type { Car } from '../../shared/physics'
 import { modelWaves, voices } from './engine'
 import { NightStreets, tunnelRoom } from './nightStreets'
@@ -245,10 +247,11 @@ export class CityAudio {
       let best = at.d
       this.area = areaOf(0, at.s)
       for (let i = 1; i < roads.length; i++) {
+        if(!roadCouldBeCloser(i,c,best)) continue
         const p = roads[i].nearest(c)
         if (p.d < best) {
           best = p.d
-          this.area = areaOf(i, p.s)
+          this.area = isLumenRoad(i) ? 0 : areaOf(i, p.s)
         }
       }
     }

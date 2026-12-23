@@ -224,9 +224,8 @@ void main(){
  }else if(k>15.5&&k<16.5)c=texture2D(atlas,U).rgb*light;
  else if(k>16.5&&k<17.5){
    vec3 info=floor(C.rgb*255.+.5);
-   vec2 words=info.r<20.?signalMask.xy:signalMask.zw;
-   float word=mix(words.y,words.x,info.g);
-   float go=mod(floor(word/exp2(mod(info.r,20.))),2.);
+   float word=mix(signalMask.y,signalMask.x,info.g);
+   float go=mod(floor(word/exp2(mod(info.r,6.))),2.);
    c=mix(vec3(1.53,.054,.02),vec3(.086,1.51,.51),info.b)*(abs(go-info.b)<.5?1.:.057);
  }
  if(k>29.5 && k<30.5){

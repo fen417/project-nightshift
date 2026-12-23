@@ -6,6 +6,8 @@ import { Batch, packedNormals } from '../src/rendering/geometry'
 import type { DetailRecipe } from '../src/rendering/detailStream'
 import { detailTile, unpackTile } from '../src/rendering/detailPack'
 import { roads } from '../shared/roads'
+import { registerLumen } from '../src/rendering/scenery/lumenQuarter'
+import { lumenFirstRoad } from '../shared/lumen'
 import { registerCityDetail } from '../src/rendering/scenery/urbanDetail'
 import { registerCoast, registerQuayLot } from '../src/rendering/scenery/coastalRemaster'
 import { registerVectorDetail } from '../src/rendering/scenery/vectorDetail'
@@ -16,11 +18,12 @@ export function collectRecipes() {
   const all: DetailRecipe[] = [],
     ctx = { detail: (r: DetailRecipe) => all.push(r), far: () => {} }
   const urban = registerCityDetail(ctx)
+  registerLumen({ detail: ctx.detail })
   registerCoast(ctx)
   registerVectorDetail(ctx)
   registerFoundryDetail(ctx)
   observatory(ctx)
-  for (const [ri, r] of roads.entries())
+  for (const [ri, r] of roads.slice(0, lumenFirstRoad).entries())
     for (let s = 0; s < r.length; s += 24)
       for (const side of [-1, 1]) {
         const kind = lot(new Batch(), ri, s, side, urban)

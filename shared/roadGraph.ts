@@ -1,3 +1,4 @@
+import { roadCouldBeCloser } from './roadBounds'
 import { angle, clamp, connections, distance, mod, type Pose, Road, roads } from './roads'
 
 export interface Address {
@@ -28,6 +29,8 @@ export function closest(p: Pose, prefer = -1) {
     best = Infinity
   let loc = roads[0].nearest(p)
   for (let i = 0; i < roads.length; i++) {
+    // Original scoring/order is preserved, including the 2.5 m preference for the current road.
+    if (i && !roadCouldBeCloser(i,p,best + (i===prefer ? 2.5 : 0))) continue
     const r = roads[i],
       q = i === 0 ? loc : r.nearest(p)
     const cost = q.d - (i === prefer ? 2.5 : 0) + (0.8 - 0.8 * Math.abs(Math.cos(r.at(q.s).yaw - p.yaw)))
@@ -63,6 +66,8 @@ export function exits(node: number) {
   }
   return options
 }
+// Two-arm outer bends have no competing movement and no artificial red light.
+export const signalized = connections.map((_, i) => exits(i).length > 2)
 export function lanePose(p: Address & { dir: number }, lane = 0) {
   const q = roads[p.ri].at(p.s, lane * p.dir)
   if (p.dir < 0) q.yaw = angle(q.yaw + Math.PI)

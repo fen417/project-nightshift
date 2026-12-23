@@ -1,3 +1,4 @@
+import { roadCouldBeCloser } from '../../shared/roadBounds'
 import { yardAt, facilityAt, facilityModel, facilities, edge } from '../../shared/curbs'
 import { areaOf, offset, ground, random, roads, type Pose } from '../../shared/roads'
 import { Parcel } from './scenery/urbanPlan'
@@ -16,8 +17,10 @@ const dark = 0x1c2532
 export function clearance(p: Pose) {
   let d = Infinity
   for (let ri = 0; ri < roads.length; ri++) {
-    const r = roads[ri],
-      q = r.nearest(p)
+    const r = roads[ri]
+    // The widest possible legacy lay-by in edge() is 8.5 m outside the road.
+    if(!roadCouldBeCloser(ri,p,d+r.halfWidth+8.5)) continue
+    const q = r.nearest(p)
     d = Math.min(d, q.d - Math.abs(edge(ri, q.s, q.lane < 0 ? -1 : 1)))
   }
   return d
@@ -105,7 +108,7 @@ function proposal(ri: number, i: number, side: number, q: Pose) {
   if (ri >= 14) return
   if (ri === 0 && i >= 1632 && i <= 1800) return
   if ((ri === 5 && i >= 538 && side < 0) || (ri === 0 && i >= 214 && i < 314 && side < 0)) return
-  if (roads.some((r) => r !== road && r.nearest(q).d < 31)) return
+  if (roads.some((r,i) => r !== road && roadCouldBeCloser(i,q,31) && r.nearest(q).d < 31)) return
   // A bent inside shoulder can intersect a footprint even if its centre is clear.
   if ([-11, 0, 11].some((x) => clearance(offset(q, x, -13.7)) < 1.4)) return
   const index = i / 12 + Number(side > 0)
@@ -340,7 +343,13 @@ export function backdrop(b: Batch) {
   }
   for (let row = 0; row < 3; row++) {
     const outer = 2180 + row * 128
-    const spot = (i: number, h: number, r: number) => pt({ x: 225, z: 0, yaw: (i * Math.PI) / 64 }, h, 0, r)
+    // The original SW mountain skirt rose through what are now Lumen's outer
+    // streets. Move all three overlapping rings together in this sector only;
+    // keep the original silhouette heights, noise sequence and wrapped seam.
+    const spot = (i: number, h: number, r: number) => {
+      const t = Math.max(0, Math.min(1, (12 - Math.abs(i + 46.5)) / 6))
+      return pt({ x: 225, z: 0, yaw: (i * Math.PI) / 64 }, h, 0, r + 400 * t * t * (3 - 2 * t))
+    }
     // Reuse the first peak at the seam. Interleaved ridges share an overlapping
     // foot, so the sky cannot shine through from the high pass or in photo mode.
     const seam = 50 + row * 43

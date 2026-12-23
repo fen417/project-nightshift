@@ -1,3 +1,4 @@
+import { signalized } from '../../shared/roadGraph'
 import { connections, ground, offset, type Pose } from '../../shared/roads'
 import { edge } from '../../shared/curbs'
 import { Batch, pt } from './geometry'
@@ -28,6 +29,7 @@ export function junctionPaint(signals: Signal[], ri: number, station: number) {
 export function planSignals(): Signal[] {
   const result: Signal[] = []
   for (const { node, primary, road, ri, s } of connections.flat()) {
+    if (!signalized[node]) continue
     for (const dir of [-1, 1]) {
       if (!road.loop && (dir > 0 ? s < 1 : s > road.length - 1)) continue
       const at = s - 14.6 * dir

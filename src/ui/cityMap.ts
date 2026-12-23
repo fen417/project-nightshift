@@ -20,7 +20,7 @@ import { repair } from '../career'
 import { keyText } from '../input'
 import { capturedColor, ownerColor, crest, crewColors, raceBrief, raceIcon, territoryStrip } from './career'
 import { unread } from './radio'
-const categories: Category[] = ['race', 'shop', 'station', 'job', 'hideout']
+const categories: Category[] = ['race', 'shop', 'station', 'job', 'hideout', 'landmark']
 const filtered = (k: Category) =>
   places.filter((p) => (k === 'hideout' || k === 'breaker' ? escapePlace(p) : p.kind === k))
 export const metres = (d: number) =>
@@ -28,8 +28,9 @@ export const metres = (d: number) =>
     ? (d / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' км'
     : Math.max(0, Math.round(d)) + ' м'
 const area = (p: Place) => (p.kind === 'race' ? events[p.id].area : areaOf(p.ri, p.s))
-const zone = (p: Place) => districts[area(p)].name
+const zone = (p: Place) => p.kind === 'landmark' ? 'Люмен' : districts[area(p)].name
 const symbols = {
+  landmark: 'pin',
   race: 'flag',
   station: 'pin',
   job: 'cup',
@@ -44,7 +45,7 @@ const visited = (r: Roam, p: Place) => {
     ? a.jobs.includes('delivery-' + p.id)
     : p.kind === 'race'
       ? a.wins.includes(p.id)
-      : !escapePlace(p) && p.kind !== 'pin' && a.discovered.includes(p.id)
+      : !escapePlace(p) && p.kind !== 'pin' && p.kind !== 'landmark' && a.discovered.includes(p.id)
 }
 export function pointColor(r: Roam, p: Place) {
   if (p.kind === 'race')
@@ -84,6 +85,7 @@ function details(r: Roam, p: Place, mode?: Kind) {
         ? '<p>На скорости от 24 км/ч сбейте одну из полосатых опор. Завал выведет из строя экипажи под конструкцией.</p>'
         : '<p>Проезд расчищают после обрушения.</p>')
     )
+  if (p.kind === 'landmark') return head + '<p>Проложите маршрут и приезжайте своим ходом. Въезд со стороны Старого карьера или Коксохима. Захват территории не требуется.</p>'
   if (p.kind === 'pin') return head + '<p>Нажмите на любую улицу, чтобы перенести отметку.</p>'
   return (
     head +
@@ -129,7 +131,7 @@ export function mapPanel(r: Roam, p: Place, player: Pose, mode?: Kind) {
         ? 'Заказы　' + c.p.jobs.length + ' / ' + contracts.length
         : racing
           ? 'Победы　' + c.p.wins.length + ' / ' + events.length
-          : 'Открыто точек　' + c.p.discovered.length + ' / ' + depots.length
+          : p.kind === 'landmark' ? 'Свободная поездка' : 'Открыто точек　' + c.p.discovered.length + ' / ' + depots.length
   return `<div class="explorer" style="--spot:${pointColor(r, p)};--team:${crewColors[a]}">
     <div class="atlas-top">
       <button data-act="resume" class="return-road icon">${icon('back')} На дорогу</button>
@@ -180,7 +182,7 @@ export function mapPanel(r: Roam, p: Place, player: Pose, mode?: Kind) {
         ${racing && !r.pursuit?.active && r.available(p) && hotContract(p.id) ? `<button data-act="hotrun.${p.id}">${icon('flag')} Адреналин · с погоней</button>` : ''}
         ${r.destination ? '<button data-act="clear">Убрать GPS</button>' : ''}
         </div>
-        ${escapePlace(p) ? '<small>Укрытия отмечены зелёным, конструкции оранжевым</small>' : r.pursuit?.active ? '<small>Сначала избавьтесь от погони</small>' : r.available(p) && p.kind !== 'pin' ? `<small>У цели сбросьте скорость до 12 км/ч и нажмите <b>${keyText('use')}</b></small>` : ''}`
+        ${escapePlace(p) ? '<small>Укрытия отмечены зелёным, конструкции оранжевым</small>' : r.pursuit?.active ? '<small>Сначала избавьтесь от погони</small>' : r.available(p) && p.kind !== 'pin' && p.kind !== 'landmark' ? `<small>У цели сбросьте скорость до 12 км/ч и нажмите <b>${keyText('use')}</b></small>` : ''}`
         }
       </div>
     </article>

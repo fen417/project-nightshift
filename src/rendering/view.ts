@@ -49,7 +49,7 @@ import { dimensions } from '../../shared/catalog'
 import type { Car } from '../../shared/physics'
 import { green } from '../../shared/traffic'
 import type { Guidance } from '../../shared/roadGraph'
-import { angle, clamp, distance, ground, offset, connections, type Pose } from '../../shared/roads'
+import { angle, clamp, distance, ground, offset, type Pose } from '../../shared/roads'
 import type { Weather } from '../../shared/weather'
 import { type Run, type CourseGate, gateRadius } from '../../shared/race'
 import { settings } from '../settings'
@@ -835,10 +835,11 @@ export class View {
     }
     if (!garage) {
       this.signalMask.set(0, 0, 0, 0)
-      for (let j = 0; j < connections.length; j++) {
-        const bit = 1 << (j % 20)
-        if (run || green(j, cityTime, true)) this.signalMask[j < 20 ? 'x' : 'z'] += bit
-        if (run || green(j, cityTime, false)) this.signalMask[j < 20 ? 'y' : 'w'] += bit
+      for (let j = 0; j < 6; j++) {
+        // Six phases, not one bit per intersection: the 18s cycle is offset by 3s per ID.
+        const bit = 1 << j
+        if (run || green(j, cityTime, true)) this.signalMask.x += bit
+        if (run || green(j, cityTime, false)) this.signalMask.y += bit
       }
       this.city.setVector4('signalMask', this.signalMask)
     }

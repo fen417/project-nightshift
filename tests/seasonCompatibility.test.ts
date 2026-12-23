@@ -11,18 +11,19 @@ const before = JSON.parse(file('season-net-0234'))
 test('current physics retains the exact 0.23.4 courses, 32 race IDs, record version and 10 online venues', () => {
   const { networkVersion, ...courses } = coursesFixture()
   const { networkVersion: previous, ...oldCourses } = before.courses
-  assert.equal(networkVersion, 9)
+  assert.equal(networkVersion, 10)
   assert.equal(previous, 8)
   assert.ok(compatiblePhysics(networkVersion))
-  for (const bad of [previous, undefined, null, '9']) assert.equal(compatiblePhysics(bad), false)
-  assert.deepEqual(courses, oldCourses)
+  for (const bad of [previous, 9, undefined, null, '10']) assert.equal(compatiblePhysics(bad), false)
+  assert.deepEqual({ ...courses, roads: courses.roads.slice(0, 22) }, oldCourses)
 })
 test('two stock drivers and four network bots replay the same v9 authoritative trace twice', async () => {
   const trace = await stockTrace()
   assert.deepEqual(await stockTrace(), trace)
   const reference = JSON.parse(file('season-net-0250'))
   assert.deepEqual(trace, reference.net)
-  assert.deepEqual(reference.courses, coursesFixture())
+  const current = coursesFixture()
+  assert.deepEqual(reference.courses, { ...current, networkVersion: 9, roads: current.roads.slice(0, 22) })
   assert.notDeepEqual(trace, before.net)
 })
 test('migrating a real-format 0.23.4 garage preserves progress, ownership, parts, wear and records after export/reload', () => {

@@ -3,11 +3,12 @@ import R from '#rapier'
 import { Car, rotation } from './physics'
 import { stock } from './catalog'
 import { angle, clamp, distance, ground, mod, random, roads, type Pose, type Road } from './roads'
-import { upcoming, lanePose, stops } from './roadGraph'
+import { upcoming, lanePose, signalized, stops } from './roadGraph'
 import { laneCentre, options, stopLine, type Crossing, type Indication } from './traffic/paths'
 import { aheadOf, laneAt, overlap, planDetour, stepLane, stopSpeed, type Detour } from './traffic/spacing'
 
 export const green = (index: number, t: number, main: boolean) => {
+  if (!signalized[index]) return true
   const phase = mod(t + index * 3, 18)
   return main ? phase < 9 : phase >= 10 && phase < 17
 }
@@ -268,7 +269,7 @@ export class Traffic {
             a.indicator = a.next.signal
           }
           const safe = a.next?.speed ?? 0
-          if (enter) {
+          if (enter && signalized[next.node]) {
             const left = (next.primary ? 9 : 17) - mod(t + 3 * next.node, 18)
             const eta = Math.max(
               (Math.sqrt(c.speed * c.speed + 5.6 * gap) - c.speed) / 2.8,

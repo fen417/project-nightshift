@@ -11,10 +11,10 @@ before(async () => {
   await R.init()
 })
 test('connected street graph, all waypoints and driveable shoulders', () => {
-  assert.equal(roads.length, 22)
+  assert.equal(roads.length, 33)
   assert.ok(roads.reduce((d, r) => d + r.length, 0) > 29400)
   for (const [id, c] of connections.entries()) {
-    assert.ok(exits(id).length >= 3)
+    assert.ok(exits(id).length >= 2) // Includes four explicitly contained two-arm perimeter bends.
     for (const port of c) assert.ok(distance(port.road.at(port.s), junctions[id]) < 0.05, 'node ' + id)
   }
   for (const [i, section] of curbs.entries()) {

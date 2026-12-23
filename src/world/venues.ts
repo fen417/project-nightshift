@@ -4,7 +4,7 @@ import { entrance, facilities, hideouts } from '../../shared/curbs'
 import { roads, type Pose } from '../../shared/roads'
 import { closest, type Address } from '../../shared/roadGraph'
 
-export type Category = 'race' | 'shop' | 'station' | 'job' | 'pin' | 'hideout' | 'breaker'
+export type Category = 'race' | 'shop' | 'station' | 'job' | 'pin' | 'landmark' | 'hideout' | 'breaker'
 export interface Place extends Address {
   kind: Category
   id: number
@@ -159,7 +159,13 @@ export const breakers: Place[] = structures.map((q) => ({
   detail: 'Обрушение · оранжевые опоры',
 }))
 export const escapePlace = (p: Place) => p.kind === 'hideout' || p.kind === 'breaker'
-export const places = [...starts, ...depots, ...jobs, ...yards, ...breakers]
+// Kept after all legacy venue IDs: a navigation destination, never a fast-travel or career venue.
+const square = { ri: 24, s: 346 }
+export const lumenSquare: Place = {
+  ...square, point: roads[square.ri].at(square.s), kind: 'landmark', id: 0,
+  label: 'Люмен · Биржевая площадь', detail: 'Юго-запад Лиоры · свободная поездка. Здесь сходятся торговые улицы нового квартала высоток.',
+}
+export const places = [...starts, ...depots, ...jobs, ...yards, ...breakers, lumenSquare]
 export const pin = (p: Pose): Place => {
   const a = closest(p)
   return {
@@ -172,6 +178,7 @@ export const pin = (p: Pose): Place => {
   }
 }
 export const category: { [K in Category]: string } = {
+  landmark: 'Районы',
   race: 'Гонки',
   shop: 'Мастерские',
   station: 'АЗС',
@@ -181,6 +188,7 @@ export const category: { [K in Category]: string } = {
   breaker: 'Снос',
 }
 export const tint: { [K in Category]: string } = {
+  landmark: '#f3d795',
   race: '#42ffe0',
   shop: '#91bbff',
   station: '#fda361',

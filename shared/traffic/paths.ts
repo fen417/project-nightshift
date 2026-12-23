@@ -1,3 +1,4 @@
+import { isLumenRoad } from '../lumen'
 import { angle, clamp, connections, distance, mix, roads, type Pose } from '../roads'
 import { exits, lanePose, type Lane } from '../roadGraph'
 
@@ -29,7 +30,9 @@ function curve(input: Lane, output: Lane) {
   const sin = ax * bz - az * bx
   const x = b.x - a.x,
     z = b.z - a.z
-  const tight = change > 0 && roads[input.ri].halfWidth + roads[output.ri].halfWidth < 16
+  const urban = isLumenRoad(input.ri) || isLumenRoad(output.ri)
+  // Square urban curb returns need a later right-hand turn than the wide flared approaches.
+  const tight = change > 0 && roads[input.ri].halfWidth + roads[output.ri].halfWidth < (urban ? 21.5 : 16)
   const k = ((4 / 3) * Math.tan(Math.abs(change) / 4)) / Math.tan(Math.abs(change) / 2) + (tight ? 0.19 : 0)
   const l = Math.abs(sin) > 0.38 ? clamp(((x * bz - z * bx) / sin) * k, 4, 18) : distance(a, b) / 3
   const r = Math.abs(sin) > 0.38 ? clamp(((ax * z - az * x) / sin) * k, 4, 18) : distance(a, b) / 3

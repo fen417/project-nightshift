@@ -1,0 +1,327 @@
+// Ground-floor tenants are dressed by lumenStreet(s); the fixed shell never
+// blocks their sight lines. A few world-space batches per block, no mesh, light,
+// texture or material per room. Fragment-shaded window cells have a metre scale.
+import { type LumenParcel } from '../../../shared/lumenParcels'
+import { offset } from '../../../shared/roads'
+import { Front } from '../frontage'
+import { Batch } from '../geometry'
+import type { Landscape } from './kit'
+import { lumenFacadeDetail } from './lumenMasonry'
+
+type V = [number, number]
+const metal = 0x40515d,
+  zinc = 0x71808a,
+  roof = 0x374149
+const clay = [0x8b574a, 0x8d6a57, 0x77615a, 0x9a7359, 0x886a63]
+const limestone = [0xad9b86, 0x8c938f, 0x9b8c79, 0x99958c]
+const glass = [0x37586a, 0x345753, 0x444d64, 0x4d5556, 0x3a5364]
+
+// Clip the four corners independently. All UVs, including bevels, are
+// measured on the actual face so a chamfer cannot stretch a whole storey.
+function cut(w: number, d: number, x: number, z: number, r: number): V[] {
+  const l = x - w / 2,
+    t = z - d / 2,
+    h = x + w / 2,
+    b = z + d / 2,
+    rr = Math.min(w * 0.17, d * 0.19, r)
+  return [
+    [l + rr, t],
+    [h - rr, t],
+    [h, t + rr],
+    [h, b - rr],
+    [h - rr, b],
+    [l + rr, b],
+    [l, b - rr],
+    [l, t + rr],
+  ]
+}
+function solid(a: Front, loop: V[], lo: number, hi: number | number[], color: number, tag = 1, top = roof) {
+  const at = (i: number, upper: boolean) => {
+    const [x, z] = loop[i]
+    return a.at(x, upper ? (typeof hi === 'number' ? hi : hi[i]) : lo, z)
+  }
+  // Buildings on the same block face can be exactly coplanar, so the shader's
+  // wall-plane seed alone repeats lit rooms. Advance by WHOLE shader cells
+  // per address: occupancy varies, but mullion pitch and sill height never do.
+  const cellScale = tag === 1 ? 0.54 : tag === 13 ? 0.37 : tag === 22 ? 0.58 : 0
+  const address = Math.imul(Math.round(a.p.x * 27), 16381) ^ Math.imul(Math.round(a.p.z * 27), 65521)
+  let u = cellScale ? ((address >>> 3) % 193) / cellScale : 0
+  for (let i = 0; i < loop.length; i++) {
+    const j = (i + 1) % loop.length,
+      w = Math.hypot(loop[j][0] - loop[i][0], loop[j][1] - loop[i][1])
+    const v0 = at(i, false),
+      v1 = at(j, false),
+      v2 = at(j, true),
+      v3 = at(i, true)
+    a.b.quad(v0, v1, v2, v3, color, tag, w, v3[1] - v0[1], u, lo)
+    // Sloped crown: vertical shader coordinates follow absolute roof height.
+    a.b.uv[a.b.uv.length - 3] = v2[1] - a.y
+    u += w
+  }
+  const center = loop.reduce((p, [x, z]) => [p[0] + x / loop.length, p[1] + z / loop.length] as V, [
+    0, 0,
+  ] as V)
+  const ch = typeof hi === 'number' ? hi : hi.reduce((a, b) => a + b) / hi.length
+  for (let i = 0; i < loop.length; i += 2)
+    a.b.quad(
+      a.at(center[0], ch, center[1]),
+      at(i, true),
+      at((i + 1) % loop.length, true),
+      at((i + 2) % loop.length, true),
+      top,
+    )
+}
+function shell(
+  a: Front,
+  x: number,
+  z: number,
+  w: number,
+  d: number,
+  l: number,
+  h: number,
+  c: number,
+  tag = 1,
+  r = 0.42,
+) {
+  solid(a, cut(w, d, x, z, r), l, h, c, tag)
+}
+const wall = (
+  a: Front,
+  x: number,
+  z: number,
+  w: number,
+  d: number,
+  lo: number,
+  hi: number,
+  c: number,
+  k = 0,
+) => a.box(x, (lo + hi) / 2, z, w, hi - lo, d, c, k)
+
+export function buildLumenShell(b: Batch, p: LumenParcel) {
+  const a = new Front(b, p.front, p.baseY),
+    w = p.width,
+    d = p.depth,
+    h = p.height,
+    seed = p.seed
+  const brick = clay[seed % clay.length],
+    stone = limestone[(seed >> 3) % limestone.length],
+    glz = glass[(seed >> 9) % glass.length]
+  if (p.forecourt) {
+    // Butt joint at sidewalk elevation, not a coplanar plaza on top of it.
+    a.box(0, -0.078, -p.forecourt / 2, w, 0.156, p.forecourt, 0x84858a, 10)
+  }
+  // A 2.4 m deep square shop arcade: shell sits BEHIND the counters and glass.
+  // Sink the foundation through the terrain mesh (the road datum is 0.66 m above it).
+  wall(a, 0, (d + 2.45) / 2, w - 0.18, d - 2.45, -1.1, 4.8, brick, 23)
+  for (const s of [-1, 1]) wall(a, s * (w / 2 - 0.22), 1.24, 0.38, 2.48, -1.1, 4.8, stone)
+  wall(a, 0, d / 2, w, d, 4.77, 5.13, stone)
+  const crown = p.style === 'lantern' || p.style === 'blade'
+  const pl = crown ? 12.25 : p.style === 'court' ? 8.38 : p.style === 'loft' ? 6.57 : 8.8
+  shell(a, 0, d / 2, w - 0.28, d - 0.3, 5.1, pl, crown ? stone : brick, p.style === 'loft' ? 23 : 1)
+  wall(a, 0, d / 2, w - 0.12, d - 0.08, pl - 0.31, pl + 0.015, stone)
+  const z = d * 0.52,
+    s = seed % 2 === 0 ? -1 : 1
+  switch (p.style) {
+    case 'lantern': {
+      // Fluted masonry shoulders give way to a slender, stepped crown and
+      // translucent lantern; silhouette survives on the lowest preset.
+      const levels = [pl, h * 0.68, h * 0.84, h * 0.935, h]
+      const widths = [0.81, 0.64, 0.44, 0.24],
+        depths = [0.76, 0.67, 0.53, 0.34]
+      for (let i = 0; i < 4; i++) {
+        const x = s * w * 0.038 * i,
+          zz = z + d * 0.017 * i,
+          l = levels[i],
+          t = levels[i + 1]
+        shell(
+          a,
+          x,
+          zz,
+          w * widths[i],
+          d * depths[i],
+          l,
+          t,
+          i === 3 ? 0xc0a173 : glz,
+          i === 3 ? 22 : 1,
+          1.3 - i * 0.17,
+        )
+        shell(
+          a,
+          x,
+          zz,
+          w * widths[i] + 0.25,
+          d * depths[i] + 0.25,
+          t - 0.49,
+          t + 0.08,
+          stone,
+          0,
+          1.3 - i * 0.17,
+        )
+        if (i < 2)
+          for (const j of [-1, 1])
+            wall(a, x + j * w * widths[i] * 0.374, zz - (d * depths[i]) / 2, 0.42, 0.64, l, t + 0.31, stone)
+      }
+      wall(a, s * w * 0.114, z + d * 0.051, 0.43, 0.45, h, h + 4.55, metal)
+      wall(a, s * w * 0.114, z + d * 0.051, 0.23, 0.23, h + 4.55, h + 4.79, 0xcd4c39, 18)
+      break
+    }
+    case 'blade': {
+      // Two joined lobes: the glass face climbs diagonally to a bronze knife
+      // edge against a lower, square circulation spine. No flat rectangular cap.
+      const width = w * 0.64,
+        depth = d * 0.78,
+        x = -s * w * 0.102,
+        zz = z + d * 0.017
+      const path = cut(width, depth, x, zz, Math.min(d * 0.18, 3.2))
+      const tops = path.map(([xx]) => h - (0.5 + ((xx - x) * s) / width) * 7.3)
+      solid(a, path, pl, tops, glz, 22)
+      for (let i = 0; i < path.length; i++) {
+        const j = (i + 1) % path.length
+        a.b.beam(
+          a.at(path[i][0], tops[i] + 0.07, path[i][1]),
+          a.at(path[j][0], tops[j] + 0.07, path[j][1]),
+          0.11,
+          zinc,
+        )
+      }
+      const spineX = s * w * 0.322
+      shell(a, spineX, z + d * 0.075, w * 0.21, d * 0.65, pl, h * 0.77, stone, 1, 1)
+      shell(a, spineX, z + d * 0.075, w * 0.19, d * 0.61, h * 0.77, h * 0.81, metal, 11, 1)
+      // Mechanical belt / recessed mid-air lobby line wraps the whole volume.
+      shell(
+        a,
+        x,
+        zz,
+        width + 0.22,
+        depth + 0.22,
+        h * 0.59,
+        h * 0.59 + 1.15,
+        metal,
+        12,
+        Math.min(d * 0.18, 3.2),
+      )
+      break
+    }
+    case 'terrace': {
+      // Three stacks of receding apartment terraces; walkable ledges have
+      // a slab and parapet, not an image pasted over a straight tower.
+      const ds = [0.89, 0.7, 0.5],
+        ws = [0.91, 0.79, 0.57],
+        tops = [h * 0.57, h * 0.78, h]
+      let low = pl
+      for (let i = 0; i < 3; i++) {
+        const x = s * w * 0.054 * i,
+          zz = z + d * 0.053 * i
+        shell(a, x, zz, w * ws[i], d * ds[i], low, tops[i], brick, 13, 1.0)
+        shell(a, x, zz, w * ws[i] + 0.38, d * ds[i] + 0.38, tops[i] - 0.28, tops[i] + 0.32, stone, 0, 1.06)
+        low = tops[i] + 0.18
+      }
+      break
+    }
+    case 'weave': {
+      // Offset vertical ribbons alternate around a shared stair core; depth
+      // changes cast distinct shade rather than painting "balconies" flat.
+      const x = s * w * 0.145
+      shell(a, -x, z + d * 0.075, w * 0.49, d * 0.64, pl, h * 0.86, stone, 1, 1.1)
+      shell(a, x, z - d * 0.025, w * 0.48, d * 0.76, pl, h, glz, 22, 1.95)
+      shell(a, x, z - d * 0.025, w * 0.48 + 0.18, d * 0.76 + 0.18, h - 0.35, h + 0.21, zinc, 11, 1.95)
+      for (let i = 0; i < 3; i++) {
+        const lo = pl + ((h - pl) * (i + 0.4)) / 3
+        wall(a, 0, z + d * 0.11, w * 0.5, d * 0.39, lo, lo + 1.45, stone)
+      }
+      break
+    }
+    case 'court': {
+      // U-plan upper floors. Looking up the centre from the pavement reveals
+      // the actual, darker courtyard at the back, with windows on its returns.
+      const span = w * 0.239,
+        off = w * 0.364
+      for (const k of [-1, 1]) {
+        const hi = k === s ? h : h - 1.6
+        shell(a, k * off, d * 0.48, span, d * 0.77, pl, hi, brick, 13, 0.43)
+        wall(a, k * off, d * 0.48, span + 0.18, d * 0.77 + 0.18, hi - 0.28, hi + 0.13, stone)
+      }
+      shell(a, 0, d * 0.77, w * 0.53, d * 0.24, pl, h - 1.24, stone, 13, 0.27)
+      break
+    }
+    case 'exchange': {
+      // A limestone-jacketed commercial palazzo and real copper clerestory.
+      shell(a, 0, z, w * 0.94, d * 0.85, pl, h - 2.18, stone, 1, 0.65)
+      wall(a, 0, z, w * 0.96, d * 0.89, h - 2.42, h - 1.83, stone)
+      const edge = cut(w * 0.66, d * 0.57, 0, z, 0.89),
+        inside = cut(w * 0.49, d * 0.36, 0, z, 0.66)
+      for (let j = 0; j < edge.length; j++) {
+        const n = (j + 1) % edge.length
+        a.b.quad(
+          a.at(edge[j][0], h - 1.82, edge[j][1]),
+          a.at(edge[n][0], h - 1.82, edge[n][1]),
+          a.at(inside[n][0], h, inside[n][1]),
+          a.at(inside[j][0], h, inside[j][1]),
+          0x527979,
+          11,
+        )
+      }
+      solid(a, inside, h - 0.03, h + 0.72, glz, 22)
+      break
+    }
+    case 'loft': {
+      // Two/three saw teeth facing the same direction: northlight sashes,
+      // darker roofing and actual gable cheeks at both ends of each tooth.
+      const roofY = h - 2.26
+      shell(a, 0, z, w * 0.94, d * 0.86, pl, roofY, brick, 1, 0.36)
+      const n = w > 31 ? 3 : 2,
+        step = (w * 0.89) / n,
+        front = z - d * 0.39,
+        rear = z + d * 0.39
+      for (let i = 0; i < n; i++) {
+        const l = -w * 0.445 + i * step,
+          r = l + step
+        const arr: V[] = [
+          [l, front],
+          [r, front],
+          [r, rear],
+          [l, rear],
+        ]
+        // Tops lean to the right; the vertical glazing sits back near the seam.
+        solid(a, arr, roofY, [roofY + 0.3, h, h, roofY + 0.3], 0x58818c, 22, metal)
+      }
+      break
+    }
+  }
+}
+
+type District = Pick<Landscape, 'detail'> & Partial<Pick<Landscape, 'far'>>
+export function registerLumenArchitecture(ctx: District, parcels: readonly LumenParcel[]) {
+  const groups = new Map<string, LumenParcel[]>()
+  for (const p of parcels) {
+    const id = p.block + '-' + p.side
+    if (!groups.has(id)) groups.set(id, [])
+    groups.get(id)!.push(p)
+  }
+  for (const [id, lots] of groups) {
+    if (ctx.far) {
+      const shell = new Batch()
+      for (const p of lots) buildLumenShell(shell, p)
+      ctx.far(shell, 'Люмен · ' + id, false, lots.some((p) => p.height > 80) ? 770 : 520)
+    }
+    const bounds = lots.flatMap((p) =>
+      [-1, 1].flatMap((s) => [0, p.depth].map((z) => offset(p.front, s * p.width * 0.5, z))),
+    )
+    const x = (Math.min(...bounds.map((v) => v.x)) + Math.max(...bounds.map((v) => v.x))) / 2
+    const z = (Math.min(...bounds.map((v) => v.z)) + Math.max(...bounds.map((v) => v.z))) / 2
+    const radius = 1 + Math.max(...bounds.map((v) => Math.hypot(v.x - x, v.z - z)))
+    for (const t of [1, 2, 3] as const) {
+      ctx.detail({
+        id: 'lumen-upper-' + id + '-' + t,
+        x,
+        z,
+        radius,
+        minTier: t,
+        reach: [0, 156, 99, 58][t],
+        build(batch) {
+          for (const p of lots) lumenFacadeDetail(new Front(batch, p.front, p.baseY), p, t)
+        },
+      })
+    }
+  }
+}

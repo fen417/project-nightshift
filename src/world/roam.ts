@@ -175,22 +175,22 @@ export class Roam {
             : 'Сбейте оранжевую опору на скорости от 24 км/ч',
         )
     }
-    if (dest?.kind === 'pin' && near(dest) < 12) {
+    if (dest && (dest.kind === 'pin' || dest.kind === 'landmark') && near(dest) < 12) {
       this.set()
-      this.toast('Вы на месте')
+      this.toast(dest.kind === 'landmark' ? 'Вы на месте · ' + dest.label : 'Вы на месте')
     }
     if (this.pursuit?.active) this.pending = undefined
     else if (this.delivery || (this.destination && near(this.destination) < 15)) {
       this.pending =
         this.destination &&
         !escapePlace(this.destination) &&
-        this.destination.kind !== 'pin' &&
+        this.destination.kind !== 'pin' && this.destination.kind !== 'landmark' &&
         near(this.destination) < 15
           ? this.destination
           : undefined
     } else
       this.pending = places
-        .filter((p) => !escapePlace(p) && this.available(p) && near(p) < 13)
+        .filter((p) => p.kind !== 'landmark' && !escapePlace(p) && this.available(p) && near(p) < 13)
         .sort((a, b) => near(a) - near(b))[0]
     for (const d of depots) {
       if (near(d) < 17 && !this.career.p.discovered.includes(d.id)) {

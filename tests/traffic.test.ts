@@ -2,10 +2,11 @@ import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
 import R from '#rapier'
 import { stock } from '../shared/catalog'
+import { lumenBendArcs } from '../shared/lumen'
 import { curbs } from '../shared/curbs'
 import { Session } from '../shared/session'
 import { angle, connections, distance, junctions, offset, roads, type Pose } from '../shared/roads'
-import { exits, lanePose, stops } from '../shared/roadGraph'
+import { exits, lanePose, signalized, stops } from '../shared/roadGraph'
 import { Traffic, green, trafficIndicator } from '../shared/traffic'
 import { laneCentre, options, stopLine } from '../shared/traffic/paths'
 import { aheadOf, overlap } from '../shared/traffic/spacing'
@@ -47,7 +48,7 @@ function example(count: number, run: (traffic: Traffic, session: Session) => voi
   }
 }
 
-function checkCurb(p: Pose, walls: (typeof curbs)[number]) {
+function checkCurb(p: Pose, walls: (typeof curbs)[number], label = '') {
   // Segment against the oriented box of the largest model plus clearance.
   const cos = Math.cos(p.yaw),
     sin = Math.sin(p.yaw)
@@ -64,7 +65,15 @@ function checkCurb(p: Pose, walls: (typeof curbs)[number]) {
       hi = Math.min(hi, Math.max(p0, p1))
       return lo <= hi
     }
-    assert.ok(!axis(cos, -sin, 1.25) || !axis(sin, cos, 2.65), 'body crossed a barrier')
+    assert.ok(
+      !axis(cos, -sin, 1.25) || !axis(sin, cos, 2.65),
+      'body crossed a barrier ' +
+        label +
+        ' at ' +
+        [p.x.toFixed(2), p.z.toFixed(2)] +
+        ' wall ' +
+        JSON.stringify(a),
+    )
   }
 }
 
@@ -75,7 +84,10 @@ test('all legal movements wait behind the light, signal, complete the turn and c
     let moves = 0,
       arms = 0
     for (let node = 0; node < connections.length; node++) {
-      const walls = curbs.flat().filter((k) => distance(junctions[node], k.a) < 29)
+      const walls = [
+        ...curbs.flat(),
+        ...lumenBendArcs.map(({ a, b }) => ({ a, b, side: 1, start: 0, end: 1 })),
+      ].filter((k) => distance(junctions[node], k.a) < 29)
       for (const incoming of exits(node)) {
         arms++
         const choices = options(node, incoming.ri, -incoming.dir)
@@ -84,7 +96,7 @@ test('all legal movements wait behind the light, signal, complete the turn and c
           moves++
           const { input, output } = path
           assert.ok(input.ri !== output.ri || input.dir === output.dir)
-          for (const p of path.points) checkCurb(p, walls)
+          for (const p of path.points) checkCurb(p, walls, node + ':' + input.ri + '→' + output.ri)
           const a = setup(tr, 0, input.ri, input.dir, input.s - 29 * input.dir, 7)
           a.next = path
           const start = (input.primary ? 9.2 : 0.2) + 72 - node * 3
@@ -107,14 +119,20 @@ test('all legal movements wait behind the light, signal, complete the turn and c
               if (a.c.speed < 0.06 && a.c.braking) waited = true
             }
           }
-          assert.ok(entered && waited && a.turn === 1, 'junction ' + node)
+          assert.ok(entered && (signalized[node] ? waited : !waited) && a.turn === 1, 'junction ' + node)
           assert.deepEqual([a.ri, a.dir], [output.ri, output.dir])
           assert.ok(distance(a.c, lanePose(a, a.lane)) < 0.03)
         }
       }
     }
-    assert.equal(arms, 122)
-    assert.equal(moves, 264)
+    assert.equal(
+      arms,
+      connections.reduce((n, _, i) => n + exits(i).length, 0),
+    )
+    assert.equal(
+      moves,
+      connections.reduce((n, _, i) => n + exits(i).length * (exits(i).length - 1), 0),
+    )
   })
 })
 
@@ -131,11 +149,14 @@ test('a queue goes around a parked car in both directions of every street and si
           }))
           .sort((a, b) => b.length - a.length)[0]
         const at = stretch.centre
+        // The two approach zones occupy 38.5m of an 88–94m city block.
+        // Seed the queue inside this block, not beyond its previous signal.
+        const gap = stretch.length < 128 ? 28 : 43
         const point = lanePose({ ri, dir, s: at }, laneCentre(ri))
         s.player.reset(point)
-        const a = setup(tr, 0, ri, dir, at - 43 * dir, 8)
-        const b = setup(tr, 1, ri, dir, at - 54 * dir, 8)
-        const opposite = setup(tr, 2, ri, -dir, at + 43 * dir, 8)
+        const a = setup(tr, 0, ri, dir, at - gap * dir, 8)
+        const b = setup(tr, 1, ri, dir, at - (gap + 11) * dir, 8)
+        const opposite = setup(tr, 2, ri, -dir, at + gap * dir, 8)
         const indicators = new Set<number>()
         const walls = curbs.flat().filter((k) => distance(point, k.a) < 35)
         let last = 0
@@ -151,11 +172,27 @@ test('a queue goes around a parked car in both directions of every street and si
             }
           }
           if (a.pass) last = a.c.speed
-          if (a.covered > 70 && b.covered > 80 && opposite.covered > 66) break
+          if (a.covered > gap + 27 && b.covered > gap + 37 && opposite.covered > gap + 23) break
         }
-        assert.ok(indicators.has(-1) && indicators.has(1) && last > 0)
-        assert.ok(!a.pass && !b.pass)
-        assert.ok(a.covered > 66 && b.covered > 70 && opposite.covered > 64)
+        assert.ok(
+          indicators.has(-1) && indicators.has(1) && last > 0,
+          ri +
+            ' dir ' +
+            dir +
+            ' indicators ' +
+            Array.from(indicators) +
+            '; at ' +
+            at +
+            ' delta ' +
+            a.covered +
+            ' length ' +
+            stretch.length,
+        )
+        assert.ok(!a.pass && !b.pass, ri + ' and ' + dir + ' insufficient passing distance')
+        assert.ok(
+          a.covered > gap + 23 && b.covered > gap + 27 && opposite.covered > gap + 21,
+          ri + ' dir ' + dir + ': ' + [a.covered, b.covered, opposite.covered],
+        )
         assert.equal(a.lane, laneCentre(ri))
       }
   })

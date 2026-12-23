@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { signalized } from '../shared/roadGraph'
+import { green } from '../shared/traffic'
 import { areaOf, crossing, connections, distance, ground, roads } from '../shared/roads'
 import { bridges, tunnelStart, tunnelEnd } from '../shared/shelter'
 import { overpass, spanStreet, streetLamp } from '../src/rendering/fixtures'
@@ -20,8 +22,12 @@ import { fascia, atlasTile } from '../src/rendering/cityAtlas'
 
 test('every incoming lane has a visible signal with a post clear of all road surfaces', () => {
   const signals = planSignals()
-  assert.equal(signals.length, 122)
-  assert.ok(connections.length <= 40, 'signalMask has two banks of 20 intersections')
+  assert.equal(signals.filter((s) => s.node < 39).length, 122)
+  assert.equal(connections.length, 61)
+  for (let n = 0; n < connections.length; n++)
+    for (const main of [true, false])
+      for (const t of [0, 8.9, 10.1, 17.2])
+        assert.equal(green(n, t, main), signalized[n] ? green(n % 6, t, main) : true, 'signal shader phase')
   for (const s of signals) {
     assert.ok(clearance(s.post) > 0.43)
     const code = junctionPaint(signals, s.road, s.at - 26 * s.dir)
@@ -51,7 +57,7 @@ function checkStreetMesh(batch: Batch, label: string) {
     assert.ok(gap > -0.05, label + ' at ' + key + ' inside road by ' + (-gap).toFixed(3) + ' m')
   }
 }
-test('geometry along all twenty-two streets stays off the driving surface, including slopes and junctions', () => {
+test('legacy frontage along the street network stays off the driving surface, including slopes and junctions', () => {
   const uses = new Set<string>()
   const found = new Set<number>()
   const light = new GroundLight()

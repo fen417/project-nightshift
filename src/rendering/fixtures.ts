@@ -1,3 +1,4 @@
+import { isLumenRoad } from '../../shared/lumen'
 import { areaOf, crossing, offset, roads, type Pose } from '../../shared/roads'
 import { facilityAt } from '../../shared/curbs'
 import { Front } from './frontage'
@@ -72,7 +73,32 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
     light.spot(offset(p, x - side * 1.69, z), size * 1.26, size * 1.63, color, power)
   }
   light.spot(p, 2.72, 2.55, 0, 0, 0.78)
-  if (ri === 5 || ri === 6 || ri === 11) {
+  if (isLumenRoad(ri)) {
+    // Human-scale service streets and brushed-metal boulevard lanterns rather
+    // than the industrial quay floodlights from the surrounding territory.
+    const avenue = r.halfWidth >= 10
+    const h = avenue ? 8.2 : 5.5
+    const x = avenue ? -side * 1.65 : -side * 0.32
+    const ink = avenue ? 0xf7e1c4 : 0xffbc79
+    a.box(0, 0.5, 0, 0.27, 0.99, 0.27, 0x404348)
+    a.box(0, h * 0.5, 0, 0.129, h, 0.129, 0x545a60)
+    a.box(0, 1.04, 0, 0.21, 0.09, 0.21, brass)
+    if (avenue) {
+      a.b.beam(a.at(0, h - 0.34, 0), a.at(x, h + 0.16, 0), 0.095, steel)
+      a.box(x, h + 0.14, 0, 1.34, 0.15, 0.56, iron)
+      a.box(x, h + 0.048, 0, 1.08, 0.047, 0.4, ink, 2)
+      // A lower warm pedestrian arm gives the pavement a separate pool of light.
+      a.b.beam(a.at(0, h - 2.9, 0), a.at(side * 0.89, h - 2.61, 0), 0.071, iron)
+      a.box(side * 0.93, h - 2.63, 0, 0.61, 0.16, 0.3, brass)
+      a.box(side * 0.93, h - 2.735, 0, 0.43, 0.051, 0.22, 0xffd39a, 2)
+      light.spot(offset(p, side * 3.2), 4, 7, 0xffbb76, 0.25)
+    } else {
+      a.box(x, h, 0, 0.74, 0.075, 0.74, iron)
+      a.box(x, h - 0.2, 0, 0.32, 0.36, 0.32, ink, 2)
+      a.box(x, h - 0.42, 0, 0.49, 0.075, 0.49, iron)
+    }
+    lamp(x, h - (avenue ? 0 : 0.21), 0, ink, avenue ? 10.5 : 7.5, avenue ? 0.56 : 0.48)
+  } else if (ri === 5 || ri === 6 || ri === 11) {
     // Pairs of lanterns light the pavements of the older district.
     a.box(0, 2.73, 0, 0.163, 5.51, 0.163, iron)
     a.box(0, 0.72, 0, 0.312, 1.37, 0.312, iron)

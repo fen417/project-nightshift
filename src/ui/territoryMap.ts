@@ -8,8 +8,8 @@ import { drawStreets } from './mapStreets'
 import { pin, places, tint, type Place } from '../world/venues'
 import { capturedColor, crewColors, ownerColor, seals } from './career'
 
-const midX = 200,
-  midZ = 64,
+const midX = 100,
+  midZ = 25,
   tilt = 0.91
 export function overview() {
   return { x: midX, z: midZ, zoom: 1 }
@@ -32,6 +32,7 @@ const landmarks: [number, number, string][] = [
   [1004, -918, 'Градирни'],
   [230, -1319, 'Коксохим'],
   [-912, -952, 'Карьер'],
+  [-1132, -1328, 'Квартал Люмен'],
 ]
 const poly = (points: number[][]) => {
   const p = new Path2D()
@@ -157,9 +158,9 @@ export function drawTerritories(
   const render = () => {
     if (!w || !h) return
     const dpr = canvas.width / w
-    scale = Math.min(w / 3180, h / (3110 * tilt)) * view.zoom
-    const limitX = Math.max(0, 1640 - (w / scale) * 0.45),
-      limitZ = Math.max(0, 1620 - (h / (scale * tilt)) * 0.45)
+    scale = Math.min(w / 3410, h / (3200 * tilt)) * view.zoom
+    const limitX = Math.max(0, 1740 - (w / scale) * 0.45),
+      limitZ = Math.max(0, 1665 - (h / (scale * tilt)) * 0.45)
     view.x = clamp(view.x, midX - limitX, midX + limitX)
     view.z = clamp(view.z, midZ - limitZ, midZ + limitZ)
     g.setTransform(dpr, 0, 0, dpr, 0, 0)

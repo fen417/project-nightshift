@@ -1,3 +1,4 @@
+import { isLumenRoad, lumenFirstRoad, lumenRoads, lumenWalk, lumenWalkY } from '../../../shared/lumen'
 import { areaOf, crossing, ground, type Pose } from '../../../shared/roads'
 import { facilityAt, type curbs } from '../../../shared/curbs'
 import { pt, type Batch } from '../geometry'
@@ -18,18 +19,33 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
   const A = (x: number, h: number) => pt(a, ground(a.x, a.z) + h, x * side)
   const B = (x: number, h: number) => pt(b, ground(b.x, b.z) + h, x * side)
   const landscape = areaOf(ri, start) === 2
-  const walk = ri === 14 ? 7.2 : ri >= 15 ? 2.08 : landscape || onBridge(ri, start) ? 2.4 : 6.8
+  const urban = isLumenRoad(ri)
+  const deck = urban ? lumenWalkY : 0.12
+  const walk = urban
+    ? lumenWalk
+    : ri === 14
+      ? 7.2
+      : ri >= 15
+        ? 2.08
+        : landscape || onBridge(ri, start)
+          ? 2.4
+          : 6.8
   const shoulder = (landscape || ri === 21 || ri === 18) && ri !== 19 && !onBridge(ri, start)
   const mid = (start + end) * 0.5
-  const hasWalk = !crossing(a, 2) && !crossing(b, 2) && !facilityAt(ri, mid, side, 12)
+  // Grid sidewalks inside the blocks are coherent islands (single material at each corner).
+  // Once both orthogonal street strips are drawn there, they z-fight over a 6x6m patch.
+  const island =
+    (ri >= 22 && ri <= 25 && (side < 0 ? ri < 25 : ri > 22)) ||
+    (ri >= 26 && ri <= 30 && (side > 0 ? ri < 30 : ri > 26))
+  const hasWalk = urban || (!crossing(a, 2) && !crossing(b, 2) && !facilityAt(ri, mid, side, 12))
   const ds = end - start
   // Negative V selects the road-aligned tiles. Different U ranges encode
   // the kerb cap, bound pavers or crushed-stone edge without another material.
   const kerb = ri === 16 && start > 1580 && end < 3300 ? 0x8b8e98 : ri === 14 ? 0xc7ae99 : 0xa0abb7
   geo.quad(
     A(-0.05, -0.27),
-    A(-0.05, 0.16),
-    B(-0.05, 0.16),
+    A(-0.05, urban ? deck : 0.16),
+    B(-0.05, urban ? deck : 0.16),
     B(-0.05, -0.27),
     kerb,
     10,
@@ -38,14 +54,26 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
     -2,
     -1 - start,
   )
-  geo.quad(A(-0.05, 0.16), A(0.19, 0.12), B(0.19, 0.12), B(-0.05, 0.16), kerb, 10, 0.24, -ds, -1, -1 - start)
+  geo.quad(
+    A(-0.05, urban ? deck : 0.16),
+    A(0.19, deck),
+    B(0.19, deck),
+    B(-0.05, urban ? deck : 0.16),
+    kerb,
+    10,
+    0.24,
+    -ds,
+    -1,
+    -1 - start,
+  )
+  if (island) return
   if (hasWalk) {
     geo.quad(
-      A(0.19, 0.12),
-      A(walk, 0.12),
-      B(walk, 0.12),
-      B(0.19, 0.12),
-      stoneFinish[ri],
+      A(0.19, deck),
+      A(walk, deck),
+      B(walk, deck),
+      B(0.19, deck),
+      urban ? lumenRoads[ri - lumenFirstRoad].finish : stoneFinish[ri],
       10,
       walk - 0.19,
       -ds,
@@ -58,8 +86,8 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
       return Math.min(-0.48, ground(x, z) - ground(p.x, p.z) - 1.42)
     }
     // An exposed lip is visible looking back uphill or across a hairpin.
-    geo.quad(A(walk, 0.12), A(walk, y(a)), B(walk, y(b)), B(walk, 0.12), shoulder ? 0x564e42 : 0x454856)
+    geo.quad(A(walk, deck), A(walk, y(a)), B(walk, y(b)), B(walk, deck), shoulder ? 0x564e42 : 0x454856)
   } else {
-    geo.quad(A(0.19, 0.12), A(0.19, -0.67), B(0.19, -0.67), B(0.19, 0.12), 0x525562)
+    geo.quad(A(0.19, deck), A(0.19, -0.67), B(0.19, -0.67), B(0.19, deck), 0x525562)
   }
 }

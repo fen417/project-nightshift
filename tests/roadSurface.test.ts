@@ -7,9 +7,9 @@ import { asphalt, vert, sky, city } from '../src/rendering/shaders'
 import { fallingRainFragment, fallingRainVertex } from '../src/rendering/rain'
 import { fieldVertex, fieldFragment } from '../src/rendering/weatherField'
 
-test('all 22 canonical roads have a bounded per-vertex pavement tag; junction alpha and width survive', () => {
+test('all physical roads have a bounded per-vertex pavement tag; junction alpha and width survive', () => {
   assert.equal(roadNames.length, roads.length)
-  assert.equal(roads.length, 22)
+  assert.equal(roads.length, 33)
   const materials = new Set<number>()
   for (const [i, r] of roads.entries()) {
     const family = roadSurfaceTag(i, false)
@@ -35,7 +35,7 @@ test('all 22 canonical roads have a bounded per-vertex pavement tag; junction al
   assert.equal(roadSurfaceTag(14, false), PavementFamily.Coast)
   assert.equal(roadSurfaceTag(16, false), PavementFamily.Airfield)
   assert.equal(roadSurfaceTag(21, false), PavementFamily.Quarry)
-  assert.throws(() => roadSurfaceTag(22, false), RangeError)
+  assert.throws(() => roadSurfaceTag(33, false), RangeError)
 })
 
 // Optional, capture-free, validate the real exported shader plus its actual attributes

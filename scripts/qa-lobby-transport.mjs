@@ -64,7 +64,7 @@ try {
   const [a, b] = [seat(), seat()]
   await a.link.connect({ server: url, event: 0, model: 0, code: '' })
   await until(() => a.room)
-  // A v8 installation must never occupy a seat in the v9 physics simulation.
+  // A previous installation must never occupy a seat in the current world simulation.
   const stale = new Client(url)
   await assert.rejects(
     stale.joinById(a.room, { model: 0, physicsVersion: networkVersion - 1 }),

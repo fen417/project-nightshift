@@ -1,3 +1,5 @@
+import { isLumenRoad, lumenFirstRoad, lumenRoads } from '../../shared/lumen'
+import { lumenCorners } from './scenery/lumenCorners'
 import { bridges, tunnelEnd, tunnelStart } from '../../shared/shelter'
 import type { Scene } from '@babylonjs/core/scene'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
@@ -33,6 +35,7 @@ import { harbours } from './harbourWater'
 import { BlockShells } from './scenery/skylines'
 import { roadEdge } from './scenery/roadEdge'
 import { horizon as outerHills } from './scenery/horizon'
+import { registerLumen } from './scenery/lumenQuarter'
 import { forestLine } from './scenery/treeLine'
 import { StaticVisibility } from './spatialVisibility'
 import { CityMeshCandidates } from './meshCandidates'
@@ -152,6 +155,7 @@ export function buildCity(
   const landscape: Landscape = { scene, city, lights, light, far: farMesh, detail: (r) => detail.register(r) }
   outerHills(landscape)
   const urbanLot = registerCityDetail(landscape)
+  registerLumen(landscape)
   registerCoast(landscape)
   const wheelAtPier = mirage(landscape)
   observatory(landscape)
@@ -160,17 +164,19 @@ export function buildCity(
   const lighthouse = connections(landscape)
   const signals = planSignals()
   const shells = new BlockShells()
+  lumenCorners(scene, city, asphalt, (m) => near.push(m))
   roads.forEach((road, ri) => {
     const width = road.halfWidth
     // Red stores half-width in tenths of a metre. Green controls the
     // balance between smooth, cool bitumen and older, warmer patchwork.
     const surface =
       (Math.round(width * 10) << 16) |
-      ([
+      ((isLumenRoad(ri) ? lumenRoads[ri - lumenFirstRoad].wear : [
         32, 24, 106, 119, 206, 153, 174, 118, 220, 164, 89, 184, 224, 77, 48, 113, 18, 224, 146, 91, 192, 210,
-      ][ri] <<
+      ][ri]) <<
         8)
-    const n = Math.ceil(road.length / 2)
+    // The new grid is flat and straight: metric road shaders need no extra triangles there.
+    const n = Math.ceil(road.length / (ri >= 22 && ri <= 30 ? 4 : 2))
     let floor = new Batch()
     for (let i = 0; i < n; i++) {
       const a = (road.length * i) / n,
@@ -234,10 +240,10 @@ export function buildCity(
         if (ri < 14) streetDetail(geo, light, ri, i)
         for (const side of [-1, 1]) {
           const safe = !atJunction && !yardAt(ri, i, side) && !facilityAt(ri, i, side, 27)
-          if (safe && ri >= 14) shoulder(geo, bloom, light, ri, i, side)
+          if (safe && ri >= 14 && !isLumenRoad(ri)) shoulder(geo, bloom, light, ri, i, side)
           if (safe && ri < 14 && i % 16 === 0) dressing(geo, ri, i, side, light)
           const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
-          if (ri < 14 && i % 32 === 0 && !tunnel && !yardAt(ri, i, side))
+          if (((ri < 14 && i % 32 === 0) || (isLumenRoad(ri) && (i + (side > 0 ? 24 : 0)) % 64 === 0)) && !tunnel && !yardAt(ri, i, side))
             streetLamp(geo, bloom, light, ri, i, side)
           if (i % 24 === 0) {
             const start = geo.pos.length

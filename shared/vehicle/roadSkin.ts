@@ -1,6 +1,7 @@
 // Asphalt meshes use a small height stagger to avoid z fighting at crossings.
 // Return the top ribbon at a contact point, not the nearest road centre (which
 // may be a different height or a gated shoulder). Index once, not per racer.
+import { lumenCornerRoad } from '../lumen'
 import { edge } from '../curbs'
 import { clamp, roadLayer, roads } from '../roads'
 
@@ -70,8 +71,9 @@ function build() {
 export function pavementLift(x: number, z: number) {
   if (!ready) build()
   const candidates = cells.get(key(cell(x), cell(z)))
-  if (!candidates) return 0
-  let top = 0
+  const corner = lumenCornerRoad(x, z)
+  let top = corner < 0 ? 0 : roadLayer(corner)
+  if (!candidates) return top
   for (const s of candidates) {
     if (s.layer <= top) continue
     const ax = x - s.x,

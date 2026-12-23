@@ -1,0 +1,105 @@
+// Outside of the four terminal L-bends: no triangle of terrain showing
+// between the lane ribbons, and no break in the player's retaining curb.
+import type { Scene } from '@babylonjs/core/scene'
+import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import type { Mesh } from '@babylonjs/core/Meshes/mesh'
+import {
+  lumenBendArcs,
+  lumenWalk,
+  lumenBlocks,
+  lumenWalkY,
+  lumenFirstRoad,
+  lumenRoads,
+} from '../../../shared/lumen'
+import { ground, roadLayer, type Pose } from '../../../shared/roads'
+import { Batch, type Point } from '../geometry'
+export function lumenCorners(
+  scene: Scene,
+  city: ShaderMaterial,
+  asphalt: ShaderMaterial,
+  add: (mesh: Mesh) => void,
+) {
+  // One jointed sidewalk ring per block. Per-road strips used to overlap with a
+  // differently rotated texture at every 90-degree corner.
+  for (const block of lumenBlocks) {
+    const g = new Batch()
+    const y = ground(block.x0, block.z0) + lumenWalkY
+    const rect = (x0: number, x1: number, z0: number, z1: number, finish: number) => {
+      const u = (x: number, z: number): Point => [x, y, z]
+      g.quad(u(x0, z0), u(x1, z0), u(x1, z1), u(x0, z1), finish, 10, x1 - x0, -(z1 - z0), 0.2, -1)
+    }
+    const { x0, x1, z0, z1, row, col } = block,
+      d = lumenWalk - 0.19
+    rect(x0 - d, x1 + d, z0 - d, z0, lumenRoads[row].finish)
+    rect(x0 - d, x1 + d, z1, z1 + d, lumenRoads[row + 1].finish)
+    rect(x0 - d, x0, z0, z1, lumenRoads[4 + col].finish)
+    rect(x1, x1 + d, z0, z1, lumenRoads[5 + col].finish)
+    add(g.mesh('Люмен · тротуар ' + block.id, scene, city, 'static'))
+  }
+  for (const row of [0, 3]) {
+    const kerbs = new Batch(),
+      road = new Batch()
+    for (const { bend, a, b, outerA, outerB } of lumenBendArcs) {
+      if (bend.row !== row) continue
+      const def = lumenRoads[bend.road - lumenFirstRoad]
+      const y = ground(bend.x, bend.z)
+      const point = (p: Pick<Pose, 'x' | 'z'>, dy: number): Point => [p.x, y + dy, p.z]
+      const face = (
+        batch: Batch,
+        A: Point,
+        B: Point,
+        C: Point,
+        D: Point,
+        color: number,
+        k = 0,
+        w = 1,
+        h = 1,
+        u = 0,
+        v = 0,
+      ) => {
+        if (bend.dx * bend.dz < 0) batch.quad(D, C, B, A, color, k, w, h, u, v)
+        else batch.quad(A, B, C, D, color, k, w, h, u, v)
+      }
+      const lift = roadLayer(bend.road)
+      // The duplicated final vertex leaves one valid triangle and a nonzero
+      // normal even with flat shading. Keep UV axes metric and nondegenerate.
+      const fan = bend.dx * bend.dz < 0 ? [bend, b, a, a] : [bend, a, b, b]
+      road.quad(
+        point(fan[0], lift),
+        point(fan[1], lift),
+        point(fan[2], lift),
+        point(fan[3], lift),
+        (Math.round(def.width * 10) << 16) | (def.wear << 8) | 128,
+        100,
+      )
+      for (const [i, q] of fan.entries()) {
+        road.uv[road.uv.length - 8 + 2 * i] = q.x - bend.x
+        road.uv[road.uv.length - 7 + 2 * i] = q.z - bend.z
+      }
+      face(kerbs, point(a, -0.56), point(b, -0.56), point(b, lumenWalkY), point(a, lumenWalkY), 0xa0abb7)
+      face(
+        kerbs,
+        point(a, lumenWalkY),
+        point(outerA, lumenWalkY),
+        point(outerB, lumenWalkY),
+        point(b, lumenWalkY),
+        def.finish,
+        10,
+        6,
+        -1.63,
+        0.19,
+        -1,
+      )
+      face(
+        kerbs,
+        point(outerA, lumenWalkY),
+        point(outerA, -1.2),
+        point(outerB, -1.2),
+        point(outerB, lumenWalkY),
+        0x454856,
+      )
+    }
+    add(road.mesh('tarmac · Lumen bends', scene, asphalt, 'precise'))
+    add(kerbs.mesh('Люмен · закругления', scene, city, 'static'))
+  }
+}

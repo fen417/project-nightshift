@@ -1,3 +1,5 @@
+import { isLumenRoad } from '../../shared/lumen'
+
 // Render-only. Encoding rides in the existing 8-bit blue vertex channel.
 // Geometry, real kerb edges, crossing masks and tyre/contact data stay authoritative.
 export const enum PavementFamily {
@@ -15,7 +17,7 @@ const familyByRoad: readonly PavementFamily[] = [
   0, 0, 0, 3, 2, 0, 0, 3, 2, 0, 1, 2, 2, 3, 1, 3, 4, 2, 3, 3, 2, 5,
 ]
 export function roadSurfaceTag(road: number, drainEligible: boolean) {
-  const family = familyByRoad[road]
+  const family = isLumenRoad(road) ? PavementFamily.Municipal : familyByRoad[road]
   if (family === undefined) throw new RangeError('Road missing a visual surface family: ' + road)
   return (
     family + (drainEligible && family !== PavementFamily.Upland && family !== PavementFamily.Quarry ? 128 : 0)

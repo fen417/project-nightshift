@@ -31,7 +31,7 @@ export class SurfaceResources {
   private walls() {
     const values: number[] = []
     for (const mesh of this.scene.meshes) {
-      if (mesh.name !== 'Liora · distant block') continue
+      if (mesh.name !== 'Liora · distant block' && !mesh.name.startsWith('Люмен · lumen-r')) continue
       const pos = mesh.getVerticesData('position'),
         col = mesh.getVerticesData('color')
       if (pos && col) wallSegments(pos, col, values)
