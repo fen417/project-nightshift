@@ -2,7 +2,7 @@ import type { VehiclePose } from './vehiclePose'
 import { vehicleGrade } from '../graphicsProfile'
 import { settings } from '../settings'
 import { cabinMirror } from './cabinShell'
-import { Driver, handwheelAngle } from './driver'
+import { Driver, gripHasPaddles, handwheelAngle } from './driver'
 import { Windscreen } from './windscreen'
 import { trafficIndicator } from '../../shared/traffic'
 import type { Scene } from '@babylonjs/core/scene'
@@ -149,7 +149,7 @@ export class CarView {
       shaft.parent = rack
       shaft.rotation.x = mount.angle
       this.steer.parent = shaft
-      if (driving) this.driver = new Driver(shaft, this.steer, mat)
+      if (driving) this.driver = new Driver(shaft, this.steer, mat, gripHasPaddles(models[b.id].shape))
     } else this.steer.parent = this.detail
     this.inside.setEnabled(hero || !!onDetail)
     this.steer.setEnabled(hero)
@@ -279,10 +279,12 @@ export class CarView {
     })
     this.steer.rotation.z = handwheelAngle(pose.steering)
     const blink = Math.sin(t * 9) > 0
-    const indication = trafficIndicator(c) ?? (Math.abs(c.steering) > 0.16 ? Math.sign(c.steering) : 0)
+    const indication = c.turnSignal?.lit ?? (blink
+      ? (trafficIndicator(c) ?? (Math.abs(c.steering) > 0.16 ? Math.sign(c.steering) : 0))
+      : 0)
     this.mat.setVector4(
       'signals',
-      new Vector4(+c.braking, +(c.gear < 0), +(blink && indication < 0), +(blink && indication > 0)),
+      new Vector4(+c.braking, +(c.gear < 0), +(indication < 0), +(indication > 0)),
     )
     this.mat.setVector4('damage', new Vector4(...c.build.wear))
   }

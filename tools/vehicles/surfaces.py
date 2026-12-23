@@ -1,7 +1,7 @@
 """Parametric fenders, aperture, bonnet, greenhouse and door skins."""
 from math import cos, sin, pi, sqrt, exp
 from mesh import ramp, steps, mix, lerp, signed_cube
-from profiles import glass
+from profiles import glass, starter_glazing
 
 WHEEL = 1.34
 END = 2.235
@@ -22,6 +22,7 @@ class Body:
             'sport':(.041,.19,.026),'yarix':(.007,.033,.007),'volf':(.009,.03,.011),
             'verto':(.012,.06,.011),
         }[model.name]
+        self.aperture=starter_glazing.get(model.name)
         self.post,self.jamb,self.dip=model.post,model.jamb,model.dip
 
     def form(self,x,y,z):
@@ -368,7 +369,7 @@ class Body:
                 return rail(mix(a,limit(v),t),v,.003+.012*sin(t*pi*.82))
             def post(t,v):
                 a=mix(p.screen,p.crown,v)
-                inset=.093+.082*(1-v)**6+.085*v**8
+                inset=(self.aperture['post'] if self.aperture else .093)+.082*(1-v)**6+.085*v**8
                 return rail(a-t*inset,v,.003+.011*sin(t*pi*.75))
             for edge in [pillar,post]:
                 m.patch('paint',steps(0,1,8),height,edge)
@@ -392,11 +393,11 @@ class Body:
                     a,b=0.,1.
                     for _ in range(14):
                         v=(a+b)*.5
-                        if mix(.757,.397,v)<post(1,v)[2]:
+                        if mix(self.aperture['quarter'],p.crown-.062,v)<post(1,v)[2]:
                             a=v
                         else:
                             b=v
-                    pts=[rail(mix(.757,.397,v),v,.011) for v in steps(.014,a,13)]
+                    pts=[rail(mix(self.aperture['quarter'],p.crown-.062,v),v,.011) for v in steps(.014,a,13)]
                     m.tube('black',pts,.018,7)
                 if p.name in ('yarix','volf'):
                     # Painted window frame between the rear door seal and glass.
@@ -407,7 +408,7 @@ class Body:
             # across the painted C-panel.
             def belt(u,v,d=.008):
                 b=mix(p.screen,p.crown,v)
-                end=b-.093-.082*(1-v)**6-.085*v**8
+                end=b-(self.aperture['post'] if self.aperture else .093)-.082*(1-v)**6-.085*v**8
                 return rail(mix(limit(v),end,u),v,d)
             m.tube('black',[belt(u,.018) for u in sides],.014,6)
             if p.name in ('sedan','gt','suv','verto','volf'):
@@ -433,13 +434,17 @@ class Body:
                     m.tube('paint',[bridge(t,h) for t in steps(0,1,21)],.024,7)
             self.mirror(s)
         for front in [False,True]:
-            m.patch('tint',steps(-1,1,30),height,lambda u,v:self.screen(front,u,v))
+            city_front=front and self.aperture
+            if city_front:
+                self.front_opening()
+            else:
+                m.patch('tint',steps(-1,1,30),height,lambda u,v:self.screen(front,u,v))
             for u in [-1,1]:
                 # Blend the return of the pillar into the side pressing. The
                 # flange lies over the ceramic border all the way to the sill.
                 def fold(t,v):
                     s=1 if front else -1
-                    f=.034 if front else .05
+                    f=(self.aperture['jamb']-.021 if city_front else .034) if front else .05
                     a=self.screen(front,u*(1-f),v)
                     span=mix(p.screen-p.back,p.crown-p.sail,v)
                     inset=(.069 if front else .089)/span
@@ -456,6 +461,7 @@ class Body:
                     return x-u*.006*h,y-.032*h,z
                 m.patch('paint',steps(0,1,7),[0,1],root)
                 m.tube('rubber',[fold(0,v) for v in height],.004,5)
+            if city_front: continue
             # Baked ceramic surround with radiused corners, flush against glass.
             def gasket(u,v):
                 x,y,z=self.screen(front,u,v)
@@ -471,14 +477,66 @@ class Body:
                 m.patch('black',across,[0,1],lambda u,t:gasket(u,v+(1-2*v)*w*t))
                 m.tube('rubber',[gasket(u,v) for u in across],.008,6)
 
+    def front_opening(self):
+        # Partition one surface instead of drawing darker stickers over a full
+        # glass mesh: the water pass and the cockpit only see the actual pane.
+        # Three nested outlines share exactly the same underlying windshield.
+        a,m=self.aperture,self.m
+        us,vs=steps(-1,1,30),steps(0,1,16)
+        def uv(u,t,layer):
+            width=1-a['jamb']-a['splay']*(t**8+(1-t)**8)
+            lo=a['sill']+.037*abs(u)**6
+            hi=1-a['header']-.046*abs(u)**8
+            if layer==2:return u,t
+            if layer==1:
+                width+=.021
+                lo-=.035
+                hi+=.026
+            return u*width,mix(lo,hi,t)
+        def at(u,v,layer):return self.screen(True,*uv(u,v,layer))
+        m.patch('tint',us,vs,lambda u,v:at(u,v,0))
+        for layer in (0,1):
+            for u in (-1,1):
+                m.patch('black' if layer==0 else 'paint',[0,1],vs,
+                        lambda t,v:lerp(at(u,v,layer),at(u,v,layer+1),t))
+            for v in (0,1):
+                material='black' if layer==0 else 'rubber' if v==0 else 'roof'
+                m.patch(material,us,[0,1],lambda u,t:lerp(at(u,v,layer),at(u,v,layer+1),t))
+                if layer==1:
+                    m.tube('rubber',[at(u,v,layer) for u in us],.0034,6)
+
     def mirror(self,s):
         p,m=self.p,self.m
-        seat={'yarix':.826,'volf':.767,'verto':.814}.get(p.name,.854)
-        x,y,z=self.window(s,seat,.114)
-        h=.097 if p.tall else .082
+        a=self.aperture
+        seat=a['mount'] if a else .854
+        x,y,z=self.window(s,seat,a['mountV'] if a else .114)
+        h=a['rise'] if a else .097 if p.tall else .082
         casing='rubber' if p.name=='yarix' else 'paint' if p.tall or p.four else 'accent'
-        m.pod('rubber',(x,y,z),(.066,.107,.137),.73,12,5)
-        m.tube('black',[(x,y,z),(s*.902,y+.008,z+.018),(s*.97,y+h-.016,z+.027)],.036,9)
+        pedestal=a and a['doorFoot']
+        if pedestal:
+            # Launch Corolla Verso: painted, tapered pedestal rooted BELOW
+            # the belt. Do not hang the housing from its fixed quarter light.
+            fy=self.deck(z)-pedestal
+            def foot(t,ang):
+                cx=mix(self.width(z,fy)-.011,.976,t)
+                cy=mix(fy,y+h-.020,t)
+                return (s*(cx+mix(.045,.029,t)*cos(ang)),cy+.012*cos(ang),
+                        z+mix(.018,-.013,t)+mix(.075,.043,t)*sin(ang))
+            circ=steps(0,2*pi,18)
+            m.patch('rubber',[0,.08],circ,foot)
+            m.patch('paint',[.08,.21,.6,1],circ,foot)
+        elif a:
+            # Bonded to the leading triangle of the Yaris and Golf door.
+            def pad(u,t):
+                v=mix(.016,a['mountV']+.13,t)
+                half=mix(.044,.005,t)
+                return self.window(s,seat+.014*t+half*u,v,.012+.014*(1-u*u))
+            m.patch('rubber',steps(-1,1,6),steps(0,1,6),pad)
+            for u in (-1,1):m.tube('rubber',[pad(u,t) for t in steps(0,1,6)],.006,5)
+        else:
+            m.pod('rubber',(x,y,z),(.066,.107,.137),.73,12,5)
+        if not pedestal:
+            m.tube('black',[(x,y,z),(s*.902,y+.008,z+.018),(s*.97,y+h-.016,z+.027)],.036,9)
         # Continuous return from the lens to the housing. Both use the same
         # tilted opening. The lip projects beyond the glass even when seen
         # across the cabin from the driver's side.
@@ -486,7 +544,7 @@ class Body:
         height = .048 if p.tall else .043
         twist = .031 if s<0 else .046
         def point(u,v,d):
-            return (s*(1.028+.098*u),y+h+height*v*(1-.083*u)+.006*u,
+            return (s*(1.028+(a['lens'] if a else .098)*u),y+h+height*v*(1-.083*u)+.006*u,
                     z-.053+d-twist*u*(1-ramp(.01,.159,d)))
         count=24
         def loft(key,sections,reverse=False,cap=None):
@@ -509,11 +567,12 @@ class Body:
         shell=[seam,(1.18,1.307,.042),(1.123,1.242,.084),
                (.97,1.10,.113),(.716,.832,.134),(.355,.441,.149)]
         loft(casing,shell,cap=.154)
-        if p.name!='yarix':
+        if p.name not in ('yarix','verto'):
+            # Verso and Yaris carry their side indicator on the fender.
             # Follow the shell out to the turn repeater, including its wrap
             # around the corner. Keep the light out of the mirror aperture.
-            a=-.105
-            path=[point(w*signed_cube(cos(a),sharp),k*signed_cube(sin(a),sharp),d)
+            angle=-.105
+            path=[point(w*signed_cube(cos(angle),sharp),k*signed_cube(sin(angle),sharp),d)
                   for w,k,d in shell[1:]]
             m.tube('opal',path,.0068,6)
             lit=[(x+s*.004*(1-t),y,z+.005*t) for (x,y,z),t in zip(path,steps(0,1,len(path)-1))]

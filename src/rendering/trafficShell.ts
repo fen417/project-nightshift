@@ -1,3 +1,4 @@
+import { starterGlass, glassRing } from './starterGlazing'
 import bow from '../../shared/glazing.json'
 import bodyProfiles from '../../shared/bodyProfiles.json'
 import { dimensions, highRoof, models, stock, wheelRadius, type Build } from '../../shared/catalog'
@@ -21,6 +22,7 @@ export function trafficShell(b: Build, far = false) {
     effects = new Batch()
   const shape = models[b.id].shape,
     p = bodyProfiles[shape]
+  const fit = starterGlass(shape)
   const tall = highRoof(shape),
     doors = tall || shape === 'sedan'
   const radius = wheelRadius(shape),
@@ -141,12 +143,64 @@ export function trafficShell(b: Build, far = false) {
     const base = (v: number) => window(s, limit(v), v)
     const post = (z: number, v: number) =>
       window(s, (z - mix(back, p.sail, v)) / (mix(p.screen, p.crown, v) - mix(back, p.sail, v)), v)
+    // Model-specific stamped aperture even before the GLB arrives, or at far LOD.
+    // No coplanar glass under the cowl: separate surfaces also keep the cockpit clear.
+    const front = (u: number, v: number, layer: number): Point => {
+      const [w, t] = glassRing(fit!, u, v, layer)
+      const [x, y, z] = window(s, 1, t),
+        centre = 1 - w * w
+      return [x * w, y + centre * mix(0.03, 0.045, t), z + bow.front * centre * Math.sin(Math.PI * t)]
+    }
+    if (fit) {
+      const h = far ? 2 : 4,
+        w = far ? 2 : 4
+      for (let i = 0; i < w; i++) {
+        const a = i / w,
+          b = (i + 1) / w
+        for (let j = 0; j < h; j++) {
+          const v = j / h,
+            t = (j + 1) / h
+          glass.quad(front(a, v, 0), front(b, v, 0), front(b, t, 0), front(a, t, 0), tint, 2)
+        }
+        for (const v of [0, 1])
+          for (const band of [0, 1]) {
+            const painted = band === 1 && v === 1
+            body.quad(
+              front(a, v, band),
+              front(b, v, band),
+              front(b, v, band + 1),
+              front(a, v, band + 1),
+              painted ? paint : black,
+              painted ? 1 : 0,
+            )
+          }
+      }
+      for (let j = 0; j < h; j++)
+        for (const band of [0, 1]) {
+          const v = j / h,
+            t = (j + 1) / h
+          body.quad(
+            front(1, v, band),
+            front(1, t, band),
+            front(1, t, band + 1),
+            front(1, v, band + 1),
+            band ? paint : black,
+            band ? 1 : 0,
+          )
+        }
+    }
     for (let j = 1; j <= windowSteps; j++) {
       const v = (j - 1) / windowSteps,
         t = j / windowSteps
       body.quad(window(s, 0, v), base(v), base(t), window(s, 0, t), paint, 1)
-      glass.quad(base(v), window(s, 1, v), window(s, 1, t), base(t), tint, 2)
+      const aPost = (f: number) =>
+        fit
+          ? post(mix(p.screen, p.crown, f) - fit.post - 0.082 * (1 - f) ** 6 - 0.085 * f ** 8, f)
+          : window(s, 1, f)
+      glass.quad(base(v), aPost(v), aPost(t), base(t), tint, 2)
+      if (fit) body.quad(aPost(v), window(s, 1, v), window(s, 1, t), aPost(t), paint, 1)
       for (const end of [0, 1]) {
+        if (end && fit) continue
         const mid = (f: number): Point => {
           const [, y, z] = window(s, end, f)
           return [
@@ -169,13 +223,25 @@ export function trafficShell(b: Build, far = false) {
             shape === 'yarix' ? 1 : 0,
           )
         if (shape === 'suv' || shape === 'verto') body.beam(post(-1.19, v), post(-1.19, t), 0.037, paint, 1)
-        if (shape === 'volf' || shape === 'verto')
-          body.beam(
-            post(mix(p.screen - 0.41, p.crown - 0.047, v), v),
-            post(mix(p.screen - 0.41, p.crown - 0.047, t), t),
-            0.021,
-            black,
-          )
+        if (fit?.quarter) {
+          // Clip divider to the A-post: do not run a black line onto the roof.
+          const z = (f: number) => mix(fit.quarter, p.crown - 0.062, f)
+          const visible = (f: number) => z(f) < aPost(f)[2]
+          if (visible(v)) {
+            let last = t
+            if (!visible(t)) {
+              let lo = v,
+                hi = t
+              for (let n = 0; n < 12; n++) {
+                const k = (lo + hi) * 0.5
+                if (visible(k)) lo = k
+                else hi = k
+              }
+              last = lo
+            }
+            body.beam(post(z(v), v), post(z(last), last), 0.018, black)
+          }
+        }
       }
     }
     if (far) {
@@ -197,11 +263,38 @@ export function trafficShell(b: Build, far = false) {
     body.beam(window(s, 0, 0), window(s, 1, 0), 0.021, black)
     for (let i = 1; i <= roofSteps; i++)
       body.beam(window(s, (i - 1) / roofSteps, 1), window(s, i / roofSteps, 1), 0.032, paint, 1)
-    const y = p.belt + 0.068,
-      z = p.screen - 0.296
-    body.beam([s * 0.815, y - 0.05, z], [s * 1.025, y, z - 0.053], 0.034, black)
-    body.box([s * 1.018, y, z - 0.055], 0.182, 0.103, 0.143, paint, 1)
-    body.box([s * 1.018, y, z - 0.131], 0.159, 0.079, 0.012, metal, 8)
+    if (fit) {
+      // Fallback's tail is shortened at the bumper, so use the authored rear
+      // datum for the longitudinal mirror station, not its clipped tail station.
+      const v = fit.mountV
+      const z = mix(mix(p.back, p.screen, fit.mount), mix(p.sail, p.crown, fit.mount), v)
+      const foot = post(z, v),
+        y = foot[1] + fit.rise
+      if (fit.doorFoot) {
+        body.beam(
+          [s * width(z), deck(z) - fit.doorFoot, z + 0.018],
+          [s * 0.976, y - 0.02, z - 0.013],
+          0.043,
+          paint,
+          1,
+        )
+      } else body.beam(foot, [s * 1.014, y, z + 0.01], 0.032, black)
+      body.box(
+        [s * 1.028, y, z + 0.005],
+        fit.lens * 2.3,
+        0.12,
+        0.148,
+        shape === 'yarix' ? black : paint,
+        shape === 'yarix' ? 0 : 1,
+      )
+      body.box([s * 1.028, y, z - 0.071], fit.lens * 2, 0.088, 0.009, metal, 8)
+    } else {
+      const y = p.belt + 0.068,
+        z = p.screen - 0.296
+      body.beam([s * 0.815, y - 0.05, z], [s * 1.025, y, z - 0.053], 0.034, black)
+      body.box([s * 1.018, y, z - 0.055], 0.182, 0.103, 0.143, paint, 1)
+      body.box([s * 1.018, y, z - 0.131], 0.159, 0.079, 0.012, metal, 8)
+    }
     body.box(
       [s * 0.919, p.clearance + 0.029, 0],
       0.116,

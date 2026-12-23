@@ -764,7 +764,7 @@ export class View {
       if (history && !photo) this.trails.wheel(other, t, w.wet, this.gfx.particles)
       if (!i) {
         const inCabin = idx === 1 && !this.look
-        v.driver?.update(inCabin && !garage, v.steer.rotation.z)
+        v.driver?.update(inCabin && !garage, v.steer.rotation.z, c.gear, t)
         v.cabinMirror?.setEnabled(!inCabin || this.inspection?.key === 'cabin')
       }
       if (!i && idx === 1 && !this.look) v.instruments?.update(c, t, run, this.radio, garage, roam)

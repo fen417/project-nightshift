@@ -4,6 +4,7 @@ import { events } from '../../shared/race'
 import { closest, directions } from '../../shared/roadGraph'
 import type { Roam } from '../world/roam'
 import { drawPatrol } from './pursuit'
+import { drawStreets } from './mapStreets'
 import { pin, places, tint, type Place } from '../world/venues'
 import { capturedColor, crewColors, ownerColor, seals } from './career'
 
@@ -52,8 +53,7 @@ const path = (road: Road, start = 0, length = road.length) => {
 // zooming and when selecting a different event.
 function geometry() {
   const plots = new Path2D(),
-    water = new Path2D(),
-    streets = roads.map((r) => path(r))
+    water = new Path2D()
   const pick = random(907)
   for (const road of roads)
     for (const side of [-1, 1])
@@ -80,7 +80,7 @@ function geometry() {
       }
   water.rect(-2600, -542, 1450, 1280)
   water.rect(112, -418, 97, 208)
-  return { plots, streets, water, contours: boundaries.map(poly), seals: seals.map((d) => new Path2D(d)) }
+  return { plots, water, contours: boundaries.map(poly), seals: seals.map((d) => new Path2D(d)) }
 }
 let art: ReturnType<typeof geometry> | undefined
 type Point = { x: number; y: number }
@@ -243,11 +243,7 @@ export function drawTerritories(
       stroke(waterline, '#83cdc735', 1.18 / scale)
     }
     g.setLineDash([])
-    for (const [i, p] of data.streets.entries()) stroke(p, '#05091a', roads[i].halfWidth * 1.54 + 3 / scale)
-    for (const [i, p] of data.streets.entries())
-      stroke(p, i === 0 ? '#a1a8b6' : '#7c8897', roads[i].halfWidth * 1.38)
-    for (const [i, p] of data.streets.entries())
-      stroke(p, i === 0 ? '#445063' : '#384456', roads[i].halfWidth * 1.07)
+    drawStreets(g, scale)
     if (selected && current) {
       g.shadowColor = color
       g.shadowBlur = 10 * dpr

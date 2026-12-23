@@ -66,6 +66,9 @@ shared = Path(__file__).resolve().parents[2] / 'shared'
 sections = json.loads((shared / 'bodyProfiles.json').read_text(encoding='utf-8'))
 glass = json.loads((shared / 'glazing.json').read_text(encoding='utf-8'))
 
+# Aperture fractions, side pressing widths and model-specific mirror anchors.
+starter_glazing = json.loads((shared / 'starterGlazing.json').read_text(encoding='utf-8'))
+
 colors = {
     'coupe': (.7,.8,.92),
     'hatch': (.076,.59,.57),

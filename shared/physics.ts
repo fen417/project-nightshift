@@ -1,6 +1,7 @@
 import R from '#rapier'
 import { waterDepth } from './weather'
 import { localWet } from './shelter'
+import type { HumanTurnSignal, TurnSide } from './vehicle/turnSignal'
 import { nitroRules, stepNitro } from './vehicle/nitro'
 import { Tire, ackermann } from './vehicle/tire'
 import { Transmission } from './vehicle/transmission'
@@ -12,6 +13,7 @@ export const step = 1 / 100
 export interface Input {
   shift?: -1 | 0 | 1
   nitro?: boolean
+  turnIntent?: TurnSide
   gas: number
   brake: number
   steer: number
@@ -57,6 +59,7 @@ export class Car implements Pose {
   get groundSpeed() {
     return Math.hypot(this.speed, this.lateral)
   }
+  turnSignal?: HumanTurnSignal
   nitroCharge = 1
   nitroHeld = false
   nitroLevel = 0
@@ -130,6 +133,7 @@ export class Car implements Pose {
   resetSerial = 0
   reset(p: Pose) {
     this.resetSerial++
+    this.turnSignal?.reset()
     this.nitroHeld = false
     this.nitroLevel = 0 // A tow cuts thrust but never refills the reservoir or skips its cooldown.
     this.x = p.x

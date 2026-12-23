@@ -1,4 +1,5 @@
 import type { Input } from '../shared/physics'
+import { deliberateTurn, type TurnSide } from '../shared/vehicle/turnSignal'
 import { settings, type Key } from './settings'
 import { clamp } from '../shared/roads'
 export const keyText = (key: Key) =>
@@ -34,13 +35,25 @@ export class Controls {
   // A tap can start and finish between render frames. Keep it until at least
   // one fixed simulation step has received it.
   private taps = new Set<string>()
+  private turnEdges = 0
+  private committedTurn: TurnSide = 0
+  private sampledTurn: TurnSide = 0
+  private digitalTurn() {
+    return +this.active('right') - +this.active('left')
+  }
   press(code: string, touch = false) {
     const names = touch ? this.touch : this.keys
-    if (!names.has(code)) this.taps.add(code)
+    if (names.has(code)) return
+    const was = this.digitalTurn()
+    this.taps.add(code)
     names.add(code)
+    const now = this.digitalTurn()
+    if (now && now !== was) this.turnEdges |= now > 0 ? 1 : 2
   }
   consumed() {
     const hadTaps = this.taps.size > 0
+    this.committedTurn = this.sampledTurn
+    this.turnEdges = 0
     this.taps.clear()
     return hadTaps
   }
@@ -55,6 +68,7 @@ export class Controls {
   clear() {
     this.keys.clear()
     this.touch.clear()
+    this.sampledTurn = 0
     this.consumed()
   }
   sample(drag = false): Input {
@@ -69,9 +83,19 @@ export class Controls {
       (!!arrows[key] && this.taps.has(arrows[key]!) && !Object.values(settings.keys).includes(arrows[key]!))
     const shift: 1 | 0 | -1 =
       pressed('shiftUp') || btn(5) > 0.5 ? 1 : pressed('shiftDown') || btn(4) > 0.5 ? -1 : 0
+    const steer = clamp((+pressed('right') - +pressed('left') + x) * (drag ? 1 : settings.sensitivity), -1, 1)
+    this.sampledTurn = deliberateTurn(this.digitalTurn() + x)
+    // A release + re-press can fall entirely between frames. Preserve one
+    // neutral tick rather than adding two separate presses into a long hold.
+    const side = this.sampledTurn
+    const restart =
+      side && side === this.committedTurn && deliberateTurn(x) !== side && this.turnEdges & (side > 0 ? 1 : 2)
+    const turn = restart ? 0 : side
     return {
+      // A latched tap is a useful one-tick impulse, but is not a held switch.
+      ...(turn !== deliberateTurn(steer) ? { turnIntent: turn } : {}),
       ...(drag ? { shift } : pressed('nitro') || btn(4) > 0.5 ? { nitro: true } : {}),
-      steer: clamp((+pressed('right') - +pressed('left') + x) * (drag ? 1 : settings.sensitivity), -1, 1),
+      steer,
       gas: Math.max(+pressed('gas'), pedal(7)),
       brake: Math.max(+pressed('brake'), pedal(6)),
       hand: pressed('hand') || btn(0) > 0.5,

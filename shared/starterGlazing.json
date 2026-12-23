@@ -1,0 +1,5 @@
+{
+  "yarix": { "sill": 0.115, "header": 0.078, "jamb": 0.079, "splay": 0.052, "post": 0.104, "mount": 0.875, "mountV": 0.096, "rise": 0.066, "lens": 0.093, "quarter": 0, "doorFoot": 0 },
+  "volf":  { "sill": 0.105, "header": 0.068, "jamb": 0.071, "splay": 0.040, "post": 0.111, "mount": 0.830, "mountV": 0.096, "rise": 0.079, "lens": 0.106, "quarter": 0.80, "doorFoot": 0 },
+  "verto": { "sill": 0.085, "header": 0.058, "jamb": 0.061, "splay": 0.035, "post": 0.093, "mount": 0.838, "mountV": 0.091, "rise": 0.091, "lens": 0.102, "quarter": 0.92, "doorFoot": 0.065 }
+}

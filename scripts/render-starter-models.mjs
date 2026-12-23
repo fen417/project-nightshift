@@ -11,11 +11,16 @@ import { refineCoachwork } from '../src/rendering/coachworkFinish.ts'
 import { refineVehicleOptics } from '../src/rendering/vehicleOptics.ts'
 import { dimensions, wheelRadius, wheelSites, models, stock } from '../shared/catalog.ts'
 const folder = mkdtempSync(join(tmpdir(), 'nightshift-preview-'))
-const out = resolve('public/starters')
+const audit = !!process.env.NS_BODY_VIEWS
+const pick = process.argv.slice(2)
+const shapes = ['yarix','volf','verto'].filter(k=>!pick.length||pick.includes(k))
+if (pick.some(k=>!shapes.includes(k))) throw new Error('Select yarix, volf or verto')
+const out = resolve(process.env.NS_BODY_VIEWS || 'public/starters')
 mkdirSync(out,{recursive:true})
 try {
  for (const id of [7,8,9]) {
   const model=models[id], shape=model.shape, b=stock(id)
+  if(!shapes.includes(shape)) continue
   const bytes=readFileSync(resolve('assets/models',shape+'.glb'))
   const asset=await decodeShell(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),shape)
   const enabled=new Set(['','wing'+b.wing,'hood'+b.hood,'body'+b.body,'front'+b.front,'rear'+b.rear,'skirts'+b.skirts])
@@ -25,7 +30,7 @@ try {
   const wheels=previewWheelMesh(b).map(w=>({positions:w.pos,normals:w.norm,indices:w.idx,colors:w.col}))
   writeFileSync(join(folder,shape+'.json'),JSON.stringify({shape,model,paint:b.paint,dimensions:dimensions[shape],wheelRadius:wheelRadius(shape),wheelSites,body,wheels}))
  }
- execFileSync(process.env.BLENDER_BIN||'blender',['--background','--factory-startup','--python-exit-code','1','--python',resolve('tools/vehicles/preview.py'),'--',folder,folder],{stdio:'inherit'})
- for(const shape of ['yarix','volf','verto'])
+ execFileSync(process.env.BLENDER_BIN||'blender',['--background','--factory-startup','--python-exit-code','1','--python',resolve('tools/vehicles/preview.py'),'--',folder,audit ? out : folder],{stdio:'inherit'})
+ if (!audit) for(const shape of shapes)
   execFileSync('ffmpeg',['-loglevel','error','-y','-i',join(folder,shape+'.png'),'-c:v','libwebp','-quality','92',join(out,shape+'.webp')],{stdio:'inherit'})
 } finally { rmSync(folder,{recursive:true,force:true}) }

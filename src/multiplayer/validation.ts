@@ -1,3 +1,4 @@
+import { validTurnSide } from '../../shared/vehicle/turnSignal'
 import { nitroRules } from '../../shared/vehicle/nitro'
 import { models, plateText } from '../../shared/catalog'
 import { networkVersion, venues, type Lobby, type Result, type Snapshot } from '../../shared/network'
@@ -40,6 +41,7 @@ export function validFrame(f: Snapshot, order: string[], gates: number) {
         d.gate <= gates &&
         [d.x, d.y, d.z, d.yaw, d.vx, d.vz, d.speed, d.rpm, d.gear, d.progress, d.time].every(ok) &&
         [d.nitroCharge, d.nitroLevel].every((x) => Number.isFinite(x) && x >= 0 && x <= 1) &&
+        (d.turnLamp === undefined || validTurnSide(d.turnLamp)) &&
         Number.isFinite(d.nitroDelay) &&
         d.nitroDelay >= 0 &&
         d.nitroDelay <= nitroRules.recoveryDelay &&

@@ -1,5 +1,5 @@
 """Render studio previews from the exact GLB decoder + stock game wheel data."""
-import sys, json, math
+import sys, json, math, os
 from pathlib import Path
 import bpy
 from mathutils import Vector
@@ -68,6 +68,7 @@ palette={
 }
 
 for shape in ['yarix','volf','verto']:
+    if not (source/(shape+'.json')).is_file():continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     data=json.loads((source/(shape+'.json')).read_text())
     w,l=data['dimensions'];r=data['wheelRadius']
@@ -125,6 +126,14 @@ for shape in ['yarix','volf','verto']:
     scene.render.image_settings.file_format='PNG'
     scene.render.film_transparent=False
     scene.view_settings.view_transform='AgX'
-    scene.render.filepath=str(output/(shape+'.png'))
-    bpy.ops.render.render(write_still=True)
+    audit=bool(os.environ.get('NS_BODY_VIEWS'))
+    angles={'three-quarter':(5.5,-7.4,3.4),'front':(0,-9,.78),'side':(9,0,.78)} if audit else {'':(5.5,-7.4,3.4)}
+    if audit:
+        scene.cycles.samples=6
+        scene.render.resolution_x=720;scene.render.resolution_y=480
+    for label,eye in angles.items():
+        cam.location=eye;aim(cam,(0,0,.78 if label in ('front','side') else .72))
+        name=shape+('-'+label if audit else '')+'.png'
+        scene.render.filepath=str(output/name)
+        bpy.ops.render.render(write_still=True)
     print('Rendered actual game mesh:', shape, flush=True)

@@ -175,6 +175,7 @@ export class Link {
       c.body.setEnabled(!b.failed)
       c.gear = b.gear
       c.rpm = b.rpm
+      if (c.turnSignal) c.turnSignal.lit = b.turnLamp ?? 0
       c.nitroCharge = b.nitroCharge
       c.nitroLevel = b.nitroLevel
       c.nitroDelay = b.nitroDelay
@@ -187,6 +188,7 @@ export class Link {
       c.braking = b.brake
     }
     if (!s.run!.done) {
+      s.player.turnSignal?.tick(input)
       s.player.before(input, s.weather.wet)
       s.world.step()
       s.player.after()

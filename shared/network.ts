@@ -1,3 +1,4 @@
+import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
 import type { Pose } from './roads'
 // Course geometry/record IDs are unchanged for existing profiles.
@@ -24,6 +25,7 @@ export interface Command extends Input {
 }
 export interface State extends Pose {
   id: string
+  turnLamp?: TurnSide // Optional cosmetic extension; older 0.21 rooms remain usable.
   nitroCharge: number
   nitroLevel: number
   nitroDelay: number

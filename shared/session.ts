@@ -1,3 +1,4 @@
+import { HumanTurnSignal } from './vehicle/turnSignal'
 import { gridLane, strip } from './drag'
 import { Car, idle, step, worldForCity, type Assist, type Input } from './physics'
 import { ring, locate, random, type Pose } from './roads'
@@ -63,6 +64,7 @@ export class Session {
         mode,
       ),
     )
+    this.player.turnSignal = new HumanTurnSignal()
     if (free && !event) {
       this.traffic = new Traffic(this.world, this.player)
       this.cars.push(...this.traffic.drivers.map((a) => a.c))
@@ -145,7 +147,11 @@ export class Session {
         s.player.reset(p)
         s.player.build.paint = b.paint
         s.player.build.plate = b.plate
-      } else s.cars.push(new Car(s.world, b, p))
+      } else {
+        const car = new Car(s.world, b, p)
+        car.turnSignal = new HumanTurnSignal()
+        s.cars.push(car)
+      }
       const r = new Run(event)
       r.position = i + 1
       s.runs.push(r)
@@ -212,6 +218,7 @@ export class Session {
                     ),
                 )
               : this.rivals[i - 1].drive(this.cars, this.weather.wet)
+      car.turnSignal?.tick(control) // Read the driver, not drag lane-keeping corrections.
       car.before(run?.drag && !run.done ? run.drag.control(car, control, step) : control, this.weather.wet)
     }
     this.world.step()

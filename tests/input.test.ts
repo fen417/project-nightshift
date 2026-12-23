@@ -15,7 +15,7 @@ test('a released keyboard or touch tap survives render-only frames and is applie
     }
     for (const action of ['hand', 'right', 'gas', 'brake'] as const) down(action)
     // No simulation tick yet, no event should be consumed by sampling.
-    const expected = { gas: 1, brake: 1, steer: Math.min(1, settings.sensitivity), hand: true }
+    const expected = { gas: 1, brake: 1, turnIntent: 0, steer: Math.min(1, settings.sensitivity), hand: true }
     assert.deepEqual(c.sample(), expected)
     assert.deepEqual(c.sample(), expected)
     assert.equal(c.consumed(), true)

@@ -48,13 +48,18 @@ test('network snaps and remote cars retain lateral velocity during a drift, incl
     assert.ok(Math.abs(s.player.groundSpeed - 20) < 1e-5)
     // Change the angle before interpolation catches up. Both velocity
     // components must still describe one snapshot, not two poses.
-    states[1] = { ...states[1], yaw: -Math.PI / 3 }
+    states[1] = { ...states[1], yaw: -Math.PI / 3, turnLamp: -1 }
     receive(10.04)
     link.predict(idle)
+    assert.equal(s.cars[1].turnSignal?.lit, -1)
     assert.equal(s.cars[1].nitroLevel, 0.7)
     assert.equal(s.cars[1].nitroDelay, 3)
     assert.ok(Math.abs(s.cars[1].lateral - Math.sqrt(300)) < 1e-5)
     assert.ok(Math.abs(s.cars[1].groundSpeed - 20) < 1e-5)
+    delete states[1].turnLamp
+    receive(10.08)
+    link.predict(idle)
+    assert.equal(s.cars[1].turnSignal?.lit, 0)
   } finally {
     link.leave()
     s.dispose()

@@ -10,7 +10,7 @@ import { escapePlace, places, starts, tint } from '../world/venues'
 import { metres, pointColor } from './cityMap'
 import { ownerColor } from './career'
 import { boundaries, districtFor } from '../../shared/territories'
-import { ring, roads, clamp, angle, roadNames, distance, type Pose } from '../../shared/roads'
+import { ring, clamp, angle, roadNames, distance, type Pose } from '../../shared/roads'
 import { hideouts } from '../../shared/curbs'
 import { keyText } from '../input'
 import { settings } from '../settings'
@@ -18,7 +18,7 @@ import type { Car } from '../../shared/physics'
 import type { Session } from '../../shared/session'
 import { clock, icon, pad } from './icons'
 import type { View } from '../rendering/view'
-const routes = new WeakMap<typeof ring, Path2D>()
+import { drawStreets } from './mapStreets'
 let districtsOnRadar: Path2D[] | undefined
 export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: Roam, cars?: Car[], hotSession?: Session) {
   const gps = hotSession?.hotRun?.gps.guide ?? roam?.gps.guide
@@ -52,21 +52,7 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
       g.stroke(poly)
     }
   }
-  for (const road of roads) {
-    let line = routes.get(road)
-    if (!line) {
-      const strip = new Path2D()
-      road.samples.forEach((p) => strip.lineTo(p.x, p.z))
-      routes.set(road, strip)
-      line = strip
-    }
-    g.lineWidth = road.halfWidth * 1.46
-    g.strokeStyle = '#415770'
-    g.stroke(line)
-    g.lineWidth = road.halfWidth
-    g.strokeStyle = '#152433'
-    g.stroke(line)
-  }
+  drawStreets(g)
   if (run?.fork && !run.alternate && run.forkDistance < 220 && run.forkDistance > -16) {
     g.beginPath()
     for (let d = 0; d <= 240; d += 3) {

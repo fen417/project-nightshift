@@ -250,6 +250,7 @@ export class Game {
     // The room authority is independent of this local overlay. Release held input, not the seat.
     this.link?.neutral()
     this.state = 'pause'
+    this.session?.player.turnSignal?.reset()
     this.controls.clear()
     if (finish && !this.muted) {
       const r = this.session!.run!

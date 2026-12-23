@@ -3,18 +3,17 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { Batch, type Point } from './geometry'
 import { padded, surface, sweep, type Joint } from './trimGeometry'
-import { wheelRadius } from './steering'
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer'
+import { appendHand, fingerShell, thumbBones, gripAngle, gripPoint as grip } from './driverGrip'
 
 const palm = 0x252a33,
   knit = 0x3a414c,
-  suede = 0x191e27,
-  guard = 0x4c535b
+  suede = 0x191e27
 const seam = 0x838d92,
   cuff = 0x11141b,
   tab = 0xec5925,
   ivory = 0xd5d7d3
-const gripAngle = 0.233,
-  cos = Math.cos(gripAngle),
+const cos = Math.cos(gripAngle),
   sin = Math.sin(gripAngle)
 const tau = 2 * Math.PI
 
@@ -24,12 +23,6 @@ export function handwheelAngle(steering: number) {
   const turn = Math.abs(steering) * 2.8
   return -Math.sign(steering) * (turn < 0.46 ? turn : 0.46 + 0.58 * Math.tanh((turn - 0.46) / 0.58))
 }
-// Local coordinates are radial offset, distance up the rim, depth toward the
-// windshield. Mirror the entire hand, including the thumb, for the other side.
-function grip(s: number, u: number, v: number, z: number): Point {
-  const r = wheelRadius + u
-  return [s * (r * cos - v * sin), r * sin + v * cos, z]
-}
 const wrist = (s: number) => grip(s, 0.022, -0.029, -0.093)
 
 function glove(m: Batch, s: number) {
@@ -38,215 +31,78 @@ function glove(m: Batch, s: number) {
     const points: Joint[] = joints.map(([x, y, z, r, b = r]) => [...at(x, y, z), r, b])
     sweep(m, points, color, kind, sides, [-s * sin, cos, 0], sharp)
   }
-  // Heel of the palm toward the wrist, flexor pad against the leather grip.
-  path(
-    [
-      [0.022, -0.029, -0.112, 0.029, 0.026],
-      [0.022, -0.028, -0.093, 0.032, 0.029],
-      [0.019, -0.018, -0.074, 0.036, 0.029],
-      [0.013, -0.009, -0.055, 0.042, 0.029],
-      [0.011, -0.002, -0.041, 0.042, 0.026],
-      [0.009, 0.002, -0.028, 0.038, 0.019],
-    ],
-    palm,
-    30,
-    24,
-    0.83,
-  )
-  // Four curled fingers. Each wraps over the outside, around the far face
-  // and back under the rim. The little finger is both shorter and slimmer.
-  for (let i = 0; i < 4; i++) {
-    const v = [0.0345, 0.0115, -0.011, -0.0315][i]
-    const r = [0.011, 0.0115, 0.0106, 0.00945][i]
-    const arc = -(v * v) / (2 * wheelRadius)
-    const a = arc + (i === 3 ? -0.002 : 0)
-    path(
-      [
-        [0.012 + a, v - 0.004, -0.053, r * 0.93, r * 1.15],
-        [0.021 + a, v, -0.036, r * 1.065, r * 1.26],
-        [0.029 + a, v, -0.022, r * 1.01, r * 1.07],
-        [0.032 + a, v, -0.008, r * 0.97, r * 0.91],
-        [0.032 + a, v, 0.005, r * 0.964, r * 0.95],
-        [0.028 + a, v, 0.017, r * 0.89, r],
-        [0.02 + a, v, 0.026, r, r * 0.96],
-        [0.008 + a, v, 0.03, r * 0.934, r * 0.915],
-        [-0.005 + a, v, 0.031, r * 0.873, r * 0.91],
-        [-0.016 + a, v, 0.026, r * 0.87, r * 0.86],
-        [-0.022 + a, v, 0.019, r * 0.836, r * 0.77],
-        [-0.024 + a, v, 0.014, r * 0.5, r * 0.525],
-        [-0.024 + a, v, 0.012, 0.0007, 0.00065],
-      ],
-      i === 0 ? 0x303542 : palm,
-      30,
-      14,
-    )
-    path(
-      [
-        [0.016 + a, v, -0.049, r * 0.62, 0.002],
-        [0.025 + a, v, -0.041, r * 0.83, 0.006],
-        [0.034 + a, v, -0.03, r * 0.874, 0.006],
-        [0.039 + a, v, -0.018, r * 0.84, 0.004],
-        [0.041 + a, v, -0.011, r * 0.51, 0.003],
-        [0.04 + a, v, -0.009, 0.002, 0.001],
-      ],
-      guard,
-      30,
-      10,
-      0.76,
-    )
-    for (const z of [-0.006, 0.001]) {
-      path(
-        [
-          [0.04 + a, v - r * 0.68, z, 0.0006],
-          [0.043 + a, v, z + 0.0006, 0.0012],
-          [0.04 + a, v + r * 0.68, z, 0.0006],
-        ],
-        cuff,
-        30,
-        6,
-      )
-    }
+  // One closed cross section from the heel to the finger roots. The dorsal
+  // panel and its seams use THIS surface, not an unrelated floating sheet.
+  const sections = [
+    [-0.114, 0.021, -0.029, 0.028, 0.024],
+    [-0.095, 0.02, -0.025, 0.031, 0.026],
+    [-0.076, 0.017, -0.017, 0.035, 0.025],
+    [-0.059, 0.013, -0.01, 0.04, 0.024],
+    [-0.044, 0.012, -0.003, 0.041, 0.02],
+    [-0.031, 0.012, 0.001, 0.037, 0.013],
+  ]
+  const skin = (t: number, angle: number, lift = 0): Point => {
+    const x = Math.min(sections.length - 1, Math.max(0, t) * (sections.length - 1)),
+      i = Math.min(sections.length - 2, Math.floor(x)),
+      f = x - i
+    const a = sections[i],
+      b = sections[i + 1],
+      k = (j: number) => a[j] + (b[j] - a[j]) * f
+    return at(k(1) + (k(4) + lift) * Math.cos(angle), k(2) + (k(3) + lift) * Math.sin(angle), k(0))
   }
-  // Thumb web, thenar pad and the tapered cap around the inner rim.
-  path(
-    [
-      [0.006, -0.016, -0.089, 0.021, 0.019],
-      [-0.003, -0.006, -0.071, 0.025, 0.022],
-      [-0.011, 0.003, -0.058, 0.025, 0.022],
-      [-0.017, 0.012, -0.047, 0.023, 0.021],
-      [-0.024, 0.023, -0.035, 0.019, 0.017],
-      [-0.029, 0.031, -0.022, 0.0155, 0.015],
-      [-0.0315, 0.036, -0.01, 0.0137, 0.013],
-      [-0.032, 0.038, 0.002, 0.0131, 0.0129],
-      [-0.03, 0.04, 0.01, 0.011, 0.0115],
-      [-0.028, 0.041, 0.014, 0.008, 0.0085],
-      [-0.027, 0.041, 0.016, 0.0045, 0.005],
-      [-0.026, 0.041, 0.017, 0.0004, 0.0005],
-    ],
-    suede,
-    30,
-    18,
-    0.89,
-  )
-  // The overlays stop short of the thumb crease and roll over its tip.
-  path(
-    [
-      [-0.014, 0.019, -0.061, 0.006, 0.006],
-      [-0.022, 0.027, -0.048, 0.012, 0.01],
-      [-0.029, 0.034, -0.033, 0.011, 0.0085],
-      [-0.033, 0.038, -0.025, 0.009, 0.006],
-    ],
-    knit,
-    31,
-    14,
-  )
-  path(
-    [
-      [-0.034, 0.039, -0.023, 0.007, 0.005],
-      [-0.035, 0.043, -0.017, 0.01, 0.009],
-      [-0.036, 0.046, -0.008, 0.009, 0.0085],
-      [-0.035, 0.046, 0, 0.008, 0.0075],
-      [-0.032, 0.045, 0.008, 0.006, 0.007],
-      [-0.028, 0.043, 0.012, 0.002, 0.003],
-    ],
-    palm,
-    30,
-    14,
-  )
-  path(
-    [
-      [-0.024, 0.013, -0.068, 0.0006],
-      [-0.031, 0.02, -0.054, 0.0011],
-      [-0.037, 0.028, -0.042, 0.00115],
-      [-0.039, 0.035, -0.03, 0.0011],
-      [-0.039, 0.04, -0.024, 0.0008],
-    ],
-    seam,
-    30,
-    7,
-  )
-  // The visible gusset follows the top of the first metacarpal into the
-  // index finger. Separate seams leave the thumb web flexible.
-  path(
-    [
-      [0.017, -0.001, -0.092, 0.007, 0.01],
-      [0.013, 0.011, -0.076, 0.01, 0.015],
-      [0.009, 0.024, -0.059, 0.011, 0.016],
-      [0.008, 0.032, -0.046, 0.011, 0.015],
-      [0.009, 0.036, -0.034, 0.009, 0.013],
-      [0.015, 0.035, -0.025, 0.006, 0.01],
-    ],
-    knit,
-    31,
-    14,
-  )
-  path(
-    [
-      [0.007, 0.003, -0.085, 0.001],
-      [0.002, 0.012, -0.075, 0.0012],
-      [-0.004, 0.023, -0.061, 0.0013],
-      [-0.006, 0.034, -0.048, 0.0013],
-      [-0.003, 0.04, -0.037, 0.001],
-      [0.005, 0.041, -0.03, 0.0008],
-    ],
-    seam,
-    30,
-    7,
-  )
-  for (let i = 0; i < 3; i++) {
-    const y = 0.015 + 0.0065 * i,
-      z = -0.074 + 0.007 * i
-    path(
-      [
-        [0.004, y, z, 0.001],
-        [0.01, y + 0.004, z - 0.002, 0.00155],
-        [0.021, y + 0.006, z - 0.001, 0.00155],
-        [0.029, y + 0.003, z, 0.001],
-      ],
-      i === 2 ? tab : cuff,
-      30,
-      6,
-    )
-  }
-  // The raised back panel tapers into the wrist. Lines follow the crown,
-  // with a separate welt defining the split between mesh and suede.
-  function back(u: number, t: number, offset = 0): Point {
-    const x = 0.044 + 0.006 * Math.sin(t * 2.9) - 0.012 * u * u
-    const z = -0.092 + 0.068 * t + 0.006 * u * u
-    return at(x + offset, -0.028 + 0.028 * t + u * (0.027 + 0.014 * t), z)
-  }
-  surface(m, 12, 14, (u, v) => back(u * 2 - 1, v), knit, 31)
-  for (const u of [-0.96, 0.96]) {
+  surface(m, 28, 15, (a, t) => skin(t, tau * a), palm, 30, true)
+  surface(m, 12, 12, (a, t) => skin(0.12 + t * 0.69, (a - 0.5) * 2.58, 0.00075), knit, 31)
+  for (const sign of [-1, 1]) {
     sweep(
       m,
-      Array.from({ length: 11 }, (_, i): Joint => [...back(u, i / 10, 0.0006), 0.0013]),
+      Array.from({ length: 10 }, (_, j): Joint => [...skin(0.15 + j * 0.071, sign * 1.21, 0.0008), 0.00078]),
       seam,
       30,
-      6,
+      7,
     )
   }
   for (let j = 0; j < 3; j++) {
-    const t = 0.23 + j * 0.092
     surface(
       m,
       8,
-      1,
-      (u, v) => back(-0.6 + 1.16 * u, t + 0.043 * v + 0.074 * u, 0.001),
-      j < 2 ? ivory : tab,
+      2,
+      (a, t) => skin(0.26 + j * 0.075 + t * 0.028 + (a - 0.5) * 0.06, (a - 0.5) * 1.68, 0.0012),
+      j === 2 ? tab : ivory,
       30,
     )
   }
-  for (let j = 0; j < 4; j++) {
-    const u = (j - 1.5) * 0.466
+  // The thumb opposes the four curled fingers. Start inside the thenar pad,
+  // hook over the inner shoulder of the rim, and stop before the index tip.
+  // One continuous shell replaces an old stack of cylinders over the tip.
+  const thumb = thumbBones
+  const thumbStart = m.pos.length / 3
+  path(thumb, palm, 30, 18)
+  const tipRing = thumbStart + (thumb.length - 1) * 18
+  for (let j = 1; j < 17; j++) m.idx.push(tipRing, tipRing + j, tipRing + j + 1)
+  for (let ring = 0; ring < thumb.length; ring++)
+    for (let k = 0; k < 18; k++) {
+      const ix = (thumbStart + ring * 18 + k) * 4
+      // Thenar web shares the colour of the heel. A narrow, shallow flexion
+      // crease separates the proximal phalanx from the shorter contact pad.
+      const blend = Math.min(1, Math.max(0, (ring - 3) / 5)),
+        crease = ring === 7 ? 0.79 : ring === 8 ? 0.94 : 1
+      const pad = [0.185, 0.212, 0.246]
+      for (let rgb = 0; rgb < 3; rgb++)
+        m.col[ix + rgb] = (m.col[ix + rgb] * (1 - blend) + pad[rgb] * blend) * crease
+    }
+  // Subtle segmented knuckle pads follow the same material as the glove;
+  // keep the actual four fingers as the only structures crossing the rim.
+  for (let i = 0; i < 4; i++) {
+    const a = (i - 1.5) * 0.46
     sweep(
       m,
-      Array.from({ length: 7 }, (_, i): Joint => {
-        const t = i / 6
-        return [...back(u, 0.589 + 0.278 * t, 0.001), 0.001 + 0.0041 * Math.sin(t * Math.PI)]
+      Array.from({ length: 5 }, (_, j): Joint => {
+        const t = j / 4
+        return [...skin(0.72 + 0.2 * t, a, 0.0005), 0.0008 + 0.0028 * Math.sin(Math.PI * t)]
       }),
       suede,
       30,
-      9,
+      7,
     )
   }
   // A shaped cuff overlaps the first sleeve ring at every steering angle.
@@ -368,22 +224,64 @@ export function armPose(side: number, angle: number) {
   }
 }
 
-let gloves: Batch | undefined, jacketMesh: Batch | undefined
+let gloves: Batch | undefined, fixedGloves: Batch | undefined, jacketMesh: Batch | undefined
+const middleRest = fingerShell(1),
+  middlePress = fingerShell(1, 1)
+export const gripHasPaddles = (shape: string) => ['coupe', 'sport', 'gt'].includes(shape)
 export class Driver {
   readonly hands: Mesh
   readonly arms: Mesh[]
+  private readonly flex: {
+    mesh: Mesh
+    rest: Batch
+    press: Batch
+    pos: Float32Array
+    normal: Float32Array
+    last: number
+  }[] = []
   private visible = false
   private pose = NaN
-  constructor(shaft: TransformNode, wheel: TransformNode, mat: ShaderMaterial) {
+  private lastGear?: number
+  private shiftAt = -Infinity
+  private shiftSide = 1
+  constructor(
+    shaft: TransformNode,
+    wheel: TransformNode,
+    mat: ShaderMaterial,
+    readonly paddles = false,
+  ) {
     const scene = shaft.getScene()
     if (!gloves) {
+      const right = new Batch()
+      glove(right, 1)
+      for (const i of [0, 2, 3]) appendHand(right, fingerShell(i), 1)
       gloves = new Batch()
-      for (const s of [-1, 1]) glove(gloves, s)
+      for (const side of [-1, 1]) appendHand(gloves, right, side)
     }
     jacketMesh ??= jacket()
-    this.hands = gloves.mesh('driving gloves', scene, mat)
+    if (!paddles && !fixedGloves) {
+      fixedGloves = new Batch()
+      appendHand(fixedGloves, gloves, 1)
+      for (const side of [-1, 1]) appendHand(fixedGloves, middleRest, side)
+    }
+    this.hands = (paddles ? gloves : fixedGloves!).mesh('driving gloves', scene, mat)
     this.hands.parent = wheel
     this.hands.setEnabled(false)
+    for (const side of paddles ? [-1, 1] : []) {
+      const rest = new Batch(),
+        press = new Batch()
+      appendHand(rest, middleRest, side)
+      appendHand(press, middlePress, side)
+      const mesh = rest.mesh(side < 0 ? 'left middle finger' : 'right middle finger', scene, mat)
+      mesh.parent = this.hands
+      const pos = new Float32Array(rest.pos),
+        normal = new Float32Array(rest.norm)
+      if (paddles) {
+        mesh.setVerticesData(VertexBuffer.PositionKind, pos, true)
+        mesh.setVerticesData(VertexBuffer.NormalKind, normal, true)
+      }
+      this.flex.push({ mesh, rest, press, pos, normal, last: 0 })
+    }
     this.arms = [-1, 1].map((side) => {
       const m = jacketMesh!.mesh(side < 0 ? 'left sleeve' : 'right sleeve', scene, mat)
       m.parent = shaft
@@ -391,7 +289,44 @@ export class Driver {
       return m
     })
   }
-  update(enabled: boolean, angle: number) {
+  private paddlePose(enabled: boolean, gear: number, t: number) {
+    if (
+      this.lastGear !== undefined &&
+      enabled &&
+      this.visible &&
+      gear > 0 &&
+      this.lastGear > 0 &&
+      gear !== this.lastGear
+    ) {
+      this.shiftSide = gear > this.lastGear ? 1 : -1
+      this.shiftAt = t
+    }
+    if (!enabled || t < this.shiftAt) this.shiftAt = -Infinity
+    this.lastGear = gear
+    const progress = (t - this.shiftAt) / 0.24
+    for (const [j, d] of this.flex.entries()) {
+      const f =
+        enabled && progress >= 0 && progress <= 1 && this.shiftSide === (j ? 1 : -1)
+          ? Math.sin(Math.PI * progress) ** 0.86
+          : 0
+      if (Math.abs(f - d.last) < 0.002 && (f !== 0 || d.last === 0)) continue
+      d.last = f
+      for (let k = 0; k < d.pos.length; k += 3) {
+        let length = 0
+        for (let axis = k; axis < k + 3; axis++) {
+          d.pos[axis] = d.rest.pos[axis] + (d.press.pos[axis] - d.rest.pos[axis]) * f
+          d.normal[axis] = d.rest.norm[axis] + (d.press.norm[axis] - d.rest.norm[axis]) * f
+          length += d.normal[axis] ** 2
+        }
+        length = Math.sqrt(length) || 1
+        for (let axis = k; axis < k + 3; axis++) d.normal[axis] /= length
+      }
+      d.mesh.updateVerticesData(VertexBuffer.PositionKind, d.pos, false)
+      d.mesh.updateVerticesData(VertexBuffer.NormalKind, d.normal, false)
+    }
+  }
+  update(enabled: boolean, angle: number, gear = 1, time = 0) {
+    if (this.paddles) this.paddlePose(enabled, gear, time)
     if (this.visible !== enabled) {
       this.visible = enabled
       this.hands.setEnabled(enabled)

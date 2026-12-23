@@ -1,3 +1,4 @@
+import { starterGlass } from '../src/rendering/starterGlazing'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -132,8 +133,15 @@ test('body dimensions, screen and wheel openings agree with the shared profiles 
     assert.equal(arches.size, 4, shape)
     for (const gap of arches.values()) assert.ok(gap >= -0.001 && gap < 0.11, shape + ' clearance ' + gap)
     assert.ok(Math.abs(plate - 0.073 - p.plate) < 0.001, shape + ' plate')
-    assert.ok(Math.abs(belt - p.belt - 0.03) < 0.001, shape + ' windshield sill')
-    assert.ok(Math.abs(crown - (p.height + 0.009 - p.front_drop)) < 0.001, shape + ' upper windshield')
+    const fit = starterGlass(shape)
+    const screenY = (v: number) =>
+      p.belt * (1 - v) +
+      (p.height - 0.036 - p.front_drop) * v +
+      p.lift * Math.sin(Math.PI * v) +
+      0.03 +
+      0.015 * v
+    assert.ok(Math.abs(belt - screenY(fit?.sill ?? 0)) < 0.001, shape + ' windshield sill')
+    assert.ok(Math.abs(crown - screenY(1 - (fit?.header ?? 0))) < 0.001, shape + ' upper windshield')
     const sizes: Partial<Record<Model['shape'], number[]>> = {
       yarix: [3.62, 1.66, 1.5],
       volf: [4.206, 1.759, 1.58],

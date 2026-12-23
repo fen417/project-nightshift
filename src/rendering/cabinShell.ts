@@ -1,3 +1,4 @@
+import { starterGlass } from './starterGlazing'
 import { dimensions, highRoof, wheelRadius, type Model } from '../../shared/catalog'
 import profiles from '../../shared/bodyProfiles.json'
 import bow from '../../shared/glazing.json'
@@ -9,6 +10,7 @@ const rubber = 0x0b1016,
   plastic = 0x222730
 
 export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent: number) {
+  const fit = starterGlass(shape)
   const p = profiles[shape],
     tall = highRoof(shape),
     four = tall || shape === 'sedan'
@@ -213,7 +215,9 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
         (u, v) => {
           const z = mix(end ? p.screen : p.back, end ? p.crown : p.sail, v)
           const edge = end
-            ? z - 0.103 - 0.064 * (1 - v) ** 5 - 0.045 * v ** 5
+            ? fit
+              ? z - fit.post - 0.082 * (1 - v) ** 6 - 0.085 * v ** 8
+              : z - 0.103 - 0.064 * (1 - v) ** 5 - 0.045 * v ** 5
             : mix(p.quarter_base, p.quarter_head, v) +
               p.fillet * ((1 - v) ** 8 + v ** 9) -
               0.042 * Math.sin(Math.PI * v)
@@ -340,13 +344,10 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       23,
       6,
     )
-    // Mounts on the outer pressing are at v=.114, part way up the raked
-    // side glass. Pick up that same cross section on the inside of the door.
-    const mount =
-      ({ yarix: 0.826, volf: 0.767, verto: 0.814 } as Partial<Record<Model['shape'], number>>)[shape] ?? 0.854
-    const [, my, mz] = side(mount, 0.114, 0)
+    // The inner sail meets the door foot (Verso) or the outer mirror triangle.
+    const [, my, mz] = side(fit?.mount ?? 0.854, fit?.mountV ?? 0.114, 0)
     const bottom = belt(mz) - 0.022
-    const height = my + (yarix ? 0.046 : 0.083) - bottom
+    const height = fit?.doorFoot ? 0.039 : my + (yarix ? 0.046 : 0.083) - bottom
     // Balance the return of the mirror mount against the much lower
     // side glass of the mid-engine car and the two sports coupes.
     const rake = shape === 'sport' ? 0.075 : sporty ? 0.037 : 0.019

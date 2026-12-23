@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -27,6 +27,9 @@
     "qa:hotrun-drive": "node --import tsx scripts/qa-hotrun-drive.ts",
     "render:starters": "node --import tsx scripts/render-starter-models.mjs",
     "qa:nitro": "node scripts/qa-nitro.mjs",
+    "qa:turn-signals": "node scripts/qa-turn-signals.mjs",
+    "qa:minimap": "node scripts/qa-minimap.mjs",
+    "qa:driver-hands": "node scripts/qa-driver-hands.mjs",
     "qa:history": "node scripts/qa-history.mjs",
     "qa:legacy-profile": "node scripts/qa-legacy-profile.mjs",
     "qa:controls": "node scripts/qa-controls.mjs",

@@ -1,3 +1,4 @@
+import { starterGlass, glassRing } from '../src/rendering/starterGlazing'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -22,7 +23,7 @@ import bow from '../shared/glazing.json'
 
 // Measure the actual packed GLB, including the rear taper applied in
 // Blender. A grid avoids comparing every cabin vertex to every triangle.
-function canopy(mesh: VehicleAsset, axis: 'up' | 'back' = 'up') {
+function canopy(mesh: VehicleAsset, axis: 'up' | 'back' = 'up', frontFrame?: keyof typeof profiles) {
   type Face = {
     x: number
     y: number
@@ -38,7 +39,12 @@ function canopy(mesh: VehicleAsset, axis: 'up' | 'back' = 'up') {
   const bins = new Map<number, Face[]>()
   const bin = (x: number) => Math.floor(x * 10)
   for (const { positions, indices, name } of mesh) {
-    if (name !== 'tint' && name !== 'roof') continue
+    // At the front jamb the dashboard is covered by solid metal/frit, not tint.
+    const frame =
+      frontFrame && starterGlass(frontFrame) && ['paint', 'black', 'rubber'].includes(name)
+        ? profiles[frontFrame]
+        : undefined
+    if (name !== 'tint' && name !== 'roof' && !frame) continue
     const p = axis === 'up' ? positions : positions.slice()
     if (axis === 'back') {
       for (let i = 0; i < p.length; i += 3) {
@@ -50,6 +56,17 @@ function canopy(mesh: VehicleAsset, axis: 'up' | 'back' = 'up') {
       const a = indices[i] * 3,
         b = indices[i + 1] * 3,
         c = indices[i + 2] * 3
+      if (
+        frame &&
+        [a, b, c].some(
+          (i) =>
+            p[i + 1] < frame.belt - 0.005 ||
+            p[i + 2] < frame.crown - 0.005 ||
+            p[i + 2] > frame.screen + 0.005 ||
+            Math.abs(p[i]) > 0.87,
+        )
+      )
+        continue
       const x = p[a],
         y = p[a + 1],
         z = p[a + 2],
@@ -195,7 +212,8 @@ test('seat rows, steering wheel and dashboard stay inside the packed GLB', async
   for (const [id, { shape }] of models.entries()) {
     const bytes = await readFile(new URL('../assets/models/' + shape + '.glb', import.meta.url))
     const mesh = await decodeShell(Uint8Array.from(bytes).buffer, shape)
-    const ceiling = canopy(mesh)
+    const glassSurface = canopy(mesh)
+    const ceiling = canopy(mesh, 'up', shape)
     const { raised, wheelIn } = cabin(stock(id))
     const fits = (pos: number[], tolerance: number, part: string) => {
       const { gap, at } = minimum(pos, ceiling)
@@ -239,11 +257,14 @@ test('seat rows, steering wheel and dashboard stay inside the packed GLB', async
     // The wiper shader samples this same curved glass section. Avoid the
     // unquantised lower boundary, which may fall just outside the first bin.
     for (let j = 1; j <= 16; j++) {
-      const v = j / 16
-      const axis = p.screen + (p.crown - p.screen) * v
-      const base = (highRoof(shape) ? 0.834 : 0.81) + 0.016 * Math.exp(-((axis + 0.55) ** 2))
-      const width = base * (1 - v) + p.roof_width * v + bow.side * Math.sin(Math.PI * v)
-      for (const u of [-0.8, -0.4, 0, 0.4, 0.8]) {
+      for (const across of [-0.8, -0.4, 0, 0.4, 0.8]) {
+        const fit = starterGlass(shape)
+        // Sample the whole CLEAR aperture, not the painted header or wiper well.
+        // Keep a small inward tolerance at the export quantization boundary.
+        const [u, v] = fit ? glassRing(fit, across, (j - 0.25) / 16) : [across, j / 16]
+        const axis = p.screen + (p.crown - p.screen) * v
+        const base = (highRoof(shape) ? 0.834 : 0.81) + 0.016 * Math.exp(-((axis + 0.55) ** 2))
+        const width = base * (1 - v) + p.roof_width * v + bow.side * Math.sin(Math.PI * v)
         const f = 1 - u * u
         const z = axis + f * bow.front * Math.sin(Math.PI * v)
         const y =
@@ -251,7 +272,7 @@ test('seat rows, steering wheel and dashboard stay inside the packed GLB', async
           (p.height - 0.036 - p.front_drop) * v +
           p.lift * Math.sin(Math.PI * v) +
           f * (0.03 + 0.015 * v)
-        const sampled = ceiling(width * u, z)
+        const sampled = glassSurface(width * u, z)
         assert.ok(
           Math.abs(sampled - y) < 0.001,
           shape + ' wiper contact ' + u + ' ' + j + ' ' + sampled + ' ' + y,
