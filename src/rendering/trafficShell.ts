@@ -1,4 +1,4 @@
-import { starterGlass, glassRing } from './starterGlazing'
+import { sideBow, starterGlass, glassRing } from './starterGlazing'
 import { yarixLamp } from './yarixLamps'
 import bow from '../../shared/glazing.json'
 import bodyProfiles from '../../shared/bodyProfiles.json'
@@ -24,6 +24,7 @@ export function trafficShell(b: Build, far = false) {
   const shape = models[b.id].shape,
     p = bodyProfiles[shape]
   const fit = starterGlass(shape)
+  const frontPower = 'roof_front_power' in p ? p.roof_front_power : 3
   const tall = highRoof(shape),
     doors = tall || shape === 'sedan'
   const radius = wheelRadius(shape),
@@ -48,7 +49,12 @@ export function trafficShell(b: Build, far = false) {
   const rows = [...new Set(stations)].sort((a, b) => a - b)
   const deck = (z: number) =>
     z > p.screen
-      ? mix(p.belt, p.nose, (z - p.screen) / (nose - p.screen))
+      ? mix(
+          p.belt,
+          p.nose,
+          ((z - p.screen) / (nose - p.screen)) *
+            (shape === 'verto' ? 1.08 - (0.08 * (z - p.screen)) / (nose - p.screen) : 1),
+        )
       : z < back
         ? mix(p.belt + p.kick, p.boot, (back - z) / (back - rear))
         : p.belt + (p.kick * (p.screen - z)) / (p.screen - back)
@@ -74,9 +80,9 @@ export function trafficShell(b: Build, far = false) {
   const window = (s: number, u: number, v: number): Point => {
     const foot = mix(back, p.screen, u),
       z = mix(foot, mix(p.sail, p.crown, u), v)
-    const top = p.height - 0.036 - p.front_drop * u ** 3 - p.rear_drop * (1 - u) ** 3
+    const top = p.height - 0.036 - p.front_drop * u ** frontPower - p.rear_drop * (1 - u) ** 3
     return [
-      s * (mix(edge(z), p.roof_width, v) + bow.side * Math.sin(v * Math.PI)),
+      s * (mix(edge(z), p.roof_width, v) + sideBow(shape) * Math.sin(v * Math.PI)),
       mix(deck(foot), top, v) + p.lift * Math.sin(v * Math.PI),
       z,
     ]
@@ -94,8 +100,9 @@ export function trafficShell(b: Build, far = false) {
     fastback: 0.758,
   }[shape]
   const headY = p.nose - (tall ? 0.107 : 0.092)
-  const roofSteps = far ? 2 : 6,
-    windowSteps = shape === 'yarix' ? (far ? 4 : 8) : far ? 1 : 3
+// Preserve the roof roll and tapered side windows at traffic distance.
+  const roofSteps = shape === 'yarix' ? (far ? 6 : 12) : far ? (shape === 'volf' ? 4 : 2) : 6,
+    windowSteps = shape === 'yarix' ? (far ? 4 : 8) : shape === 'volf' ? (far ? 4 : 5) : far ? 1 : 3
   for (const s of [-1, 1]) {
     let prev = rib(rear, s)
     for (let i = 1; i < rows.length; i++) {
@@ -105,7 +112,22 @@ export function trafficShell(b: Build, far = false) {
         const top = j === current.length - 2
         if (top && z > back && z <= p.screen) continue
         const finish = top && z > p.screen && b.hood ? accent : paint
-        body.quad(prev[j], current[j], current[j + 1], prev[j + 1], finish, 1)
+        if (top && shape === 'verto' && z > p.screen) {
+          // The inner end of the bonnet starts farther forward than its wings.
+          // Use the same UV samples as the front glass, including on far LOD.
+          const cap = (row: Point[], u: number): Point => {
+            const [x, y, z] = row[j]
+            const f = 1 - u * u,
+              t = clamp((z - p.screen) / (nose - p.screen))
+            return [x * u, y + 0.03 * f, z + bow.vertoCowl * f * (1 - t) ** 2]
+          }
+          const cuts = far ? 2 : 4
+          for (let k = 0; k < cuts; k++) {
+            const a = 1 - k / cuts,
+              b = 1 - (k + 1) / cuts
+            body.quad(cap(prev, a), cap(current, a), cap(current, b), cap(prev, b), finish, 1)
+          }
+        } else body.quad(prev[j], current[j], current[j + 1], prev[j + 1], finish, 1)
       }
       if (!far && Math.abs(Math.abs(z) - 1.34) < run + 0.019) {
         body.beam(prev[0], current[0], b.body ? 0.03 : 0.012, b.body ? accent : paint, 1)
@@ -135,12 +157,20 @@ export function trafficShell(b: Build, far = false) {
       const u = (i - 1) / roofSteps,
         t = i / roofSteps
       body.quad(window(s, u, 1), window(s, t, 1), top(t), top(u), b.roof ? accent : paint, 1)
+      if (far && shape === 'volf') {
+        const drip = (station: number): Point => {
+          const pt = window(s, station, 0.945)
+          pt[0] += s * 0.016
+          return pt
+        }
+        body.quad(drip(u), drip(t), window(s, t, 1), window(s, u, 1), paint, 1)
+      }
     }
     // Split side windows exactly at the C-pillar. The two MPVs have a
     // quarter light behind the rear door or a small fixed pane up front.
     const limit = (v: number) =>
       (mix(p.quarter_base, p.quarter_head, v) +
-        (shape === 'yarix' || shape === 'verto' ? p.fillet * ((1 - v) ** 8 + v ** 9) - 0.042 * Math.sin(Math.PI * v) : 0) -
+        (shape === 'yarix' || shape === 'verto' || shape === 'volf' ? p.fillet * ((1 - v) ** 8 + v ** 9) - 0.042 * Math.sin(Math.PI * v) : 0) -
         mix(back, p.sail, v)) /
       (mix(p.screen, p.crown, v) - mix(back, p.sail, v))
     const base = (v: number) => window(s, limit(v), v)
@@ -152,7 +182,13 @@ export function trafficShell(b: Build, far = false) {
       const [w, t] = glassRing(fit!, u, v, layer)
       const [x, y, z] = window(s, 1, t),
         centre = 1 - w * w
-      return [x * w, y + centre * mix(0.03, 0.045, t), z + bow.front * centre * Math.sin(Math.PI * t)]
+      return [
+        x * w,
+        y + centre * mix(0.03, 0.045, t),
+        z +
+          centre *
+            (bow.front * Math.sin(Math.PI * t) + (shape === 'verto' ? bow.vertoCowl * (1 - t) ** 2 : 0)),
+      ]
     }
     if (fit) {
       const h = far ? 2 : 4,
@@ -204,7 +240,19 @@ export function trafficShell(b: Build, far = false) {
         fit
           ? post(mix(p.screen, p.crown, f) - fit.post - 0.082 * (1 - f) ** 6 - 0.085 * f ** 8, f)
           : window(s, 1, f)
-      glass.quad(base(v), aPost(v), aPost(t), base(t), tint, 2)
+      if (shape === 'volf') {
+        // The Plus roof and side rail peak BETWEEN the A/C posts. A single
+        // glass quad spanning the entire side cut that peak off on far LOD;
+        // an extruded square B-post made medium LOD wider than the real shell.
+        const edgeB = (h: number, side: number): Point => {
+          const pt = post(p.post - 0.076 * h + 0.067 * side, h)
+          pt[0] += s * 0.013 // pressed garnish; same proud seam as the High door
+          return pt
+        }
+        glass.quad(base(v), edgeB(v, -1), edgeB(t, -1), base(t), tint, 2)
+        body.quad(edgeB(v, -1), edgeB(v, 1), edgeB(t, 1), edgeB(t, -1), black)
+        glass.quad(edgeB(v, 1), aPost(v), aPost(t), edgeB(t, 1), tint, 2)
+      } else glass.quad(base(v), aPost(v), aPost(t), base(t), tint, 2)
       if (fit) body.quad(aPost(v), window(s, 1, v), window(s, 1, t), aPost(t), paint, 1)
       for (const end of [0, 1]) {
         if (end && fit) continue
@@ -221,7 +269,7 @@ export function trafficShell(b: Build, far = false) {
       }
       if (!far) {
         body.beam(base(v), base(t), 0.021, black)
-        if (doors)
+        if (doors && shape !== 'volf')
           body.beam(
             post(p.post, v),
             post(p.post, t),

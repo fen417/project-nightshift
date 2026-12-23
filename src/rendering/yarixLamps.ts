@@ -3,6 +3,7 @@
 import type { Batch, Point } from './geometry'
 
 export function yarixLamp(body: Batch, side: number, nose: number, noseHeight: number, signalTag: number) {
+  const mountingHeight = noseHeight + 0.016 // raised bonnet shoulder, as on the HD shell
   const rows = [
     [0.5, 0.788, -0.143, 0.017],
     [0.481, 0.834, -0.116, 0.017],
@@ -14,7 +15,7 @@ export function yarixLamp(body: Batch, side: number, nose: number, noseHeight: n
   ]
   const at = (row: number[], u: number, scale: number, relief: number): Point => [
     side * (0.7 + (row[0] + (row[1] - row[0]) * u - 0.7) * scale),
-    noseHeight - 0.026 + (row[2] + 0.026) * scale + relief,
+    mountingHeight - 0.026 + (row[2] + 0.026) * scale + relief,
     nose + row[3] + relief,
   ]
   for (let i = 1; i < rows.length; ++i) {
@@ -33,7 +34,7 @@ export function yarixLamp(body: Batch, side: number, nose: number, noseHeight: n
         tag,
       )
   }
-  const core = (x: number, y: number): Point => [side * x, noseHeight + y, nose + 0.037]
+  const core = (x: number, y: number): Point => [side * x, mountingHeight + y, nose + 0.037]
   body.quad(core(0.577, -0.093), core(0.745, -0.093), core(0.749, -0.033), core(0.594, -0.032), 0xcce5e5, 3)
   body.quad(
     core(0.779, -0.113),

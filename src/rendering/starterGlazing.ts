@@ -1,5 +1,9 @@
+import bow from '../../shared/glazing.json'
 import dimensions from '../../shared/starterGlazing.json'
 import type { Model } from '../../shared/catalog'
+// Shared cross-car section of the outer greenhouse, not the tint material.
+export const sideBow = (key: Model['shape']) =>
+  (bow.sideByShape as Partial<Record<Model['shape'], number>>)[key] ?? bow.side
 type Fit = (typeof dimensions)['yarix']
 export const starterGlass = (key: Model['shape']): Fit | undefined =>
   Object.hasOwn(dimensions, key) ? dimensions[key as keyof typeof dimensions] : undefined

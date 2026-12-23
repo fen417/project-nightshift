@@ -39,6 +39,7 @@ class Profile:
     post: float         # longitudinal position of B-pillar
     jamb: float         # back of the last door
     color: tuple
+    roof_front_power: float = 3   # steeper end tangent where the A-pillar rolls into the roof
 
     @property
     def compact(self):

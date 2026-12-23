@@ -15,6 +15,9 @@ def compact(body,direction,face,segment,rect,lip):
     def wrapped(x,y,d):
         """Continue the lens carrier around the corner on the return of the wing."""
         s=1 if x>=0 else -1
+        if p.name=='verto' and direction>0:
+            # Higher bonnet lip meets the original pre-facelift lamp carriers.
+            y+=.038*ramp(.43,.75,y)
         w=body.width(direction*END,y)
         u=abs(x)
         turn=ramp(.768,w,u)

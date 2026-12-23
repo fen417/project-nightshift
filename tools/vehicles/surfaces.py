@@ -90,7 +90,7 @@ class Body:
         h=p.belt+p.kick*(.48*rise+.52*ramp(.0,1.,rise))
         if z>p.screen:
             t=(z-p.screen)/(END-p.screen)
-            h=mix(p.belt,p.nose,t*(.68+.32*t))
+            h=mix(p.belt,p.nose,t*(1.08-.08*t) if p.name=='verto' else t*(.68+.32*t))
         if z<p.back:
             h=mix(h,p.boot,ramp(p.back,-END,z))
         return h
@@ -175,6 +175,11 @@ class Body:
             h+=.074*t*exp(-(u/.56)**6)
         if p.name=='sport' and z<p.back:
             h+=.039*ramp(p.back,-2.01,z)*exp(-((u/.71)**6))*ramp(-END,-2.,z)
+        if p.name=='verto' and z>=p.screen:
+            # Side corner ends behind the axle.  The scuttle bows forward in
+            # the middle; carry the SAME edge into the physical bonnet mesh.
+            t=min(1.,(z-p.screen)/(END-p.screen))
+            z+=glass['vertoCowl']*f*(1-t)**2
         return x,h,z
 
     def opening(self,s,center,r=None):
@@ -330,9 +335,13 @@ class Body:
         p=self.p
         foot=mix(p.back,p.screen,u)
         z=mix(foot,mix(p.sail,p.crown,u),v)
-        x=mix(self.base(z),p.roof_width,v)+glass['side']*sin(pi*v)+extrude
+        # The roof rise already bows the projected side wall out. The Plus has
+        # a straighter section than the generic slab-sided van, measured in
+        # BOTH end views of VW SSP 338 p.6. Same curve as LOD, lining and wiper.
+        bow=glass['sideByShape'].get(p.name,glass['side'])
+        x=mix(self.base(z),p.roof_width,v)+bow*sin(pi*v)+extrude
         # Independent fall at each end. The centre of the roof is almost level.
-        top=p.height-.036-p.front_drop*u**3-p.rear_drop*(1-u)**3
+        top=p.height-.036-p.front_drop*u**p.roof_front_power-p.rear_drop*(1-u)**3
         y=mix(self.deck(foot),top,v)+p.lift*sin(pi*v)
         return s*x,y,z
 
@@ -340,6 +349,8 @@ class Body:
         x,y,z=self.window(1,int(front),v)
         f=1-u*u
         bottom=.03 if front else .03-self.dip
+        if front and self.p.name=='verto':
+            z+=glass['vertoCowl']*f*(1-v)**2
         return x*u,y+f*mix(bottom,.045,v),z+(glass['front'] if front else -glass['rear'])*f*sin(v*pi)
 
     def roof(self,u,v,rise=0):

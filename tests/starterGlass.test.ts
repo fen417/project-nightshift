@@ -24,8 +24,11 @@ test('starter windshields have finite cowl and header; GLB and fallback share th
     const high = center(glb.find((g) => g.name === 'tint')!.positions)
     const med = trafficShell(stock(i + 7))
     const lo = center(med.glass.pos)
+    // The measured Volf opening has a shorter lower frame than the other two;
+    // its absolute glass height and exterior taper are also checked in volfCoachwork.
+    const minCowl = name === 'volf' ? 0.03 : 0.043
     assert.ok(
-      high[0] - p.belt - 0.03 > 0.043 && p.height + 0.009 - p.front_drop - high[1] > 0.024,
+      high[0] - p.belt - 0.03 > minCowl && p.height + 0.009 - p.front_drop - high[1] > 0.024,
       name + ' full glass again',
     )
     high.forEach((v, i) => assert.ok(Math.abs(v - lo[i]) < 0.0004, name + ' LOD glass edge step'))
@@ -44,7 +47,7 @@ test('starter windshields have finite cowl and header; GLB and fallback share th
     assert.ok(Math.abs(lens - (station - 0.055)) < 0.005, name + ' mirror is not at its door attachment')
     const q = 1 - fit.mount,
       footBelt = p.belt + p.kick * (0.48 * q + 0.52 * q * q * (3 - 2 * q))
-    const top = p.height - 0.036 - p.front_drop * fit.mount ** 3 - p.rear_drop * q ** 3
+    const top = p.height - 0.036 - p.front_drop * fit.mount ** ('roof_front_power' in p ? p.roof_front_power : 3) - p.rear_drop * q ** 3
     const cy = mix(footBelt, top, fit.mountV) + p.lift * Math.sin(Math.PI * fit.mountV) + fit.rise
     assert.ok(Math.abs((Math.min(...y) + Math.max(...y)) * 0.5 - cy) < 0.002, name + ' mirror height')
     // A duplicate or missing mirror repeater breaks the silhouette and signals.

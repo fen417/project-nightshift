@@ -54,3 +54,29 @@ test('Yarix retains two raised headlamps and separate turn-signal faces at both 
     }
   }
 })
+
+// The factory front elevation places the bottom of the *clear* pane at
+// roughly 0.68–0.70 of body height. Inspect the exported pane, not its black
+// ceramic frame or the apparent highlight on the in-game glass material.
+test('Yarix clear pane sits above the cowl and follows the swept A-pillar in the shipped mesh', async () => {
+  const bytes = await readFile(new URL('../assets/models/yarix.glb', import.meta.url))
+  const mesh = await decodeShell(Uint8Array.from(bytes).buffer, 'yarix')
+  const pane = mesh.find((g) => g.name === 'tint')!
+  const roof = mesh.find((g) => g.name === 'roof')!
+  let bodyHeight = 0
+  for (let i = 1; i < roof.positions.length; i += 3) bodyHeight = Math.max(bodyHeight, roof.positions[i])
+  const centre: { y: number; z: number }[] = []
+  for (let i = 0; i < pane.positions.length; i += 3) {
+    const [x, y, z] = pane.positions.subarray(i, i + 3)
+    if (Math.abs(x) < 0.012 && z > 0.1) centre.push({ y, z })
+  }
+  centre.sort((a, b) => a.y - b.y)
+  assert.ok(centre.length > 8)
+  const sill = centre[0], header = centre.at(-1)!
+  assert.ok(sill.y / bodyHeight > 0.676 && sill.y / bodyHeight < 0.707, 'clear sill / roof height')
+  assert.ok(header.y - sill.y > 0.33 && header.y - sill.y < 0.38, 'frontal clear height')
+  // Normalized perspective-free fore/aft stations, measured back from the front axle.
+  const station = (z: number) => (1.34 - z) / 2.68
+  assert.ok(station(sill.z) > 0.118 && station(sill.z) < 0.157, 'clear A-pillar foot')
+  assert.ok(station(header.z) > 0.35 && station(header.z) < 0.4, 'clear A-pillar top')
+})

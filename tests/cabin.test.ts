@@ -1,4 +1,4 @@
-import { starterGlass, glassRing } from '../src/rendering/starterGlazing'
+import { sideBow, starterGlass, glassRing } from '../src/rendering/starterGlazing'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -62,7 +62,10 @@ function canopy(mesh: VehicleAsset, axis: 'up' | 'back' = 'up', frontFrame?: key
           (i) =>
             p[i + 1] < frame.belt - 0.005 ||
             p[i + 2] < frame.crown - 0.005 ||
-            p[i + 2] > frame.screen + 0.005 ||
+            p[i + 2] >
+              frame.screen +
+                (frontFrame === 'verto' ? bow.vertoCowl * Math.max(0, 1 - (p[i] / 0.84) ** 2) : 0) +
+                0.005 ||
             Math.abs(p[i]) > 0.87,
         )
       )
@@ -231,7 +234,8 @@ test('seat rows, steering wheel and dashboard stay inside the packed GLB', async
       const x = dash.pos[i],
         y = dash.pos[i + 1] + raised,
         z = dash.pos[i + 2]
-      if (y > p.belt - 0.2 && z < p.screen) pad.push(x, y, z)
+      const scuttle = p.screen + (shape === 'verto' ? bow.vertoCowl * Math.max(0, 1 - (x / 0.84) ** 2) : 0)
+      if (y > p.belt - 0.2 && z < scuttle) pad.push(x, y, z)
     }
     fits(pad, 0.003, 'dashboard')
     const rack = steeringPose(shape),
@@ -264,9 +268,11 @@ test('seat rows, steering wheel and dashboard stay inside the packed GLB', async
         const [u, v] = fit ? glassRing(fit, across, (j - 0.25) / 16) : [across, j / 16]
         const axis = p.screen + (p.crown - p.screen) * v
         const base = (highRoof(shape) ? 0.834 : 0.81) + 0.016 * Math.exp(-((axis + 0.55) ** 2))
-        const width = base * (1 - v) + p.roof_width * v + bow.side * Math.sin(Math.PI * v)
+        const width = base * (1 - v) + p.roof_width * v + sideBow(shape) * Math.sin(Math.PI * v)
         const f = 1 - u * u
-        const z = axis + f * bow.front * Math.sin(Math.PI * v)
+        const z =
+          axis +
+          f * (bow.front * Math.sin(Math.PI * v) + (shape === 'verto' ? bow.vertoCowl * (1 - v) ** 2 : 0))
         const y =
           p.belt * (1 - v) +
           (p.height - 0.036 - p.front_drop) * v +

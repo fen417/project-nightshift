@@ -9,6 +9,7 @@ import type { Model } from '../../shared/catalog'
 import { Batch, type Point } from './geometry'
 import { WiperMotor, bladeEnd, bladeStart, hinge, parked, pivots, travel } from './wiperMotor'
 
+import { sideBow } from './starterGlazing'
 import bow from '../../shared/glazing.json'
 import bodyProfiles from '../../shared/bodyProfiles.json'
 
@@ -18,13 +19,16 @@ precision highp float;
 attribute vec3 position;
 uniform mat4 worldViewProjection;
 uniform vec4 profile,shape;
+uniform float cowl;
+uniform float sectionBow;
 const float pi=3.14159265;
 float axisZ(float v){return mix(profile.z,profile.w,v);}
 float widthAt(float v){
  float z=axisZ(v);
- return mix(shape.y+.016*exp(-(z+.55)*(z+.55)),shape.x,v)+${bow.side}*sin(pi*v);
+ return mix(shape.y+.016*exp(-(z+.55)*(z+.55)),shape.x,v)+sectionBow*sin(pi*v);
 }
 float bow(float x,float v){float u=x/widthAt(v);return 1.-u*u;}
+float skinDepth(float x,float v){return bow(x,v)*(${bow.front}*sin(pi*v)+cowl*(1.-v)*(1.-v));}
 `
 const glassVertex =
   common +
@@ -37,7 +41,7 @@ void main(){
   // Invert the curved screen's depth, including the crown in the centre.
   float range=profile.z-profile.w;
   float v=(profile.z-position.z)/range;
-  for(int i=0;i<5;i++)v=(profile.z-position.z+${bow.front}*bow(position.x,v)*sin(pi*v))/range;
+  for(int i=0;i<7;i++)v=(profile.z-position.z+skinDepth(position.x,v))/range;
   panel=vec3(position.x,.8*v,1.);
  }else panel=vec3(position.zy,0.);
  gl_Position=worldViewProjection*vec4(position,1.);
@@ -54,7 +58,7 @@ void main(){
  float v=max(0.,st.y)/.8;
  float f=bow(st.x,v);
  float y=mix(profile.x,profile.y-shape.w,v)+shape.z*sin(pi*v)+f*mix(.03,.045,v);
- float z=axisZ(v)+${bow.front}*f*sin(pi*v);
+ float z=axisZ(v)+skinDepth(st.x,v);
  vec3 pos=vec3(st.x,y+position.y*.83+min(0.,st.y)*.16,z+position.y*.57-min(0.,st.y));
  paint=color.rgb;
  gl_Position=worldViewProjection*vec4(pos,1.);
@@ -155,7 +159,7 @@ export class Windscreen {
       { vertexSource: glassVertex, fragmentSource: glassFragment },
       {
         attributes: ['position', 'normal'],
-        uniforms: ['worldViewProjection', 'profile', 'shape', 'motion', 'weather'],
+        uniforms: ['worldViewProjection', 'profile', 'shape', 'cowl', 'sectionBow', 'motion', 'weather'],
         needAlphaBlending: true,
       },
     ))
@@ -166,13 +170,15 @@ export class Windscreen {
       { vertexSource: armVertex, fragmentSource: armFragment },
       {
         attributes: ['position', 'color'],
-        uniforms: ['worldViewProjection', 'profile', 'shape', 'motor'],
+        uniforms: ['worldViewProjection', 'profile', 'shape', 'cowl', 'sectionBow', 'motor'],
       },
     ))
     const { belt, height, screen, crown, roof_width, lift, front_drop } = bodyProfiles[key],
       tall = highRoof(key)
     for (const mat of [glass, arms]) {
       mat.backFaceCulling = false
+      mat.setFloat('cowl', key === 'verto' ? bow.vertoCowl : 0)
+      mat.setFloat('sectionBow', sideBow(key))
       mat.setVector4('profile', new Vector4(belt, height, screen, crown))
       mat.setVector4('shape', new Vector4(roof_width, tall ? 0.834 : 0.81, lift, 0.036 + front_drop))
     }

@@ -64,3 +64,34 @@ test('Volf: inboard indicators, separate tall hatch rings and the narrower Golf 
     'fallback edge',
   )
 })
+
+test('the complete Volf canopy tapers at the same physical heights in the GLB and the traffic meshes', async () => {
+  const file = await readFile(new URL('../assets/models/volf.glb', import.meta.url))
+  const asset = await decodeShell(Uint8Array.from(file).buffer, 'volf')
+  const medium = trafficShell(stock(8))
+  const far = trafficShell(stock(8), true)
+  const high = asset.filter((g) => !g.name.includes('__')).map((g) => ({ pos: g.positions, idx: g.indices }))
+  // Slice triangles, not the values of parameters or the bounds of a roof group.
+  // These heights are above the mirrors. All visible stock panels are eligible.
+  const width = (parts: { pos: ArrayLike<number>; idx: ArrayLike<number> }[], y: number) => {
+    let half = 0
+    for (const { pos: p, idx } of parts)
+      for (let i = 0; i < idx.length; i += 3)
+        for (let k = 0; k < 3; k++) {
+          const a = idx[i + k] * 3, b = idx[i + ((k + 1) % 3)] * 3
+          if ((p[a + 1] < y) === (p[b + 1] < y)) continue
+          const t = (y - p[a + 1]) / (p[b + 1] - p[a + 1])
+          half = Math.max(half, Math.abs(p[a] + t * (p[b] - p[a])))
+        }
+    return half * 2 * dimensions.volf[0]
+  }
+  // VW SSP 338, p.6: front drawing scaled uniformly to body width, with
+  // the rear diagram as an independent check. Allow for the illustration's
+  // line thickness; these are envelope bands, not production measurements.
+  for (const [y, lo, hi] of [[1.30, 1.32, 1.41], [1.4, 1.22, 1.31], [1.5, 1.14, 1.21]]) {
+    const actual = width(high, y)
+    assert.ok(actual >= lo && actual <= hi, 'stock canopy at ' + y + 'm = ' + actual)
+    assert.ok(Math.abs(width([medium.body, medium.glass], y) - actual) < 0.025, 'medium outline at ' + y)
+    assert.ok(Math.abs(width([far.body], y) - actual) < 0.04, 'distant outline at ' + y)
+  }
+})

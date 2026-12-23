@@ -1,3 +1,4 @@
+import glazing from '../../shared/glazing.json'
 import profiles from '../../shared/bodyProfiles.json'
 import { mix } from '../../shared/roads'
 import { Batch, type Point } from './geometry'
@@ -29,9 +30,11 @@ function pad(m: Batch, shape: Shape) {
   const half = 0.782
   const at = (u: number, t: number, h = 0): Point => {
     const x = 2 * u - 1,
-      end = p.screen - 0.017
+      end = p.screen - 0.017 + (shape === 'verto' ? glazing.vertoCowl * (1 - x * x) : 0)
     const z = mix(0.488 + 0.046 * x * x, end, t)
-    const y = mix(small ? 0.847 : 0.86, p.belt - lift - 0.026 + 0.03 * (1 - x * x), t)
+    // The Yarix has a low centre instrument pod in front of the raised bulkhead.
+    // Rise toward the demister after the dial, rather than cutting through its lower rim.
+    const y = mix(small ? 0.847 : 0.86, p.belt - lift - 0.026 + 0.03 * (1 - x * x), small ? t * t : t)
     return [x * half, y + 0.021 * Math.sin(Math.PI * t) - 0.021 * x * x * (1 - t) + h, z]
   }
   surface(m, 44, 13, at, skin)

@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { dimensions, stock } from '../shared/catalog'
+import { trafficShell } from '../src/rendering/trafficShell'
 import { decodeShell } from '../src/rendering/glb'
 
 test('Verto: cut quarter-light and wraparound clear lamps are present in the packed stock shell', async () => {
@@ -36,4 +38,55 @@ test('Verto: cut quarter-light and wraparound clear lamps are present in the pac
     points('opal', ([x, y, z]) => x * side > 0.89 && y > 0.94 && z < -1.72)
     points(side < 0 ? 'turnL' : 'turnR', ([x, y, z]) => x * side > 0.74 && y > 0.94 && z < -1.72)
   }
+})
+
+test('Verto fits the production MPV windscreen envelope, rather than painting out a full-height pane', async () => {
+  // Corolla Verso 12/2005, page 26, front elevation and the 2750 mm side baseline.
+  // Absolute metres, independent of the generator's profiles and aperture fractions.
+  const bytes = await readFile(new URL('../assets/models/verto.glb', import.meta.url))
+  const model = await decodeShell(Uint8Array.from(bytes).buffer, 'verto')
+  const [sx, sz] = dimensions.verto
+  function centre(a: ArrayLike<number>) {
+    const rows: [number, number][] = []
+    for (let i = 0; i < a.length; i += 3)
+      if (Math.abs(a[i]) < 0.002 && a[i + 2] > 0.29) rows.push([a[i + 1], a[i + 2] * sz])
+    return rows.sort((a, b) => a[0] - b[0])
+  }
+  const pane = model.find((g) => g.name === 'tint')!,
+    rows = centre(pane.positions)
+  const [low, bottomZ] = rows[0],
+    [high, topZ] = rows.at(-1)!
+  assert.ok(low > 1.13 && low < 1.18 && high > 1.48 && high < 1.54)
+  assert.ok(high - low > 0.34 && high - low < 0.395)
+  assert.ok(bottomZ - 1.375 > -0.2 && bottomZ - 1.375 < -0.07)
+  assert.ok(topZ > 0.3 && topZ < 0.42 && Math.hypot(high - low, bottomZ - topZ) < 1.0)
+  let half = 0
+  for (let i = 0; i < pane.positions.length; i += 3)
+    if (
+      pane.positions[i + 2] > 0.29 &&
+      Math.abs(pane.normals[i]) < 0.72 &&
+      Math.abs(pane.normals[i + 2]) > 0.18
+    )
+      half = Math.max(half, Math.abs(pane.positions[i]) * sx)
+  assert.ok(half * 2 > 1.34 && half * 2 < 1.46, 'width must not be sacrificed to shorten the pane')
+  // The bonnet itself must move, not just the clear-material boundary.
+  const hood = model.find((g) => g.name === 'hood')!.positions
+  let rear = Infinity,
+    rearY = 0
+  for (let i = 0; i < hood.length; i += 3)
+    if (Math.abs(hood[i]) < 0.002 && hood[i + 2] * sz < rear) {
+      rear = hood[i + 2] * sz
+      rearY = hood[i + 1]
+    }
+  assert.ok(rear > 1.29 && rear < 1.37 && rearY > 1.08 && rearY < 1.13, 'curved metal cowl cutout')
+  const check = (a: ArrayLike<number>) => {
+    const limits = centre(a),
+      bottom = limits[0],
+      top = limits.at(-1)!
+    assert.ok(Math.abs(bottom[0] - low) < 0.001 && Math.abs(bottom[1] - bottomZ) < 0.001)
+    assert.ok(Math.abs(top[0] - high) < 0.001 && Math.abs(top[1] - topZ) < 0.001)
+  }
+  check(trafficShell(stock(9)).glass.pos)
+  const far = trafficShell(stock(9), true).body
+  check(far.pos.filter((_, i) => far.col[Math.floor(i / 3) * 4 + 3] === 2))
 })

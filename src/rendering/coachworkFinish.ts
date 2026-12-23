@@ -1,3 +1,4 @@
+import glazing from '../../shared/glazing.json'
 import profiles from '../../shared/bodyProfiles.json'
 import type { VehicleAsset } from './glb'
 
@@ -49,10 +50,12 @@ export function refineCoachwork(asset:VehicleAsset, shape:Shape):VehicleAsset {
   // bonnet/screen seal, wipers and lamp aperture remain fixed at both ends.
   // Clear the slimmer deck of a Verto/Yarix rather than stamping a coupe bonnet on it.
   const hood=(x:number,y:number,z:number) => {
-    if(z<=p.screen+.10||z>=p.front_end-.09||Math.abs(x)>=.87)return 0
+    // Leave the curved cowl/defroster contact line unpressed, not just its two side corners.
+    const scuttle=p.screen+(shape==='verto'?glazing.vertoCowl*Math.max(0,1-(x/.834)**2):0)
+    if(z<=scuttle+.10||z>=p.front_end-.09||Math.abs(x)>=.87)return 0
     const u=Math.min(1,(z-p.screen)/(p.front_end-p.screen))
-    const deck=p.belt+(p.nose-p.belt)*u*(.68+.32*u)
-    const gate=ramp(p.screen+.10,p.screen+.26,z)*(1-ramp(p.front_end-.34,p.front_end-.09,z))*
+    const deck=p.belt+(p.nose-p.belt)*u*(shape==='verto'?1.08-.08*u:.68+.32*u)
+    const gate=ramp(scuttle+.10,scuttle+.26,z)*(1-ramp(p.front_end-.34,p.front_end-.09,z))*
       ramp(deck-.06,deck-.008,y)*(1-ramp(deck+.13,deck+.22,y))
     const rail=.46+.18*u
     return bow*gate*(gauss((Math.abs(x)-rail)/.16)-.36*gauss(x/.34))*(1-ramp(.72,.87,Math.abs(x)))

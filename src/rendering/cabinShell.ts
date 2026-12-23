@@ -1,7 +1,6 @@
-import { starterGlass } from './starterGlazing'
+import { sideBow, starterGlass } from './starterGlazing'
 import { dimensions, highRoof, wheelRadius, type Model } from '../../shared/catalog'
 import profiles from '../../shared/bodyProfiles.json'
-import bow from '../../shared/glazing.json'
 import { mix, clamp } from '../../shared/roads'
 import { Batch, type Point } from './geometry'
 import { padded, panel, sweep, surface, type Joint } from './trimGeometry'
@@ -14,6 +13,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   const p = profiles[shape],
     tall = highRoof(shape),
     four = tall || shape === 'sedan'
+  const frontPower = 'roof_front_power' in p ? p.roof_front_power : 3
   const yarix = shape === 'yarix',
     volf = shape === 'volf',
     verto = shape === 'verto',
@@ -58,7 +58,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   const tuck = (u: number) => 0.028 * (1 - u) ** 12 - 0.016 * u ** 12
   const roof = (u: number, t: number, h = 0): Point => [
     (p.roof_width - 0.013) * u,
-    p.height - 0.062 - p.front_drop * t ** 3 - p.rear_drop * (1 - t) ** 3 + 0.045 * (1 - u * u) + h,
+    p.height - 0.062 - p.front_drop * t ** frontPower - p.rear_drop * (1 - t) ** 3 + 0.045 * (1 - u * u) + h,
     formed(u * p.roof_width, p.height, mix(p.sail, p.crown, t)) + tuck(t),
   ]
   surface(m, 24, 12, (u, v) => roof(u * 2 - 1, v), lining, 28)
@@ -196,9 +196,9 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
           p.roof_width,
           v,
         ) +
-        bow.side * Math.sin(Math.PI * v)
+        sideBow(shape) * Math.sin(Math.PI * v)
       const y =
-        mix(belt(foot), p.height - 0.036 - p.front_drop * u ** 3 - p.rear_drop * (1 - u) ** 3, v) +
+        mix(belt(foot), p.height - 0.036 - p.front_drop * u ** frontPower - p.rear_drop * (1 - u) ** 3, v) +
         p.lift * Math.sin(Math.PI * v)
       return [s * (w - inset), y - 0.009, formed(w, y, z) + tuck(u)]
     }
@@ -350,7 +350,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     const height = fit?.doorFoot ? 0.039 : my + (yarix ? 0.046 : 0.083) - bottom
     // Balance the return of the mirror mount against the much lower
     // side glass of the mid-engine car and the two sports coupes.
-    const rake = shape === 'sport' ? 0.075 : sporty ? 0.037 : 0.019
+    const rake = shape === 'sport' ? 0.075 : volf ? 0.052 : sporty ? 0.037 : 0.019
     const face = (u: number, t: number): Point => {
       const a = mz - 0.12 + 0.028 * t + 0.052 * t ** 5
       const b = mz + 0.143 - 0.053 * t - 0.095 * t ** 7

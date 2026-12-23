@@ -62,7 +62,9 @@ def front_lamp(body,s):
         retreat=max(0.,(t-join)/(1-join))
         z=END-.37*retreat
         h=upper(x,z)
-        height=mix(.551,h,min(1,t/join))
+        # The upper lens follows the raised stock bonnet. Seat its lower lip
+        # on the same stamping, preserving the early lamp's frontal aspect.
+        height=mix(.568,h,min(1,t/join))
         crown=ramp(.36,.61,t)
         return (x, height+d*(.28+.86*crown), z+d*(1-.44*crown))
     o=Optics(body,carrier)

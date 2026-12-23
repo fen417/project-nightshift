@@ -1,5 +1,7 @@
 {
   "side": 0.014,
+  "sideByShape": { "volf": -0.022 },
   "front": 0.012,
-  "rear": 0.016
+  "rear": 0.016,
+  "vertoCowl": 0.1
 }

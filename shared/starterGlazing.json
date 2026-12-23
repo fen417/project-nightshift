@@ -1,5 +1,5 @@
 {
-  "yarix": { "sill": 0.115, "header": 0.078, "jamb": 0.079, "splay": 0.052, "post": 0.104, "mount": 0.875, "mountV": 0.096, "rise": 0.066, "lens": 0.093, "quarter": 0, "doorFoot": 0 },
-  "volf":  { "sill": 0.119, "header": 0.091, "jamb": 0.106, "splay": 0.066, "post": 0.102, "mount": 0.850, "mountV": 0.096, "rise": 0.052, "lens": 0.106, "quarter": 0.80, "doorFoot": 0 },
-  "verto": { "sill": 0.085, "header": 0.058, "jamb": 0.061, "splay": 0.035, "post": 0.093, "mount": 0.838, "mountV": 0.091, "rise": 0.091, "lens": 0.102, "quarter": 0.92, "doorFoot": 0.065 }
+  "yarix": { "sill": 0.115, "header": 0.078, "jamb": 0.079, "splay": 0.052, "post": 0.104, "mount": 0.920, "mountV": 0.096, "rise": 0.066, "lens": 0.093, "quarter": 0, "doorFoot": 0 },
+  "volf":  { "sill": 0.051, "header": 0.153, "jamb": 0.026, "splay": 0.013, "post": 0.102, "mount": 0.850, "mountV": 0.096, "rise": 0.052, "lens": 0.106, "quarter": 0.80, "doorFoot": 0 },
+  "verto": { "sill": 0.096, "header": 0.064, "jamb": 0.061, "splay": 0.035, "post": 0.093, "mount": 0.9092, "mountV": 0.091, "rise": 0.023, "lens": 0.102, "quarter": 0.92, "doorFoot": 0.065 }
 }
