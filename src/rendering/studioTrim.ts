@@ -1,0 +1,367 @@
+import { models, wheelRadius, dimensions, type Build, type VinylLayer } from '../../shared/catalog'
+import profiles from '../../shared/bodyProfiles.json'
+import type { VehicleAsset } from './glb'
+import { Batch, RGB, type Point } from './geometry'
+
+type Part = VehicleAsset[number] & { kind: number; color: number }
+type XY = [number, number]
+const stamp: XY[][][] = [
+  [
+    [
+      [-1, -0.29],
+      [0.7, -0.29],
+      [1, 0.29],
+      [-0.72, 0.29],
+    ],
+  ],
+  [
+    [
+      [-1, -0.76],
+      [-0.14, -0.76],
+      [0.54, 0],
+      [-0.32, 0],
+    ],
+    [
+      [-0.32, 0],
+      [0.54, 0],
+      [-0.14, 0.76],
+      [-1, 0.76],
+    ],
+  ],
+  Array.from({ length: 3 }, (_, i) => {
+    const x = -0.95 + i * 0.62
+    return [
+      [x, -0.9],
+      [x + 0.3, -0.9],
+      [x + 0.65, 0.9],
+      [x + 0.35, 0.9],
+    ] as XY[]
+  }),
+  [
+    [
+      [-1, -0.12],
+      [-0.17, 0.78],
+      [0.07, 0.22],
+      [-0.12, -0.2],
+    ],
+    [
+      [-0.12, -0.2],
+      [0.07, 0.22],
+      [0.98, 0.49],
+      [0.18, -0.66],
+    ],
+  ],
+]
+interface Sample {
+  u: number
+  v: number
+  x: number
+  y: number
+  z: number
+  a: number
+  b: number
+  c: number
+}
+function clip(initial: Sample[], edge: XY[]) {
+  // Sutherland-Hodgman, interpolating actual GLB positions and normals. Never paint glass/tyres.
+  let poly = initial
+  const order = Math.sign(
+    edge.reduce(
+      (s, p, i) => s + p[0] * edge[(i + 1) % edge.length][1] - edge[(i + 1) % edge.length][0] * p[1],
+      0,
+    ),
+  )
+  for (let i = 0; i < edge.length && poly.length; i++) {
+    const [x, y] = edge[i],
+      [u, v] = edge[(i + 1) % edge.length],
+      side = (p: Sample) => order * ((u - x) * (p.v - y) - (v - y) * (p.u - x))
+    const out: Sample[] = []
+    let a = poly[poly.length - 1],
+      da = side(a)
+    for (const b of poly) {
+      const db = side(b)
+      if (da >= 0 !== db >= 0) {
+        const t = da / (da - db),
+          lerp = (q: keyof Sample) => a[q] + t * (b[q] - a[q])
+        out.push({
+          u: lerp('u'),
+          v: lerp('v'),
+          x: lerp('x'),
+          y: lerp('y'),
+          z: lerp('z'),
+          a: lerp('a'),
+          b: lerp('b'),
+          c: lerp('c'),
+        })
+      }
+      if (db >= 0) out.push(b)
+      a = b
+      da = db
+    }
+    poly = out
+  }
+  return poly
+}
+function film(asset: VehicleAsset, b: Build, l: VinylLayer, index: number): Part {
+  const pos: number[] = [],
+    norm: number[] = [],
+    ix: number[] = [],
+    profile = profiles[models[b.id].shape]
+  const z0 = l.slide * 0.14,
+    y0 = profile.clearance + 0.48 * (profile.belt - profile.clearance) + l.rise * 0.052
+  const turn = (l.angle * Math.PI) / 18,
+    cs = Math.cos(turn),
+    sn = Math.sin(turn),
+    scale = 0.72 + 0.22 * l.size
+  const w = 0.59 * scale,
+    h = 0.115 * scale,
+    rZ = Math.abs(cs * w) + Math.abs(sn * h),
+    rY = Math.abs(sn * w) + Math.abs(cs * h)
+  for (const part of asset) {
+    if (part.name !== 'paint') continue
+    const p = part.positions,
+      n = part.normals
+    for (let i = 0; i < part.indices.length; i += 3) {
+      const a = part.indices[i] * 3,
+        b = part.indices[i + 1] * 3,
+        c = part.indices[i + 2] * 3
+      if (
+        Math.min(Math.abs(p[a]), Math.abs(p[b]), Math.abs(p[c])) < 0.65 ||
+        Math.abs(n[a] + n[b] + n[c]) < 1.25 ||
+        Math.min(p[a + 2], p[b + 2], p[c + 2]) > z0 + rZ ||
+        Math.max(p[a + 2], p[b + 2], p[c + 2]) < z0 - rZ ||
+        Math.min(p[a + 1], p[b + 1], p[c + 1]) > y0 + rY ||
+        Math.max(p[a + 1], p[b + 1], p[c + 1]) < y0 - rY
+      )
+        continue
+      const tri = [a, b, c].map((j) => {
+        const y = p[j + 1] - y0,
+          z = p[j + 2] - z0
+        return {
+          u: (z * cs + y * sn) / w,
+          v: (y * cs - z * sn) / h,
+          x: p[j],
+          y: p[j + 1],
+          z: p[j + 2],
+          a: n[j],
+          b: n[j + 1],
+          c: n[j + 2],
+        }
+      })
+      for (const patch of stamp[l.motif]) {
+        const slice = clip(tri, patch)
+        if (slice.length < 3) continue
+        const begin = pos.length / 3
+        for (const q of slice) {
+          const d = Math.hypot(q.a, q.b, q.c) || 1,
+            sep = (0.003 + 0.00115 * index) / d
+          pos.push(q.x + sep * q.a, q.y + sep * q.b, q.z + sep * q.c)
+          norm.push(q.a / d, q.b / d, q.c / d)
+        }
+        for (let k = 2; k < slice.length; k++) ix.push(begin, begin + k - 1, begin + k)
+      }
+    }
+  }
+  return {
+    name: 'studio-film-' + index,
+    kind: 1,
+    color: RGB(l.color),
+    positions: Float32Array.from(pos),
+    normals: Float32Array.from(norm),
+    indices: Uint16Array.from(ix),
+  }
+}
+export function kitTrim(b: Build): Part[] {
+  const k = b.aero ?? 0
+  if (!k) return []
+  const shape = models[b.id].shape,
+    p = profiles[shape],
+    base = p.clearance,
+    front = p.front_end,
+    rear = -p.rear_end
+  const parts: Part[] = [],
+    graphite = 0x283038,
+    accent = RGB(b.accent),
+    bolt = 0x879299
+  const builder = (name: string, color: number, kind: number, make: (g: Batch) => void) => {
+    const g = new Batch()
+    make(g)
+    if (g.idx.length)
+      parts.push({
+        name: 'studio-' + name,
+        kind,
+        color,
+        positions: Float32Array.from(g.pos),
+        normals: Float32Array.from(g.norm),
+        indices: Uint16Array.from(g.idx),
+      })
+  }
+  // Extrude closed, beveled sections. Anchors are in each shell's unscaled authoring frame.
+  function extrusion(g: Batch, a: Point[], b: Point[]) {
+    // Outward winding, independent of left/right mirror and extrusion axis.
+    const center: Point = [0, 0, 0]
+    for (const x of [...a, ...b]) for (let k = 0; k < 3; k++) center[k] += x[k] / (2 * a.length)
+    const face = (v: Point, w: Point, x: Point, y: Point) => {
+      const dx = w[0] - v[0],
+        dy = w[1] - v[1],
+        dz = w[2] - v[2],
+        ex = y[0] - v[0],
+        ey = y[1] - v[1],
+        ez = y[2] - v[2]
+      const dot =
+        (dy * ez - dz * ey) * (v[0] - center[0]) +
+        (dz * ex - dx * ez) * (v[1] - center[1]) +
+        (dx * ey - dy * ex) * (v[2] - center[2])
+      if (dot >= 0) g.quad(v, w, x, y, 0)
+      else g.quad(v, y, x, w, 0)
+    }
+    for (let i = 0; i < a.length; i++) {
+      const j = (i + 1) % a.length
+      face(a[i], a[j], b[j], b[i])
+    }
+    for (let i = 1; i < a.length - 1; i++) {
+      face(a[0], a[i], a[i + 1], a[i + 1])
+      face(b[0], b[i], b[i + 1], b[i + 1])
+    }
+  }
+  if (k === 1 || k === 2) {
+    builder('lip', graphite, 14, (g) => {
+      for (const s of [-1, 1]) {
+        const shape: Point[] = [
+          [0.025, 0, 0.9],
+          [0.71, 0, 0.9],
+          [0.95, 0, 0.74],
+          [0.97, 0, 0.21],
+          [0.86, 0, -0.04],
+          [0.64, 0, 0.49],
+          [0.025, 0, 0.51],
+        ].map(([x, _, z]) => [s * x, base + 0.024, front - 0.18 + z * 0.31])
+        extrusion(
+          g,
+          shape,
+          shape.map(([x, y, z]) => [x * 0.994, y + 0.04, z - 0.008]),
+        )
+      }
+    })
+    if (k === 2)
+      builder('canards', accent, 1, (g) => {
+        for (const s of [-1, 1])
+          for (let n = 0; n < 2; n++) {
+            const y = base + 0.135 + n * 0.084,
+              z = front - 0.073 - n * 0.102
+            const q: Point[] = [
+              [s * 0.76, y, z],
+              [s * 0.94, y, z - 0.075],
+              [s * 1.02, y + 0.078, z - 0.245],
+              [s * 0.89, y + 0.059, z - 0.213],
+            ]
+            extrusion(
+              g,
+              q,
+              q.map(([x, y, z]) => [x, y + 0.025, z - 0.007]),
+            )
+          }
+      })
+  } else if (k === 3) {
+    builder('side-rail', graphite, 14, (g) => {
+      for (const s of [-1, 1]) {
+        const q: Point[] = [
+          [s * 0.86, base + 0.035, -0.96],
+          [s * 0.98, base + 0.02, -0.91],
+          [s * 1.024, base + 0.012, -0.71],
+          [s * 1.014, base + 0.012, 0.69],
+          [s * 0.91, base + 0.034, 0.94],
+          [s * 0.86, base + 0.035, 0.94],
+        ]
+        extrusion(
+          g,
+          q,
+          q.map(([x, y, z]) => [x * 0.996, y + 0.046, z]),
+        )
+      }
+    })
+    builder('rail-fins', accent, 1, (g) => {
+      for (const s of [-1, 1])
+        for (let j = 0; j < 3; j++) {
+          const z = -0.8 + j * 0.13,
+            y = base + 0.059,
+            q: Point[] = [
+              [s * 0.981, y, z],
+              [s * 1.02, y, z + 0.08],
+              [s * 1.018, y + 0.072, z + 0.018],
+              [s * 0.982, y + 0.093, z - 0.042],
+            ]
+          extrusion(
+            g,
+            q,
+            q.map(([x, y, z]) => [x * 0.989, y + 0.003, z]),
+          )
+        }
+    })
+  } else if (k === 4) {
+    const r = wheelRadius(shape),
+      len = dimensions[shape][1]
+    builder('mudflaps', 0x2b3037, 0, (g) => {
+      for (const s of [-1, 1])
+        for (const ax of [-1.34, 1.34]) {
+          const z = ax - r / len - 0.041,
+            q: Point[] = [
+              [s * 0.735, r + 0.051, z],
+              [s * 0.996, r + 0.051, z],
+              [s * 0.998, 0.108, z - 0.048],
+              [s * 0.96, 0.077, z - 0.054],
+              [s * 0.75, 0.079, z - 0.054],
+            ]
+          extrusion(
+            g,
+            q,
+            q.map(([x, y, z]) => [x, y, z - 0.018]),
+          )
+        }
+    })
+    builder('flap-retainers', bolt, 13, (g) => {
+      for (const s of [-1, 1])
+        for (const ax of [-1.34, 1.34]) {
+          const z = ax - r / len - 0.06
+          g.box([s * 0.872, r + 0.02, z - 0.019], 0.235, 0.024, 0.019, 0)
+          g.beam([s * 0.946, 0.12, z - 0.055], [s * 0.922, r - 0.015, z - 0.042], 0.013, 0)
+        }
+    })
+  } else if (k === 5) {
+    builder('venturi-undertray', graphite, 14, (g) => {
+      const q: Point[] = [
+        [-0.8, base + 0.034, rear - 0.044],
+        [0.8, base + 0.034, rear - 0.044],
+        [0.69, base + 0.034, rear + 0.42],
+        [-0.69, base + 0.034, rear + 0.42],
+      ]
+      extrusion(
+        g,
+        q,
+        q.map(([x, y, z]) => [x, y + 0.04, z]),
+      )
+      for (const x of [-0.62, -0.32, 0, 0.32, 0.62]) {
+        const f: Point[] = [
+          [x, base + 0.094, rear - 0.05],
+          [x, base + 0.1, rear + 0.37],
+          [x, base + 0.042, rear + 0.43],
+          [x, base - 0.025, rear + 0.017],
+          [x, base - 0.013, rear - 0.047],
+        ]
+        extrusion(
+          g,
+          f,
+          f.map(([x, y, z]) => [x + 0.027, y, z]),
+        )
+      }
+    })
+    builder('rear-edge', accent, 1, (g) => g.box([0, base + 0.088, rear - 0.026], 1.57, 0.034, 0.046, 0))
+  }
+  return parts
+}
+export function studioParts(asset: VehicleAsset, b: Build): Part[] {
+  return [
+    ...kitTrim(b),
+    ...(b.layers ?? []).map((l, i) => film(asset, b, l, i)).filter((p) => p.indices.length),
+  ]
+}

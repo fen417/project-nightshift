@@ -418,3 +418,93 @@
     right: 3.72rem;
   }
 }
+
+.ns-studio {
+  border-block: 1px solid var(--line);
+  margin-block: 1rem;
+  padding: 0.35rem 0 0.8rem;
+}
+.ns-studio h3 {
+  margin: 0.95rem 0 0.25rem;
+  font-size: 0.98rem;
+}
+.ns-studio p,
+.ns-kit-list small {
+  font-size: 0.73rem;
+  color: #b8cbd6;
+  margin: 0.25rem 0 0.65rem;
+  line-height: 1.38;
+}
+.ns-studio h3 small {
+  float: right;
+  color: var(--a);
+}
+.ns-kit-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.ns-kit-list button,
+.studio-buttons button,
+.ns-step button {
+  background: #18303e;
+  border: 1px solid #385364;
+  padding: 0.42rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.ns-kit-list button {
+  text-align: left;
+}
+.ns-kit-list small {
+  display: block;
+  margin: 0.2rem 0 0;
+  font-size: 0.68rem;
+}
+.ns-kit-list button:disabled {
+  opacity: 0.65;
+}
+.ns-studio .chosen {
+  color: var(--a);
+  border-color: var(--a);
+}
+.studio-buttons {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  margin: 0.35rem 0;
+}
+.studio-buttons button {
+  flex: 1;
+  min-width: 4rem;
+}
+.studio-buttons i {
+  display: inline-block;
+  border: 1px solid #a7bbc3;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.3em;
+}
+.print-edit {
+  background: #0d1e2a;
+  padding: 0.4rem;
+}
+.ns-step {
+  display: grid;
+  grid-template-columns: 1fr 2.2em 4.3em 2.2em;
+  align-items: center;
+  margin-block: 0.18rem;
+  font-size: 0.8rem;
+  text-align: center;
+}
+.ns-step span {
+  text-align: left;
+  padding-left: 0.2rem;
+}
+.mod small.stat-delta {
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+}
+.stat-delta strong {
+  color: var(--a);
+}

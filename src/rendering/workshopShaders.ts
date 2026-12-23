@@ -1,8 +1,10 @@
+import { projectorLibrary } from './streetOptics'
 import { lib } from './shaders'
+import { boothDiffuse } from './boothLight'
 import { bayLight } from './nightBay'
 
 export const workWalls =
-  lib +
+  lib + projectorLibrary + boothDiffuse +
   bayLight +
   `
 uniform sampler2D atlas;
@@ -52,6 +54,7 @@ void main(){
     base*=.37+.63*mesh;
  }
  vec3 light=vec3(.45,.58,.77)*lamp+vec3(.39,.55,.62)*overhead+vec3(.11,.52,.56)*workLight;
+ if(streetLook.x>.5)light+=boothSpill(P,Nw)*.52;
  if(P.x>7.)light+=vec3(.64,.25,.06)*workLight;
  vec3 col=base*light*ao;
  col+=pow(1.-sat(dot(Nw,v)),5.)*vec3(.032,.04,.06);
@@ -61,7 +64,7 @@ void main(){
 }`
 
 export const workFloor =
-  lib +
+  lib + projectorLibrary + boothDiffuse +
   `
 uniform sampler2D reflection;
 uniform vec3 trim;
@@ -105,10 +108,11 @@ void main(){
  ref*=.2*mirrors;
  float fres=pow(1.-sat(normalize(eye-P).y),3.);
  vec3 color=base*(.87+(dust-.5)*.11)+ref*(.21+.39*fres);
+ if(streetLook.x>.5 && night<.5)color+=boothSpill(P,vec3(0.,1.,0.))*base*.64;
  color+=vec3(.13,.25,.29)*exp(-sq((q.x-1.87)*2.4)-pow(q.y*.195,4.));
  if(night>.5){
    vec3 asphalt=vec3(.049,.057,.086)*(.68+drift*.3+dust*.38);
-   color=asphalt+ref*(.88-.54*pool+.16*fres)*vec3(.85,.91,1.);
+   color=asphalt+ref*(streetLook.z>.5?(.17+.61*pool+.15*fres):(.88-.54*pool+.16*fres))*vec3(.85,.91,1.);
    color+=vec3(.21,.081,.36)*exp(-sq((f.x-2.76)*1.31)-sq((f.y+1.4)*.43))*(.41+pool);
    color+=vec3(.066,.196,.427)*exp(-sq((f.x+2.43)*.71)-sq((f.y-.47)*.46))*(1.-pool*.7);
    color+=vec3(.2,.216,.293)*max(0.,ripple-.12);
@@ -119,7 +123,7 @@ void main(){
  float rim=exp(-sq((s.x-.87)*5.)-sq((s.y-1.34)*4.));
  color+=trim*exp(-sq((s.x-1.)*3.3)-sq(s.y*.68))*1.08;
  color+=vec3(.67,.021,.012)*exp(-sq((s.x-.68)*3.5)-sq((f.y/stretch.y+2.24)*1.75));
- color+=vec3(.175,.21,.27)*head(f);
+ color+=vec3(.175,.21,.27)*(streetLook.x>.5?dippedBeam(P,vec3(0.,1.,0.)):head(f));
  color*=1.-(.97-.28*night)*max(body,rim);
  color*=1.-.93*exp(-sq((s.x-.86)*6.9)-sq((s.y-1.34)*5.9));
  color*=.55+.45*(1.-smoothstep(4.5,11.,length(f)));

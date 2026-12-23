@@ -18,6 +18,8 @@ export const kinds = {
 }
 export type Kind = keyof typeof kinds
 export interface Event {
+  /** Local career district match, never a network event ID. */
+  crown?: true
   title: string
   kind: Kind
   start: number

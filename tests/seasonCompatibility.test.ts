@@ -1,0 +1,45 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { coursesFixture } from '../scripts/season-courses'
+import { stockTrace } from '../scripts/season-baseline'
+import { Career } from '../src/career'
+import { parseSave, exportSave } from '../src/profiles/codec'
+const file = (name: string) => readFileSync(new URL('fixtures/' + name + '.json', import.meta.url), 'utf8')
+const before = JSON.parse(file('season-net-0234'))
+test('season 0.24 leaves the 0.23.4 map, 32 existing race IDs and 10 online venues intact', () =>
+  assert.deepEqual(coursesFixture(), before.courses))
+test('two stock drivers and four network bots reproduce the 0.23.4 authoritative physical trace', async () =>
+  assert.deepEqual(await stockTrace(), before.net))
+test('migrating a real-format 0.23.4 garage preserves progress, ownership, parts, wear and records after export/reload', () => {
+  const src = file('career-0234-pilot'),
+    old = JSON.parse(src).profile,
+    p = parseSave(src)!
+  assert.ok(p)
+  const twice = parseSave(exportSave(p))!
+  assert.deepEqual(twice, p)
+  for (const key of [
+    'credits',
+    'rep',
+    'difficulty',
+    'car',
+    'wins',
+    'races',
+    'topSpeed',
+    'street',
+    'selected',
+    'records',
+    'name',
+  ] as const)
+    assert.deepEqual(twice[key], old[key], key)
+  old.cars.forEach((b: Record<string, unknown>, i: number) => {
+    for (const [k, v] of Object.entries(b))
+      assert.deepEqual(twice.cars[i][k as keyof (typeof p.cars)[number]], v, k)
+  })
+  const c = new Career(twice)
+  assert.deepEqual(
+    [0, 1, 2, 3].map((a) => c.controls(a)),
+    [true, false, false, false],
+  )
+  assert.equal(c.areaOpen(1), true)
+})

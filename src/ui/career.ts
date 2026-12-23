@@ -1,5 +1,6 @@
 import './career.css'
-import { challenges, league } from '../../shared/challenges'
+import { kings } from '../../shared/streetKings'
+import { challenges, league, styles } from '../../shared/challenges'
 import { events, finale, goal, kinds, districts, rivalCount, type Kind } from '../../shared/race'
 import { models } from '../../shared/catalog'
 import type { Career } from '../career'
@@ -79,7 +80,7 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
     taken = c.controls(e.area)
   const before = id === finale ? 3 : e.area - 1
   const hint = !open
-    ? `Сначала захватите район «${districts[before].name}»`
+    ? `${id === finale && c.areaOpen(3) ? "Выиграй две трассы в порту" : "Сначала захвати район «" + districts[before].name + "»"}`
     : id === finale
       ? win
         ? 'Эфир Лиоры восстановлен'
@@ -87,10 +88,10 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
       : taken
         ? 'Район под вашим контролем'
         : c.needsRival(e.area)
-          ? rivalCount(e) ? 'Победите здесь, чтобы забрать район' : 'Победите лидера в очном заезде'
+          ? 'Получен личный вызов. Для захвата выиграй отдельную дуэль.'
           : wins === 1
             ? 'Выиграйте ещё один новый заезд'
-            : 'Две разные победы, одна из них над лидером'
+            : 'Две разные победы откроют личный вызов. Район решится в дуэли.'
   const options = mode ? events.flatMap((race, i) => (race.kind === mode ? [i] : [])) : rounds(e.area)
   const badges = options
     .map(
@@ -106,6 +107,7 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
     <span>${taken ? 'Ваша команда' : league[e.area] + ' · ' + d.rival}</span></div>
   </section>
   <div class="claim-line ${!open ? 'closed' : ''}">${!open ? icon('lock') : taken ? icon('check') : icon('flag')}<span>${hint}</span></div>
+  <section class="king-card"><small>ЛИЧНЫЙ ВЫЗОВ · ${styles[e.area].style}</small><strong>${d.rival} / ${kings[e.area].title}</strong><p>${kings[e.area].story}</p><small>${models[d.car].name} · Наградной обвес «${kings[e.area].reward}»</small>${e.area===2 ? '<p>Два спуска: преследуй Иду, затем защищай набранные очки. Ближе к лидеру — больше очков за метр. Отставание свыше 115 м на 4 с — потеря контакта; обгони на 25 м и удержи 4 с, чтобы взять оставшиеся очки спуска. При равных очках ты сохраняешь запас.</p>' : ''}</section>
   <nav class="stage-choices" style="--choices:${options.length}" aria-label="${mode ? kinds[mode] : 'Гонки района'}">${badges}</nav>
   <div class="event-name"><h3>${kinds[e.kind]}　/　${Math.round(e.length)} м ${win ? '　✓' : ''}</h3><h2>${e.title}</h2><small class="course-location">${e.laps === 2 ? '2 круга · ' : ''}${raceArea[id] ?? d.name}</small></div>
   <p class="assignment">${goal(e)}</p>

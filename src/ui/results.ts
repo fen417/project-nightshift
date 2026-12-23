@@ -1,3 +1,4 @@
+import { kings } from '../../shared/streetKings'
 import type { Career } from '../career'
 import type { Session } from '../../shared/session'
 import { events, districts, kinds, type Run } from '../../shared/race'
@@ -63,9 +64,16 @@ export function finishScreen(
 ) {
   const r = s.run!,
     e = r.event,
-    id = events.indexOf(e),
+    id = e.crown && e.area===3 ? kings[3].anchor : events.indexOf(e),
     goal = challenges[id]
   const { captured, win, rep, credits, bonus, first, badge, prior, unlocks, showroom } = prize
+  if (e.crown && e.area < 3) {
+    const k = kings[e.area], mountain = s.mountain
+    return `<div class="results"><h3>Короли улиц　/　${districts[e.area].name}</h3><div class="finish-title"><h2>${win ? 'Дуэль выиграна' : 'Дуэль проиграна'}</h2><strong>${clock(r.time)}</strong></div>
+      <h3>${k.title} · ${districts[e.area].rival}</h3>${mountain ? `<p>${mountain.finishReason}</p>${row('Твоё преследование', Math.round(mountain.phase===1 ? mountain.earned : mountain.bank))}${row('Преследование Иды', mountain.phase===2 ? Math.round(mountain.earned) : '—')}` : ''}
+      ${captured ? `<p>Район твой. В гараже открыт обвес «${k.reward}».</p>` : win ? '<p>Реванш завершён. Награда за район уже получена.</p>' : '<p>Район не изменился. Повтори дуэль со старта.</p>'}
+      ${row('Награда',money(credits))}${prior ? row('Предыдущий рекорд дуэли',clock(prior)) : ''}<div class="actions"><button class="primary" data-act="cruise">В город</button><button data-act="retry">Повторить дуэль</button>${watch ? '<button data-act="watch">Смотреть заезд</button>' : ''}<button data-act="career">Карта карьеры</button><button data-act="garage">Гараж</button></div></div>`
+  }
   const place = s.runs.map((run, i) => ({ run, i })).sort((a, b) => a.run.position - b.run.position)
   const top = place[0].run
   const reason = r.failed
@@ -111,6 +119,7 @@ export function finishScreen(
       : unlocks.length
         ? 'Открыта дуэль «' + events[unlocks[0]].title + '»'
         : '',
+    e.crown && captured ? 'В гараже открыт обвес «'+kings[e.area].reward+'»' : '',
     showroom.length ? 'В продаже ' + showroom.join(', ') : '',
   ].filter(Boolean)
   const text = bonus
@@ -124,7 +133,7 @@ export function finishScreen(
   <h3>${kinds[e.kind]}　/　${e.title}</h3>
   <div class="finish-title"><h2>${headline}</h2><strong>${clock(r.time)}</strong></div>
   ${reason ? `<p class="locked">${reason}</p>` : ''}
-  ${first ? `<div class="claim-award ${captured ? 'taken' : ''}" style="--team:${ownerColor(c, e.area)}">${crest(c.controls(e.area) ? 4 : e.area)}<div><b>${districts[e.area].name}</b><span>${captured ? 'Район захвачен' : c.controls(e.area) ? 'Заезд выигран' : c.needsRival(e.area) ? 'Победите лидера в очном заезде' : 'До захвата нужна ещё одна победа'}</span></div>${districtsWon(c, e.area, captured)}<strong>${c.territory} / 4<small>Районы</small></strong></div>` : ''}
+  ${first ? `<div class="claim-award ${captured ? 'taken' : ''}" style="--team:${ownerColor(c, e.area)}">${crest(c.controls(e.area) ? 4 : e.area)}<div><b>${districts[e.area].name}</b><span>${captured ? 'Район захвачен' : c.controls(e.area) ? 'Заезд выигран' : c.needsRival(e.area) ? 'Победите лидера в очном заезде' : 'Ещё одна новая победа откроет вызов'}</span></div>${districtsWon(c, e.area, captured)}<strong>${c.territory} / 4<small>Районы</small></strong></div>` : ''}
   <div class="times">
     <section>${standings}${metric(r)}
     ${row('Ворота', r.gate + ' / ' + r.gates.length)}

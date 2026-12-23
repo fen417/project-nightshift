@@ -60,7 +60,7 @@ export class Tape {
   }
   record(s: Session, input: Input) {
     if (s.time <= this.end || s.countdown > 0) return
-    if (++this.tick % interval === 0 || s.run?.done) this.write(s, input)
+    if (++this.tick % interval === 0 || s.complete) this.write(s, input)
   }
   private write(s: Session, input: Input) {
     const n = this.count++ % this.max
@@ -83,7 +83,8 @@ export class Tape {
       for (let k = 0; k < 4; k++) if (c.tires[k].abs) flags |= 2 << k
       a[j++] = flags
       a[j++] = +c.body.isEnabled()
-      a[j++] = s.runs[i]?.resets ?? 0
+      // The swap of starting grids on the mountain is a hard camera cut, not a drive back uphill.
+      a[j++] = (s.runs[i]?.resets ?? 0) + (s.mountain?.phase === 2 ? 65536 : 0)
       for (let k = 0; k < 4; k++) {
         const tire = c.tires[k]
         a[j++] = c.wheels[k]
@@ -154,7 +155,7 @@ export class Tape {
     if (car.turnSignal) car.turnSignal.lit = flags & 32 ? -1 : flags & 64 ? 1 : 0
     const enabled = !!a[i + n + 3]
     if (car.body.isEnabled() !== enabled) car.body.setEnabled(enabled)
-    if (run) run.resets = a[i + n + 4]
+    if (run) run.resets = a[i + n + 4] % 65536
     for (let k = 0; k < 4; k++) {
       const b = n + 5 + k * 7
       const tire = car.tires[k]

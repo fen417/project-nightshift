@@ -1,3 +1,4 @@
+import { MountainMatch, signatureCar } from './streetKings'
 import { raceClosures, type RouteClosure } from './routeClosures'
 import { attachRouteClosures } from './routeClosurePhysics'
 import { HumanTurnSignal } from './vehicle/turnSignal'
@@ -22,10 +23,11 @@ export interface RaceOptions {
 }
 export class Session {
   rivals: Rival[] = []
+  mountain?: MountainMatch
   pursuit?: Pursuit
   hotRun?: HotRun
   get complete() {
-    return this.hotRun ? this.hotRun.resolved : !!this.run?.done
+    return this.mountain ? !!this.mountain.finishReason : this.hotRun ? this.hotRun.resolved : !!this.run?.done
   }
   world = worldForCity()
   private courseBarrier?: ReturnType<typeof attachRouteClosures>
@@ -88,6 +90,7 @@ export class Session {
       this.cars.push(...this.traffic.drivers.map((a) => a.c))
     }
     if (!event) return
+    if (event.crown && event.area === 2 && !options.solo) this.mountain = new MountainMatch()
     this.countdown = 3
     this.runs.push(new Run(event, true))
     const rivals = options.solo ? 0 : rivalCount(event)
@@ -97,7 +100,7 @@ export class Session {
       // Put the faster player's car in the first pair at the narrow port bend.
       const row = staggerGrid ? [6, -5, -11][i] : 6 + i * 5
       const stagger = options.seed ? (grid() - 0.5) * 0.8 : 0
-      const b = stock(
+      const b = event.crown && !i ? signatureCar(event.area) : stock(
         beginnerCompactSlot(this.player, event, options.difficulty ?? 1, i) ??
           (drag && (i === 0 || this.player.spec.hp < 205)
             ? build.id
@@ -111,14 +114,17 @@ export class Session {
         b.mods.brakes = 1
         if (i > 0) b.mods.engine = event.area - 1
       }
-      b.paint = ['#ff831d', '#257aff', '#ee2452'][i]
-      b.wing = i === 1 ? 2 : i === 2 ? 0 : 1
+      if (!event.crown && !i && !drag && b.id === districts[event.area].car) signatureCar(event.area,b)
+      else if (!event.crown || i) {
+        b.paint = ['#ff831d', '#257aff', '#ee2452'][i]
+        b.wing = i === 1 ? 2 : i === 2 ? 0 : 1
+      }
       this.cars.push(
         new Car(
           this.world,
           b,
           (event.route ?? ring).at(
-            drag ? start : start + row + stagger,
+            drag ? start : start + (this.mountain?.leadStart ?? (row + stagger)),
             drag ? strip[gridLane[i + 1]] : [-4.8, 4.6, -2.2][i],
           ),
         ),
@@ -197,7 +203,7 @@ export class Session {
     this.peak = Math.max(this.peak, c.groundSpeed * 3.6)
   }
   tick(input: Input, network?: Input[]) {
-    if (!network && (this.hotRun ? this.hotRun.resolved : this.run?.done && !this.options.finishField)) return
+    if (!network && this.complete && (!this.options.finishField || this.hotRun || this.mountain)) return
     if (this.countdown > 0) {
       if (this.run?.drag)
         for (const [i, r] of this.runs.entries()) {
@@ -268,13 +274,39 @@ export class Session {
     }
     const order = [...this.runs].sort(standings)
     order.forEach((r, i) => (r.position = i + 1))
+    const match = this.mountain
+    if (match && !network) {
+      const lead = match.phase === 1 ? this.runs[1] : this.runs[0], trail = match.phase === 1 ? this.runs[0] : this.runs[1]
+      const end = lead.event.length
+      const result = match.update(lead.progress, trail.progress, end, step, lead.done)
+      if (result && match.phase === 1 && result !== 'lost') {
+        match.firstSplits = this.run.splits.slice()
+        match.swap(this.time)
+        for (const [i,car] of this.cars.entries()) {
+          const old = this.runs[i], fresh = new Run(old.event, !i)
+          this.runs[i] = fresh
+          car.reset(fresh.route.at(old.event.start + (i ? 0 : match.leadStart), i ? -2.6 : 2.6))
+          fresh.position = i + 1
+          if (i) this.rivals[i-1] = new Rival(car, fresh, i-1, this.options.difficulty ?? 1)
+        }
+        this.countdown=3
+        return
+      }
+      if (result) {
+        const won = match.phase === 2 && (result === 'lost' || match.earned <= match.bank)
+        match.finishReason = result === 'lost' ? (won ? 'Ида потеряла контакт' : 'Потерян контакт с Идой')
+          : won ? 'Сохранил запас первого спуска' : 'Ида набрала больше очков преследования'
+        this.runs.forEach((r,i) => { r.done=true; r.position=(won === !i) ? 1 : 2 })
+        this.run.failed = !won; this.run.time=this.time
+      }
+    }
     this.hotRun?.advance(this.run, this.pursuit!, this.player, this.time)
     // During a network or finish-field race, a classified driver can spectate
     // remaining racers; do not open their junctions. The hot contract instead
     // turns this very world into an open-city escape on the finish tick.
     if (
       this.hotRun?.postFinish ||
-      (!network && !this.options.finishField && this.run.done) ||
+      (!network && !this.options.finishField && this.complete) ||
       this.runs.every((r) => r.done)
     )
       this.openCourse()

@@ -85,7 +85,7 @@ const signAtlas = (scene: Scene) => {
   t.update()
   return t
 }
-function workshopGeometry() {
+export function workshopGeometry() {
   const batch = new Batch()
   const rng = random(389)
   const box = (
@@ -290,7 +290,7 @@ export class Workshop {
         { vertexSource: vert, fragmentSource: source },
         {
           attributes: ['position', 'uv', 'normal', 'color'],
-          uniforms: ['world', 'worldViewProjection', 'eye', 'trim', 'stretch', 'mirrors', 'night'],
+          uniforms: ['world', 'worldViewProjection', 'eye', 'trim', 'stretch', 'mirrors', 'night', 'driver', 'beamMount', 'streetLook'],
           samplers: source === workWalls ? ['atlas', 'district'] : ['reflection'],
         },
       )

@@ -113,10 +113,12 @@ export function mapPanel(r: Roam, p: Place, player: Pose, mode?: Kind) {
     .map((q) => {
       const won = visited(r, q),
         locked = !r.available(q)
-      const boss = q.kind === 'race' && q.id === finale
+      const challenge = q.kind === 'race' ? c.streetChallenge(q.id) : undefined
+      const boss = q.kind === 'race' && (q.id === finale || !!challenge)
+      const label = challenge ? 'Дуэль · ' + challenge.title + ' / ' + q.label : q.label
       return `<button class="spot ${q === p ? 'selected' : ''} ${locked ? 'locked' : ''} ${won ? 'won' : ''} ${boss ? 'crown' : ''}"
     style="--point:${pointColor(r, q)}" data-place="${numberOf(q)}" ${p.kind === 'pin' || r.delivery ? 'tabindex="-1"' : 'data-act="spot.' + numberOf(q) + '"'} aria-pressed="${q === p}"
-    aria-label="${q.label}${locked ? ' · закрыто' : won ? ' · пройдено' : ''}" title="${q.label}">${q.kind === 'race' ? raceIcon(q.id) : icon(symbols[q.kind])}${locked ? icon('lock') : won ? icon('check') : ''}</button>`
+    aria-label="${label}${locked ? ' · закрыто' : won ? ' · пройдено' : ''}" title="${label}">${q.kind === 'race' ? raceIcon(q.id) : icon(symbols[q.kind])}${locked ? icon('lock') : won ? icon('check') : ''}</button>`
     })
     .join('')
   const info = escapePlace(p)
@@ -172,6 +174,7 @@ export function mapPanel(r: Roam, p: Place, player: Pose, mode?: Kind) {
             ? `<button class="primary wide-btn" data-act="resume">Продолжить · ${dist}</button><button class="ghost wide-btn" data-act="abandon">Снять заказ</button>`
             : `<button class="primary wide-btn" data-act="route" ${r.available(p) ? '' : 'disabled'}>${icon(r.available(p) ? 'pin' : 'lock')} ${r.available(p) ? 'Проложить GPS' : p.kind === 'breaker' ? 'Обрушено' : 'Старт закрыт'} <b id="walk-distance">${dist}</b></button>
         <div class="route-options">
+        ${racing && !r.pursuit?.active && c.challengeOpen(a) && p.id!==finale ? `<button data-act="crown.${a}">${icon('cup')} ${c.controls(a) ? 'Реванш' : 'Дуэль за район'} · ${districts[a].rival}</button>` : ''}
         ${racing && !r.pursuit?.active && r.available(p) ? `<button data-act="run.${p.id}">${icon('flag')} ${travel < 15 ? 'На старт' : 'Быстрый старт'}</button>` : ''}
         ${racing && !r.pursuit?.active && r.available(p) && hotContract(p.id) ? `<button data-act="hotrun.${p.id}">${icon('flag')} Адреналин · с погоней</button>` : ''}
         ${r.destination ? '<button data-act="clear">Убрать GPS</button>' : ''}

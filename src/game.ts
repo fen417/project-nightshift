@@ -16,7 +16,7 @@ import { Dispatcher } from './audio/dispatch'
 import { HUD } from './ui/hud'
 import { nowPlaying } from './ui/nowPlaying'
 import { tune, type Build } from '../shared/catalog'
-import { events, type Event } from '../shared/race'
+import { events, finale, type Event } from '../shared/race'
 import type { Profile } from './career'
 import type { Pose } from '../shared/roads'
 import type { Roam } from './world/roam'
@@ -183,6 +183,7 @@ export class Game {
     this.view.use(s.cars, garage, s.pursuit, s.runs.length, s)
     await this.view.prepare(s.cars, s.weather, s.run, garage, () => this.session === s)
     if (this.session !== s) return
+    if (!garage) this.view.cityStage.bind(s,arrival?.hotRun ? undefined : arrival?.event)
     if (event && !garage && !s.hotRun) this.tape = new Tape(s)
     this.previousModel = JSON.stringify({ ...build, plate: '' })
     if (garage) {
@@ -190,7 +191,7 @@ export class Game {
       return
     }
     this.roam?.update(s.player, 0)
-    this.hud = new HUD(this.ui, s, event ? profile?.sections[events.indexOf(event)] : undefined, this.roam)
+    this.hud = new HUD(this.ui, s, event ? profile?.sections[event.crown && event.area === 3 ? finale : events.indexOf(event)] : undefined, this.roam)
     this.state = 'driving'
     if (!this.muted) this.sound()
     this.audio?.start()
@@ -247,6 +248,7 @@ export class Game {
     return true
   }
   stop() {
+    this.view.cityStage.reset()
     this.photo?.close()
     this.photo = undefined
     this.film?.close()
@@ -273,7 +275,7 @@ export class Game {
     this.controls.clear()
     if (finish && !this.muted) {
       const r = this.session!.run!
-      this.audio?.finishCue(this.session!.hotRun ? this.session!.hotRun.phase === 'safe' : !r.failed && r.position === 1)
+      this.audio?.finishCue(this.session!.hotRun ? this.session!.hotRun.phase === 'safe' : !r.failed && r.position === 1, !this.session!.hotRun && !r.failed && this.view.cityStage.mood === 'finish')
     } else this.audio?.silence()
   }
   finishFrame() {
@@ -294,7 +296,7 @@ export class Game {
     this.hud = new HUD(
       this.ui,
       this.session,
-      this.session.event ? this.profile?.sections[events.indexOf(this.session.event)] : undefined,
+      this.session.event ? this.profile?.sections[this.session.event.crown && this.session.event.area === 3 ? finale : events.indexOf(this.session.event)] : undefined,
       this.roam,
       !!this.link,
     )
@@ -381,6 +383,7 @@ export class Game {
       const input = watcher?.active ? idle : this.controls.sample(!!s.run?.drag)
       // The simulated fall and collisions advance on the same slowed clock.
       // Steering stays live. The rig is restored immediately on skip.
+      if (input.hand) this.view.cityStage.skip()
       if (s.pursuit?.cut && input.hand) s.pursuit.skip()
       this.acc += dt * (s.pursuit?.cut ? 0.435 : 1)
       let tickInput = input
@@ -411,6 +414,7 @@ export class Game {
       }
       this.view.look = !watcher?.active && this.controls.active('look')
       if ((this.muted || !this.audio) && s.pursuit) (this.subtitles ??= new Dispatcher()).captions(s.pursuit)
+      this.view.cityStage.sampleClock()
       this.hud?.update(s, this.view, this.link, now, watcher)
       if (this.link?.reconnecting && !watcher?.active) {
         this.hud!.el('signal').textContent = 'ПЕРЕПОДКЛЮЧЕНИЕ…'
@@ -429,6 +433,7 @@ export class Game {
             pursuit: s.pursuit,
             wiper: !watcher?.active && settings.windscreen ? this.view.vehicles[0]?.screen?.motor : undefined,
             clock: this.view.clock,
+            streetAccent: this.view.cityStage.takeAccent(),
             reverse: input.brake,
             hand: input.hand,
           },

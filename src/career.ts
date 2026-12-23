@@ -1,6 +1,7 @@
 import { type Build, models, stock, type Upgrade } from '../shared/catalog'
+import { kings, crownEvents } from '../shared/streetKings'
 import { challenges } from '../shared/challenges'
-import { districts, events, finale, rivalCount, type Run } from '../shared/race'
+import { districts, events, finale, type Run } from '../shared/race'
 import { fresh as initial } from './profiles/codec'
 export { initial }
 export type { Profile } from './profiles/codec'
@@ -21,22 +22,22 @@ export class Career {
   // Return the exact first win that transferred the district. Radio,
   // SMS and rewards replay this same history even after save migration.
   captureEvent(area: number) {
-    let count = 0
-    let beaten = this.p.legacyDistricts.includes(area)
-    for (const id of this.p.wins) {
-      const event = events[id]
-      if (event.area !== area) continue
-      if (rivalCount(event)) beaten = true
-      if (++count >= 2 && beaten) return id
-    }
-    return undefined
+    const stamp = this.p.crowns.find(q => q.area === area)
+    // Supplemental duels don't occupy an old event ID.
+    return !stamp ? undefined : stamp.inherited ? this.p.wins[stamp.after - 1] : area === 3 ? finale : -1 - area
   }
-  controls(area: number) {
-    return this.captureEvent(area) !== undefined
-  }
+  controls(area: number) { return this.captureEvent(area) !== undefined }
   needsRival(area: number) {
-    return this.victories(area) > 0 && !this.p.legacyDistricts.includes(area) &&
-      !this.p.wins.some((i) => events[i].area === area && rivalCount(events[i]))
+    return !this.controls(area) && this.victories(area) >= 2 && this.areaOpen(area)
+  }
+  // The duel shares a real street meeting place, but never steals the original
+  // race's ID. The atlas keeps an explicit quick start for each of the two.
+  streetChallenge(id: number) {
+    const area = events[id]?.area
+    return area !== undefined && kings[area].anchor === id && this.needsRival(area) ? kings[area] : undefined
+  }
+  challengeOpen(area: number) {
+    return !!kings[area] && this.areaOpen(area) && (this.controls(area) || this.victories(area) >= 2)
   }
   get territory() {
     return districts.reduce((n, _, a) => n + Number(this.controls(a)), 0)
@@ -47,14 +48,15 @@ export class Career {
   open(i: number) {
     const e = events[i]
     if (!e) return false
-    if (i === finale) return this.controls(3)
+    if (i === finale) return this.challengeOpen(3)
     return this.areaOpen(e.area)
   }
   get next() {
     // Go straight to the next opponent when a territory changes hands.
+    const call = kings.findIndex((_,area) => this.needsRival(area))
+    if (call >= 0) return kings[call].anchor
     const left = events.map((_, j) => j).filter((i) => this.open(i) && !this.p.wins.includes(i))
     return (
-      left.find((i) => this.needsRival(events[i].area) && rivalCount(events[i])) ??
       left.find((i) => !this.controls(events[i].area)) ??
       (left.includes(finale) ? finale : (left[0] ?? finale))
     )
@@ -85,8 +87,27 @@ export class Career {
     return this.pay(repair(this.build), () => (this.build.wear = [0, 0, 0, 0]))
   }
   complete(run: Run) {
+    const area = run.event.area
+    if (run.event.crown && run.event !== crownEvents[area]) throw Error('Invalid district duel')
+    if (run.event.crown && area < 3) {
+      if (!run.done || !this.challengeOpen(area) || this.awarded.has(run) || !(run.time > 0)) throw Error('Invalid district duel')
+      const p = this.p, win = !run.failed && run.position === 1
+      const old = p.crowns.find(q => q.area === area), first = win && !old
+      const prior = old?.best || 0
+      const access = events.map((_, j) => this.open(j))
+      this.awarded.add(run)
+      p.races++
+      p.topSpeed = Math.max(p.topSpeed, Math.round(run.peak))
+      if (first) p.crowns.push({area, after:p.wins.length, best:run.time})
+      else if (win && old) old.best = prior ? Math.min(prior,run.time) : run.time
+      const credits = first ? run.event.reward : 0
+      p.credits += credits
+      p.selected = win ? this.next : kings[area].anchor
+      return {captured:first,win,credits,rep:0,badge:'',first,prior,bonus:0,
+        unlocks:events.flatMap((_,j) => !access[j] && this.open(j) ? [j] : []),showroom:[] as string[]}
+    }
     const p = this.p,
-      i = events.indexOf(run.event),
+      i = run.event.crown ? finale : events.indexOf(run.event),
       win = !run.failed && run.position === 1
     if (!run.done || i < 0 || !this.open(i) || this.awarded.has(run)) throw Error('Invalid event')
     this.awarded.add(run)
@@ -103,7 +124,10 @@ export class Career {
     let badge = ''
     if (first) {
       p.wins.push(i)
-      if (i === finale) badge = 'Свободный эфир'
+      if (i === finale) {
+        badge = 'Свободный эфир'
+        if (!p.crowns.some(q => q.area === 3)) p.crowns.push({area:3, after:p.wins.length, best:run.time})
+      }
       else if (this.victories(run.event.area) === 3) badge = 'Доминирование 0' + (run.event.area + 1)
       else if (p.wins.length === 1) badge = 'Первый сигнал'
       if (badge) {
@@ -112,6 +136,7 @@ export class Career {
       }
     }
     if (win) {
+      if (i === finale) { const claim=p.crowns.find(q=>q.area===3); if (claim) claim.best=claim.best ? Math.min(claim.best, run.time) : run.time }
       if (!prior || run.time < prior) {
         p.records[i] = run.time
         p.sections[i] = [...run.splits]

@@ -251,12 +251,28 @@ void main(){
    c+=strobes()*(base*.31+.12)*(1.-smoothstep(4.,12.,P.y));
    c+=incident.rgb*(.082+base*.32)*fadeHeight;
    c*=1.-incident.a*.69*fadeHeight;
-   if(environmentTier>.5 && d<130. && k<24.5){
-     float paint=step(23.5,k);
-     float metal=paint*.76+step(10.5,k)*(1.-step(11.5,k))*.4;
+   // Sample the EXISTING local key shadow only on lit faces, not on active windows.
+   // Offset the receiver to avoid streaks from its own near-coplanar wall caster.
+   if(streetLook.y>.5 && environmentTier>1.5 && shadowOrigin.w>.0 && d<34. && (k<.5 || k>10.5 && k<12.5 || k>22.5)){
+     c*=1.-.34*roadCast(P+n*.13+vec3(0.,.11,0.))*(1.-smoothstep(23.,34.,d));
+   }
+   if(streetLook.x>.5 && d<34.)c+=fixtureBounce(P,n,incident)*(.11+base*.70)*(1.-smoothstep(23.,34.,d));
+   if(streetLook.y>.5 && environmentTier>.5 && d<130. && k<24.5){
+     float metal=step(10.5,k)*(1.-step(11.5,k))*.4;
      float glass=step(.5,k)*(1.-step(1.5,k))+step(12.5,k)*(1.-step(13.5,k))+step(21.5,k)*(1.-step(22.5,k));
      float wet=climate.x*max(.11,abs(n.y));
      float rough=clamp(.79-.48*metal-.55*glass-.28*wet,.19,.94);
+     // End-grain mortar and rain streaks catch the key differently to glass or sheet metal.
+     // Resolve only above the pixel footprint; UV derivatives do not change the silhouette.
+     if(k>22.5 && k<23.5 && environmentTier>1.5 && d<45.){
+       vec2 grid=U*vec2(2.31,5.56);
+       grid.x+=.5*mod(floor(grid.y),2.);
+       vec2 seam=fract(grid)-.5;
+       vec2 bevel=sign(seam)*smoothstep(vec2(.395),vec2(.46),abs(seam))*(1.-smoothstep(vec2(.46),vec2(.497),abs(seam)));
+       float resolve=(1.-smoothstep(.10,.44,max(fwidth(U.x)*2.31,fwidth(U.y)*5.56)))*(1.-smoothstep(24.,45.,d));
+       n=normalize(n-.075*resolve*(bevel.x*vec3(n.z,0.,-n.x)+bevel.y*vec3(0.,1.,0.)));
+       rough=clamp(rough+.11*max(abs(bevel.x),abs(bevel.y))*resolve,.16,.98);
+     }
      vec3 v=(eye-P)/max(d,.001);
      vec3 lit=finishSurface(c,n,v,base,rough,metal,d,incident);
      c=mix(c,lit,(1.-smoothstep(84.,130.,d))*(.61+metal*.42));
@@ -266,7 +282,8 @@ void main(){
      }
    }
  }
- c+=head(local(driver,P))*vec3(.81,.87,.95)*clamp(1.-abs(P.y-eye.y)*.16,0.,1.);
+ if(streetLook.x>.5) c+=(dippedBeam(P,n)+.69*peerBeams(P,n))*(.18+.62*base)*vec3(.88,.94,1.);
+ else c+=head(local(driver,P))*vec3(.81,.87,.95)*clamp(1.-abs(P.y-eye.y)*.16,0.,1.);
  gl_FragColor=vec4(mist(c,d)+shaftLight((P-eye)/max(.001,d),d),1.);
 }
 `

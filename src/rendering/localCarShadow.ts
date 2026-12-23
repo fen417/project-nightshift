@@ -51,6 +51,7 @@ export class LocalCarShadow {
     private scene: Scene,
     private road: ShaderMaterial,
     readonly quality: number,
+    private facade?: ShaderMaterial,
   ) {
     const size = Math.min(scene.getEngine().getCaps().maxRenderTextureSize, quality === 3 ? 1024 : 512)
     const camera = (this.camera = new FreeCamera('vehicle key', new Vector3(0, 32, 0), scene))
@@ -116,6 +117,7 @@ export class LocalCarShadow {
     )
     this.streetInk.backFaceCulling = false
     road.setTexture('carShadow', t)
+    this.facade?.setTexture('carShadow',t)
   }
   private streetCasters(x: number, z: number, span: number) {
     // Only identity-transform world batches. Reuse the spatially culled
@@ -165,6 +167,7 @@ export class LocalCarShadow {
     this.origin.set(x, z, p.y, span)
     this.ink.setVector4('shadowOrigin', this.origin)
     this.road.setVector4('shadowOrigin', this.origin)
+    this.facade?.setVector4('shadowOrigin',this.origin)
     this.camera.position.set(x, p.y + 35, z)
     this.aim.set(x, p.y, z)
     this.camera.setTarget(this.aim)
@@ -198,6 +201,7 @@ export class LocalCarShadow {
   }
   dispose() {
     this.road.setVector4('shadowOrigin', this.origin.set(0, 0, 0, 0))
+    this.facade?.setVector4('shadowOrigin', this.origin)
     const at = this.scene.customRenderTargets.indexOf(this.target)
     if (at >= 0) this.scene.customRenderTargets.splice(at, 1)
     this.target.dispose()

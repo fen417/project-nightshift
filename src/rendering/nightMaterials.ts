@@ -1,26 +1,32 @@
 import { directions, probeLeft, probeSouth, probeSpan } from './surfaceBake'
 
-export const probeLibrary = `
+export const probeSampling = `
 uniform sampler2D probeTex;
 uniform float probeCells, environmentTier, weatherTier;
-vec4 incidentProbe(vec2 p, vec3 ray){
+vec4 readIncident(sampler2D atlas, vec2 p, vec3 ray){
  if(probeCells<1.)return vec4(0.);
  float border=.501/probeCells;
  vec2 uv=clamp((p-vec2(${probeLeft}.,${probeSouth}.))/${probeSpan}.,border,1.-border);
  float a=atan(ray.z,ray.x+.00001)*(${directions}./6.2831853)+${directions}.;
  vec2 rows=(uv.y+mod(floor(a)+vec2(0.,1.),${directions}.))/${directions}.;
- vec4 v=mix(texture2D(probeTex,vec2(uv.x,rows.x)),texture2D(probeTex,vec2(uv.x,rows.y)),fract(a));
+ vec4 v=mix(texture2D(atlas,vec2(uv.x,rows.x)),texture2D(atlas,vec2(uv.x,rows.y)),fract(a));
+ return v;
+}
+vec4 incidentProbe(vec2 p, vec3 ray){
+ vec4 v=readIncident(probeTex,p,ray);
  v.rgb*=.37+.63*exp(-abs(ray.y-.18)*3.7);
  return v;
 }
+`
+export const probeLibrary = probeSampling + `
 // Single-scattering approximation for the short, down-facing light columns.
 // Integrate a Gaussian along the visible eye segment, clipped by its actual endpoint.
 vec3 shaftLight(vec3 dir,float distanceToSurface){
- if(weatherTier<1.5||lightBars[0].w<.01)return vec3(0.);
+ if(streetLook.w<.5 || airTier<1.5||lightBars[0].w<.01)return vec3(0.);
  vec3 sum=vec3(0.);
  float moisture=.16+climate.z*1.4+climate.y*.72;
  for(int j=0;j<12;j+=3){
-   if(j>3 && weatherTier<2.5)break;
+   if(j>3 && airTier<2.5)break;
    vec4 bar=lightBars[j], lamp=lightBars[j+2];
    vec3 v=bar.xyz-eye;
    float t=clamp(dot(v,dir),0.,distanceToSurface);

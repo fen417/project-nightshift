@@ -345,7 +345,7 @@ export class TyreTrails {
     p[11] = z - nz
     this.track.mark(p, t, power, life, wet)
   }
-  wheel(car: Car, t: number, wet: number, grade: number) {
+  wheel(car: Car, t: number, wet: number, grade: number, wetSpray = true) {
     const budget = tyreBudget[grade]
     if (this.grade !== grade) {
       this.grade = grade
@@ -404,7 +404,7 @@ export class TyreTrails {
       const smoke = contact * (1 - water * 0.94)
       if (
         t - a.lastCloud >= budget.interval &&
-        spray + smoke > 0.061 &&
+        (wetSpray ? spray + smoke : smoke) > 0.061 &&
         (!leading || grade >= 2 || smoke > 0.2)
       ) {
         a.lastCloud = t
@@ -413,13 +413,13 @@ export class TyreTrails {
         const seed = this.rng()
         const drift = Math.sign(x) * (0.32 + this.rng() * 1.17 + spray * 1.24) + car.lateral * 0.08
         const velocity = clamp(car.speed * 0.13, -3, 4) * (1 - 0.7 * spray)
-        const strength = Math.min(0.42, 0.38 * smoke + 0.28 * spray)
+        const strength = Math.min(0.42, 0.38 * smoke + (wetSpray ? 0.28 * spray : 0))
         this.cloud.puff(
           px,
           h + 0.163,
           pz,
           velocity * along + drift * forward,
-          water,
+          wetSpray ? water : 0,
           velocity * forward - drift * along,
           t,
           strength,
@@ -428,7 +428,7 @@ export class TyreTrails {
         )
         // Pooled water ejects a second, short ballistic fan. Keep it in the
         // same dynamic draw as the diffuse wake. Low emits just the latter.
-        if (grade >= 2 && spray > 0.19) {
+        if (wetSpray && grade >= 2 && spray > 0.19) {
           const count = grade === 3 ? 1 + Number(pool > 0.28) + Number(pool > 0.68) : Number(pool > 0.17)
           for (let j = 0; j < count; j++) {
             const seed = this.rng(),

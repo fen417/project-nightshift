@@ -1,3 +1,4 @@
+import { crowned } from './crownFixture'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Career } from '../src/career'
@@ -30,6 +31,7 @@ test('bonuses and captures apply once, even across export, profile import and re
   assert.equal(unread(c), 0)
   let payout = 0
   for (const [i, e] of events.entries()) {
+    if ([3,6,9].includes(i)) payout+=crowned(c,e.area-1).credits
     const a = pass(i)
     const reward = c.complete(a)
     assert.ok(reward.first && reward.win)
@@ -46,8 +48,9 @@ test('bonuses and captures apply once, even across export, profile import and re
     assert.equal(c.p.records[i], a.time)
     payout += retry.credits
     if (i === 1) {
-      assert.equal(unread(c), 3)
-      assert.deepEqual(reward.unlocks, [3, 4, 5, 13, 19, 20, 21, 29])
+      assert.equal(unread(c), 2)
+      assert.deepEqual(reward.unlocks, [])
+      assert.ok(c.challengeOpen(0) && !c.open(3))
     }
     if (i === 10) assert.deepEqual(reward.unlocks, [11])
   }

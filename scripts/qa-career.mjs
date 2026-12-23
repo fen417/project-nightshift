@@ -70,6 +70,18 @@ try {
     assert.ok((await page.locator('.finish-title').innerText()).includes('ПОБЕДА'))
     if (i === 11) break
     if (last) {
+      // A qualified district now hands over only after its real match. Drive both mountain legs.
+      await click('career')
+      await click('crown.' + area)
+      await page.waitForSelector('.hud')
+      await page.evaluate(async () => {
+        const {raceDriver}=await import('/scripts/raceDriver.ts')
+        const s=window.nightTest.session
+        for(let j=0;j<80000 && !s.complete;j++) s.tick(raceDriver(s.player,s.run,j))
+        if(!s.complete || s.run.failed || s.run.position!==1) throw Error('District duel did not finish first')
+      })
+      await page.waitForSelector('.results', {timeout:9000})
+      assert.ok((await profile()).crowns.some(q=>q.area===area))
       await click('garage')
       await browseModel(page, 2 * (area + 1))
       await click('buy')
@@ -86,7 +98,7 @@ try {
   await page.reload()
   const saved = await profile()
   assert.equal(saved.wins.length, order.length)
-  assert.ok(saved.distance > 78000 && saved.distance < 94400)
+  assert.ok(saved.distance > 78000 && saved.distance < 102000)
   assert.equal(saved.rep, 4160)
   assert.equal(saved.cars.length, 4)
   assert.equal(saved.badges.at(-1), 'Свободный эфир')

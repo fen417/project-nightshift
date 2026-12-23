@@ -1,3 +1,4 @@
+import { kings } from '../../shared/streetKings'
 import { districts, events, finale } from '../../shared/race'
 import { Career } from '../career'
 import { starts, type Place } from './venues'
@@ -33,7 +34,7 @@ const hello = (c: Career) =>
 export function messages(c: Career): Message[] {
   // Reconstruct the conversation in the actual order of first victories.
   // Old saves get the same story without modifying race progression.
-  const history = new Career({ ...c.p, wins: [] })
+  const history = new Career({ ...c.p, wins: [], crowns: [] })
   const thread: Message[] = []
   const add = (key: string, text: string, title: string, immediate?: Place) => {
     const target = immediate ?? (history.p.wins.length < events.length ? starts[history.next] : undefined)
@@ -59,11 +60,13 @@ export function messages(c: Career): Message[] {
     const e = events[id]
     if (!e) continue
     history.p.wins.push(id)
+    const stamps = c.p.crowns.filter(q=>q.after === history.p.wins.length)
+    history.p.crowns.push(...stamps.filter(q => q.inherited || q.area===3))
     const a = e.area,
       n = history.victories(a)
     let line =
       history.needsRival(a)
-        ? 'Теперь победи лидера района в очной гонке. Я отметила старт «' + events[history.next].title + '».'
+        ? 'Теперь победи лидера района в отдельной дуэли «' + kings[a].title + '». Я отметила место встречи.'
         : history.captureEvent(a) === id
           ? capture[a]
           : n === 1
@@ -93,6 +96,10 @@ export function messages(c: Career): Message[] {
         (id === finale ? ' ' : '\n') +
         'Тридцать две победы! Я собрала для тебя плёнку со всех финишей. Подписала «Первая смена». Спасибо, что ответил на моё первое сообщение.'
     add('win' + id, line, e.title)
+    for (const stamp of stamps.filter(q=>!q.inherited && q.area<3)) {
+      history.p.crowns.push(stamp)
+      add('boss'+stamp.area, capture[stamp.area] + ' В гараже тебя ждёт комплект «'+kings[stamp.area].reward+'».', 'Частота открыта · '+districts[stamp.area].rival)
+    }
   }
   return thread
 }

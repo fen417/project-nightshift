@@ -1,0 +1,146 @@
+{
+  "format": "nightshift.1",
+  "profile": {
+    "credits": 18450,
+    "rep": 2600,
+    "car": 3,
+    "cars": [
+      {
+        "id": 0,
+        "plate": "",
+        "paint": "#d7e5ef",
+        "accent": "#162139",
+        "finish": 0,
+        "sticker": 0,
+        "compound": 0,
+        "wing": 1,
+        "rims": 0,
+        "hood": 0,
+        "body": 0,
+        "roof": 0,
+        "front": 0,
+        "rear": 0,
+        "skirts": 0,
+        "vinyl": 0,
+        "neon": 0,
+        "tint": 1,
+        "height": 0,
+        "ratio": 1,
+        "gearing": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "mods": {
+          "engine": 0,
+          "turbo": 0,
+          "intake": 0,
+          "exhaust": 0,
+          "gearbox": 0,
+          "springs": 0,
+          "tires": 0,
+          "brakes": 0,
+          "diff": 0,
+          "weight": 0
+        },
+        "wear": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": 3,
+        "plate": "KINGS23",
+        "paint": "#217b6e",
+        "accent": "#162139",
+        "finish": 0,
+        "sticker": 0,
+        "compound": 0,
+        "wing": 1,
+        "rims": 2,
+        "hood": 0,
+        "body": 0,
+        "roof": 0,
+        "front": 0,
+        "rear": 0,
+        "skirts": 0,
+        "vinyl": 1,
+        "neon": 0,
+        "tint": 1,
+        "height": 0,
+        "ratio": 1,
+        "gearing": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "mods": {
+          "engine": 0,
+          "turbo": 0,
+          "intake": 0,
+          "exhaust": 0,
+          "gearbox": 0,
+          "springs": 0,
+          "tires": 0,
+          "brakes": 2,
+          "diff": 0,
+          "weight": 0
+        },
+        "wear": [
+          0,
+          0.18,
+          0,
+          0.07
+        ]
+      }
+    ],
+    "wins": [
+      0,
+      1,
+      2
+    ],
+    "legacyDistricts": [],
+    "courseVersion": 2,
+    "previousRecords": {},
+    "previousScores": {},
+    "records": {
+      "0": 92.25
+    },
+    "bonuses": [],
+    "scores": {},
+    "sections": {},
+    "badges": [],
+    "name": "Реле 234",
+    "selected": 4,
+    "street": {
+      "ri": 2,
+      "s": 162,
+      "dir": 1
+    },
+    "races": 8,
+    "wanted": 0,
+    "escapes": 0,
+    "arrests": 0,
+    "takedowns": 0,
+    "maxHeat": 0,
+    "distance": 0,
+    "driftBest": 0,
+    "topSpeed": 171,
+    "discovered": [],
+    "jobs": [],
+    "inbox": [],
+    "smsRead": [],
+    "smsSeen": [],
+    "smsRoutes": [],
+    "difficulty": 2
+  }
+}

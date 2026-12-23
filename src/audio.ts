@@ -1,3 +1,5 @@
+import type { StreetAccent } from './rendering/cityStage'
+import { settings } from './settings'
 import { shiftWindow, remaining, convoy, type Closure } from '../shared/drag'
 import type { Pursuit } from '../shared/police/pursuit'
 import { PoliceAudio } from './audio/police'
@@ -14,6 +16,7 @@ import { Playlist } from './audio/playlist'
 export interface SoundFrame {
   run?: Run
   pursuit?: Pursuit
+  streetAccent?: StreetAccent
   wiper?: WiperMotor
   clock?: number
   reverse?: number
@@ -69,7 +72,26 @@ export class Sound extends Mixer {
   cue(f = 660, level = 0.14, life = 0.125, end = f * 0.66, type: OscillatorType = 'sine', vol = 1) {
     this.note(this.buses.ui, this.ctx.currentTime, f, level * vol, life, end, type, 0.004, 0.18)
   }
-  finishCue(win: boolean) {
+  private meetAccent(a: StreetAccent, cabin: boolean, finish = false) {
+    // A handful of explicitly triggered handclaps, a departing spectator's
+    // whistle and phone shutters. No decoded files or continuously running
+    // noise loops. Quiet beneath the revs, and attenuated from inside the car.
+    if (!settings.world || !a.strength || a.mood === 'talk' || a.mood === 'watch') return
+    const t=this.ctx.currentTime
+    const level=a.strength*(cabin?.48:1)*(finish?settings.world:1)
+    const bus=finish ? this.mix : this.buses.world // the engine/world bus fades out on the finish card
+    if(a.mood==='film'){
+      this.hit(bus,t,3300,.017*level,.045,1.4)
+      this.hit(bus,t+.054,2100,.012*level,.033,1.3)
+    }else if(a.mood==='scatter'){
+      this.note(bus,t,910,.029*level,.21,1270,'sine',.035)
+    }else{
+      for(let i=0;i<(a.mood==='win'?9:4);i++)
+        this.hit(bus,t+i*.094+(i%3)*.019,1260+(i%4)*540,.078*level,.078+(i%2)*.024,.74)
+      if(a.mood==='win'||a.mood==='launch')this.note(bus,t+.22,1080,.024*level,.28,1490,'sine',.055)
+    }
+  }
+  finishCue(win: boolean, audience = false) {
     const t = this.ctx.currentTime,
       ui = this.buses.ui
     this.playlist.pause()
@@ -81,6 +103,7 @@ export class Sound extends Mixer {
     this.hit(ui, t, 4100, 0.21, 0.08, 1.2)
     this.hit(ui, t + 0.038, 1450, 0.14, 0.37, 0.67)
     this.note(ui, t, 142, 0.34, 0.55, 38, 'sine', 0.005, 0.075)
+    if (audience) this.meetAccent({mood:win?'win':'finish',strength:.88},false,true)
     if (win) {
       this.note(ui, t + 0.084, 330, 0.126, 0.69, 330, 'triangle', 0.019)
       this.note(ui, t + 0.16, 494, 0.126, 0.8, 494, 'sine', 0.014)
@@ -124,6 +147,7 @@ export class Sound extends Mixer {
     if (this.disposing) return
     if (frame.pursuit) (this.response ??= new PoliceAudio(this)).update(frame.pursuit, cabin)
     this.levels()
+    if (frame.streetAccent) this.meetAccent(frame.streetAccent, cabin)
     const { wet, enclosed, bridge, area } = this.city.update(
       c,
       others,

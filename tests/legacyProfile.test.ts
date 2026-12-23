@@ -10,11 +10,12 @@ test('genuine 0.19 exporter: retain solo-captured districts, garage, records and
   const baseline = JSON.parse(raw).profile
   const migrated = parseSave(raw)!
   assert.ok(migrated)
-  const { legacyDistricts, ...unchanged } = migrated
+  const { legacyDistricts, crowns, ...unchanged } = migrated
+  assert.deepEqual(crowns.map(q=>q.area),[0,1,2,3])
   assert.deepEqual(unchanged, baseline)
   assert.deepEqual(legacyDistricts, [0, 1, 2, 3])
   assert.ok(new Career(migrated).open(finale))
   assert.deepEqual(parseSave(exportSave(migrated)), migrated)
   // A new profile on the same wins must obey the new territory rules.
-  assert.equal(new Career({ ...migrated, legacyDistricts: [] }).open(finale), false)
+  assert.equal(new Career({ ...migrated, legacyDistricts: [], crowns: [] }).open(finale), false)
 })

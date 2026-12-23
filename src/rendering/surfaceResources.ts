@@ -5,6 +5,7 @@ import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture
 import type { Scene } from '@babylonjs/core/scene'
 import type { StreetLights } from './streetLights'
 import type { GraphicsRecipe } from '../graphicsProfile'
+import { wallSegments } from './skylineBake'
 import { directions, type BakeJob, type SurfaceMaps } from './surfaceBake'
 
 /** One in-flight bake at most. Texture slots always point to a valid sampler,
@@ -14,6 +15,29 @@ export class SurfaceResources {
   private key = ''
   private gravel?: RawTexture
   private lighting?: RawTexture
+  private skyline?: RawTexture
+  private carReceivers = new Set<ShaderMaterial>()
+  private cells = 0
+  private bindCoat(m: ShaderMaterial) {
+    m.setTexture('probeTex', this.skyline && this.lighting ? this.lighting : this.fallback)
+    m.setTexture('horizonTex', this.skyline ?? this.fallback)
+    m.setFloat('probeCells', this.skyline && this.lighting ? this.cells : 0)
+  }
+  coat(m: ShaderMaterial) {
+    this.carReceivers.add(m)
+    this.bindCoat(m)
+    m.onDisposeObservable.addOnce(() => this.carReceivers.delete(m))
+  }
+  private walls() {
+    const values: number[] = []
+    for (const mesh of this.scene.meshes) {
+      if (mesh.name !== 'Liora · distant block') continue
+      const pos = mesh.getVerticesData('position'),
+        col = mesh.getVerticesData('color')
+      if (pos && col) wallSegments(pos, col, values)
+    }
+    return new Float32Array(values)
+  }
   private get caps() {
     return this.scene.getEngine().getCaps()
   }
@@ -29,9 +53,6 @@ export class SurfaceResources {
   get pending() {
     return !!this.worker
   }
-  useFallback() {
-    if (this.worker) this.cancel()
-  }
   private cancel() {
     this.worker?.terminate()
     this.worker = undefined
@@ -39,12 +60,16 @@ export class SurfaceResources {
     for (const m of [this.city, this.road]) m.setTexture('probeTex', this.fallback).setFloat('probeCells', 0)
     this.gravel?.dispose()
     this.lighting?.dispose()
+    this.skyline?.dispose()
+    this.skyline = undefined
     this.gravel = this.lighting = undefined
+    for (const m of this.carReceivers) this.bindCoat(m)
   }
   set(g: GraphicsRecipe) {
     const size = [0, 256, 512, 1024][g.asphalt]
-    const cells = [0, 48, 96, 192][g.environment]
-    const key = size + '/' + cells
+    const coat = g.coatProbes && this.caps.maxTexturesImageUnits >= 6
+    const cells = Math.max([0, 48, 96, 192][g.environment], coat ? 96 : 0)
+    const key = size + '/' + cells + '/' + +coat
     if (key === this.key) return
     this.key = key
     this.cancel()
@@ -83,6 +108,19 @@ export class SurfaceResources {
           )
           this.road.setTexture('aggregateTex', t).setFloat('hasAggregate', 1)
         }
+        if (data.skyline) {
+          const h = (this.skyline = RawTexture.CreateRGBATexture(
+            data.skyline,
+            cells,
+            cells * directions,
+            this.scene,
+            false,
+            false,
+            Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
+          ))
+          h.name = 'Street Kings · reflection skyline'
+          h.wrapU = h.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE
+        }
         if (data.probes) {
           const t = (this.lighting = RawTexture.CreateRGBATexture(
             data.probes,
@@ -95,11 +133,14 @@ export class SurfaceResources {
           ))
           t.wrapU = t.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE
           t.name = 'Liora · incident light'
+          this.cells = cells
+          for (const m of this.carReceivers) this.bindCoat(m)
           for (const m of [this.city, this.road]) m.setTexture('probeTex', t).setFloat('probeCells', cells)
         }
       }
       const job: BakeJob = { size, cells, lamps: cells ? this.lights.snapshot() : new Float32Array() }
-      w.postMessage(job, [job.lamps.buffer])
+      if (coat) job.walls = this.walls()
+      w.postMessage(job, job.walls ? [job.lamps.buffer, job.walls.buffer] : [job.lamps.buffer])
     } catch {
       this.cancel()
     }

@@ -9,7 +9,8 @@ import { bayLight } from './nightBay'
 import { streetReflections } from './streetLights'
 import { streetLight } from './streetLight'
 import { lightLibrary } from './groundLight'
-import { probeLibrary, surfaceLighting } from './nightMaterials'
+import { projectorLibrary, fixtureLibrary } from './streetOptics'
+import { probeSampling, probeLibrary, surfaceLighting } from './nightMaterials'
 export const vert = `
 precision highp float;
 attribute vec3 position,normal;
@@ -238,15 +239,17 @@ void main(){
  gl_FragColor=vec4(mix(c,airGlow*.83+fillLight*.26,climate.z*(.28+.72*rim)),1.);
 }
 `
-export const city = lib + lightLibrary + streetReflections + probeLibrary + surfaceLighting + streetLight
+export const city = lib + projectorLibrary + carShadowSample + lightLibrary + streetReflections + fixtureLibrary + probeLibrary + surfaceLighting + streetLight
 export const asphalt =
   lib +
+  projectorLibrary +
   roofLibrary +
   lightLibrary +
   pavementLibrary +
   carShadowSample +
   streetReflections +
   probeLibrary +
+  fixtureLibrary +
   `
 uniform sampler2D reflection,aggregateTex;
 uniform float hasAggregate;
@@ -432,8 +435,12 @@ void main(){
  float poolDepth=wet*smoothstep(.73,.87,basin+.13*wet)*step(.08,wet);
  float pool=max(poolDepth,.53*wet*gutter*smoothstep(.48,.7,basin));
  float rough=clamp(.59+.31*(low-.5)+.17*rural+.12*grade+.29*gravel.b-.13*rubber-.43*pool+.10*repair-.17*lid-.09*leak,.12,.94);
+ // Traffic crowns clear the central running lanes; recessed gutters and depressions retain water.
+ // The physics wetness is unchanged. Sharp mirror response is reserved for a coherent film.
+ float microFilm=wet*clamp(.14+.48*pool+.22*gutter+.17*(1.-rough)-.11*rubber-.11*repair,0.,1.);
+ float runoff=streetLook.z>.5 ? clamp(.40*microFilm+.65*pool,0.,1.) : wet;
  float fres=pow(1.-sat((eye.y-P.y)/max(.1,d)),3.);
- float film=(.006+.017*fres+wet*(.401+.298*fres)+pool*.351)*(1.-.45*(white+yellow));
+ float film=(.006+.017*fres+runoff*(.401+.298*fres)+pool*.351)*(1.-.45*(white+yellow));
  vec3 mir=vec3(0.);
  if(mirrors>.5){
    vec2 ripples=vec2(macro-.5,mid+.47*(low-.5));
@@ -474,13 +481,15 @@ void main(){
  reliability*=1.-smoothstep(39.,112.,d);
  vec3 fallback=airGlow*.54+indirect.rgb*(.46+.41*fres)+poolLight.rgb*.21;
  mir=mix(fallback,mir,reliability*step(.5,mirrors));
- c+=mir*(mir*film+mix(.003,.119,wet))*(1.-.24*repair-.38*drain);
+ c+=mir*(mir*film+mix(.003,.119,runoff))*(1.-.24*repair-.38*drain);
  if(roadTier>1.5 && d<29. && wet>.04 && lightBars[0].w>.0){
    vec3 strip=paintLights(P,rn,reflected,aggregate,rough);
    c+=strip*(.16+.14*pool)*film*(1.-smoothstep(17.,29.,d));
  }
  c+=leak*(.025+.053*wet)*(.48+.46*cos(vec3(0.,2.1,4.2)+14.*low+fres*8.));
- c+=vec3(.302,.317,.328)*head(local(driver,P))*(.962+grit+.071*rubber)*mix(1.,dark,.52);
+ float beam=streetLook.x>.5?dippedBeam(P,rn)+peerBeams(P,rn)*.69:head(local(driver,P));
+ if(streetLook.x>.5 && d<34.) c+=fixtureBounce(P,rn,poolLight)*(.19+aggregate*.55)*(1.-smoothstep(23.,34.,d));
+ c+=vec3(.302,.317,.328)*beam*(.962+grit+.071*rubber)*mix(1.,dark,.52);
  c*=1.-.39*gutter;
  float shade=0.;
  for(int i=0;i<8;i++){
@@ -490,7 +499,7 @@ void main(){
  float strip=exp(-sq((abs(t.x)-.72)*3.5));
  c+=vec3(1.,.014,.008)*strip*exp(-abs(t.y+2.32)*.65)*wet*(.15+variation*.52);
  if(i==0)c+=trim*exp(-sq((abs(t.x)-.98)*3.4)-sq(t.y*.7));
- else c+=vec3(.14,.22,.3)*head(t);
+ else if(streetLook.x<.5 || (distance(cars[i].xy,beamPeerA.xy)>.15 && distance(cars[i].xy,beamPeerB.xy)>.15)) c+=vec3(.14,.22,.3)*head(t);
  }
  c+=strobes()*(.29+wet*.48)*(1.04+grit);
  c*=1.-max(.94*shade,.54*roadCast(P));
@@ -498,7 +507,11 @@ void main(){
  c*=.84+.16*onRoad;
  // Postprocess can select exposed, wet asphalt without a new geometry pass.
  // The opaque shader still writes depth; reserve a band separate from glazing.
- float wetTag=wetSSR>.5 && wet>.24 ? mix(.91,.77,smoothstep(.24,.92,wet)) : 1.;
+ float wetTag=1.;
+ if(wetSSR>.5){
+   if(streetLook.z>.5 && runoff>.10)wetTag=mix(.917,.77,smoothstep(.10,.90,runoff));
+   else if(streetLook.z<.5 && wet>.24)wetTag=mix(.91,.77,smoothstep(.24,.92,wet));
+ }
  gl_FragColor=vec4(mist(c,d)+shaftLight(-toward,d)*(1.-roof.x),wetTag);
 }`
 export const vehicle =
@@ -507,9 +520,14 @@ export const vehicle =
   boothLight +
   bayLight +
   streetReflections +
+  probeSampling +
+  projectorLibrary +
   vehicleFinish +
   `
 uniform float indoor,sticker,tint,finish;
+uniform sampler2D horizonTex;
+uniform sampler2D bayEnv;
+uniform float bayProbeOn;
 uniform vec4 unitPaint;
 varying float detailLevel;
 uniform vec4 detailBlend;
@@ -538,7 +556,7 @@ void main(){
  // do not use a loaded GLB as a proxy for the graphics setting (garage, traffic, Low).
  float vfTier=detailBlend.z;
  // Far proxies cross-dither with the detailed car across the existing 57..69 m LOD band.
- bool finishHQ=vfTier>1.5 && detailLevel<2.5;
+ bool finishHQ=streetLook.y>.5 && vfTier>1.5 && detailLevel<2.5;
  vec3 c=C.rgb;
  float facing=sat(dot(n,v));
  float fres=pow(1.-facing,4.);
@@ -576,7 +594,27 @@ void main(){
     n=normalize(n+bead*(delta.x*ax+delta.y*cross(ax,n))*2.6);
     r=reflect(-v,n);
  }
+ if(indoor<.5 && probeCells>.0 && detailLevel<2.5 && d<72. && C.a>.5 && (C.a<2.5 || C.a>6.5)){
+   vec4 wall=readIncident(horizonTex,P.xz,r);
+   vec4 lamp=incidentProbe(P.xz,r);
+   float elev=asin(clamp(r.y,-1.,1.))/1.5707963;
+   float skyline=smoothstep(elev-.10,elev+.10,wall.a)*smoothstep(.015,.12,wall.a);
+   vec3 openSky=mix(airGlow*.31,fillLight*.48+vec3(.051,.075,.12),smoothstep(-.08,.75,r.y));
+   vec3 curb=wall.rgb*(.24+fillLight*.41)+lamp.rgb*(.64+.36*skyline);
+   vec3 localLight=mix(openSky+lamp.rgb*.38,curb,skyline);
+   env=mix(env,localLight, (.77-.20*step(.5,lacquer))*(1.-smoothstep(48.,72.,d)));
+ }
  if(indoor>.5)env=studio(P,r,C.a>1.5?.12:lacquer);
+ if(indoor>.5 && indoor<1.5 && bayProbeOn>.5) {
+   // Box projection in the real 20 x 20 m booth. Room colour contains sampled equipment
+   // and trusses; analytic strip highlights remain sharp without a dynamic cube capture.
+   vec3 wallT=(vec3(10.*sign(r.x),r.y>0.?6.78:0.,10.*sign(r.z))-P)/(r+vec3(.000001));
+   float beyond=min(min(wallT.x,wallT.y),wallT.z);
+   vec3 hit=normalize(P+r*max(.001,beyond)-vec3(0.,1.12,0.));
+   vec2 st=vec2(.5+atan(hit.z,hit.x)/6.2831853,.5+asin(clamp(hit.y,-1.,1.))/3.14159265);
+   vec3 room=texture2D(bayEnv,st,lacquer*1.35).rgb;
+   env=env*.81+room*.68;
+ }
  if(indoor>1.5){
    float blur=C.a>1.5?.28:lacquer;
    vec3 neon=quay(P,r,.55+blur*1.7);
@@ -586,6 +624,13 @@ void main(){
    float flank=1.-smoothstep(.004,.023+blur*.032,abs(r.y-.135+.044*r.x));
    env+=vec3(.65,.79,1.)*roof*1.62+mix(vec3(1.,.34,.095),vec3(.34,.415,1.),smoothstep(-.7,.5,r.x))*flank;
    env+=vec3(.55,.12,.74)*exp(-sq((r.y-.263)*11.))*smoothstep(-.36,.12,r.z);
+   if(bayProbeOn>.5 && detailLevel<2.5){
+     // Unlike the old purple/blue stripes, these lamps are on the actual printed
+     // quay panorama visible behind the car. Mip bias gives satin a broad lobe.
+     vec3 litQuay=quay(P,r,.25+blur*3.);
+     vec3 navy=mix(vec3(.028,.037,.051),vec3(.10,.145,.22),smoothstep(.02,.71,r.y));
+     env=mix(env,navy+litQuay*1.38,.61);
+   }
  }
  vec3 lightDir=normalize(vec3(.45,.87,.35));
  float nl=sat(dot(n,lightDir));
@@ -787,6 +832,7 @@ void main(){
  float alpha=C.a>1.5&&C.a<2.5?sat(.54+tint*.18+fres*.41):1.;
  if(indoor<.5 && C.a>.5 && C.a<2.5){
    vec4 light=irradiance(P);
+   if(streetLook.x>.5 && d<45.)c+=peerBeams(P,n)*(.29*C.rgb+vec3(.046,.052,.061))*(1.-smoothstep(32.,45.,d));
    float gloss=exp(-abs(r.y-.72)*16.)*max(0.,n.y);
    c+=light.rgb*(.057+C.rgb*.18+gloss*.29)*(.44+.56*sat(n.y+.42));
    if(d<24. && lightBars[0].w>.0){

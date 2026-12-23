@@ -16,6 +16,8 @@ import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture'
+import { Texture } from '@babylonjs/core/Materials/Textures/texture'
+import { velocityShutter } from './streetOptics'
 import { Lens } from './lens'
 import type { PhotoCamera } from './photoCamera'
 import { effectiveGraphics } from '../graphicsProfile'
@@ -33,6 +35,7 @@ import { OpaqueOrder } from './opaqueOrder'
 import { ReflectionSet } from './reflectionSet'
 import { GroundLight, atlasSize } from './groundLight'
 import { dragStrip } from './dragStrip'
+import { CityStage } from './cityStage'
 import { gateTransform, raceStarts } from './raceStarts'
 import type { Roam } from '../world/roam'
 import { CarView } from './car'
@@ -93,6 +96,12 @@ export class View {
   private arrows
   private atlas
   private skyLight = new Atmosphere()
+  private bayCoat?: Texture
+  private bayFailed = false
+  private streetLook = Vector4.Zero()
+  private beamMount = Vector4.Zero()
+  private peerPose = [Vector4.Zero(),Vector4.Zero()]
+  private peerMount = [Vector4.Zero(),Vector4.Zero()]
   private surfaceMaps: SurfaceResources
   private water: HarbourWater
   private clipMirror = Vector4.Zero()
@@ -136,6 +145,7 @@ export class View {
     this.time = timestamp
     this.trails.reset()
   }
+  readonly cityStage = new CityStage()
   private rig = new CameraRig()
   private average = 16
   private adapt = 0
@@ -199,6 +209,8 @@ export class View {
     this.mirror = new MirrorTexture('wet asphalt', { width: 4, height: 4 }, scene, false)
     this.bindMirror(this.mirror)
     this.road.setTexture('reflection', this.mirror)
+    this.city.setTexture('carShadow', this.atlas)
+    this.glow.setTexture('carShadow', this.atlas)
     this.road.setTexture('carShadow', this.atlas)
     const cover = (this.cover = roofMap(scene, roofTextureSize(this.gfx.environment, limit)))
     this.road.setTexture('overhangs', cover)
@@ -278,7 +290,7 @@ export class View {
   private flare() {
     const m = this.material(city, true)
     addLights(m)
-    m.setTexture('atlas', this.atlas).setTexture('probeTex', this.atlas)
+    m.setTexture('atlas', this.atlas).setTexture('probeTex', this.atlas).setTexture('carShadow',this.atlas)
     m.setTexture('groundLight', this.groundLight)
     return m
   }
@@ -316,6 +328,10 @@ export class View {
           'beaconB',
           'unitPaint',
           'mirrors',
+          'beamMount',
+          'beamPeerA', 'beamPeerB', 'mountPeerA', 'mountPeerB',
+          'streetLook',
+          'bayProbeOn',
           'trim',
           'damage',
           'finish',
@@ -340,16 +356,23 @@ export class View {
         ],
         samplers:
           fragment === city
-            ? ['atlas', 'groundLight', 'probeTex']
+            ? ['atlas', 'groundLight', 'probeTex', 'carShadow']
             : fragment === asphalt
               ? ['reflection', 'groundLight', 'overhangs', 'carShadow', 'aggregateTex', 'probeTex']
               : fragment === vehicle
-                ? ['livery', 'groundLight', 'district', 'backView']
+                ? ['livery', 'groundLight', 'district', 'backView', 'probeTex', 'horizonTex', 'bayEnv']
                 : [],
         needAlphaBlending: alpha,
       },
     )
     m.backFaceCulling = false
+    // ShaderMaterial stores references to these vectors. Update one set of values per
+    // frame, not six dictionaries per trim, billboard and traffic mesh.
+    if (fragment === city || fragment === vehicle || fragment === asphalt)
+      m.setVector4('streetLook', this.streetLook)
+        .setVector4('beamMount', this.beamMount)
+        .setVector4('beamPeerA', this.peerPose[0]).setVector4('mountPeerA',this.peerMount[0])
+        .setVector4('beamPeerB', this.peerPose[1]).setVector4('mountPeerB',this.peerMount[1])
     if (fragment === city || fragment === vehicle) m.setVector4('mirrorCut', this.clipMirror)
     return m
   }
@@ -453,6 +476,8 @@ export class View {
     this.rebindLight(g.environment)
     this.rear.quality(q)
     this.surfaceMaps.set(g)
+    this.streetLook.set(+g.fixtureLight, +g.surfacePbr, +g.wetFinish, +g.lightHaze)
+    this.syncBooth()
     if (g.mirrors < 2) this.water.release()
     this.city.setFloat('environmentTier', g.environment)
     this.road.setFloat('roadTier', g.asphalt)
@@ -469,6 +494,22 @@ export class View {
     if (this.mirror.getSize().width !== width || this.mirror.getSize().height !== height)
       this.mirror.resize({ width, height })
     this.road.setFloat('mirrors', q ? 1 : 0)
+  }
+  private syncBooth() {
+    // The reflection data is loaded only on request. A pending/failed texture
+    // is never bound: a texture fetch cannot blank the vehicle or stall the garage.
+    const on = this.garage && this.gfx.coatProbes && this.engine.getCaps().maxTexturesImageUnits >= 7
+    if (!on && this.bayCoat) { this.bayCoat.dispose(); this.bayCoat = undefined }
+    if (on && !this.bayCoat && !this.bayFailed) {
+      const tex = new Texture(new URL('./bay07-ibl.png', import.meta.url).href, this.scene, false, true, Texture.TRILINEAR_SAMPLINGMODE,
+        () => { if (!this.scene.isDisposed) this.syncBooth() }, () => { this.bayFailed = true; if (!this.scene.isDisposed) this.syncBooth() })
+      this.bayCoat = tex
+      tex.name = 'Bay 07 · room radiance'
+      tex.wrapU=Texture.WRAP_ADDRESSMODE; tex.wrapV=Texture.CLAMP_ADDRESSMODE
+    }
+    const ready = on && !this.bayFailed && this.bayCoat?.isReady()
+    for (const car of this.vehicles) for (const m of [car.mat,car.pane]) if(m)
+      m.setTexture('bayEnv', ready ? this.bayCoat! : this.atlas).setFloat('bayProbeOn', Number(!!ready))
   }
   registration(cars: Car[]) {
     const values = cars.slice(0, 4).map((c) => c.build.plate || '')
@@ -497,6 +538,7 @@ export class View {
     racers = cars.length,
     course?: Pick<Session, 'routeClosures' | 'routeClosuresActive'>,
   ) {
+    this.cityStage.reset()
     this.courseMesh?.dispose()
     this.course = course
     this.courseMesh = !garage && course?.routeClosuresActive
@@ -524,7 +566,7 @@ export class View {
     this.vehicles.forEach((v) => v.dispose())
     this.vehicles = cars.map((c, i) => {
       const display = !i ? this.material(city) : undefined
-      display?.setTexture('groundLight', this.groundLight).setTexture('probeTex', this.atlas)
+      display?.setTexture('groundLight', this.groundLight).setTexture('probeTex', this.atlas).setTexture('carShadow',this.atlas)
       return new CarView(
         this.scene,
         c.build,
@@ -545,6 +587,8 @@ export class View {
         i === 0 && !garage,
       )
     })
+    for (const car of this.vehicles) for (const m of [car.mat, car.pane]) if(m) this.surfaceMaps.coat(m)
+    this.syncBooth()
     if (pursuit)
       this.response = new ResponseView(this.scene, this.city, this.glow, pursuit, this.vehicles, cars)
     this.vehicles.forEach((car, i) => {
@@ -639,7 +683,8 @@ export class View {
       draw: () => {
         bakeUntil ||= performance.now() + 4500
         if (this.surfaceMaps.pending && performance.now() < bakeUntil) return false
-        this.surfaceMaps.useFallback()
+        // Fallback samplers were already bound before dispatch. Do not cancel a
+        // slow offline bake just because the network grid is ready to start.
         this.render(0, cars, weather, run, false)
         if (!rendered) {
           // Babylon starts compiling even the optional instancing/material variants in parallel.
@@ -752,6 +797,7 @@ export class View {
       cam = this.camera,
       photo = this.photo,
       cut = this.response?.pursuit.cut,
+      staging = !photo && !replay && !garage && !cut && spectator === undefined && this.cityStage.gridShot,
       idx = photo
         ? photo.cabin
           ? 1
@@ -760,7 +806,7 @@ export class View {
           ? this.inspection
             ? 1
             : 4
-          : spectator !== undefined || cut || replay?.shot === -1
+          : staging || spectator !== undefined || cut || replay?.shot === -1
             ? 0
             : this.cameraIndex
     if (this.followed !== anchor) {
@@ -787,10 +833,12 @@ export class View {
       grade = this.gfx.environment,
       aspect = innerWidth / innerHeight
     const [sx, sz] = dimensions[c.spec.shape]
+    const liveDrive = !staging && !garage && !photo && !cut && !replay && spectator === undefined && (!run || run.time > 0 && !run.done)
     if (photo) photo.position(cam)
     else {
       cam.rotation.z = 0
-      this.rig.position(cam, c, idx, this.look, dt, t, this, focus)
+      this.rig.position(cam, c, idx, this.look, dt, t, this, focus, liveDrive && this.gfx.speedFov, liveDrive && this.gfx.roadShake)
+      if (staging) this.cityStage.look(cam, aspect)
       if (garage) this.inspection?.position(cam, c, this.inspectMode)
       if (cut) this.response?.cutscene(cam)
       if (replay && run) {
@@ -819,7 +867,10 @@ export class View {
     this.skyLight.update(cam.position.x, cam.position.z, garage)
     const climate = this.climate.set(w.wet, w.rain, w.fog, w.cloud),
       driver = this.driverPose.set(focus.x, focus.z, Math.sin(focus.yaw), Math.cos(focus.yaw))
-    this.lamps.update(c, !garage && grade > 0)
+    this.beamMount.set(focus.y + .61 - c.build.height*.027, -focus.pitch, 1.91*sz,.69*sx)
+    this.lamps.update(c, !garage && (grade > 0 || this.gfx.fixtureLight || this.gfx.lightHaze))
+    let firstLight=70, secondLight=70
+    this.peerMount[0].w=this.peerMount[1].w=0
     const shadows = this.shadows
     shadows.length = 0
     if (cars.length > this.racers) this.trafficDetail(cars, this.gfx.traffic)
@@ -836,6 +887,16 @@ export class View {
       if (!coverage) return
       const history = !garage && racer && d < 84
       const pose = i === anchor ? focus : this.motion[i].sample(other, alpha)
+      if (!garage && this.gfx.fixtureLight && i!==anchor && d<secondLight){
+        let slot=1
+        if(d<firstLight){
+          this.peerPose[1].copyFrom(this.peerPose[0]); this.peerMount[1].copyFrom(this.peerMount[0])
+          secondLight=firstLight; firstLight=d; slot=0
+        } else secondLight=d
+        const [width,length]=dimensions[other.spec.shape]
+        this.peerPose[slot].set(pose.x,pose.z,Math.sin(pose.yaw),Math.cos(pose.yaw))
+        this.peerMount[slot].set(pose.y+.61-other.build.height*.027,-pose.pitch,1.91*length,.69*width)
+      }
       v.update(
         other,
         !i && idx === 1 && !this.look,
@@ -845,8 +906,9 @@ export class View {
         history && grade > 0,
         pose,
         coverage,
+        this.gfx.tyreSpray,
       )
-      if (history && !photo) this.trails.wheel(other, t, w.wet, this.gfx.particles)
+      if (history && !photo) this.trails.wheel(other, t, w.wet, this.gfx.particles, this.gfx.tyreSpray)
       if (!i) {
         const inCabin = idx === 1 && !this.look
         v.driver?.update(inCabin && !garage, v.steer.rotation.z, c.gear, t)
@@ -858,7 +920,7 @@ export class View {
     })
     while (shadows.length < 32) shadows.push(-5000, 0, 0, 1)
     if (!garage && this.gfx.shadow > 0 && this.engine.getCaps().maxRenderTextureSize >= 512) {
-      this.localShadow ??= new LocalCarShadow(this.scene, this.road, this.gfx.shadow + 1)
+      this.localShadow ??= new LocalCarShadow(this.scene, this.road, this.gfx.shadow + 1,this.city)
       this.localShadow.update(cars, this.vehicles, grade, c)
     } else if (this.localShadow) this.clearLocalShadow()
     const lamps = this.response?.update()
@@ -866,7 +928,7 @@ export class View {
     this.renderEye.copyFrom(cam.position)
     const covered = garage ? 0 : shelter(cam.position.x, cam.position.z)
     const illuminate = (m: ShaderMaterial) => {
-      m.setFloat('airTier', garage ? 0 : this.gfx.particles)
+      m.setFloat('airTier', garage || !this.gfx.lightHaze ? 0 : Math.max(2,this.gfx.particles))
       m.setFloat('covered', covered)
       m.setVector4('beaconA', lamps?.[0] ?? off)
       m.setVector4('beaconB', lamps?.[1] ?? off)
@@ -896,9 +958,10 @@ export class View {
       for (const mat of [this.vehicles[0].mat, this.vehicles[0].pane])
         mat?.setFloat('indoor', 1 + Number(this.night))
       const { walls, floor } = this.workshop
-      walls.setVector3('eye', cam.position)
+      walls.setVector3('eye', cam.position).setVector4('streetLook',this.streetLook)
       floor.setVector3('eye', cam.position)
       floor.setVector3('trim', trim)
+      floor.setVector4('streetLook', this.streetLook).setVector4('beamMount',this.beamMount).setVector4('driver',driver)
       floor.setFloat('mirrors', this.gfx.mirrors ? 1 : 0)
       floor.setVector2('stretch', new Vector2(sx, sz))
     }
@@ -925,7 +988,8 @@ export class View {
       cabin,
       settings.windscreen && !garage,
     )
-    this.lens.update(dt, garage, tunnelDepth(c.x, c.z), c.impact, rear && !photo ? aspect : 0, onGlass)
+    this.lens.update(dt, garage, tunnelDepth(c.x, c.z), c.impact, rear && !photo ? aspect : 0, onGlass,
+      liveDrive && dt>0 && idx===0 && !this.look && this.gfx.speedBlur && this.gfx.base >= 2 ? velocityShutter(c.groundSpeed,c.nitroLevel) : 0)
     this.strip(garage ? undefined : run)
     this.arrows.forEach((a, i) => {
       const road = run?.route ?? guide?.path
@@ -939,6 +1003,7 @@ export class View {
       a.position.set(p.x, ground(p.x, p.z) + 0.099, p.z)
       a.rotation.set(ground(p.x, p.z) - ground(q.x, q.z), p.yaw, 0)
     })
+    this.cityStage.update(this.scene,this.city,grade,t,dt,roam,garage || !!photo || spectator !== undefined || (!!replay && replay.shot !== -1))
     this.markers(c, photo || cut || roam?.pursuit?.active ? undefined : roam)
     const finish =
       run && (run.drag ? run.event.length - run.progress < 320 : run.gate === run.gates.length - 1)
@@ -966,6 +1031,7 @@ export class View {
   private clearLocalShadow() {
     if (!this.localShadow) return
     this.road.setTexture('carShadow', this.atlas)
+    this.city.setTexture('carShadow', this.atlas)
     this.localShadow.dispose()
     this.localShadow = undefined
   }

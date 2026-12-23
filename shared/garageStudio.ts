@@ -1,0 +1,133 @@
+import { plateText, stock, tune, type Build, type VinylLayer, type Upgrade } from './catalog'
+import { appearance, features, prices, variants, type Feature } from './customization'
+import { automaticShiftSeconds } from './vehicle/transmission'
+import { splitTorque } from './vehicle/chassis'
+
+export const coatings = ['#f0f2e6', '#22d9d5', '#ff612e', '#b6ee43', '#ab86ff', '#242536', '#ff5297']
+export const marks = ['Лента', 'Шеврон', 'Три штриха', 'Молния']
+export const aeroKits = [
+  { name: 'Без пакета', price: 0, reward: '', hint: '' },
+  { name: 'Клубный', price: 650, reward: '', hint: 'Двухсекционный передний сплиттер' },
+  { name: 'Неон', price: 950, reward: 'crew-mika', hint: 'Мика · передняя губа и парные клыки' },
+  { name: 'Рельс', price: 890, reward: 'crew-yan', hint: 'Ян · широкие пороги с боковыми плавниками' },
+  { name: 'Перевал', price: 730, reward: 'crew-ida', hint: 'Ида · раллийные брызговики с ремешками' },
+  { name: 'Литейная', price: 1100, reward: 'crew-vega', hint: 'Вега · задний диффузор с пятью каналами' },
+] as const
+const field = (v: unknown, lo: number, hi: number, fallback: number) =>
+  typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : fallback
+const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const color = (v: unknown, fallback: string) =>
+  typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : fallback
+export const newLayer = (index: number): VinylLayer => ({
+  motif: index % marks.length,
+  color: coatings[index % coatings.length],
+  slide: [-1, 1, 0][index % 3],
+  rise: (index % 3) - 1,
+  size: 1,
+  angle: 0,
+})
+export function readLayers(v: unknown): VinylLayer[] {
+  if (!Array.isArray(v)) return []
+  return v.slice(0, 3).flatMap((row) =>
+    !obj(row)
+      ? []
+      : [
+          {
+            motif: field(row.motif, 0, marks.length - 1, 0),
+            color: color(row.color, coatings[0]),
+            slide: field(row.slide, -4, 4, 0),
+            rise: field(row.rise, -2, 2, 0),
+            size: field(row.size, 0, 3, 1),
+            angle: field(row.angle, -3, 3, 0),
+          },
+        ],
+  )
+}
+export function setStudio(b: Build, data: { aero?: unknown; layers?: unknown }) {
+  const aero = field(data.aero, 0, aeroKits.length - 1, 0),
+    layers = readLayers(data.layers)
+  if (aero) b.aero = aero
+  else delete b.aero
+  if (layers.length) b.layers = layers
+  else delete b.layers
+}
+export type Design = Pick<Build, Feature | 'plate' | 'paint' | 'accent' | 'aero' | 'layers'>
+export type DesignBook = Partial<Record<number, (Design | null)[]>>
+export function snapshot(b: Build): Design {
+  const d = Object.fromEntries(appearance.map((k) => [k, b[k]])) as unknown as Design
+  if (b.aero) d.aero = b.aero
+  if (b.layers?.length) d.layers = readLayers(b.layers)
+  return d
+}
+export function readDesignBook(v: unknown, cars: Build[]): DesignBook | undefined {
+  if (!obj(v)) return
+  const out: DesignBook = {}
+  for (const c of cars) {
+    const a = v[c.id]
+    if (!Array.isArray(a)) continue
+    const rows = a.slice(0, 3).map((s) => {
+      if (!obj(s)) return null
+      const b = stock(c.id)
+      b.paint = color(s.paint, b.paint)
+      b.accent = color(s.accent, b.accent)
+      b.plate = plateText(s.plate)
+      for (const k of features) b[k] = field(s[k], 0, variants(c.id, k) - 1, b[k])
+      setStudio(b, s)
+      return snapshot(b)
+    })
+    if (rows.some(Boolean)) out[c.id] = rows
+  }
+  return Object.keys(out).length ? out : undefined
+}
+export function applyDesign(b: Build, d: Design) {
+  for (const k of appearance) Object.assign(b, { [k]: d[k] })
+  setStudio(b, d)
+}
+export const hasStyleChange = (a: Build, b: Build) =>
+  JSON.stringify(snapshot(a)) !== JSON.stringify(snapshot(b))
+export function installCost(a: Build, b: Build) {
+  const old = a.layers ?? [],
+    next = b.layers ?? []
+  // Charge per newly printed/edited layer, never for removal or a pure reorder.
+  const remaining = old.map((layer) => JSON.stringify(layer))
+  let prints = 0
+  for (const layer of next) {
+    const i = remaining.indexOf(JSON.stringify(layer))
+    if (i < 0) prints++
+    else remaining.splice(i, 1)
+  }
+  return (
+    appearance.reduce((n, k) => n + (a[k] === b[k] ? 0 : prices[k]), 0) +
+    ((a.aero ?? 0) !== (b.aero ?? 0) ? aeroKits[b.aero ?? 0].price : 0) +
+    180 * prints
+  )
+}
+export function compareParts(b: Build, k: Upgrade) {
+  if (!(k in b.mods) || b.mods[k] >= 3) return []
+  const next = { ...b, mods: { ...b.mods, [k]: b.mods[k] + 1 } }
+  const measure = (v: Build) => {
+    const m = tune(v)
+    // Probe the actual physics limited-slip transfer at saturated axle slip and equal nominal load.
+    const f = m.drive === 'FWD',
+      torque = 1000,
+      base = splitTorque(m.drive, f, 0, 0, torque)
+    const cap = (splitTorque(m.drive, f, v.mods.diff, 100, torque) / base - 1) * 100
+    return [
+      ['Мощность', 'л. с.', m.hp, 0],
+      ['Момент', 'Н·м', m.nm, 0],
+      ['Масса', 'кг', m.kg, 0],
+      ['Предел передачи', 'км/ч', m.max, 1],
+      ['Сцепление (сухо)', 'μ', m.grip, 3],
+      ['Торможение', 'м/с²', m.brake, 1],
+      ['Жёсткость', 'кН/м', m.spring, 1],
+      ['Лимит перераспр. момента', '%', cap, 0],
+      ['Переключение АКП', 'мс', automaticShiftSeconds(1, 2, v.mods.gearbox) * 1000, 0],
+    ] as const
+  }
+  const old = measure(b)
+  return measure(next).flatMap(([name, unit, val, dec], i) =>
+    Math.abs(val - old[i][2]) < 1e-6
+      ? []
+      : [{ name, unit, before: old[i][2].toFixed(dec), after: val.toFixed(dec) }],
+  )
+}

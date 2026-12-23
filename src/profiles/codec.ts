@@ -1,4 +1,7 @@
+import { readCrowns, type CrownStamp } from "../careerKings"
 import { plateText, models, parts, stock, type Build, type Upgrade, type Wear } from '../../shared/catalog'
+import { hasCrewReward, readCrowns as studioReadCrowns } from '../careerKings'
+import { aeroKits, readDesignBook, setStudio, type DesignBook } from '../../shared/garageStudio'
 import { variants, features } from '../../shared/customization'
 import { districts, events, Run } from '../../shared/race'
 import { clamp, roads } from '../../shared/roads'
@@ -11,12 +14,13 @@ import { courseVersion } from '../../shared/network'
 export type Difficulty = 0 | 1 | 2
 export const isDifficulty = (v: unknown): v is Difficulty => v === 0 || v === 1 || v === 2
 export const fresh = () => ({
-  ...({} as { careerPending?: true; difficulty?: Difficulty }),
+  ...({} as { careerPending?: true; difficulty?: Difficulty; designs?: DesignBook }),
   credits: 6500,
   rep: 0,
   car: 0,
   cars: [stock()],
   wins: [] as number[],
+  crowns: [] as CrownStamp[],
   legacyDistricts: [] as number[],
   courseVersion,
   previousRecords: {} as Record<number, number>,
@@ -79,6 +83,7 @@ export function readCar(data: unknown): Build | null {
   const id = integer(data.id, -1, models.length - 1)
   if (id < 0) return null
   const car = stock(id)
+  setStudio(car, data)
   car.plate = plateText(data.plate)
   car.paint = validColor(data.paint, car.paint)
   car.accent = validColor(data.accent, car.accent)
@@ -118,6 +123,8 @@ export function decodeProfile(data: unknown): Profile | null {
     if (c && !p.cars.some((row) => row.id === c.id)) p.cars.push(c)
   }
   if (!p.cars.length) return null
+  const designs = readDesignBook(data.designs,p.cars)
+  if (designs) p.designs = designs
   p.car = p.cars.find((c) => c.id === data.car)?.id ?? p.cars[0].id
   p.name = safeName(data.name) || 'Пилот'
   p.credits = integer(data.credits, -1, 1_000_000_000)
@@ -130,6 +137,7 @@ export function decodeProfile(data: unknown): Profile | null {
     ? districts.map((_, i) => i)
     : list(data.legacyDistricts, districts.length - 1)
   p.legacyDistricts = previous.filter((area) => p.wins.filter((i) => events[i].area === area).length >= 2)
+  p.crowns = readCrowns(data.crowns,p)
   const next = events.findIndex((_, i) => !p.wins.includes(i))
   p.selected = integer(data.selected, clamp(next, 0, events.length - 1), events.length - 1)
   if (object(data.street)) {
@@ -151,7 +159,7 @@ export function decodeProfile(data: unknown): Profile | null {
   p.discovered = list(data.discovered, depots.length - 1)
   p.jobs = safeList(data.jobs).filter((k) => contracts.some((_, i) => k === stamp(i)))
   p.inbox = safeList(data.inbox)
-  const message = /^(call|retry|win[0-9]{1,2})$/
+  const message = /^(call|retry|boss[0-3]|win[0-9]{1,2})$/
   p.smsRead = safeList(data.smsRead).filter((x) => message.test(x))
   p.smsSeen = safeList(data.smsSeen).filter((x) => message.test(x))
   p.smsRoutes = safeList(data.smsRoutes).filter((x) => {
@@ -200,6 +208,14 @@ export function decodeProfile(data: unknown): Profile | null {
           .slice(0, 96),
       ),
     ]
+  // Reject forged locks on imported appearances; drafts are also checked again on install.
+  if (p.cars.some(car=>car.aero) || p.designs) {
+    const unlocks = { ...p, crowns: studioReadCrowns(data.crowns,p) }
+    const available = (aero = 0) => !aeroKits[aero].reward || hasCrewReward(unlocks,aeroKits[aero].reward)
+    for (const car of p.cars) if (!available(car.aero)) delete car.aero
+    for (const rows of Object.values(p.designs ?? {})) for (const d of rows ?? [])
+      if (d && !available(d.aero)) delete d.aero
+  }
   return p
 }
 

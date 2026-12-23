@@ -102,7 +102,9 @@ export class StreetUI {
       return
     }
     if (p.kind === 'race') {
-      this.action('run.' + p.id)
+      const a = events[p.id].area
+      if (r.career.streetChallenge(p.id)) this.action('crown.' + a)
+      else this.action('run.' + p.id)
       return
     }
     if (p.kind === 'shop' || p.kind === 'station') {

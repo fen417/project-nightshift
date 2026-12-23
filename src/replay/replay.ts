@@ -59,7 +59,9 @@ export class Replay {
     this.originalLook = view.look
     this.originalTime = view.clock
     this.position = tape.first
-    this.splits = finished.run!.splits.slice()
+    this.splits = finished.mountain?.phase === 2
+      ? [...finished.mountain.firstSplits, ...finished.run!.splits.map(t=>t+finished.mountain!.firstTime)]
+      : finished.run!.splits.slice()
     const { first, end } = tape
     const bins = tape.graph(Math.min(tape.size, 512))
     const top = Math.max(1, ...bins)

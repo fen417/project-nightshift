@@ -7,6 +7,7 @@ import { dimensions } from '../../shared/catalog'
 import type { VehiclePose } from './vehiclePose'
 import type { Car } from '../../shared/physics'
 import { angle, clamp, ground, offset } from '../../shared/roads'
+import { velocityAperture, roadVibration } from './streetOptics'
 import { settings } from '../settings'
 
 export const cameraNames = ['Погоня', 'Салон', 'Капот', 'Бампер']
@@ -86,8 +87,9 @@ export class CameraRig {
     const road = run.route
     const near = road.nearest(c)
     const sign = near.lane > 0 ? -1 : 1
+    const won = !run.failed && run.position === 1
     let score = -Infinity
-    for (const [x, z, h] of [
+    for (const [bx, bz, bh] of [
       [3.87, 4.76, 1.24],
       [-3.87, 4.76, 1.24],
       [3.42, -5.08, 1.52],
@@ -95,6 +97,9 @@ export class CameraRig {
       [1.3, 4.37, 3.35],
       [1.13, -4.54, 3.42],
     ]) {
+      // Finish-line photographer: low, tight front-quarter for a win; a higher
+      // documentary side angle retains the pack for a placing or a DNF.
+      const x = bx * (won ? .94 : 1.32), z = bz * (won ? 1 : .78), h = bh + (won ? -.16 : 1.15)
       const p = offset(c, x * sign, z)
       const gutter = road.halfWidth - road.nearest(p).d
       let value = Math.min(gutter, 1.6) + (z > 0 ? 1.4 : 0) - h * 0.55
@@ -111,13 +116,13 @@ export class CameraRig {
       score = value
       cam.position.set(p.x, ground(p.x, p.z) + h, p.z)
       cam.setTarget(this.aim.set(c.x, c.y + (c.spec.shape === 'suv' ? 0.92 : 0.71), c.z))
-      cam.rotation.z = -Math.sign(x * sign * z) * 0.048
+      cam.rotation.z = -Math.sign(x * sign * z) * (won ? .04 : .008)
     }
     const aspect = innerWidth / innerHeight
     const range = Vector3.Distance(cam.position, this.aim)
     const [width, length] = dimensions[c.spec.shape]
     const span = Math.hypot(width * 2.05, length * 4.76)
-    cam.fov = 2 * Math.atan(Math.max(3.15, (span * 0.89) / Math.min(aspect, 1.93)) / range)
+    cam.fov = 2 * Math.atan(Math.max(3.15, (span * (won ? .89 : 1.1)) / Math.min(aspect, 1.93)) / range)
   }
   replay(cam: FreeCamera, c: Car, run: Run, shot: number) {
     if (shot === 1 || shot >= 4) return
@@ -153,7 +158,7 @@ export class CameraRig {
     cam.rotation.z = 0
     cam.fov = fov
   }
-  position(cam: FreeCamera, c: Car, index: number, back: boolean, dt: number, time: number, orbit: Orbit, pose: VehiclePose = c) {
+  position(cam: FreeCamera, c: Car, index: number, back: boolean, dt: number, time: number, orbit: Orbit, pose: VehiclePose = c, dynamicFov = true, vibration = true) {
     const aspect = innerWidth / innerHeight
     if (index === 4) {
       const p = offset({ x: pose.x, z: pose.z, yaw: orbit.orbit }, 0, -orbit.zoom)
@@ -175,7 +180,7 @@ export class CameraRig {
     const k = 1 - Math.exp(-dt * 9)
     this.heading += angle(pose.yaw - this.heading) * (1 - Math.exp(-dt * settings.follow))
     this.height += (pose.y - this.height) * (1 - Math.exp(-dt * 16))
-    this.speedFov += (velocity * 0.00246 + c.nitroLevel * 0.065 - c.accel * 0.0016 - this.speedFov) * (1 - Math.exp(-dt * 5))
+    this.speedFov += (velocityAperture(velocity, c.nitroLevel, c.accel, index === 1) - this.speedFov) * (1 - Math.exp(-dt * 5))
     this.lean += (clamp(pose.roll * 0.62, -0.047, 0.047) - this.lean) * k
     this.forward += (clamp(c.accel * 0.004, -0.05, 0.038) - this.forward) * k
     const yaw = (chase ? this.heading : pose.yaw) + (back ? Math.PI : 0)
@@ -202,7 +207,7 @@ export class CameraRig {
           : index === 2
             ? panelHeight + settings.hoodHeight - c.build.height * 0.027
             : 0.49 + settings.bumperHeight
-    const shake = c.impact * Math.sin(time * 109) * 0.073
+    const shake = vibration ? c.impact * Math.sin(time * 109) * 0.073 + roadVibration(pose.x, pose.z, velocity, c.slip, driver) : 0
     const anglePitch = chase ? 0 : (-pose.pitch * z + pose.roll * x) * (back ? -0.4 : 0.74)
     const y = chase ? this.height : pose.y
     cam.position.set(pos.x, y + high + anglePitch + shake, pos.z)
@@ -218,6 +223,6 @@ export class CameraRig {
     const fov = retreat
       ? settings.fov + 3
       : [settings.fov, settings.cabinFov, settings.hoodFov, settings.bumperFov][index]
-    cam.fov = (fov * Math.PI) / 180 + this.speedFov
+    cam.fov = (fov * Math.PI) / 180 + (dynamicFov ? this.speedFov : 0)
   }
 }

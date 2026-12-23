@@ -247,6 +247,7 @@ export class CarView {
     trails: boolean,
     pose: VehiclePose = c,
     coverage = 1,
+    wetSpray = true,
   ) {
     this.fx.setVector4(
       'spray',
@@ -254,7 +255,7 @@ export class CarView {
         +c.braking,
         (trails ? 0.18 : 1) *
           clamp(c.groundSpeed / 28) *
-          (0.23 * wet + 0.32 * c.slip + 0.27 * Math.max(c.water[2], c.water[3])),
+          ((wetSpray ? 0.23 * wet + 0.27 * Math.max(c.water[2], c.water[3]) : 0) + 0.32 * c.slip * (wetSpray ? 1 : 1 - wet)),
         c.nitroLevel,
         0,
       ),

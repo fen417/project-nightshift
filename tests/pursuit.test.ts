@@ -226,8 +226,16 @@ test('all models and colour families have both patrol readings, old profiles rec
   assert.ok(!phone.unread)
   assert.equal(phone.target, starts[0])
   c.p.wins.push(12, 0)
-  const saved = decodeProfile(c.p)!
-  const old = new Career(saved)
+  const modern = new Career(decodeProfile(c.p)!)
+  const invitation = messages(modern).at(-1)!
+  assert.equal(modern.controls(0), false)
+  assert.equal(invitation.target, starts[0])
+  assert.match(invitation.text, /отдельной дуэли/)
+  assert.doesNotMatch(invitation.text, /Сити твой/)
+  // The real 0.23 codec did not serialize the 0.24 crown ledger.
+  const { crowns: _newField, ...oldSave } = c.p
+  const old = new Career(decodeProfile(oldSave)!)
+  assert.equal(old.controls(0), true)
   const list = messages(old)
   assert.equal(list.length, 3)
   assert.equal(list.at(-1)!.target, starts[3])

@@ -1,13 +1,17 @@
 import { type Build, models, parts, stock, tune, type Upgrade } from '../../shared/catalog'
+import { features, options, prices, variants, fitGear, type Feature } from '../../shared/customization'
 import {
-  appearance,
-  features,
-  options,
-  prices,
-  variants,
-  fitGear,
-  type Feature,
-} from '../../shared/customization'
+  aeroKits,
+  applyDesign,
+  coatings,
+  compareParts,
+  hasStyleChange,
+  installCost,
+  marks,
+  newLayer,
+  snapshot,
+} from '../../shared/garageStudio'
+import { hasCrewReward } from '../careerKings'
 import { type Career, cost, repair } from '../career'
 import { icon, money, pad } from './icons'
 
@@ -61,6 +65,12 @@ export class Garage {
   inspect = false
   night = true
   comparing = false
+  layerIndex = 0
+  designSlot = 0
+  private allowed(aero = 0) {
+    const kit = aeroKits[aero]
+    return !!kit && (!kit.reward || hasCrewReward(this.c.p, kit.reward))
+  }
   get preview() {
     return this.comparing ? structuredClone(this.c.build) : this.draft
   }
@@ -69,10 +79,10 @@ export class Garage {
     this.draft = structuredClone(c.build)
   }
   get price() {
-    return appearance.reduce((sum, k) => sum + (this.draft[k] !== this.c.build[k] ? prices[k] : 0), 0)
+    return installCost(this.c.build, this.draft)
   }
   get changed() {
-    return this.price > 0 || this.draft.plate !== this.c.build.plate
+    return hasStyleChange(this.c.build, this.draft)
   }
   private collection(b: Build) {
     const m = tune(b),
@@ -94,6 +104,47 @@ export class Garage {
         : `<button class="primary wide-btn" data-act="buy" ${p.rep < m.rep || (!owned && p.credits < m.price) ? 'disabled' : ''}>${owned ? 'Выбрать' : p.rep < m.rep ? 'Нужно ' + m.rep + ' RP' : 'Купить　' + money(m.price)}</button>${!owned && p.rep >= m.rep && p.credits < m.price ? `<p>Не хватает ${money(m.price - p.credits)}</p>` : ''}`
     }`
   }
+  private studio(b: Build) {
+    const slot = this.designSlot,
+      designs = this.c.p.designs?.[b.id],
+      layers = b.layers ?? [],
+      li = Math.min(this.layerIndex, layers.length - 1)
+    const l = layers[li],
+      row = (act: string, label: string, disabled = false, current = false) =>
+        `<button data-act="${act}" ${disabled ? 'disabled' : ''} class="${current ? 'chosen' : ''}">${label}</button>`
+    return `<section class="ns-studio"><h3>Ателье кузова</h3><p>Съёмные аэродетали · не меняют физику.</p>
+      <div class="ns-kit-list">${aeroKits
+        .map((k, i) => {
+          const available = this.allowed(i),
+            applied = (b.aero ?? 0) === i
+          return `<button class="${applied ? 'chosen' : ''}" data-act="aero.${i}" ${available ? '' : 'disabled'} aria-pressed="${applied}"><strong>${k.name}</strong> · ${k.price ? k.price + ' CR' : 'снять'}<small>${available ? k.hint || 'Без дополнительной геометрии' : 'Закрыт: победите лидера района · ' + k.hint}</small></button>`
+        })
+        .join('')}</div>
+      <h3>Слои винила <small>${layers.length} / 3</small></h3><p>Оба борта · печать нового или изменённого слоя 180 CR. Верхний в списке наносится первым.</p>
+      <div class="studio-buttons">${layers.map((v, i) => row('layer.' + i, '#' + (i + 1) + ' ' + marks[v.motif], false, li === i)).join('')}${row('addlayer', '+ Слой', layers.length >= 3)}</div>
+      ${
+        l
+          ? `<div class="print-edit"><div class="studio-buttons">${row('layeredit.motif', 'Рисунок: ' + marks[l.motif])}${row('layeredit.color', '<i style="background:' + l.color + '"></i>Цвет')}</div>
+       ${(
+         [
+           ['slide', 'Вдоль кузова', l.slide, -4, 4],
+           ['rise', 'По высоте', l.rise, -2, 2],
+           ['size', 'Масштаб', l.size, 0, 3],
+           ['angle', 'Наклон', l.angle, -3, 3],
+         ] as const
+       )
+         .map(
+           ([key, label, val, min, max]) =>
+             `<div class="ns-step"><span>${label}</span>${row('layeredit.' + key + '-', '−', val <= min)}<b>${key === 'size' ? Math.round((0.72 + 0.22 * val) * 100) + '%' : key === 'angle' ? val * 10 + '°' : val}</b>${row('layeredit.' + key + '+', '+', val >= max)}</div>`,
+         )
+         .join('')}
+       <div class="studio-buttons">${row('layeredit.down', 'Ниже слоя', li < 1)}${row('layeredit.up', 'Выше слоя', li >= layers.length - 1)}${row('layeredit.delete', 'Убрать')}</div></div>`
+          : ''
+      }
+      <h3>Проекты внешности</h3><p>Три проекта на эту машину. Запись и примерка бесплатны; установка оплачивает только различия с текущим видом.</p>
+      <div class="studio-buttons">${[0, 1, 2].map((i) => row('designslot.' + i, i + 1 + (designs?.[i] ? ' · записан' : ' · пуст'), false, i === slot)).join('')}</div>
+      <div class="studio-buttons">${row('savedesign', designs?.[slot] ? 'Перезаписать ' + (slot + 1) : 'Записать ' + (slot + 1))}${row('loaddesign', 'Примерить ' + (slot + 1), !designs?.[slot])}</div></section>`
+  }
   private style(b: Build) {
     const colors = (['paint', 'accent'] as const)
       .map(
@@ -108,6 +159,7 @@ export class Garage {
       )
       .join('')
     return `<div class="garage-choices" aria-label="Обвес"><button data-act="kit.0">Заводской</button><button data-act="kit.1">Street</button><button data-act="kit.2">Circuit</button></div>
+    ${this.studio(b)}
     <div class="plate-edit">
      <label for="registration">Номерной знак <small><span id="plate-count">${b.plate.length}</span> / 8 · бесплатно</small></label>
      <div><input id="registration" type="text" data-plate maxlength="8" value="${b.plate}" placeholder="NS07" aria-describedby="plate-help" autocomplete="off" spellcheck="false" autocapitalize="characters"><button data-act="stockplate" title="Вернуть заводской номер">Сток</button></div>
@@ -125,7 +177,15 @@ export class Garage {
       (Object.keys(parts) as Upgrade[])
         .map((k) => {
           const price = cost(b, k)
-          return `<button class="line mod" data-act="upgrade.${k}" ${price ? '' : 'disabled'}><span>${parts[k]}<small>${benefits[k]}</small></span><span class="tiers" aria-label="${b.mods[k]} из 3">${[0, 1, 2].map((i) => `<i class="${i < b.mods[k] ? 'on' : ''}"></i>`).join('')}</span><b>${price ? money(price) : 'MAX'}</b></button>`
+          const delta = price
+            ? compareParts(b, k)
+                .map(
+                  (row) =>
+                    `<small class="stat-delta">${row.name}: ${row.before} → <strong>${row.after}</strong> ${row.unit}</small>`,
+                )
+                .join('')
+            : ''
+          return `<button class="line mod" data-act="upgrade.${k}" ${price ? '' : 'disabled'}><span>${parts[k]}<small>${benefits[k]}</small>${delta}</span><span class="tiers" aria-label="${b.mods[k]} из 3">${[0, 1, 2].map((i) => `<i class="${i < b.mods[k] ? 'on' : ''}"></i>`).join('')}</span><b>${price ? money(price) : 'MAX'}</b></button>`
         })
         .join('') +
       `<button class="line" data-act="ratio">Главная пара <b>×${b.ratio.toFixed(2)}　›</b></button>
@@ -137,7 +197,7 @@ export class Garage {
   bar() {
     const p = this.c.p
     return `     ${this.tab === 'style' && this.changed ? `<button class="compare" data-act="compare" aria-pressed="${this.comparing}">${this.comparing ? 'Установленные детали · Вернуться к проекту' : 'Сравнить с установленными деталями'}</button>` : ''}
-     ${this.tab === 'style' ? `<div class="purchase"><button class="ghost" data-act="revert" ${this.changed ? '' : 'disabled'}>Сбросить</button><button class="primary" data-act="apply" ${!this.changed || this.comparing || p.credits < this.price ? 'disabled' : ''}>${p.credits < this.price ? 'Нужно' : 'Установить'}　${money(this.price)}</button></div>` : ''}`
+     ${this.tab === 'style' ? `<div class="purchase"><button class="ghost" data-act="revert" ${this.changed ? '' : 'disabled'}>Сбросить</button><button class="primary" data-act="apply" ${!this.changed || this.comparing || !this.allowed(this.draft.aero) || p.credits < this.price ? 'disabled' : ''}>${p.credits < this.price ? 'Нужно' : 'Установить'}　${money(this.price)}</button></div>` : ''}`
   }
   panel(returning = false) {
     const b = this.draft,
@@ -177,11 +237,82 @@ export class Garage {
     if (this.comparing && act === 'apply') return false
     if (act !== 'inspect') this.comparing = false
     switch (act) {
+      case 'designslot':
+      case 'savedesign':
+      case 'loaddesign':
+      case 'aero':
+      case 'layer':
+      case 'addlayer':
+      case 'layeredit': {
+        if (this.tab !== 'style' || b.id !== c.build.id) return false
+        const n = Number(arg)
+        if (act === 'aero') {
+          if (!Number.isInteger(n) || !this.allowed(n)) return false
+          if (n) b.aero = n
+          else delete b.aero
+          return true
+        }
+        if (act === 'designslot') {
+          if (!Number.isInteger(n) || n < 0 || n >= 3) return false
+          this.designSlot = n
+          return true
+        }
+        if (act === 'savedesign') {
+          if (!this.allowed(b.aero)) return false
+          p.designs ??= {}
+          const rows = (p.designs[b.id] ??= [null, null, null])
+          rows[this.designSlot] = snapshot(b)
+          return true
+        }
+        if (act === 'loaddesign') {
+          const d = p.designs?.[b.id]?.[this.designSlot]
+          if (!d || !this.allowed(d.aero)) return false
+          applyDesign(b, d)
+          this.layerIndex = 0
+          return true
+        }
+        const layers = b.layers ?? []
+        if (act === 'addlayer') {
+          if (layers.length >= 3) return false
+          this.layerIndex = layers.length
+          b.layers = [...layers, newLayer(layers.length)]
+          return true
+        }
+        if (act === 'layer') {
+          if (!Number.isInteger(n) || !layers[n]) return false
+          this.layerIndex = n
+          return true
+        }
+        const li = Math.min(this.layerIndex, layers.length - 1),
+          l = layers[li]
+        if (!l) return false
+        if (arg === 'delete') {
+          layers.splice(li, 1)
+          if (!layers.length) delete b.layers
+          this.layerIndex = Math.max(0, Math.min(li, layers.length - 1))
+        } else if (arg === 'down' || arg === 'up') {
+          const to = li + (arg === 'up' ? 1 : -1)
+          if (!layers[to]) return false
+          ;[layers[li], layers[to]] = [layers[to], layers[li]]
+          this.layerIndex = to
+        } else if (arg === 'motif') l.motif = (l.motif + 1) % marks.length
+        else if (arg === 'color') l.color = coatings[(coatings.indexOf(l.color) + 1) % coatings.length]
+        else {
+          const limits = { slide: [-4, 4], rise: [-2, 2], size: [0, 3], angle: [-3, 3] } as const
+          const key = arg.slice(0, -1) as keyof typeof limits,
+            bounds = limits[key],
+            d = arg.slice(-1)
+          if (!bounds || !['+', '-'].includes(d)) return false
+          l[key] = Math.min(bounds[1], Math.max(bounds[0], l[key] + (d === '+' ? 1 : -1)))
+        }
+        return true
+      }
       case 'stockplate':
         b.plate = ''
         return true
       case 'kit': {
         if (this.tab !== 'style' || b.id !== c.build.id || !['0', '1', '2'].includes(arg)) return false
+        delete b.aero
         const factory = stock(b.id)
         for (const k of ['wing', 'front', 'rear', 'skirts', 'body'] as const)
           b[k] =
@@ -223,9 +354,9 @@ export class Garage {
         ok = c.improve(arg as Upgrade)
         break
       case 'apply':
-        if (b.id !== c.build.id || this.tab !== 'style') return false
+        if (b.id !== c.build.id || this.tab !== 'style' || !this.allowed(b.aero)) return false
         ok = c.pay(this.price, () => {
-          for (const k of appearance) Object.assign(c.build, { [k]: b[k] })
+          applyDesign(c.build, snapshot(b))
         })
         break
       case 'repair':

@@ -1,4 +1,5 @@
 import type { PhotoCamera } from './photoCamera'
+import { Matrix } from '@babylonjs/core/Maths/math.vector'
 import { Effect } from '@babylonjs/core/Materials/effect'
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess'
 import { FxaaPostProcess } from '@babylonjs/core/PostProcesses/fxaaPostProcess'
@@ -48,6 +49,11 @@ Effect.ShadersStore['lioraLensFragmentShader'] =
   start +
   `
 uniform vec4 optics;
+uniform vec2 nightOptics; // colour grade and normalized shutter travel
+#ifdef STREET_DEPTH
+uniform mat4 priorFromEye;
+uniform float shutterTime;
+#endif
 #ifdef BLOOM
 uniform sampler2D street;
 #define ORIGINAL street
@@ -130,6 +136,35 @@ void main(){
  #ifdef STREET_DEPTH
  c=streetDepthEffects(src);
  #endif
+ #ifndef PHOTO
+ // Short exposure away from the optical centre, using only the existing opaque colour.
+ // Guard hood/car and focal area. DOM instruments, mirror and photo are composited later.
+ if(nightOptics.y>.002){
+   vec2 radial=vUV-vec2(.5,.52);
+   float edge=smoothstep(.23,.62,length(radial*vec2(1.12,.83)));
+   float safe=max(smoothstep(.23,.43,abs(radial.x)),(1.-smoothstep(.13,.40,abs(radial.y)))*.27);
+   float shutter=edge*safe*nightOptics.y;
+   if(shutter>.008){
+     vec2 reach=radial*min(pixel.y*13.,.015)*shutter;
+     #ifdef STREET_DEPTH
+     // Reproject the actual opaque receiver from this eye into the previous eye.
+     // Preserves turning/parallax; never blur the player car or a foreground obstruction.
+     if(shutterTime>0. && streetDepth.z>.5){
+       float depth=streetZ(vUV);
+       vec4 prior=priorFromEye*vec4(streetPoint(vUV,depth),1.);
+       if(prior.w>.1){
+         vec2 motion=(vUV-(prior.xy/prior.w*.5+.5))/pixel;
+         motion*=shutterTime;
+         reach=pixel*motion*min(1.,12./max(.01,length(motion)))*shutter*smoothstep(5.,11.,depth);
+       }
+     }
+     #endif
+     vec3 a=texture2D(ORIGINAL,clamp(vUV-reach*.51,pixel,1.-pixel)).rgb;
+     vec3 b=texture2D(ORIGINAL,clamp(vUV+reach*.49,pixel,1.-pixel)).rgb;
+     c=max(vec3(0.),c+.23*(a+b-2.*src.rgb));
+   }
+ }
+ #endif
  if(optics.w>.5&&src.a<.69&&src.a>.001)c=onGlass(src);
  #ifdef PHOTO
  if(focus.w>.0)c=defocus(c);
@@ -143,6 +178,15 @@ void main(){
  #ifdef PHOTO
  c=compress(develop(c,edge)*optics.y);
  #else
+ if(nightOptics.x>.5){
+   // A restrained split tone in display space. Near-black stays neutral, warm bulbs
+   // and saturated signals retain hue; don't recolour the UI or the photo developer.
+   float l=dot(c,vec3(.2126,.7152,.0722));
+   float lo=smoothstep(.018,.12,l)*(1.-smoothstep(.15,.44,l));
+   float hi=smoothstep(.29,.81,l);
+   float neutral=1.-smoothstep(.06,.45,max(c.r,max(c.b,c.g))-min(c.r,min(c.b,c.g)));
+   c=max(vec3(0.),c+neutral*(vec3(-.004,.001,.009)*lo+vec3(.011,.003,-.006)*hi));
+ }
  c=compress(c*optics.y*(1.125-.73*edge));
  #endif
  c.r+=optics.z*edge*.76;
@@ -158,6 +202,13 @@ export class Lens {
   get ready() {
     return this.passes.length > 0 && this.passes.every((p) => p.isReady())
   }
+  private film = true
+  private shutter = 0
+  private frameSeconds = 0
+  private shutterHistory = false
+  private previousVP = Matrix.Identity()
+  private inverseView = Matrix.Identity()
+  private priorFromEye = Matrix.Identity()
   private gain = 1
   private halo = 0
   private impact = 0
@@ -203,6 +254,7 @@ export class Lens {
       reflect = g.ssr,
       bloom = g.bloom || !!photo,
       fxaa = g.fxaa
+    this.film = g.nightGrade
     if (
       grade === this.grade &&
       this.photo === photo &&
@@ -273,9 +325,12 @@ export class Lens {
       bloom ? ratio : 1,
       [
         'optics',
+        'nightOptics',
         'pixel',
         'rearRatio',
-        ...(this.screenDepth ? ['streetProjection', 'streetDepth', 'groundUp'] : []),
+        ...(this.screenDepth
+          ? ['streetProjection', 'streetDepth', 'groundUp', 'priorFromEye', 'shutterTime']
+          : []),
         ...(photo ? ['corrections', 'stock', 'focus'] : []),
       ],
       [
@@ -319,7 +374,21 @@ export class Lens {
           0,
         )
         e.setFloat3('groundUp', view[4], view[5], view[6])
+        // No extra camera, velocity buffer, depth pass or history colour target.
+        let exposure = 0
+        if (!photo && this.shutter > 0.002 && depth && this.streetEnabled) {
+          if (this.shutterHistory) {
+            this.camera.getViewMatrix().invertToRef(this.inverseView)
+            this.inverseView.multiplyToRef(this.previousVP, this.priorFromEye)
+            e.setMatrix('priorFromEye', this.priorFromEye)
+            exposure = Math.min(0.7, 0.009 / Math.max(0.001, this.frameSeconds))
+          }
+          this.camera.getViewMatrix().multiplyToRef(this.camera.getProjectionMatrix(), this.previousVP)
+          this.shutterHistory = true
+        } else this.shutterHistory = false
+        e.setFloat('shutterTime', exposure)
       }
+      e.setFloat2('nightOptics', Number(this.film), this.shutter)
       const grade = photo?.grade
       e.setFloat4('optics', this.halo * (grade?.bloom ?? 1), this.gain, photo ? 0 : this.impact, +this.glass)
       if (photo && grade) {
@@ -346,7 +415,17 @@ export class Lens {
     }
     this.sampleScene()
   }
-  update(dt: number, garage: boolean, tunnel: number, impact: number, rearRatio: number, glass: boolean) {
+  update(
+    dt: number,
+    garage: boolean,
+    tunnel: number,
+    impact: number,
+    rearRatio: number,
+    glass: boolean,
+    shutter = 0,
+  ) {
+    this.shutter = shutter
+    this.frameSeconds = dt
     this.streetEnabled = !garage
     this.gain += ((garage ? 1.04 : 1.04 + 0.11 * tunnel) - this.gain) * (1 - Math.exp(-dt * 2.3))
     this.halo = (garage ? 0.059 : 0.084) * (this.hdr ? 1 : 1.25)
@@ -357,6 +436,7 @@ export class Lens {
   dispose() {
     for (const p of this.passes) p.dispose(this.camera)
     this.passes = []
+    this.shutterHistory = false
     this.grade = -1
   }
 }

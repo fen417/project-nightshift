@@ -1,3 +1,4 @@
+import { kings } from '../../shared/streetKings'
 import type { Spectator } from '../multiplayer/spectator'
 import { spectatorPanel, updateSpectator } from './spectator'
 import { DriveStats } from './driveStats'
@@ -164,6 +165,7 @@ export class HUD {
   private watch: HTMLElement | null
   private stats: DriveStats
   private district = ''
+  private gridSkip?: HTMLButtonElement
   private instructions = ''
   constructor(
     root: HTMLElement,
@@ -189,10 +191,12 @@ export class HUD {
  <button class="pause" data-act="pause" aria-label="${online ? 'Меню заезда' : 'Пауза'}">${icon('pause')}</button>
  <div class="radar"><canvas width="360" height="360" id="mini"></canvas></div>
  <div class="dial">${drag ? '' : '<div id="nitro" role="meter" aria-label="Запас нитро" aria-valuemin="0" aria-valuemax="100"><span></span><i></i></div>'}<div id="assist"></div><div id="rpm"></div><b id="gear"></b><strong id="speed"></strong> КМ/Ч<div id="wear"></div></div>
+ ${session.run && !online ? '<button class="grid-skip" data-act="skipgrid" hidden aria-label="Пропустить вступительный план">Пропустить план <kbd>↵</kbd></button>' : ''}
  <section id="signal"></section><div id="advice"></div>
  <div id="keys">${drag ? dragKeys() : `<kbd>${keyText('gas')}</kbd> Газ　<kbd>${keyText('brake')}</kbd> Тормоз　<kbd>${keyText('hand')}</kbd> Ручник　<kbd>${keyText('nitro')}</kbd> Нитро　<kbd>${keyText('camera')}</kbd> Камера　<kbd>${keyText('reset')}</kbd> На трассу${online ? '' : `　<kbd>${keyText('photo')}</kbd> Фото`}`}</div>
  <div class="touch">${actions.map((k, i) => `<button data-key="${k}">${symbols[i]}</button>`).join('')}</div>
  <small id="stats"></small>${online ? '<section id="net-health" aria-label="Диагностика сети" hidden></section>' : ''}</div>`
+    this.gridSkip = root.querySelector<HTMLButtonElement>('.grid-skip') ?? undefined
     this.watch = root.querySelector('.race-watch')
     this.stats = new DriveStats(this.el('stats'), root.querySelector('#net-health'))
     this.map = (this.el('mini') as HTMLCanvasElement).getContext('2d')!
@@ -223,7 +227,7 @@ export class HUD {
     b.style.left = screen.x + '%'
     b.style.top = screen.y + '%'
     b.style.color = r.delivery ? tint.job : pointColor(r, dest)
-    const info = dest.kind === 'race' ? dest.label + ' · ' + metres(d) : metres(d)
+    const info = dest.kind === 'race' ? (r.career.streetChallenge(dest.id)?.title ?? dest.label) + ' · ' + metres(d) : metres(d)
     if (b.textContent !== info) b.textContent = info
   }
   private street(s: Session, r: Roam) {
@@ -264,7 +268,8 @@ export class HUD {
             : turn && gap < 125
               ? (turn.dir > 0 ? '↱ ' : '↰ ') + metres(gap) + ' · ' + roadNames[turn.street]
               : `<i style="transform:rotate(${bearing}rad)">↑</i> ${metres(route.remaining)}`
-      way = `<div class="way">${r.destination.label}</div><b class="turn">${hint}</b>`
+      const target = r.destination.kind === 'race' ? r.career.streetChallenge(r.destination.id)?.title : undefined
+      way = `<div class="way">${target ?? r.destination.label}</div><b class="turn">${hint}</b>`
     }
     if (this.instructions !== way) {
       this.instructions = way
@@ -285,11 +290,13 @@ export class HUD {
             breaker: '',
           }[r.pending.kind]
       const title = r.stopped ? `<strong>${keyText('use')}</strong> ${label}` : 'Замедлитесь до 12 км/ч'
-      const msg = title + ' · ' + r.pending.label
+      const challenge = !active && r.pending.kind === 'race' ? r.career.streetChallenge(r.pending.id) : undefined
+      const msg = title + ' · ' + (challenge ? 'Дуэль: ' + challenge.title : r.pending.label)
       if (btn.innerHTML !== msg) btn.innerHTML = msg
     }
   }
   update(session: Session, v?: View, link?: Link, wall = performance.now(), watcher?: Spectator) {
+    if (this.gridSkip) this.gridSkip.hidden = !v?.cityStage.gridShot
     if (watcher?.active && this.watch) {
       updateSpectator(this.watch, watcher, session, !!link?.reconnecting)
       if (v) this.stats.update(wall, settings.stats, v, link)
@@ -427,6 +434,18 @@ export class HUD {
         if (now - hot.finish!.time < 2) note = 'ФИНИШ · УХОДИ'
       } else if (hot.phase === 'grid') {
         this.el('advice').textContent = 'АДРЕНАЛИН · полицейский радар на воротах ' + hot.contract.gate
+      }
+    }
+    if (e?.crown && !link) {
+      const m = session.mountain
+      if (count) this.el('advice').textContent = m?.phase === 2 ? 'Смена ролей. Теперь Ида преследует тебя.' : districts[e.area].rival + ': «' + kings[e.area].line + '»'
+      if (!m && !count && !settings.guide) this.el('advice').textContent = ''
+      if (m) {
+        this.el('position').innerHTML = m.phase===1 ? 'СПУСК 1 / 2<b>Преследуй Иду</b>' : 'СПУСК 2 / 2<b>Веди за собой</b>'
+        this.el('split').textContent = m.phase===1 ? 'Дистанция ' + Math.round(Math.max(0,m.gap)) + ' м · Набрано ' + Math.round(m.earned) : 'Твой запас ' + Math.round(m.bank) + ' · У Иды ' + Math.round(m.earned)
+        if (m.lostFor>0) this.el('advice').textContent = 'Разрыв >115 м · потеря контакта через ' + (4-m.lostFor).toFixed(1) + ' с'
+        else if (m.passedFor>0) this.el('advice').textContent = 'Обгон с запасом · '+(4-m.passedFor).toFixed(1)+' с до зачёта'
+        else if (!count) this.el('advice').textContent = m.phase===1 ? 'Держись ближе: каждый метр приносит очки' : 'Отрывайся: чем ближе Ида, тем больше она набирает'
       }
     }
     this.el('signal').textContent = note

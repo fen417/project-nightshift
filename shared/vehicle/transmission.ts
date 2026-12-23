@@ -2,6 +2,10 @@ import type { Model } from '../catalog'
 import type { Input } from '../physics'
 import { clamp } from '../roads'
 
+// Shared with the workshop's comparison table; this is the real automatic shift interruption.
+export const automaticShiftSeconds = (previous: number, next: number, level: number) =>
+  (Math.sign(next) !== Math.sign(previous) ? 0.09 : 0.16) - level * 0.02
+
 export class Transmission {
   manual = false
   gear = 1
@@ -46,7 +50,7 @@ export class Transmission {
       else if (g > 1 && rpmAt(g) < 3500 && rpmAt(g - 1) < 6550) g--
     }
     if (g !== this.gear) {
-      this.shifting = (Math.sign(g) !== Math.sign(this.gear) ? 0.09 : 0.16) - level * 0.02
+      this.shifting = automaticShiftSeconds(this.gear, g, level)
       this.hold = this.shifting + 0.16
       this.gear = g
     }

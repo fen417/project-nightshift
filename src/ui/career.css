@@ -473,3 +473,5 @@
     animation: none;
   }
 }
+
+.king-card{border-left:3px solid var(--team,#ebc65d);padding:.55rem .8rem;margin:.65rem 0;background:#192733;color:#dce8ed}.king-card strong,.king-card small{display:block}.king-card strong{font-size:1.08rem}.king-card p{font-size:.84rem;line-height:1.3;margin:.33rem 0}

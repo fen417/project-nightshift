@@ -27,3 +27,21 @@ vec3 studio(vec3 p,vec3 r,float rough) {
  c=mix(c,vec3(.1,.135,.16)*(.55+.47*abs(r.y)),1.-smoothstep(-.18,.1,r.y));
  return c;
 }`
+
+// The authoring mesh suspends four paired fluorescent rails at y=4.594 and
+// repeats the fittings every 3.31 m. Evaluate the nearest two tracks either
+// side of the receiver, no per-light draws or camera-position fudge.
+export const boothDiffuse = `
+vec3 boothSpill(vec3 p, vec3 n){
+ float station=clamp(floor(p.z/3.31+.5),-1.,1.)*3.31;
+ float energy=0.;
+ for(int i=0;i<4;i++){
+   float x=i==0?-4.56:(i==1?-1.82:(i==2?1.82:4.56));
+   vec3 delta=vec3(x,4.594,station+clamp(p.z-station,-1.43,1.43))-p;
+   float d2=max(.031,dot(delta,delta));
+   float cosine=max(0.,dot(n,delta)*inversesqrt(d2));
+   energy+=cosine*clamp(delta.y*.73,0.,1.)/(1.+.21*d2);
+ }
+ return vec3(.71,.86,.98)*energy;
+}
+`

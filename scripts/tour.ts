@@ -4,6 +4,7 @@ import { challenges } from '../shared/challenges'
 import { stock } from '../shared/catalog'
 import { Session } from '../shared/session'
 import { raceDriver } from './raceDriver'
+import { crownEvents } from '../shared/streetKings'
 import { events } from '../shared/race'
 import { Career } from '../src/career'
 import type { Assist } from '../shared/physics'
@@ -15,6 +16,13 @@ function tour(mode?: Assist) {
   const career = mode ? new Career() : undefined
   for (const [id, e] of events.entries()) {
     const model = mastery && id === 14 ? 5 : Math.min(6, 2 * e.area)
+    if(career && e.area>0 && !career.open(id) && career.challengeOpen(e.area-1)) {
+      const meet=new Session(career.build,mode ?? 'Balanced',5,crownEvents[e.area-1],false,undefined,{difficulty:0})
+      try {
+        for(let j=0;j<80000 && !meet.complete;j++) meet.tick(raceDriver(meet.player,meet.run!,j))
+        assert.ok(career.complete(meet.run!).captured,meet.event!.title)
+      } finally { meet.dispose() }
+    }
     if (career) assert.ok(career.open(id) && career.select(model), e.title)
     const b = career?.build ?? stock(model)
     const tuned = mastery && [2, 6, 14, 20, 23, 28].includes(id)

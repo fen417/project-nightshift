@@ -17,6 +17,16 @@ const fields: [GraphicControl, string, string[] | null][] = [
   ['ao', 'Контактные тени (SSAO)', null],
   ['ssr', 'Экранные отражения мокрой дороги (SSR)', null],
   ['bloom', 'Свечение ярких источников (bloom)', null],
+  ['fixtureLight', 'Фары с отсечкой и свет от витрин', null],
+  ['coatProbes', 'Отражения района и гаража на кузове', null],
+  ['wetFinish', 'Плёнка воды, лужи и след колеи', null],
+  ['surfacePbr', 'Физические материалы фасадов и кузовов', null],
+  ['lightHaze', 'Объёмная дымка у фонарей', null],
+  ['nightGrade', 'Цвет ночной плёнки', null],
+  ['speedFov', 'Расширение угла обзора на скорости', null],
+  ['speedBlur', 'Размытие периферии на скорости (High/Ultra)', null],
+  ['roadShake', 'Вибрация камеры от дороги и ударов', null],
+  ['tyreSpray', 'Брызги от колёс', null],
   ['fxaa', 'Сглаживание FXAA', null],
 ]
 const option = (s: string, i: number, selected: number) =>

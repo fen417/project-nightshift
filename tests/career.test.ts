@@ -1,3 +1,4 @@
+import { crowned } from './crownFixture'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Career } from '../src/career'
@@ -29,6 +30,7 @@ test('ten rules, ordered gates, fail conditions and unlocks', () => {
   assert.throws(() => c.complete(drive(4)))
   assert.ok(!c.open(3) && !c.select(6))
   for (let i = 0; i < events.length; i++) {
+    if ([3,6,9].includes(i)) crowned(c,events[i].area-1)
     assert.equal(c.open(i), true)
     const r = drive(i)
     assert.ok(r.done && !r.failed, events[i].title)

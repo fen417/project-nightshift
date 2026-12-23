@@ -9,7 +9,8 @@ import type { Link } from './client'
 import type { Game } from './game'
 import type { Session } from '../shared/session'
 import { models, plateText } from '../shared/catalog'
-import { events, type Event } from '../shared/race'
+import { crownEvents } from '../shared/streetKings'
+import { events, finale, type Event } from '../shared/race'
 import { Career } from './career'
 import { DriverSetup } from './ui/driverSetup'
 import { isDifficulty, type Profile } from './profiles/codec'
@@ -607,6 +608,7 @@ function action(act: string) {
     action('resume')
     return
   }
+  if (page === 'drive' && code === 'skipgrid') { game?.view.cityStage.skip(); return }
   if (game?.session?.pursuit?.cut && code === 'skip') {
     game.session.pursuit.skip()
     return
@@ -657,6 +659,12 @@ function action(act: string) {
     campaign(+arg)
     return
   }
+  if (code === 'crown') {
+    const area = Number(arg)
+    if (!['map','drive','result'].includes(page) || !career.challengeOpen(area) || game?.roam?.delivery || game?.roam?.pursuit?.active) return
+    void play(crownEvents[area])
+    return
+  }
   if (code === 'hotrun') {
     const id = +arg
     if (page !== 'map' || !game?.roam || game.roam.delivery || game.roam.pursuit?.active || !career.open(id) || !hotContract(id)) return
@@ -667,7 +675,7 @@ function action(act: string) {
   if (code === 'run') {
     if (!events[+arg] || !career.open(+arg)) return
     career.p.selected = +arg
-    void play(events[+arg])
+    void play(+arg === finale ? crownEvents[3] : events[+arg])
     return
   }
   if (code === 'bind') {
@@ -686,7 +694,10 @@ function action(act: string) {
       return
     }
     if (garage.act(code, arg)) {
-      if (['apply', 'repair', 'upgrade', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
+      if (['apply', 'repair', 'upgrade', 'savedesign', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
+      if (code === 'savedesign' && !vault.problem) toast('Проект внешности записан')
+      if (code === 'aero') game!.view.inspectAngle(+arg === 5 ? 'rear' : +arg === 3 || +arg === 4 ? 'side' : 'front')
+      if (['addlayer','layeredit','layer'].includes(code)) game!.view.inspectAngle('side')
       if (code === 'style') game!.view.inspectAngle(arg)
       if (code === 'stockplate') game!.view.inspectAngle('plate')
       if (code === 'kit') game!.view.inspectAngle('front')
@@ -918,6 +929,7 @@ window.onkeydown = (e) => {
       if (!['Tab', 'Enter', 'Space'].includes(k)) e.preventDefault()
       return
     }
+    if (plain && k === 'Enter' && game.view.cityStage.skip()) { e.preventDefault(); return }
     if (!e.repeat && game.roam?.pursuit?.cut && k === settings.keys.hand) {
       game.roam.pursuit.skip()
       e.preventDefault()

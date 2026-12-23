@@ -1,3 +1,4 @@
+import { crowned } from './crownFixture'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { plateText } from '../shared/catalog'
@@ -28,14 +29,17 @@ test('all starts and the territory map agree, including all four outer districts
     c.p.wins.push([0, 4, 6, 9][i])
     assert.equal(c.controls(i), false)
     c.p.wins.push(12 + i)
+    assert.equal(c.controls(i),false)
+    assert.ok(c.challengeOpen(i))
+    crowned(c,i)
     assert.ok(c.controls(i))
     if (i < 3) assert.equal(events[c.next].area, i + 1)
   }
-  assert.equal(c.next, finale)
+  assert.ok(c.open(finale))
   assert.equal(c.territory, 4)
   const restored = new Career(parseSave(exportSave(c.p))!)
   assert.equal(restored.territory, 4)
-  assert.equal(restored.next, finale)
+  assert.equal(restored.next,c.next)
 })
 
 test('street location and custom registration survive import without modifying another vehicle', () => {
@@ -90,32 +94,33 @@ test('two solo wins qualify but only a head-to-head win transfers the district a
       assert.equal(rivalCount(events[id]), 0)
       const prize = finish(id)
       assert.ok(!prize.captured)
-      assert.deepEqual(prize.unlocks, [])
+      assert.deepEqual(prize.unlocks, area===3 && id===pair[1] ? [finale] : [])
     }
     c = new Career(parseSave(exportSave(c.p))!)
     assert.equal(c.territory, area)
-    assert.ok(!c.open(finale))
+    assert.equal(c.open(finale),area===3)
     assert.equal(c.needsRival(area), true)
     assert.ok(!transmissions(c).some((q) => q.area > area))
     const id = c.next
     assert.equal(events[id].area, area)
-    assert.ok(rivalCount(events[id]) > 0)
+    assert.ok(c.challengeOpen(area))
     assert.match(messages(c).at(-1)!.text, /победи лидера/)
     assert.equal(messages(c).at(-1)!.target, starts[id])
-    assert.equal(finish(id, 2).captured, false)
+    assert.equal(crowned(c,area,false).captured, false)
     assert.equal(c.territory, area)
-    const prize = finish(id)
-    assert.ok(prize.captured && prize.unlocks.length > 0)
+    const prize = crowned(c,area)
+    assert.ok(prize.captured)
+    if (area < 3) assert.ok(prize.unlocks.length > 0)
     assert.equal(c.territory, area + 1)
-    assert.equal(finish(id).captured, false)
-    assert.equal(c.captureEvent(area), id)
+    assert.equal(crowned(c,area).captured, false)
+    assert.equal(c.captureEvent(area), area===3 ? finale : -1-area)
     if (area < 3) assert.equal(transmissions(c).filter((q) => q.key === 'city.' + (area + 1)).length, 1)
   }
-  assert.equal(c.next, finale)
+  assert.ok(c.p.wins.includes(finale))
 })
 
 test('pre-0.20 districts survive import but the exemption never spreads to new areas', () => {
-  const old = (wins: number[]) => new Career(decodeProfile({ ...new Career().p, legacyDistricts: undefined, wins })!)
+  const old = (wins: number[]) => new Career(decodeProfile({ ...new Career().p, legacyDistricts: undefined, crowns: undefined, wins })!)
   const legacy = old(soloPairs.flat())
   assert.equal(legacy.territory, 4)
   assert.equal(legacy.next, finale)

@@ -106,7 +106,7 @@ async function drive(p) {
   try {
     await p.waitForFunction(() => Number(document.getElementById('speed')?.textContent) >= 55)
   } catch (error) {
-    console.error('Drive timeout; last actual HUD:', await hud())
+    console.error('Drive timeout; last actual HUD:', await hud(), (await p.locator('body').innerText()).slice(-1000), errors)
     throw error
   } finally {
     await p.keyboard.up('w')
@@ -173,7 +173,10 @@ try {
     await Promise.all([p, q].map((t) => click(t, 'ready')))
     await Promise.all([p, q].map(drive))
     if (friendsBots) {
-      for (const t of [p, q]) assert.match(await t.locator('#position').innerText(), /\/\s*06\b/)
+      for (const t of [p, q]) {
+        assert.match(await t.locator('#position').innerText(), /\/\s*06\b/)
+        assert.equal(await t.locator('.grid-skip').count(), 0, 'career-only director must not be on either network HUD')
+      }
     }
     const raceSeconds = () => {
       const [m, s] = (document.querySelector('#time b')?.textContent || '').split(':')
@@ -255,6 +258,11 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log('Verified', url, expected)
+} catch (error) {
+  // The dedicated server installs an uncaught-exception shutdown handler; report
+  // an unsuccessful acceptance check explicitly rather than letting it exit 0.
+  console.error(error)
+  process.exitCode = 1
 } finally {
   await browser.close()
   if (raceServer) await raceServer.gracefullyShutdown(false)

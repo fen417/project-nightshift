@@ -245,7 +245,18 @@ export const wheelSites = [
   [-0.83, -1.34],
   [0.83, -1.34],
 ]
+export interface VinylLayer {
+  motif: number
+  color: string
+  slide: number
+  rise: number
+  size: number
+  angle: number
+}
 export interface Build {
+  // Career cosmetics only: multiplayer entrants continue to use stock homologated builds.
+  aero?: number
+  layers?: VinylLayer[]
   plate: string
   id: number
   service?: 'taxi' | 'maintenance'
