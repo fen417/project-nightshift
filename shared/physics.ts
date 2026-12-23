@@ -3,6 +3,7 @@ import { waterDepth } from './weather'
 import { localWet } from './shelter'
 import type { HumanTurnSignal, TurnSide } from './vehicle/turnSignal'
 import { nitroRules, stepNitro } from './vehicle/nitro'
+import { advanceRack, rackYawDamping } from './vehicle/steeringRack'
 import { Tire, ackermann } from './vehicle/tire'
 import { Transmission } from './vehicle/transmission'
 import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
@@ -210,8 +211,7 @@ export class Car implements Pose {
     const [sx, sz] = dimensions[car.shape]
     const wheelbase = 2.68 * sz,
       offsetZ = (cfg.front - 0.5) * wheelbase
-    const target = input.steer * cfg.steering * (0.56 / (1 + 0.0029 * speed ** 2) + 0.025)
-    this.steering += clamp(target - this.steering, -step * 1.85, step * 1.85)
+    this.steering = advanceRack(this.steering, input.steer, speed, cfg.steering, step)
     let drivenSpeed = 0
     for (let i = 0; i < 4; i++) {
       const speed = (this.axleSpeeds[i] = this.tires[i].speed)
@@ -332,7 +332,7 @@ export class Car implements Pose {
       },
       true,
     )
-    b.setAngularDamping(contact * (input.hand ? 0.7 : 1.35 + assist * 2))
+    b.setAngularDamping(contact * rackYawDamping(speed, input.steer, this.lateral, assist, input.hand))
     this.slip += (clamp(slip) - this.slip) * 0.12
   }
   // Re-sample road support after any accepted replica pose correction too.

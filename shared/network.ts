@@ -2,10 +2,10 @@ import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
 import type { Pose } from './roads'
 // Course geometry/record IDs are unchanged for existing profiles.
-// Protocol 7 uses the new shared race closures; v6 snapshots have the same
-// layout but v6 simulations do not know those physical obstacles.
+// Protocol 8 shares the revised front rack/yaw response between client and host.
+// The wire layout and course/record IDs remain compatible; v7 predicts different motion.
 export const courseVersion = 2
-export const networkVersion = 7
+export const networkVersion = 8
 export const maxRaceEntrants = 6
 export const loadTimeoutSeconds = 75
 export const botId = (slot: number) => 'ai-seat-' + slot

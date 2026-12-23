@@ -1,0 +1,38 @@
+import { clamp } from '../roads'
+/** Fixed-step steering rack, radians of average front wheel angle.
+ * The old 1.85 rad/s limit consumed much of a short turn just unwinding the
+ * old steering. Give the returning rack more authority without extra tyre force.
+ * The added parking/city lock fades out before highway speed. */
+export function rackLimit(speed: number, geometry: number) {
+  const v = Math.abs(speed)
+  const t = clamp((v - 16) / 21),
+    urban = 1 - t * t * (3 - 2 * t)
+  return geometry * (0.56 / (1 + 0.0029 * v * v) + 0.025) * (1 + 0.16 * urban)
+}
+export function advanceRack(current: number, demand: number, speed: number, geometry: number, dt: number) {
+  const v = Math.abs(speed),
+    target = clamp(demand, -1, 1) * rackLimit(v, geometry)
+  const u = clamp((v - 8) / 36),
+    blend = u * u * (3 - 2 * u)
+  const turn = 3.18 - 1.42 * blend,
+    center = 4.45 - 1.66 * blend
+  if (target * current < 0) {
+    // Cross neutral at return speed, then spend only the remaining time turning in.
+    const neutral = Math.abs(current) / center
+    if (neutral >= dt) return current - Math.sign(current) * center * dt
+    return Math.sign(target) * Math.min(Math.abs(target), turn * (dt - neutral))
+  }
+  const rate = Math.abs(target) < Math.abs(current) ? center : turn
+  return current + clamp(target - current, -rate * dt, rate * dt)
+}
+
+/** Yaw assistance must not fight a deliberate gripped corner as strongly as it
+ * settles an uncommanded swing. Release, sliding, handbrake and motorway damping stay intact. */
+export function rackYawDamping(speed: number, steer: number, lateral: number, assist: number, hand: boolean) {
+  if (hand) return 0.7
+  const v = Math.abs(speed)
+  const city = clamp((v - 3) / 8) * clamp((34 - v) / 10)
+  const command = clamp((Math.abs(steer) - 0.1) / 0.62)
+  const grip = clamp((3 - Math.abs(lateral)) / 2)
+  return (1.35 + 2 * assist) * (1 - 0.42 * city * command * grip)
+}

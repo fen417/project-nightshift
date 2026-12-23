@@ -26,7 +26,7 @@ export function currentPad() {
 export function axisValue(v: number, zone: number) {
   if (!Number.isFinite(v)) return 0
   const x = clamp((Math.abs(v) - zone) / (1 - zone))
-  return Math.sign(v) * x * (0.7 + 0.3 * x)
+  return Math.sign(v) * x * (0.78 + 0.22 * x)
 }
 export class Controls {
   keys = new Set<string>()

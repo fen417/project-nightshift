@@ -29,6 +29,18 @@ export const skills = [
   { straight: 1.23, corner: 1.22, braking: 1.23, space: 2.85, drag: 1 },
 ]
 type Skill = (typeof skills)[number]
+type Field = number | 'network'
+// Published, race-long intent for stock multiplayer grids. These are safe
+// target speeds/deceleration, not physical multipliers or position catch-up.
+const onlineSkill: Skill = { straight: 1, corner: 1, braking: 1, space: 2.85, drag: 1 }
+function onlinePace(slot: number, length: number, rain: number, power: number) {
+  // Choose a fixed wet-endurance margin before the lights: higher-output
+  // cars risk more at corner entry/exit over a long stint. Never read the
+  // player's position, elapsed gap, or standings for this choice.
+  const stint = rain * clamp((length - 6000) / 5000)
+  const reserve = 1 + stint * (0.05 * clamp((0.25 - power) / 0.12) - 0.15 * clamp((power - 0.235) / 0.16))
+  return [1, 0.98, 0.99][slot] * reserve
+}
 const spacing = 5
 const tracks = new WeakMap<Road, ReturnType<typeof survey>>()
 function survey(road: Road) {
@@ -61,15 +73,15 @@ export class RacingLine {
     private car: Car,
     private run: Run,
     private index: number,
-    level: number,
+    private field: Field,
   ) {
     const road = run.route
     this.track = tracks.get(road) ?? survey(road)
     tracks.set(road, this.track)
-    const skill = skills[level] ?? skills[1]
+    const skill = field === 'network' ? onlineSkill : (skills[field] ?? skills[1])
     // On a highway the timing rule also applies to the computer drivers.
     this.skill =
-      run.event.kind === 'highway' && level === 0
+      run.event.kind === 'highway' && field === 0
         ? { ...skill, straight: 0.95, corner: 0.92, braking: 0.95 }
         : skill
     this.style = index === 0 ? styles[run.event.area] : undefined
@@ -86,21 +98,36 @@ export class RacingLine {
     // independent of the player's position, speed, distance or upgrades.
     const endurance =
       this.skill.straight >= 1 && event.kind !== 'duel' ? clamp((event.length - 3200) / 6000) : 0
-    const ability =
-      (this.style?.pace ?? [1, 0.974, 0.956][this.index]) +
-      endurance * ([0, 0.061, 0.14][this.index] + endurance ** 2 * [0, 0.045, 0.066][this.index])
+    const online = this.field === 'network'
+    const ability = online
+      ? onlinePace(this.index, event.length, rain, spec.hp / spec.kg)
+      : (this.style?.pace ?? [1, 0.974, 0.956][this.index]) +
+        endurance * ([0, 0.061, 0.14][this.index] + endurance ** 2 * [0, 0.045, 0.066][this.index])
     const duel = event.kind === 'duel'
-    const speedLimit = (spec.max / 3.6) * Math.min(1, (duel ? 0.475 : 0.617) * ability * this.skill.straight)
+    const speedLimit =
+      (spec.max / 3.6) * Math.min(1, (online ? 0.965 : duel ? 0.475 : 0.617) * ability * this.skill.straight)
     const grip = spec.grip * (mode === 'Arcade' ? 1.04 : mode === 'Simulation' ? 0.92 : 1)
-    const lateral = (duel ? 5.18 : technical ? 5.65 : 7.56) * grip * this.skill.corner * ability ** 2
+    const lateral =
+      (online ? (technical ? 8.1 : 9.05) : duel ? 5.18 : technical ? 5.65 : 7.56) *
+      grip *
+      this.skill.corner *
+      ability ** 2
     const brake =
-      Math.min(13, spec.brake) * (technical ? 0.395 : 0.51) * this.skill.braking * (this.style?.brake ?? 1)
-    const wet = points.map(({ p }) => 1 - localWet(p.x, p.z, rain) * [0.19, 0.245, 0.13][build.compound])
+      Math.min(13, spec.brake) *
+      (online ? (technical ? 0.6 : 0.65) : technical ? 0.395 : 0.51) *
+      this.skill.braking *
+      (this.style?.brake ?? 1)
+    const sensitivity = [0.19, 0.245, 0.13][build.compound]
+    const wet = points.map(({ p }) => 1 - localWet(p.x, p.z, rain) * sensitivity)
     const limits = Float32Array.from(points, ({ turn }, i) => {
       const curve = Math.abs(turn) / 20
       const radius = Math.max(0, 1 / Math.max(curve, 0.0001) - Math.sign(turn) * points[i].line)
+      // Keep a stopping sight-distance on a wet unlit straight. This is
+      // a precomputed local surface limit for *all* stock classes, not a
+      // speed bonus/penalty based on who is ahead in the race.
+      const stopLimit = online ? 2 * brake * wet[i] * mix(425, 185, (1 - wet[i]) / sensitivity) : Infinity
       const corner = lateral * wet[i] * radius
-      return Math.min(speedLimit ** 2, Math.max(6 ** 2, corner))
+      return Math.min(speedLimit ** 2, stopLimit, Math.max(6 ** 2, corner))
     })
     for (let lap = 0; lap < (this.run.route.loop ? 2 : 1); lap++) {
       if (lap) limits[count] = limits[0]
@@ -160,6 +187,7 @@ export class Rival {
   readonly line: RacingLine
   state: 'free' | 'follow' | 'pass' | 'return' | 'recover' = 'free'
   private lane: number
+  private readonly startLane: number
   private boostCorridor = false
   private nextPlan = 0
   private limit = Infinity
@@ -171,10 +199,10 @@ export class Rival {
     private car: Car,
     private run: Run,
     private index: number,
-    level: number,
+    private field: Field,
   ) {
-    this.line = new RacingLine(car, run, index, level)
-    this.lane = run.route.nearest(car).lane
+    this.line = new RacingLine(car, run, index, field)
+    this.startLane = this.lane = run.route.nearest(car).lane
   }
   private choose(s: number, current: number, cars: Car[], preferred: number, half: number) {
     const { car, run, line } = this
@@ -236,6 +264,19 @@ export class Rival {
       }
     }
     if (attack && Math.abs(this.lane - chosen) > 1.8) this.held = run.time + 1.2
+    if (this.field === 'network') {
+      // Choosing an empty adjacent lane does not mean the car already occupies
+      // it. Keep bumper clearance while the physical chassis is still behind
+      // the leader (especially the short, two-column grid at the lights).
+      for (const o of others) {
+        if (o.gap <= 0 || o.gap >= 24 + Math.max(0, speed - o.lead)) continue
+        const side = Math.abs(current - o.lane)
+        if (side < 2.25 + o.clearance) {
+          const gap = o.gap - 5.35 - speed * 0.11
+          limit = Math.min(limit, Math.max(0, o.lead + gap * 1.45))
+        }
+      }
+    }
     this.lane = chosen
     this.limit = limit
     this.state = Number.isFinite(limit)
@@ -248,6 +289,7 @@ export class Rival {
   }
   drive(cars: Car[], wet: number): Input {
     const { car, run, line } = this
+    const online = this.field === 'network'
     const road = run.route
     const p = road.nearest(car)
     const v = Math.abs(car.speed)
@@ -258,11 +300,21 @@ export class Rival {
     if (run.time >= this.nextPlan) {
       this.nextPlan = run.time + 0.095
       const natural = [-3.95, 4.2, -1.4][this.index] * (1 - 0.78 * tight)
-      const preferred = ahead.lane + natural * (1 - clamp(run.time / 9) * 0.42)
+      // The fourth/fifth bot reuses a driving style, not its original
+      // three-car starting column. Don't aim through its neighbour at green.
+      const settle = clamp(run.time / 9),
+        bias = ahead.lane + natural * (1 - settle * 0.42)
+      const preferred = online && settle < 1 ? mix(this.startLane, bias, settle) : bias
       const room = run.event.fork?.narrow ? 4.1 : Infinity
       this.choose(p.s, p.lane, cars, preferred, Math.min(room, ahead.half, line.sample(p.s, wet).half))
     }
-    const aim = road.at(p.s + look, this.lane)
+    // In a six-car pack a clear passing target may be two lanes away.
+    // Steer toward it progressively rather than yanking diagonally across the bend.
+    const sideStep = look * (0.21 - 0.07 * tight)
+    const aim = road.at(
+      p.s + look,
+      online ? clamp(this.lane, p.lane - sideStep, p.lane + sideStep) : this.lane,
+    )
     const error = angle(Math.atan2(aim.x - car.x, aim.z - car.z) - car.yaw)
     const steer = clamp((error - (car.lateral / Math.max(10, v)) * 0.22) * (0.9 + 0.00165 * v * v), -1, 1)
     const water = Math.max(...car.water)
@@ -270,6 +322,12 @@ export class Rival {
     target *= car.flats ? 0.66 : 1
     if (Math.abs(this.lane - p.lane) > 2.8 && corner > 0.16) target *= 0.88
     if (car.impact > 0 || p.d > 6.8 || Math.abs(error) > 0.65) target *= 0.67
+    if (online) {
+      const heading = car.yaw - road.at(p.s).yaw
+      const lateralRate = car.speed * Math.sin(heading) + car.lateral * Math.cos(heading)
+      const verge = Math.abs(p.lane + lateralRate * 0.55) - ahead.half
+      if (p.lane * lateralRate > 0.55) target *= 1 - 0.25 * clamp(verge / 2.2)
+    }
     target = Math.min(target, this.limit)
     // Try steering out under reverse first. Only an extended failure to
     // advance may tow a car, and only to a free pose behind a validated gate.
@@ -304,10 +362,10 @@ export class Rival {
     if (
       line.skill.straight >= 1 &&
       this.boostCorridor &&
-      this.state === 'free' &&
+      (this.state === 'free' || (online && this.state === 'pass' && Math.abs(this.lane - p.lane) < 0.55)) &&
       !car.flats &&
       car.nitroCharge > (car.nitroActive ? 0.015 : 0.28) &&
-      v > 13 &&
+      v > (online ? 10.5 : 13) &&
       car.gear > 0 &&
       !car.impact &&
       water < 0.72 &&

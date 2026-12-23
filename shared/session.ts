@@ -176,7 +176,7 @@ export class Session {
       if (authority && d.bot) {
         // Rival has three calibrated racing-line personalities. Run it on the
         // host's 100 Hz clock, never in a replica or with an out-of-range style.
-        s.networkBots.set(i, new Rival(s.cars[i], r, s.networkBots.size % 3, 1))
+        s.networkBots.set(i, new Rival(s.cars[i], r, s.networkBots.size % 3, 'network'))
       }
       r.position = i + 1
       s.runs.push(r)

@@ -45,7 +45,12 @@ test(
   { skip: !process.env.NIGHTSHIFT_ROAD_GL },
   async () => {
     const { chromium } = await import('playwright-core')
-    const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome', headless: true })
+    const browser = await chromium.launch({
+      ...(process.env.CHROME_PATH
+        ? { executablePath: process.env.CHROME_PATH }
+        : { channel: process.env.CHANNEL || 'chrome' }),
+      headless: true,
+    })
     try {
       const page = await browser.newPage()
       // tsx preserves function names using this helper; the evaluated closure runs

@@ -5,23 +5,32 @@ import assert from 'node:assert/strict'
 import { preview } from 'vite'
 
 const live = process.argv.includes('--public')
-const friends = process.argv.includes('--friends')
+// Dedicated alternative for CI without ICE interfaces; run with node --import tsx.
+const dedicatedBots = process.argv.includes('--dedicated-bots')
+assert.ok(!dedicatedBots || !live, '--dedicated-bots uses a loopback-only test server')
+const friendsBots = dedicatedBots || process.argv.includes('--friends-bots')
+const friends = friendsBots || process.argv.includes('--friends')
 const film = process.argv.includes('--film')
 // Opt-in CPU fallback for local production smoke tests. Not a hardware benchmark.
 const softwareGL = !live && process.env.NS_SOFTWARE_GL === '1'
 const readyTimeout = softwareGL ? 120_000 : 30_000
 const expected = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[\w-]+\.js/)[0]
-const url = live ? 'https://fen417.github.io/project-nightshift/' : 'http://127.0.0.1:5186/'
+const port = Number(process.env.NS_RELEASE_PORT || 5186)
+assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'invalid preview port')
+const url = live ? 'https://fen417.github.io/project-nightshift/' : 'http://127.0.0.1:' + port + '/'
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH
     ? { executablePath: process.env.CHROME_PATH }
     : { channel: process.env.CHANNEL || 'chrome' }),
-  ...(softwareGL
-    ? { args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] }
-    : {}),
+  args: [
+    ...(softwareGL ? ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] : []),
+    // This fixture rejects non-loopback requests and supplies zero public ICE servers.
+    ...(friends && !live && !dedicatedBots ? ['--allow-loopback-in-peer-connection'] : []),
+  ],
   headless: true,
 })
-let web
+let web, raceServer
+const ws = 'ws://127.0.0.1:' + (port + 1)
 const errors = []
 // In a local --friends run only rendezvous is simulated. Both copies still use the
 // shipped PeerJS / native WebRTC data channel; no public directory, TURN or STUN.
@@ -65,7 +74,11 @@ async function tab(hash = '') {
     viewport: softwareGL ? { width: 640, height: 360 } : { width: 1440, height: 860 },
   })
   p.setDefaultTimeout(readyTimeout)
-  if (friends && !live) await isolatedRendezvous(p)
+  if (friends && !live && !dedicatedBots) await isolatedRendezvous(p)
+  if (softwareGL && friends)
+    await p.addInitScript(() => {
+      localStorage.setItem('nightshift.settings', JSON.stringify({ quality: 0, renderPercent: 65, music: 0 }))
+    })
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text().slice(-300))
@@ -102,7 +115,13 @@ async function drive(p) {
   assert.equal(await p.evaluate(() => typeof window.nightTest), 'undefined')
 }
 try {
-  if (!live) web = await preview({ preview: { port: 5186, host: '127.0.0.1', strictPort: true } })
+  if (!live) web = await preview({ preview: { port, host: '127.0.0.1', strictPort: true } })
+  if (dedicatedBots) {
+    process.env.HOST = '127.0.0.1'
+    process.env.PORT = String(port + 1)
+    delete process.env.DATABASE_URL
+    raceServer = (await import('../server/index.ts')).server
+  }
   const p = await tab()
   if (softwareGL) {
     console.log('Local production smoke: headless SwiftShader, 640×360, Low (no FPS claims)')
@@ -113,17 +132,49 @@ try {
   }
   if (friends) {
     await click(p, 'net')
-    if (!live) await click(p, 'direct')
-    await p.selectOption('#visibility', 'private')
+    if (dedicatedBots) await p.locator('#endpoint').fill(ws)
+    else {
+      if (!live) await click(p, 'direct')
+      await p.selectOption('#visibility', 'private')
+    }
     await click(p, 'create')
     const code = await p.locator('code').innerText({ timeout: 26000 })
-    const q = await tab('#join=' + code)
-    assert.equal(await q.inputValue('#code'), code)
+    const q = await tab(dedicatedBots ? '' : '#join=' + code)
+    if (dedicatedBots) {
+      await click(q, 'net')
+      await q.locator('#endpoint').fill(ws)
+      await q.locator('#code').fill(code)
+    } else assert.equal(await q.inputValue('#code'), code)
     await q.selectOption('#model', '1')
     await click(q, 'join')
     await q.waitForSelector('code', { timeout: 26000 })
+    if (friendsBots) {
+      await p.selectOption('#lobby-bots', '4')
+      const roster = (t) =>
+        t
+          .locator('.pit-field li')
+          .evaluateAll((rows) =>
+            rows.flatMap((r) =>
+              /Бот/.test(r.querySelector('small')?.textContent || '')
+                ? [r.querySelector('span').textContent.trim()]
+                : [],
+            ),
+          )
+      await Promise.all(
+        [p, q].map((t) =>
+          t.waitForFunction(() => document.querySelector('.pit-count')?.textContent.trim() === '6 / 6'),
+        ),
+      )
+      const models = await roster(p)
+      assert.equal(models.length, 4)
+      assert.deepEqual(await roster(q), models)
+      console.log('Two players and four authoritative AI seats:', models)
+    }
     await Promise.all([p, q].map((t) => click(t, 'ready')))
     await Promise.all([p, q].map(drive))
+    if (friendsBots) {
+      for (const t of [p, q]) assert.match(await t.locator('#position').innerText(), /\/\s*06\b/)
+    }
     const raceSeconds = () => {
       const [m, s] = (document.querySelector('#time b')?.textContent || '').split(':')
       return Number(m) * 60 + Number(s)
@@ -142,13 +193,15 @@ try {
     await p.keyboard.press('Escape')
     await p.waitForSelector('[data-act=resume]')
     await click(p, 'home') // only this action closes the host-owned room
-    await Promise.all([p, q].map((t) => t.waitForSelector('[data-act=career]', { timeout: 18000 })))
+    await p.waitForSelector('[data-act=career]', { timeout: 18000 })
+    if (dedicatedBots) await q.waitForSelector('.hud')
+    else await q.waitForSelector('[data-act=career]', { timeout: 18000 })
     console.log(
-      'Private WebRTC: host paused and resumed; guest clock',
+      (dedicatedBots ? 'Colyseus' : 'Private WebRTC') + ': host paused and resumed; guest clock',
       start,
       '->',
       end,
-      '; explicit host exit closed the room',
+      dedicatedBots ? '; explicit host exit left the guest racing' : '; explicit host exit closed the room',
     )
   } else if (film) {
     // A fresh player can enter this timed event. Let the clock expire
@@ -204,6 +257,7 @@ try {
   console.log('Verified', url, expected)
 } finally {
   await browser.close()
+  if (raceServer) await raceServer.gracefullyShutdown(false)
   await web?.close()
   if (errors.length) console.error(errors)
 }

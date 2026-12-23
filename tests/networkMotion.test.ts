@@ -248,7 +248,7 @@ test('replica snap retains vertical and yaw velocity; host-confirmed tow cuts ev
     h.dispose()
   }
 })
-for (const version of [4, 5, 6])
+for (const version of [4, 5, 6, 7])
   test('does not start a mixed older simulation, network version ' + version, () => {
     let joined = false,
       reason = ''
