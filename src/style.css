@@ -1063,3 +1063,34 @@ input[type='checkbox'] {
   color: #ffcf6c;
   font: 700 0.76rem var(--mono);
 }
+
+#net-health {
+  position: absolute;
+  left: var(--edge);
+  top: clamp(5.3rem, 19vh, 9rem);
+  max-width: 49vw;
+  padding: 0.38rem 0.52rem;
+  border-left: 2px solid #56d9c7;
+  border-radius: 2px;
+  background: #07121ddd;
+  color: #dbf7f5;
+  text-shadow: none;
+  white-space: pre-line;
+  font: 0.65rem/1.55 var(--mono);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#net-health::first-line {
+  color: #76f5dc;
+}
+@media (max-width: 640px), (max-height: 435px) {
+  #net-health {
+    font-size: 0.6rem;
+    line-height: 1.36;
+    top: clamp(3.5rem, 18vh, 5.5rem);
+    padding: 0.2rem 0.28rem;
+  }
+  #stats {
+    font-size: 0.55rem;
+  }
+}

@@ -7,6 +7,7 @@ import { Tire, ackermann } from './vehicle/tire'
 import { Transmission } from './vehicle/transmission'
 import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
 import { bodyDatum, LandingContacts } from './vehicle/landing'
+import { CityContactWorld } from './vehicle/contactWorld'
 import { pavementLift } from './vehicle/roadSkin'
 import { curbs } from './curbs'
 import { angle, clamp, ground, offset, type Pose } from './roads'
@@ -24,7 +25,7 @@ export interface Input {
 export const idle: Input = { gas: 0, brake: 0, steer: 0, hand: false }
 export const rotation = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 export function worldForCity() {
-  const world = new R.World({ x: 0, y: -9.81, z: 0 })
+  const world = new CityContactWorld({ x: 0, y: -9.81, z: 0 })
   world.timestep = step
   // These faces mark the edge of the playable street, not a physical launch ramp.
   // Continue the same lateral boundary across a crest or compressed suspension;
@@ -51,7 +52,7 @@ export function worldForCity() {
       R.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED,
     )
       .setFriction(0.02)
-      .setRestitution(0.12),
+      .setRestitution(0.025),
   )
   return world
 }
@@ -138,7 +139,9 @@ export class Car implements Pose {
         .setTranslation(0, 0, this.spec.shape === 'yarix' ? 0.12 : 0)
         .setMass(this.spec.kg)
         .setFriction(0.12)
-        .setRestitution(0.15),
+        // A hard bumper hit sheds normal energy rather than rebounding like a
+        // rubber ball. Preserve mass transfer and the glancing slide in the solver.
+        .setRestitution(0.04),
       this.body,
     )
     this.reset(p)
@@ -197,6 +200,8 @@ export class Car implements Pose {
       b = this.body
     const v = b.linvel(),
       w = b.angvel().y
+    if (this.world instanceof CityContactWorld)
+      this.world.noteDriver(this.x, this.y + bodyDatum, this.z, v.x, v.z)
     const sin = Math.sin(this.yaw),
       cos = Math.cos(this.yaw)
     const speed = Math.abs(this.speed)

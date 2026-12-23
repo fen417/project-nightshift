@@ -59,6 +59,7 @@ export class View {
   private localShadow?: LocalCarShadow
   private rear
   vehicles: CarView[] = []
+  private followed = 0
   private racers = 1
   private motion: VehicleMotion[] = []
   city
@@ -486,6 +487,7 @@ export class View {
     }
   }
   use(cars: Car[], garage = false, pursuit?: Pursuit, racers = cars.length) {
+    this.followed = 0
     this.racers = Math.max(1, racers)
     this.motion = cars.map(() => new VehicleMotion())
     this.response?.dispose()
@@ -724,9 +726,12 @@ export class View {
     replay?: { shot: number; timestamp: number },
     roam?: Roam,
     alpha?: number,
+    spectator?: number,
   ) {
-    const c = cars[0],
-      focus = this.motion[0].sample(c, alpha),
+    // Keep mesh and motion arrays in their permanent network seat order. Use
+    // the same interpolated pose for the televised car and its chase camera.
+    const anchor = spectator ?? 0, c = cars[anchor],
+      focus = this.motion[anchor].sample(c, alpha),
       cam = this.camera,
       photo = this.photo,
       cut = this.response?.pursuit.cut,
@@ -738,9 +743,13 @@ export class View {
           ? this.inspection
             ? 1
             : 4
-          : cut || replay?.shot === -1
+          : spectator !== undefined || cut || replay?.shot === -1
             ? 0
             : this.cameraIndex
+    if (this.followed !== anchor) {
+      this.rig.snap(c) // cut between distant entrants, never fly the camera across the city
+      this.followed = anchor
+    }
     this.time = replay?.timestamp ?? this.time + dt
     if (garage && this.focus && !photo) {
       const k = 1 - Math.exp(-7.5 * dt)
@@ -809,7 +818,7 @@ export class View {
       v.root.setEnabled(coverage > 0)
       if (!coverage) return
       const history = !garage && racer && d < 84
-      const pose = i ? this.motion[i].sample(other, alpha) : focus
+      const pose = i === anchor ? focus : this.motion[i].sample(other, alpha)
       v.update(
         other,
         !i && idx === 1 && !this.look,
@@ -833,7 +842,7 @@ export class View {
     while (shadows.length < 32) shadows.push(-5000, 0, 0, 1)
     if (!garage && this.gfx.shadow > 0 && this.engine.getCaps().maxRenderTextureSize >= 512) {
       this.localShadow ??= new LocalCarShadow(this.scene, this.road, this.gfx.shadow + 1)
-      this.localShadow.update(cars, this.vehicles, grade)
+      this.localShadow.update(cars, this.vehicles, grade, c)
     } else if (this.localShadow) this.clearLocalShadow()
     const lamps = this.response?.update()
     const off = this.unlit

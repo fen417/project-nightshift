@@ -1,3 +1,4 @@
+import type { Pulse } from './inputsWire'
 import { validTurnSide } from './vehicle/turnSignal'
 import { Session } from './session'
 import { step, idle } from './physics'
@@ -35,6 +36,8 @@ export function validInput(data: unknown): data is Command {
     d.brake >= 0 &&
     d.brake <= 1 &&
     typeof d.hand === 'boolean' &&
+    (d.turnEpoch === undefined || (Number.isSafeInteger(d.turnEpoch) && d.turnEpoch >= 0)) &&
+    (d.shift === undefined || validTurnSide(d.shift)) &&
     (d.turnIntent === undefined || validTurnSide(d.turnIntent)) &&
     (d.nitro === undefined || typeof d.nitro === 'boolean') &&
     (d.reset === undefined || typeof d.reset === 'boolean')
@@ -52,6 +55,9 @@ export class RaceHost {
   private controls = new Map<string, Command>()
   private lastReset = new Map<string, number>()
   private lastInput = new Map<string, number>()
+  private actionSeq = new Map<string, number>()
+  private shifts = new Map<string, (-1 | 0 | 1)[]>()
+  private frameSeq = 0
   private acc = 0
   private firstFinish = 0
   ended = false
@@ -208,18 +214,55 @@ export class RaceHost {
       return false
     const i = this.lobby.racers.findIndex((d) => d.id === id)
     if (i < 0 || s.runs[i].done) return false
-    const { seq, sent, gas, brake, hand, steer, nitro, turnIntent } = data
-    this.controls.set(id, { seq, sent, gas, brake, hand, steer, nitro, turnIntent })
+    const { seq, sent, gas, brake, hand, steer, nitro, turnIntent, turnEpoch } = data
+    const old = this.controls.get(id)
+    if (old?.turnEpoch !== undefined && turnEpoch !== undefined && turnEpoch > old.turnEpoch)
+      s.cars[i].turnSignal?.reset()
+    this.controls.set(id, { seq, sent, gas, brake, hand, steer, nitro, turnIntent, turnEpoch })
     this.lastInput.set(id, s.time)
-    if (data.reset && !s.countdown && s.time - (this.lastReset.get(id) ?? -10) > 2) {
+    if (data.reset || data.shift) this.pulse(id, data)
+    return true
+  }
+  pulse(id: string, raw: unknown) {
+    const p = raw as Pulse,
+      s = this.game
+    if (
+      !s ||
+      this.loading ||
+      this.ended ||
+      isBotId(id) ||
+      !p ||
+      typeof p !== 'object' ||
+      !Number.isSafeInteger(p.seq) ||
+      p.seq < 0 ||
+      !Number.isFinite(p.sent) ||
+      (p.reset !== undefined && typeof p.reset !== 'boolean') ||
+      (p.shift !== undefined && !validTurnSide(p.shift)) ||
+      (!p.reset && !p.shift) ||
+      p.seq <= (this.actionSeq.get(id) ?? -1)
+    )
+      return false
+    const i = this.lobby.racers.findIndex((d) => d.id === id)
+    if (i < 0 || s.runs[i].done) return false
+    this.actionSeq.set(id, p.seq)
+    if (p.reset && !s.countdown && s.time - (this.lastReset.get(id) ?? -10) > 2) {
       s.reset(i)
       this.lastReset.set(id, s.time)
+    }
+    if (p.shift) {
+      const q = this.shifts.get(id) ?? []
+      if (q.length < 6) {
+        q.push(p.shift, 0)
+        this.shifts.set(id, q)
+      }
     }
     return true
   }
   coast(id: string) {
     // Freeze the last sequence number, but never hold throttle or steering
     // while the transport is waiting for the driver to reconnect.
+    this.shifts.delete(id)
+    this.actionSeq.set(id, Math.max(this.actionSeq.get(id) ?? -1, this.controls.get(id)?.seq ?? -1))
     if (this.loading) this.loadedSeats.delete(id)
     if (this.controls.has(id)) this.lastInput.set(id, -Infinity)
   }
@@ -263,10 +306,21 @@ export class RaceHost {
         : (this.controls.get(id) ?? idle),
     )
     while (this.acc + 1e-10 >= step) {
-      s.tick(idle, input)
+      const tickInput = this.shifts.size
+        ? input.map((d, i) => {
+            const id = this.lobby.racers[i].id,
+              q = this.shifts.get(id)
+            if (!q?.length) return d
+            const shift = q.shift()!
+            if (!q.length) this.shifts.delete(id)
+            return { ...d, shift }
+          })
+        : input
+      s.tick(idle, tickInput)
       this.acc -= step
     }
     const frame: Snapshot = {
+      seq: ++this.frameSeq,
       loading: this.loading,
       ...(this.loading ? { loaded: this.loadedSeats.size, required: this.presentHumans().length } : {}),
       clock: s.time,

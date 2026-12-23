@@ -156,9 +156,8 @@ export class LocalCarShadow {
     this.streetInk.setVector4('shadowOrigin', this.origin)
     for (const m of this.casters) this.list.push(m)
   }
-  update(cars: Car[], views: CarView[], environment: number) {
-    const p = cars[0],
-      span = this.quality === 3 ? 82 : 58,
+  update(cars: Car[], views: CarView[], environment: number, p = cars[0]) {
+    const span = this.quality === 3 ? 82 : 58,
       size = this.target.getSize().width
     const step = span / size
     const x = Math.round(p.x / step) * step,

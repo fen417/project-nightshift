@@ -3,6 +3,22 @@ import { angle, clamp, mix } from '../../shared/roads'
 
 export const stamp = (f: Snapshot) => f.clock - f.countdown
 const extrapolation = 0.065
+const minimumDelay = 0.045,
+  maximumDelay = 0.095,
+  contactDelay = 0.085
+// Use the delivery clock only for relative timing. This also works for peers whose
+// clocks have unrelated origins, and does not treat a steady high RTT as jitter.
+const quantile = (a: number[], q: number) => a[Math.floor((a.length - 1) * q)]
+// Tangent-limited Hermite on calm horizontal spans. Stay between the two
+// samples, even on a sudden stop; height/landing and close contact use the
+// original linear interpolation. Derivatives are from host physics, not guesses.
+function smoothAxis(a: number, b: number, va: number, vb: number, span: number, t: number, weight: number) {
+  const d = b - a
+  if (!weight || !d) return mix(a, b, t)
+  const slopeA = clamp((va * span) / d, 0, 3)
+  const slopeB = clamp((vb * span) / d, 0, 3)
+  return a + d * (t + weight * t * (1 - t) * ((1 - t) * (slopeA - 1) - t * (slopeB - 1)))
+}
 export const discontinuity = (a: State, b: State) =>
   (a.tow !== undefined && b.tow !== undefined && a.tow !== b.tow) ||
   Math.hypot(a.x - b.x, a.z - b.z) > 3 + 0.12 * Math.max(Math.hypot(a.vx, a.vz), Math.hypot(b.vx, b.vz))
@@ -11,10 +27,56 @@ export const discontinuity = (a: State, b: State) =>
 export class RaceTimeline {
   private frames: Snapshot[] = []
   private cursor = 0
+  private contactClock = 0
+  private phase: number[] = []
+  private availability: number[] = []
+  private origin = 0
+  private delay = 0.065
+  private target = this.delay
+  private lastHole = 0
+  private spread?: number
+  get delayMs() {
+    return this.delay * 1000
+  }
+  get jitterMs() {
+    return this.spread === undefined ? undefined : this.spread * 1000
+  }
   private advanced = 0
   private received = 0
   clear() {
-    this.frames.length = 0
+    this.frames.length = this.phase.length = this.availability.length = 0
+    this.lastHole = 0
+    this.spread = undefined
+    this.delay = this.target = 0.065
+  }
+  // Estimate when the *previous* snapshot ceased to cover the display clock.
+  // This sees both loss and coalescing. A rare outlier is handled by bounded
+  // extrapolation, not by adding a persistent network hop to every frame.
+  private observe(time: number, previous: number, now: number) {
+    const phase = now * 0.001 - time
+    this.phase.push(phase)
+    this.availability.push(now * 0.001 - previous)
+    if (this.phase.length > 48) {
+      this.phase.shift()
+      this.availability.shift()
+    }
+    if (this.phase.length < 8) return
+    const phases = this.phase.slice().sort((a, b) => a - b)
+    this.origin = quantile(phases, 0.1)
+    this.spread = quantile(phases, 0.9) - this.origin
+    const coverage = this.availability.slice().sort((a, b) => a - b)
+    // Hold evidence of a recent hole briefly: three consecutive missing
+    // snapshots can fall outside P95 even when they recur every second.
+    const age = Math.max(0, (now - this.received) * 0.001)
+    this.lastHole = Math.max(this.lastHole - age * 0.018, now * 0.001 - previous - this.origin)
+    const wanted = clamp(
+      Math.max(quantile(coverage, 0.95) - this.origin - 0.04, this.lastHole * 0.45),
+      minimumDelay,
+      maximumDelay,
+    )
+    // A few milliseconds of timing noise do not merit a change of pace.
+    if (wanted === minimumDelay || wanted === maximumDelay || Math.abs(wanted - this.target) > 0.004)
+      this.target = wanted
   }
   push(f: Snapshot, now: number) {
     const prior = this.frames.at(-1),
@@ -23,11 +85,12 @@ export class RaceTimeline {
     // A loading screen or hidden renderer may not call predict while the grid
     // is stationary. Advance time on countdown packets too; never drive a body.
     if (prior && prior.countdown > 0) this.advance(now)
-    if (!prior || time - stamp(prior) > 0.55) {
-      this.frames.length = 0
-      this.cursor = time
+    if (!prior || time - stamp(prior) > 0.55 || now - this.received > 1500) {
+      this.clear()
+      this.origin = now * 0.001 - time
+      this.cursor = this.contactClock = time
       this.advanced = now
-    }
+    } else this.observe(time, stamp(prior), now)
     this.received = now
     this.frames.push(f)
     if (this.frames.length > 32) {
@@ -35,8 +98,10 @@ export class RaceTimeline {
       // Ordered packets can arrive in one burst after suspension. Only if the
       // playhead's bracket no longer exists, rebuffer at normal delay instead
       // of visibly freezing against the oldest sample for several seconds.
-      if (this.cursor < stamp(this.frames[0])) {
-        this.cursor = Math.max(stamp(this.frames[0]), time - 0.085)
+      const oldest = stamp(this.frames[0])
+      if (this.cursor < oldest || this.contactClock < oldest) {
+        if (this.cursor < oldest) this.cursor = Math.max(oldest, time - this.delay)
+        if (this.contactClock < oldest) this.contactClock = Math.max(oldest, time - contactDelay)
         this.advanced = now
       }
     }
@@ -48,18 +113,31 @@ export class RaceTimeline {
     const dt = clamp((now - this.advanced) * 0.001, 0, 0.18)
     this.advanced = now
     const tail = stamp(f),
-      goal = tail + clamp((now - this.received) * 0.001, 0, 0.17) - 0.085
+      contactGoal = tail + clamp((now - this.received) * 0.001, 0, 0.17) - contactDelay
+    // This is the original short-range clock. A city-wide burst should not
+    // delay a close vehicle, its local guard, or the driver's controls.
+    this.contactClock = Math.min(
+      tail + extrapolation,
+      this.contactClock + dt * clamp(1 + (contactGoal - this.contactClock - dt) * 5, 0.75, 1.25),
+    )
+    this.delay += clamp(this.target - this.delay, -dt * 0.025, dt * 0.075)
+    const goal = now * 0.001 - this.origin - this.delay
+    // When no bracket remains, approach the extrapolation limit instead of
+    // travelling at full speed into a hard freeze. Remain exactly still on
+    // a genuinely stale connection; never extrapolate past the 65 ms horizon.
+    const room = tail + extrapolation - this.cursor
+    const fade = now - this.received > 350 ? 0 : clamp(room / 0.04)
     this.cursor = Math.min(
       tail + extrapolation,
-      this.cursor + dt * clamp(1 + (goal - this.cursor - dt) * 5, 0.75, 1.25),
+      this.cursor + dt * fade * clamp(1 + (goal - this.cursor - dt) * 5, 0.8, 1.25),
     )
   }
   // Near cars use a shorter playout delay, approaching actual contact time.
   // Distance-dependent lookahead is continuous; do not restart the history at impact.
-  sample(id: string, lead = 0) {
+  sample(id: string, proximity = 0) {
     const frames = this.frames
     let i = 0
-    const time = this.cursor + lead
+    const time = mix(this.cursor, this.contactClock + contactDelay, proximity)
     while (i + 1 < frames.length && stamp(frames[i + 1]) <= time) i++
     const f = frames[i],
       g = frames[i + 1]
@@ -77,10 +155,20 @@ export class RaceTimeline {
     const b = g.states.find((s) => s.id === id)!
     const t =
       discontinuity(a, b) || stamp(g) - stamp(f) > 0.25 ? 0 : clamp((time - stamp(f)) / (stamp(g) - stamp(f)))
+    const span = stamp(g) - stamp(f)
+    const smooth =
+      span <= 0.2 &&
+      !a.done &&
+      !b.done &&
+      (a.impact ?? 0) < 0.05 &&
+      (b.impact ?? 0) < 0.05 &&
+      Math.hypot(b.vx - a.vx, b.vz - a.vz) < 4
+        ? 1 - proximity
+        : 0
     return {
-      x: mix(a.x, b.x, t),
+      x: smoothAxis(a.x, b.x, a.vx, b.vx, span, t, smooth),
       y: mix(a.y, b.y, t),
-      z: mix(a.z, b.z, t),
+      z: smoothAxis(a.z, b.z, a.vz, b.vz, span, t, smooth),
       yaw: a.yaw + angle(b.yaw - a.yaw) * t,
       source: a,
     }

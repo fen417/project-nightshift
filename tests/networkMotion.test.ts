@@ -1,3 +1,4 @@
+import { networkVersion } from '../shared/network'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import R from '#rapier'
@@ -286,7 +287,7 @@ test('loading heartbeats, full frozen countdown and reconnect never strand playo
       type: 'start',
       body: {
         owner: 'a',
-        courseVersion: 5,
+        courseVersion: networkVersion,
         event: 0,
         racers: ids.map((id) => ({ id, model: 0, ready: true })),
       },

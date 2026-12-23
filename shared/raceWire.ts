@@ -1,0 +1,109 @@
+// One self-contained frame, no dependency on its predecessor. Use ONLY with the
+// authoritative, frozen start roster. No string dictionaries survive a race.
+// Floats stay binary64 (including RTT echo); integer packing refuses overflow.
+import { maxRaceEntrants, type Snapshot, type State } from './network'
+
+const fields = [
+  'x',
+  'y',
+  'z',
+  'yaw',
+  'speed',
+  'vx',
+  'vz',
+  'vy',
+  'yawRate',
+  'rpm',
+  'time',
+  'progress',
+  'sent',
+  'nitroCharge',
+  'nitroLevel',
+  'nitroDelay',
+  'impact',
+] as const
+const header = 24,
+  stride = fields.length * 8 + 10
+const magic = 0x4e36
+const uint = (n: number | undefined, max: number) => Number.isInteger(n) && n! >= 0 && n! <= max
+export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | undefined {
+  if (
+    f.loading ||
+    !uint(f.seq, 0xffffffff) ||
+    ids.length < 1 ||
+    ids.length > maxRaceEntrants ||
+    f.states.length !== ids.length ||
+    !Number.isFinite(f.clock) ||
+    !Number.isFinite(f.countdown)
+  )
+    return
+  const view = new DataView(new ArrayBuffer(header + ids.length * stride))
+  view.setUint16(0, magic)
+  view.setUint8(2, ids.length)
+  view.setUint32(4, f.seq!, true)
+  view.setFloat64(8, f.clock, true)
+  view.setFloat64(16, f.countdown, true)
+  for (let i = 0; i < ids.length; i++) {
+    const d = f.states[i]
+    if (
+      d.id !== ids[i] ||
+      !uint(d.gear + 1, 255) ||
+      !uint(d.gate, 65535) ||
+      !uint(d.pos, 255) ||
+      !uint(d.tow, 0xffffffff) ||
+      ![-1, 0, 1].includes(d.turnLamp!)
+    )
+      return
+    let p = header + i * stride
+    for (const key of fields) {
+      const n = d[key]
+      if (!Number.isFinite(n)) return
+      view.setFloat64(p, n!, true)
+      p += 8
+    }
+    view.setUint32(p, d.tow!, true)
+    view.setUint16(p + 4, d.gate, true)
+    view.setUint8(p + 6, d.gear + 1)
+    view.setUint8(p + 7, d.pos)
+    view.setUint8(p + 8, (d.done ? 1 : 0) | (d.failed ? 2 : 0) | (d.brake ? 4 : 0) | ((d.turnLamp! + 1) << 3))
+  }
+  return view.buffer as ArrayBuffer
+}
+export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | undefined {
+  if (
+    !(data instanceof ArrayBuffer) ||
+    ids.length < 1 ||
+    ids.length > maxRaceEntrants ||
+    data.byteLength !== header + ids.length * stride
+  )
+    return
+  const v = new DataView(data)
+  if (v.getUint16(0) !== magic || v.getUint8(2) !== ids.length || v.getUint8(3)) return
+  const states: State[] = []
+  for (let i = 0; i < ids.length; i++) {
+    let p = header + i * stride
+    const d = { id: ids[i] } as State
+    for (const k of fields) {
+      d[k] = v.getFloat64(p, true)
+      p += 8
+    }
+    const bits = v.getUint8(p + 8)
+    if (bits >= 24 || v.getUint8(p + 9)) return
+    d.tow = v.getUint32(p, true)
+    d.gate = v.getUint16(p + 4, true)
+    d.gear = v.getUint8(p + 6) - 1
+    d.pos = v.getUint8(p + 7)
+    d.done = !!(bits & 1)
+    d.failed = !!(bits & 2)
+    d.brake = !!(bits & 4)
+    d.turnLamp = ((bits >> 3) - 1) as -1 | 0 | 1
+    states.push(d)
+  }
+  return {
+    seq: v.getUint32(4, true),
+    clock: v.getFloat64(8, true),
+    countdown: v.getFloat64(16, true),
+    loading: false,
+    states,
+  }
+}

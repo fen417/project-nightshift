@@ -1,6 +1,8 @@
 import { Server, Room, type Client } from '@colyseus/core'
 import { WebSocketTransport } from '@colyseus/ws-transport'
 import R from '@dimforge/rapier3d-compat'
+import { FramePriority, LatestSend } from '../shared/freshWire'
+import type { Snapshot } from '../shared/network'
 import { RaceHost } from '../shared/host'
 import { maxRaceEntrants, type Result } from '../shared/network'
 import { record, initStore } from './store'
@@ -11,10 +13,40 @@ class Street extends Room {
   maxMessagesPerSecond = 80
   private host!: RaceHost
   private podium?: Result[]
+  private lanes = new Map<Client, { phase: FramePriority; queue: LatestSend<Snapshot> }>()
+  private dropQueue(client: Client) {
+    this.lanes.get(client)?.queue.clear()
+    this.lanes.delete(client)
+  }
 
   onCreate(options: { event?: number }) {
     this.host = new RaceHost(options.event ?? 0, (notice) => {
-      this.broadcast(notice.type, notice.body)
+      if (notice.type === 'frame') {
+        for (const c of this.clients) {
+          let lane = this.lanes.get(c)
+          if (!lane) {
+            const ref = c.ref as { bufferedAmount?: number }
+            lane = {
+              phase: new FramePriority(),
+              queue: new LatestSend(
+                () => ref?.bufferedAmount ?? 0,
+                (v) => c.send('frame', v),
+              ),
+            }
+            this.lanes.set(c, lane)
+          }
+          const k = lane.phase.classify(
+            notice.body,
+            performance.now(),
+            (c.ref as { bufferedAmount?: number })?.bufferedAmount ?? 0,
+          )
+          if (k === 'control') c.send('frame', notice.body)
+          else if (k === 'fresh') lane.queue.offer(notice.body)
+        }
+      } else {
+        if (notice.type === 'end' || notice.type === 'cancel') for (const c of this.clients) this.dropQueue(c)
+        this.broadcast(notice.type, notice.body)
+      }
       if (notice.type === 'start') {
         void this.lock()
         this.setSimulationInterval((dt) => this.host.advance(dt * 0.001), 1000 / 25)
@@ -34,6 +66,7 @@ class Street extends Room {
     this.onMessage('bots', (client, count: unknown) => this.host.setBots(client.sessionId, count))
     this.onMessage('event', (client, event: unknown) => this.host.setEvent(client.sessionId, event))
     this.onMessage('loaded', (client) => this.host.loaded(client.sessionId))
+    this.onMessage('pulse', (client, p: unknown) => this.host.pulse(client.sessionId, p))
     this.onMessage('drive', (client, data: unknown) => {
       this.host.drive(client.sessionId, data)
     })
@@ -42,6 +75,7 @@ class Street extends Room {
     if (!this.host.join(client.sessionId, options.model ?? 0, options.plate)) throw Error('Room closed')
   }
   async onDrop(client: Client) {
+    this.dropQueue(client)
     if (!this.host.game || this.host.ended) return
     this.host.coast(client.sessionId)
     try {
@@ -56,9 +90,11 @@ class Street extends Room {
     if (this.podium) client.send('end', this.podium)
   }
   onLeave(client: Client) {
+    this.dropQueue(client)
     this.host.leave(client.sessionId)
   }
   onDispose() {
+    for (const c of this.lanes.keys()) this.dropQueue(c)
     this.host.dispose()
   }
 }

@@ -6,7 +6,9 @@ import type { Link } from './client'
 import { View, cameraNames } from './rendering/view'
 import { Pursuit } from '../shared/police/pursuit'
 import { Session } from '../shared/session'
-import { step } from '../shared/physics'
+import type { Lobby } from '../shared/network'
+import { Spectator, outOfRace } from './multiplayer/spectator'
+import { idle, step } from '../shared/physics'
 import { settings } from './settings'
 import { Controls } from './input'
 import { Sound } from './audio'
@@ -23,6 +25,7 @@ export class Game {
   view: View
   controls = new Controls()
   link?: Link
+  private watcher?: Spectator
   session?: Session
   audio?: Sound
   private subtitles?: Dispatcher
@@ -229,10 +232,11 @@ export class Game {
     this.view.use(s.cars)
     return this.view.prepareGrid(s.cars, s.weather, s.run!, () => current() && this.session === s, stage)
   }
-  driveOnline(s: Session, link: Link) {
+  driveOnline(s: Session, link: Link, lobby: Lobby) {
     if (this.session !== s || this.link !== link || link.closed || link.loading) return false
     this.controls.clear()
     this.acc = 0
+    this.watcher = new Spectator(lobby, link.order)
     this.hud = new HUD(this.ui, s, undefined, undefined, true)
     this.state = 'driving'
     this.previous = performance.now()
@@ -248,6 +252,7 @@ export class Game {
     this.film?.close()
     this.film = undefined
     this.tape = undefined
+    this.watcher = undefined
     this.link?.leave()
     this.link = undefined
     this.controls.clear()
@@ -293,15 +298,25 @@ export class Game {
       this.roam,
       !!this.link,
     )
+    this.watcher?.pad(pad, true)
     this.state = 'driving'
     if (!this.muted) this.sound()
     this.previous = performance.now()
   }
+  get watching() {
+    return !!this.link && outOfRace(this.session?.run)
+  }
+  cycleSpectator(dir: -1 | 1) {
+    if (this.state === 'driving' && this.watching && !this.link?.reconnecting)
+      this.watcher?.cycle(this.session!.runs, dir)
+  }
   camera() {
+    if (this.watching) return
     this.view.cameraIndex = (this.view.cameraIndex + 1) % 4
     this.toast(cameraNames[this.view.cameraIndex])
   }
   reset() {
+    if (this.watching) return
     if (this.link) {
       this.link.pending = true
       return
@@ -335,6 +350,17 @@ export class Game {
     const garage = this.state === 'garage'
     if (!garage) {
       const pad = this.controls.gamepad()
+      const watcher = this.watcher
+      if (watcher && this.watching) {
+        const entering = !watcher.active
+        watcher.update(s.runs)
+        if (entering) {
+          this.controls.clear()
+          this.link!.pending = false
+        }
+        const move = watcher.pad(pad, entering)
+        if (move) this.cycleSpectator(move)
+      }
       if (pad) {
         const actions = [
           () => this.camera(),
@@ -346,12 +372,13 @@ export class Game {
         ]
         drivePadButtons.forEach((j, i) => {
           const b = !!pad.buttons[j]?.pressed
-          if (b && !this.controls.padActions[i] && !(s.run?.drag && j === 5)) actions[i]()
+          const available = watcher?.active ? j === 9 : !(s.run?.drag && j === 5)
+          if (available && b && !this.controls.padActions[i]) actions[i]()
           this.controls.padActions[i] = b
         })
       }
       if (this.state !== 'driving' || !this.session) return
-      const input = this.controls.sample(!!s.run?.drag)
+      const input = watcher?.active ? idle : this.controls.sample(!!s.run?.drag)
       // The simulated fall and collisions advance on the same slowed clock.
       // Steering stays live. The rig is restored immediately on skip.
       if (s.pursuit?.cut && input.hand) s.pursuit.skip()
@@ -368,7 +395,8 @@ export class Game {
         this.acc -= step
         // A released tap belongs to the first step only. Remaining catch-up
         // steps still see held keys, touch controls and analogue inputs.
-        if (this.controls.consumed() && this.acc >= step) tickInput = this.controls.sample(!!s.run?.drag)
+        if (!watcher?.active && this.controls.consumed() && this.acc >= step)
+          tickInput = this.controls.sample(!!s.run?.drag)
       }
       if (this.profile && !this.link) {
         this.profile.distance = this.initialDistance + s.distance
@@ -381,30 +409,25 @@ export class Game {
       ) {
         this.audio?.message()
       }
-      this.view.look = this.controls.active('look')
+      this.view.look = !watcher?.active && this.controls.active('look')
       if ((this.muted || !this.audio) && s.pursuit) (this.subtitles ??= new Dispatcher()).captions(s.pursuit)
-      this.hud?.update(s, this.view)
-      if (this.link) {
-        const text = this.hud!.el('stats')
-        text.textContent = (settings.stats ? text.textContent + ' · ' : '') + this.link.ping + ' MS'
-        if (this.link.reconnecting) {
-          text.textContent = 'СЕРВЕР · НЕТ СВЯЗИ'
-          this.hud!.el('signal').textContent = 'ПЕРЕПОДКЛЮЧЕНИЕ…'
-          this.hud!.el('signal').classList.add('wrong')
-        } else if (s.run?.done) this.hud!.el('signal').textContent = 'ФИНИШ'
+      this.hud?.update(s, this.view, this.link, now, watcher)
+      if (this.link?.reconnecting && !watcher?.active) {
+        this.hud!.el('signal').textContent = 'ПЕРЕПОДКЛЮЧЕНИЕ…'
+        this.hud!.el('signal').classList.add('wrong')
       }
       if (!this.muted)
         this.audio?.update(
-          s.player,
+          watcher?.active && watcher.target > 0 ? s.cars[watcher.target] : s.player,
           s.cars,
           s.weather,
           input.gas,
-          this.view.cameraIndex === 1 && !this.view.look,
+          !watcher?.active && this.view.cameraIndex === 1 && !this.view.look,
           s.countdown,
           {
-            run: s.run,
+            run: watcher?.active ? undefined : s.run,
             pursuit: s.pursuit,
-            wiper: settings.windscreen ? this.view.vehicles[0]?.screen?.motor : undefined,
+            wiper: !watcher?.active && settings.windscreen ? this.view.vehicles[0]?.screen?.motor : undefined,
             clock: this.view.clock,
             reverse: input.brake,
             hand: input.hand,
@@ -421,13 +444,14 @@ export class Game {
       dt,
       s.cars,
       s.weather,
-      s.hotRun?.postFinish ? undefined : s.run,
+      this.watcher?.active ? s.runs[this.watcher.target] : s.hotRun?.postFinish ? undefined : s.run,
       garage,
       s.time,
       s.hotRun?.gps.guide ?? this.roam?.gps.guide,
       undefined,
       this.roam,
       garage ? undefined : this.acc / step,
+      this.watcher?.active ? Math.max(0, this.watcher.target) : undefined,
     )
     if (!garage && (this.roam || s.hotRun)) this.hud?.locate(s, this.view)
   }

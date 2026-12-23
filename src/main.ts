@@ -490,7 +490,7 @@ async function connect(create: boolean, chosen?: string) {
             panel.stage('peers')
             l.loaded()
             while (live() && l.loading) await nextPaint()
-            if (live() && game.driveOnline(s, l)) page = 'drive'
+            if (live() && game.driveOnline(s, l, grid)) page = 'drive'
           } catch (error) {
             if (live()) {
               console.warn(error)
@@ -802,6 +802,11 @@ function action(act: string) {
   }
 }
 ui.onclick = (e) => {
+  const watch = (e.target as Element).closest<HTMLButtonElement>('[data-watch]')
+  if (watch && !watch.disabled) {
+    game?.cycleSpectator(watch.dataset.watch === '-1' ? -1 : 1)
+    return
+  }
   const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act
   if (act) action(act)
 }
@@ -906,6 +911,13 @@ window.onkeydown = (e) => {
     return
   }
   if (page === 'drive' && game) {
+    if (game.watching && plain && k !== 'Escape') {
+      if (!e.repeat && (k === 'ArrowLeft' || k === 'ArrowRight'))
+        game.cycleSpectator(k === 'ArrowLeft' ? -1 : 1)
+      // Preserve normal focus / native activation of the spectator buttons.
+      if (!['Tab', 'Enter', 'Space'].includes(k)) e.preventDefault()
+      return
+    }
     if (!e.repeat && game.roam?.pursuit?.cut && k === settings.keys.hand) {
       game.roam.pursuit.skip()
       e.preventDefault()

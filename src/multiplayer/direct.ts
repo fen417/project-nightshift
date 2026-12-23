@@ -1,4 +1,5 @@
-import { maxRaceEntrants } from '../../shared/network'
+import { RacePipe } from './racePipe'
+import { maxRaceEntrants, networkVersion } from '../../shared/network'
 import * as peerjs from 'peerjs'
 import type { DataConnection } from 'peerjs'
 import { advertise, browse, options, roomPattern, listing } from './directory'
@@ -29,6 +30,8 @@ export function openDirect(
     const self = owner ? channel(room) : 'driver-' + ticket()
     const peer = makePeer(self)
     const guests = new Map<string, DataConnection>()
+    const pipes = new Map<string, RacePipe>()
+    let uplink: RacePipe | undefined, hostStepMs: number | undefined
     let up: DataConnection | undefined
     let entry: ReturnType<typeof advertise> | undefined
     let clock: ReturnType<typeof setInterval> | undefined,
@@ -44,6 +47,8 @@ export function openDirect(
       clearTimeout(timeout)
       clearInterval(clock)
       const finished = authority?.ended === true
+      for (const pipe of pipes.values()) pipe.close()
+      uplink?.close()
       entry?.close()
       authority?.dispose()
       // Allow the ordered data channel to flush the final standings before destroying the host.
@@ -57,6 +62,14 @@ export function openDirect(
       else receiver.disconnected(why)
     }
     const transport: Transport = {
+      diagnostics: () => {
+        const all = owner ? [...pipes.values()] : uplink ? [uplink] : []
+        return {
+          queueBytes: all.reduce((n, p) => n + p.bytes, 0),
+          hostStepMs,
+          lane: all.length ? (all.every((p) => p.fast) ? 'rtc-fresh' : 'rtc-ordered') : undefined,
+        }
+      },
       ready: () => {
         if (authority) authority.toggle(self)
         else if (up?.open) void up.send({ type: 'ready' })
@@ -77,7 +90,7 @@ export function openDirect(
       },
       drive: (body) => {
         if (authority) authority.drive(self, body)
-        else if (up?.open) void up.send({ type: 'drive', body })
+        else uplink?.drive(body)
       },
       close,
     }
@@ -88,10 +101,7 @@ export function openDirect(
     }
     const authority = owner
       ? new RaceHost(event, (notice) => {
-          for (const c of guests.values()) {
-            if (c.open && (notice.type !== 'frame' || c.dataChannel.bufferedAmount < 65536))
-              void c.send(notice)
-          }
+          for (const pipe of pipes.values()) pipe.send(notice)
           if (notice.type === 'grid' && publish) {
             const row = listing(room, notice.body)
             if (entry) entry.update(row)
@@ -107,6 +117,7 @@ export function openDirect(
             clock = setInterval(() => {
               const now = performance.now()
               authority?.advance((now - last) / 1000)
+              hostStepMs = performance.now() - now
               last = now
             }, 40)
           }
@@ -123,10 +134,23 @@ export function openDirect(
         label,
         reliable: true,
         serialization: 'json',
-        metadata: { model, plate },
+        metadata: { model, plate, fresh: networkVersion },
+      }))
+      const pipe = (uplink = new RacePipe(conn, false, (m) => {
+        if (!closing && active && m.type === 'frame') receiver.receive(room, self, m)
       }))
       conn.on('data', (raw) => {
         if (closing || !raw || typeof raw !== 'object' || !('type' in raw)) return
+        if (pipe.handshake(raw)) return
+        if (
+          raw.type === 'start' &&
+          'body' in raw &&
+          Array.isArray((raw.body as { racers?: unknown[] } | undefined)?.racers)
+        ) {
+          const racers = (raw.body as { racers: { id?: unknown }[] }).racers
+          if (racers.length <= maxRaceEntrants && racers.every((d) => d && typeof d.id === 'string'))
+            pipe.start(racers.map((d) => d.id as string))
+        }
         if (!active && raw.type === 'grid') accept()
         if (active) receiver.receive(room, self, raw as Notice)
       })
@@ -150,20 +174,47 @@ export function openDirect(
       let counter = 0,
         windowAt = performance.now(),
         lastReady = -500
+      const rate = () => {
+        const now = performance.now()
+        if (now - windowAt > 1000) {
+          counter = 0
+          windowAt = now
+        }
+        if (++counter <= 90) return true
+        drop()
+        conn.close()
+        return false
+      }
+      const pipe = new RacePipe(
+        conn,
+        true,
+        (m) => {
+          if (!closing && guests.get(conn.peer) === conn && m.type === 'drive')
+            authority.drive(conn.peer, m.body)
+        },
+        rate,
+      )
       conn.on('open', () => {
         if (guests.has(conn.peer) || authority.lobby.racers.length >= maxRaceEntrants || authority.game) {
           conn.close()
           return
         }
         guests.set(conn.peer, conn)
+        pipes.set(conn.peer, pipe)
         if (!authority.join(conn.peer, conn.metadata?.model, conn.metadata?.plate)) {
           guests.delete(conn.peer)
+          pipes.delete(conn.peer)
+          pipe.close()
           conn.close()
+        } else if (conn.metadata?.fresh === networkVersion) {
+          pipe.offer()
         }
       })
       const drop = () => {
         if (guests.get(conn.peer) !== conn) return
         guests.delete(conn.peer)
+        pipes.delete(conn.peer)
+        pipe.close()
         if (!closing) authority.leave(conn.peer)
       }
       conn.on('close', drop)
@@ -172,15 +223,8 @@ export function openDirect(
         if (closing || guests.get(conn.peer) !== conn || typeof raw !== 'object' || !raw || !('type' in raw))
           return
         const now = performance.now()
-        if (now - windowAt > 1000) {
-          counter = 0
-          windowAt = now
-        }
-        if (++counter > 90) {
-          drop()
-          conn.close()
-          return
-        }
+        if (!rate() || pipe.handshake(raw)) return
+        if (raw.type === 'pulse' && 'body' in raw) authority.pulse(conn.peer, raw.body)
         if (raw.type === 'ready' && now - lastReady > 350) {
           authority.toggle(conn.peer)
           lastReady = now

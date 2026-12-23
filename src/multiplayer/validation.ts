@@ -38,6 +38,7 @@ export const validLobby = (l: Lobby, self: string) =>
 export function validFrame(f: Snapshot, order: string[], gates: number) {
   return (
     !!f &&
+    (f.seq === undefined || (Number.isSafeInteger(f.seq) && f.seq >= 0)) &&
     ok(f.clock) &&
     ok(f.countdown) &&
     (f.loading === undefined || typeof f.loading === 'boolean') &&

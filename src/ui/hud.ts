@@ -1,3 +1,7 @@
+import type { Spectator } from '../multiplayer/spectator'
+import { spectatorPanel, updateSpectator } from './spectator'
+import { DriveStats } from './driveStats'
+import type { Link } from '../client'
 import './nitro.css'
 import { nitroRules } from '../../shared/vehicle/nitro'
 import { dragPanel, dragKeys, shiftPanel } from './drag'
@@ -156,6 +160,8 @@ export class HUD {
   el = (id: string) => document.getElementById(id)!
   map
   prev = 0
+  private watch: HTMLElement | null
+  private stats: DriveStats
   private district = ''
   private instructions = ''
   constructor(
@@ -171,6 +177,7 @@ export class HUD {
       : ['left', 'right', 'camera', 'reset', 'nitro', 'hand', 'brake', 'gas']
     const symbols = drag ? ['◀', '▶', 'C', '↓', '↑', '−', '+'] : ['◀', '▶', 'C', 'R', 'NOS', '▥', '−', '+']
     root.innerHTML = `<div class="hud${drag ? ' drag' : ''}">
+ ${online ? spectatorPanel : ''}
  ${drag ? dragPanel() : ''}
  ${session.pursuit ? chaseMarkup() : ''}
  ${roam?.phone ? phoneHUD() : ''}
@@ -184,7 +191,9 @@ export class HUD {
  <section id="signal"></section><div id="advice"></div>
  <div id="keys">${drag ? dragKeys() : `<kbd>${keyText('gas')}</kbd> Газ　<kbd>${keyText('brake')}</kbd> Тормоз　<kbd>${keyText('hand')}</kbd> Ручник　<kbd>${keyText('nitro')}</kbd> Нитро　<kbd>${keyText('camera')}</kbd> Камера　<kbd>${keyText('reset')}</kbd> На трассу${online ? '' : `　<kbd>${keyText('photo')}</kbd> Фото`}`}</div>
  <div class="touch">${actions.map((k, i) => `<button data-key="${k}">${symbols[i]}</button>`).join('')}</div>
- <small id="stats"></small></div>`
+ <small id="stats"></small>${online ? '<section id="net-health" aria-label="Диагностика сети" hidden></section>' : ''}</div>`
+    this.watch = root.querySelector('.race-watch')
+    this.stats = new DriveStats(this.el('stats'), root.querySelector('#net-health'))
     this.map = (this.el('mini') as HTMLCanvasElement).getContext('2d')!
     this.update(session)
   }
@@ -279,7 +288,12 @@ export class HUD {
       if (btn.innerHTML !== msg) btn.innerHTML = msg
     }
   }
-  update(session: Session, v?: View) {
+  update(session: Session, v?: View, link?: Link, wall = performance.now(), watcher?: Spectator) {
+    if (watcher?.active && this.watch) {
+      updateSpectator(this.watch, watcher, session, !!link?.reconnecting)
+      if (v) this.stats.update(wall, settings.stats, v, link)
+      return
+    }
     const r = session.hotRun?.postFinish ? undefined : session.run,
       c = session.player,
       now = session.time
@@ -442,16 +456,7 @@ export class HUD {
     this.el('assist').textContent = c.gearbox.limiter ? 'LIMIT' : c.abs ? 'ABS' : c.tcs ? 'TC' : ''
     this.el('wear').innerHTML =
       'КУЗОВ　' + (100 - Math.round(c.build.wear.reduce((a, b) => a + b) * 25)) + '%'
-    if (settings.stats && v)
-      this.el('stats').textContent =
-        Math.round(v.engine.getFps()) +
-        ' FPS · ' +
-        v.engine.getRenderWidth() +
-        ' × ' +
-        v.engine.getRenderHeight() +
-        ' · ' +
-        v.engine._drawCalls.current +
-        ' DC'
+    if (v) this.stats.update(wall, settings.stats, v, link)
     if (now - this.prev > 0.045 || !now) {
       drawMap(this.map, session.player, r, this.roam, session.cars, session.hotRun ? session : undefined)
       this.prev = now

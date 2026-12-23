@@ -2,10 +2,10 @@ import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
 import type { Pose } from './roads'
 // Course geometry/record IDs are unchanged for existing profiles.
-// 0.23 changes shared contact/landing dynamics. Reject mixed simulations while
-// preserving course IDs and save compatibility.
+// Protocol 6 adds a negotiated fresh stream and reliable action edges. Reject
+// mixed peers while preserving existing course IDs and saved driver profiles.
 export const courseVersion = 2
-export const networkVersion = 5
+export const networkVersion = 6
 export const maxRaceEntrants = 6
 export const loadTimeoutSeconds = 75
 export const botId = (slot: number) => 'ai-seat-' + slot
@@ -27,6 +27,7 @@ export interface Lobby {
 export interface Command extends Input {
   seq: number
   sent: number
+  turnEpoch?: number
   reset?: boolean
 }
 export interface State extends Pose {
@@ -56,6 +57,7 @@ export interface State extends Pose {
   sent: number
 }
 export interface Snapshot {
+  seq?: number // Host frame counter; gaps can be coalescing, reordering, or loss.
   clock: number
   countdown: number
   states: State[]

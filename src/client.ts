@@ -1,8 +1,10 @@
 import R from '#rapier'
+import { IntentClock } from '../shared/inputsWire'
 import { RaceTimeline, discontinuity, inwardGuard, stamp } from './multiplayer/timeline'
 import { type Command, type Result, type Lobby, type Snapshot, type State } from '../shared/network'
 import type { Notice } from '../shared/host'
 import type { Transport, Request } from './multiplayer/transport'
+import { SnapshotMeter, type NetHealth } from './multiplayer/diagnostics'
 import { loadTimeoutSeconds, networkVersion } from '../shared/network'
 import { validFrame, validLobby, validPodium } from './multiplayer/validation'
 import { Session } from '../shared/session'
@@ -29,6 +31,7 @@ export class Link {
   pending = false
   ping = 0
   loading = false
+  private readonly intent = new IntentClock()
   private assetsReady = false
   private ackAt = -Infinity
   reconnecting = false
@@ -38,6 +41,33 @@ export class Link {
   received = 0
   order: string[] = []
   private watchdog?: ReturnType<typeof setInterval>
+  localAuthority = false
+  private meter?: SnapshotMeter
+  private echo?: number
+  private echoAt = -Infinity
+  get rttMs() {
+    // An echoed command is round trip to the application (including the host
+    // tick), not ICE RTT. Keep the predictor's capped/smoothed ping untouched.
+    return !this.localAuthority && !this.reconnecting && this.now() - this.echoAt < 2000
+      ? this.echo
+      : undefined
+  }
+  measure(enabled: boolean) {
+    if (enabled) this.meter ??= new SnapshotMeter()
+    else this.meter = undefined
+  }
+  diagnostics(): NetHealth {
+    const sample = this.meter?.read(this.now()) ?? {}
+    const valid = sample.ageMs !== undefined && sample.ageMs < 2000
+    return {
+      role: this.localAuthority ? 'host' : this.direct ? 'peer' : 'server',
+      ...(this.connection?.diagnostics?.() ?? {}),
+      ...sample,
+      rttMs: this.rttMs,
+      jitterMs: valid ? this.timeline.jitterMs : undefined,
+      delayMs: valid ? this.timeline.delayMs : undefined,
+    }
+  }
   private mode: 'direct' | 'server' = 'server'
   get direct() {
     return this.mode === 'direct'
@@ -98,6 +128,8 @@ export class Link {
   recovering() {
     if (this.closed || !this.s) return
     this.reconnecting = true
+    this.meter?.reset()
+    this.echoAt = -Infinity
     this.ackAt = -Infinity
     this.pending = false
     this.previous = this.latest = undefined
@@ -126,6 +158,7 @@ export class Link {
       const l = notice.body
       if (this.s || !validLobby(l, self) || l.racers.length < 2) return
       this.loading = true
+      this.localAuthority = this.direct && l.owner === self
       this.order = l.racers.map((d) => d.id)
       const i = this.order.indexOf(self)
       const s = (this.s = Session.grid(l.event, l.racers))
@@ -156,11 +189,14 @@ export class Link {
         return
       }
       if (this.loading) {
+        // Loading heartbeats may intentionally coalesce. Start a fresh sequence at race release.
+        this.meter?.reset()
         this.loading = false
         this.previous = this.latest = undefined
         this.timeline.clear()
       }
       if (!this.timeline.push(f, now)) return
+      this.meter?.accept(now, f.seq)
       this.replicas(this.s)
       this.reconnecting = false
       this.received = now
@@ -199,7 +235,12 @@ export class Link {
     const c = this.s!.player,
       former = this.previous?.states.find((v) => v.id === d.id)
     if (d.sent && d.sent !== former?.sent) {
-      const rtt = clamp(this.received - d.sent, 0, 1000)
+      const elapsed = this.received - d.sent
+      if (elapsed >= 0 && Number.isFinite(elapsed)) {
+        this.echo = elapsed
+        this.echoAt = this.received
+      }
+      const rtt = clamp(elapsed, 0, 1000)
       this.ping = Math.round(this.rttReady ? mix(this.ping, rtt, 0.13) : rtt)
       this.rttReady = true
     }
@@ -289,17 +330,28 @@ export class Link {
   }
   neutral() {
     this.pending = false
-    if (this.closed || this.reconnecting || !this.s) return
+    if (this.closed || this.reconnecting || !this.s || this.s.run?.done || this.s.run?.failed) return
     const now = this.now()
-    this.connection?.drive({ ...idle, seq: ++this.seq, sent: now })
+    this.intent.observe(idle)
+    this.connection?.drive({ ...idle, turnEpoch: this.intent.epoch, seq: ++this.seq, sent: now })
     this.last = now
   }
   predict(input: Input) {
     if (this.reconnecting || this.loading) return
     const s = this.s!,
       now = this.now()
-    if (now - this.last > 30 || this.pending) {
-      const data: Command = { ...input, sent: now, seq: ++this.seq, reset: this.pending }
+    const racing = !s.run!.done && !s.run!.failed
+    if (!racing) this.pending = false
+    const shift = racing ? this.intent.observe(input) : 0
+    if (racing && (now - this.last > 30 || this.pending || shift)) {
+      const data: Command = {
+        ...input,
+        shift,
+        turnEpoch: this.intent.epoch,
+        sent: now,
+        seq: ++this.seq,
+        reset: this.pending,
+      }
       this.connection?.drive(data)
       this.pending = false
       this.last = now
@@ -314,7 +366,7 @@ export class Link {
         id = this.order[i],
         latest = f.states.find((p) => p.id === id)!
       const near = clamp((20 - Math.hypot(latest.x - player.x, latest.z - player.z)) / 12)
-      const b = this.timeline.sample(id, 0.085 * near),
+      const b = this.timeline.sample(id, near),
         v = b.source,
         old = this.applied.get(id)
       if (old && v !== old && discontinuity(old, v)) c.resetSerial++
@@ -345,7 +397,7 @@ export class Link {
         latest.yawRate ?? angle(latest.yaw - a.yaw) / Math.max(0.01, stamp(f) - stamp(this.previous ?? f))
       c.freeRoll(c.speed * step, clamp((rate * 2.68) / Math.max(3, Math.abs(c.speed)), -0.55, 0.55))
     }
-    if (!s.run!.done) {
+    if (racing) {
       const startX = player.x,
         startZ = player.z
       player.turnSignal?.tick(input)

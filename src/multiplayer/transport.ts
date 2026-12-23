@@ -6,6 +6,11 @@ export interface Receiver {
   recovering(): void
 }
 export interface Transport {
+  diagnostics?(): {
+    queueBytes?: number
+    hostStepMs?: number
+    lane?: 'rtc-fresh' | 'rtc-ordered' | 'websocket'
+  }
   ready(): void
   changeModel(model: number): void
   setEvent(event: number): void

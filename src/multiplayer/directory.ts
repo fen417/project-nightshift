@@ -7,7 +7,7 @@ import { models } from '../../shared/catalog'
 // does not expose a list of clients. One open lobby holds this ID. The
 // game channel retains its own invite code if the directory changes hands.
 const indexId =
-  'fen417-nightshift-public-lobbies-v5' + (import.meta.env?.DEV && location.search === '?qa' ? '-qa' : '')
+  'fen417-nightshift-public-lobbies-v6' + (import.meta.env?.DEV && location.search === '?qa' ? '-qa' : '')
 const label = 'liora-list-2'
 export const options = { secure: true, debug: 0, referrerPolicy: 'no-referrer' as const }
 export const roomPattern = /^[A-HJ-NP-Z2-9]{8}$/

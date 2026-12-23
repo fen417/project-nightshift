@@ -1,3 +1,6 @@
+import { LatestSend } from '../../shared/freshWire'
+import { splitDrive } from '../../shared/inputsWire'
+import type { Command } from '../../shared/network'
 import { Client } from '@colyseus/sdk'
 import type { Lobby, Snapshot, Result } from '../../shared/network'
 import type { Open } from './transport'
@@ -18,7 +21,17 @@ export const open: Open = async ({ server, code, model, plate, event }, receiver
     maxDelay: 1000,
     maxEnqueuedMessages: 0,
   })
+  const sock = () => (room.connection.transport as { ws?: { bufferedAmount?: number } }).ws
+  const queue = new LatestSend<Command>(
+    () => sock()?.bufferedAmount ?? 0,
+    (d) => {
+      if (room.connection.isOpen && !room.reconnection.isReconnecting) room.send('drive', d)
+    },
+  )
+  let wasNeutral = true
   room.onDrop(() => {
+    queue.clear()
+    wasNeutral = true
     if (room.reconnection.enabled) receiver.recovering()
   })
   const deliver = (notice: Parameters<typeof receiver.receive>[2]) =>
@@ -31,9 +44,13 @@ export const open: Open = async ({ server, code, model, plate, event }, receiver
   room.onMessage('frame', (body: Snapshot) => deliver({ type: 'frame', body }))
   room.onMessage('cancel', (body: 'load-timeout' | 'not-enough-drivers') => deliver({ type: 'cancel', body }))
   room.onMessage('end', (body: Result[]) => deliver({ type: 'end', body }))
-  room.onLeave(() => receiver.disconnected())
+  room.onLeave(() => {
+    queue.clear()
+    receiver.disconnected()
+  })
   room.send('list')
   return {
+    diagnostics: () => ({ lane: 'websocket', queueBytes: sock()?.bufferedAmount }),
     ready: () => room.send('ready'),
     changeModel: (model) => room.send('model', model),
     setBots: (count) => room.send('bots', count),
@@ -43,9 +60,22 @@ export const open: Open = async ({ server, code, model, plate, event }, receiver
     },
 
     drive: (d) => {
-      if (room.connection.isOpen && !room.reconnection.isReconnecting) room.send('drive', d)
+      if (!room.connection.isOpen || room.reconnection.isReconnecting) return
+      splitDrive(
+        d,
+        (axes) => {
+          const neutral = !axes.gas && !axes.brake && !axes.steer && !axes.hand && !axes.nitro
+          if (neutral && !wasNeutral) {
+            queue.clear()
+            room.send('drive', axes)
+          } else queue.offer(axes)
+          wasNeutral = neutral
+        },
+        (p) => room.send('pulse', p),
+      )
     },
     close: () => {
+      queue.clear()
       void room.leave()
     },
   }
