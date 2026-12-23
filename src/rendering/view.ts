@@ -33,6 +33,7 @@ import { dragStrip } from './dragStrip'
 import { gateTransform, raceStarts } from './raceStarts'
 import type { Roam } from '../world/roam'
 import { CarView } from './car'
+import { VehicleMotion, vehicleCoverage } from './vehiclePose'
 import { Batch } from './geometry'
 import { liveryAtlas, plates } from './livery'
 import { RearView } from './rearView'
@@ -57,6 +58,8 @@ export class View {
   private localShadow?: LocalCarShadow
   private rear
   vehicles: CarView[] = []
+  private racers = 1
+  private motion: VehicleMotion[] = []
   city
   road
   glow
@@ -473,7 +476,17 @@ export class View {
     plates(this.markings, values)
     this.markings.update()
   }
-  use(cars: Car[], garage = false, pursuit?: Pursuit) {
+  capture(cars: Car[]) {
+    // Skip distant scenery traffic. All active competitors stay eligible.
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i]
+      if (i < this.racers || (cars[0].x - c.x) ** 2 + (cars[0].z - c.z) ** 2 < 160 ** 2)
+        this.motion[i].capture(c)
+    }
+  }
+  use(cars: Car[], garage = false, pursuit?: Pursuit, racers = cars.length) {
+    this.racers = Math.max(1, racers)
+    this.motion = cars.map(() => new VehicleMotion())
     this.response?.dispose()
     this.response = undefined
     this.registration(cars)
@@ -501,7 +514,7 @@ export class View {
         this.city,
         !i,
         this.flare(),
-        !i || cars.length <= 4
+        i < this.racers
           ? (body, glass) => {
               for (const mesh of [body, glass]) {
                 this.frontSet.include(mesh)
@@ -509,7 +522,7 @@ export class View {
               }
             }
           : undefined,
-        !i || cars.length <= 4 ? this.material(vehicle, true) : undefined,
+        i < this.racers ? this.material(vehicle, true) : undefined,
         display,
         i === 0 && !garage,
       )
@@ -608,7 +621,7 @@ export class View {
       this.closeTraffic.delete(i)
     }
     if (!limit) return
-    for (let i = 1; i < cars.length; i++) {
+    for (let i = this.racers; i < cars.length; i++) {
       const b = cars[i]
       if (b.build.service || !b.body.isEnabled() || this.closeTraffic.has(i)) continue
       const d = distance(cars[0], b)
@@ -651,8 +664,10 @@ export class View {
     guide?: Guidance,
     replay?: { shot: number; timestamp: number },
     roam?: Roam,
+    alpha?: number,
   ) {
     const c = cars[0],
+      focus = this.motion[0].sample(c, alpha),
       cam = this.camera,
       photo = this.photo,
       cut = this.response?.pursuit.cut,
@@ -690,7 +705,7 @@ export class View {
     if (photo) photo.position(cam)
     else {
       cam.rotation.z = 0
-      this.rig.position(cam, c, idx, this.look, dt, t, this)
+      this.rig.position(cam, c, idx, this.look, dt, t, this, focus)
       if (garage) this.inspection?.position(cam, c, this.inspectMode)
       if (cut) this.response?.cutscene(cam)
       if (replay && run) {
@@ -718,11 +733,11 @@ export class View {
     plane.normalize()
     this.skyLight.update(cam.position.x, cam.position.z, garage)
     const climate = this.climate.set(w.wet, w.rain, w.fog, w.cloud),
-      driver = this.driverPose.set(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw))
+      driver = this.driverPose.set(focus.x, focus.z, Math.sin(focus.yaw), Math.cos(focus.yaw))
     this.lamps.update(c, !garage && grade > 0)
     const shadows = this.shadows
     shadows.length = 0
-    if (cars.length > 4) this.trafficDetail(cars, this.gfx.traffic)
+    if (cars.length > this.racers) this.trafficDetail(cars, this.gfx.traffic)
     this.vehicles.forEach((v, i) => {
       const other = cars[i],
         d = distance(c, other)
@@ -730,17 +745,22 @@ export class View {
         v.root.setEnabled(false)
         return
       }
-      v.root.setEnabled(d < 152)
-      const history = !garage && (!i || cars.length <= 4) && d < 84
-      if (d < 152)
-        v.update(
-          other,
-          !i && idx === 1 && !this.look,
-          t,
-          d,
-          localWet(other.x, other.z, w.wet),
-          history && grade > 0,
-        )
+      const racer = i < this.racers
+      const coverage = vehicleCoverage(d, this.gfx.traffic, racer, w.fog)
+      v.root.setEnabled(coverage > 0)
+      if (!coverage) return
+      const history = !garage && racer && d < 84
+      const pose = i ? this.motion[i].sample(other, alpha) : focus
+      v.update(
+        other,
+        !i && idx === 1 && !this.look,
+        t,
+        d,
+        localWet(other.x, other.z, w.wet),
+        history && grade > 0,
+        pose,
+        coverage,
+      )
       if (history && !photo) this.trails.wheel(other, t, w.wet, this.gfx.particles)
       if (!i) {
         const inCabin = idx === 1 && !this.look
@@ -749,7 +769,7 @@ export class View {
       }
       if (!i && idx === 1 && !this.look) v.instruments?.update(c, t, run, this.radio, garage, roam)
       if (d < 75 && shadows.length < 32)
-        shadows.push(other.x, other.z, Math.sin(other.yaw), Math.cos(other.yaw))
+        shadows.push(pose.x, pose.z, Math.sin(pose.yaw), Math.cos(pose.yaw))
     })
     while (shadows.length < 32) shadows.push(-5000, 0, 0, 1)
     if (!garage && this.gfx.shadow > 0 && this.engine.getCaps().maxRenderTextureSize >= 512) {
@@ -798,7 +818,7 @@ export class View {
       floor.setVector2('stretch', new Vector2(sx, sz))
     }
     const rear = !garage && idx === 1 && !this.look && this.gfx.mirrors > 0 && aspect > 1.13
-    this.rear.update(c, rear)
+    this.rear.update(focus, rear)
     this.vehicles[0].mat.setFloat('sideView', Number(rear))
     this.rain.update(
       c,

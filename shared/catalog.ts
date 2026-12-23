@@ -226,7 +226,7 @@ export const parts = {
   springs: 'Подвеска',
   tires: 'Шины',
   brakes: 'Тормоза',
-  diff: 'Дифференциал',
+  diff: 'Самоблокирующийся дифференциал',
   weight: 'Облегчение',
 }
 export type Upgrade = keyof typeof parts
@@ -309,7 +309,7 @@ export function tune(b: Build): Model {
     nm: m.nm * power,
     max: (m.max * (1 + 0.34 * (power - 1) + 0.025 * u.gearbox)) / b.ratio / (b.gearing.at(-1) ?? 1),
     gears: m.gears.map((g, i) => g * b.ratio * (b.gearing[i] ?? 1)),
-    grip: m.grip + 0.065 * u.tires + 0.016 * u.diff + [0, 0.035, -0.025][b.compound],
+    grip: m.grip + 0.065 * u.tires + [0, 0.035, -0.025][b.compound],
     brake: m.brake + 1.8 * u.brakes,
     spring: m.spring + 3 * u.springs,
   }

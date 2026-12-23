@@ -6,7 +6,9 @@ import assert from 'node:assert/strict'
 // The real Session runs at 100 Hz. Skip most draws for a repeatable full campaign.
 // Playwright controls menus and purchases. The driver only generates input and resets.
 const web = await createServer({ server: { host: '127.0.0.1', port: 5190, strictPort: true } })
-const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome', headless: true })
+const browser = await chromium.launch(process.env.CHROME_PATH
+  ? { executablePath: process.env.CHROME_PATH }
+  : { channel: process.env.CHANNEL || 'chrome', headless: true })
 try {
   await web.listen()
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
@@ -17,6 +19,10 @@ try {
   })
   const click = (k) => page.click('[data-act="' + k + '"]', { timeout: 9000 })
   const profile = () => page.evaluate(() => JSON.parse(localStorage.getItem('nightshift.career-v1')))
+  // This checks purchases and progression. Competitive results run in qa:rivals.
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('nightshift.settings')) localStorage.setItem('nightshift.settings', JSON.stringify({ difficulty: 0 }))
+  })
   await page.goto('http://127.0.0.1:5190/?qa')
   await click('career')
   await click('map')

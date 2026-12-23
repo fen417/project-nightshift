@@ -45,7 +45,7 @@ export function shiftPanel(s: Session) {
   p.classList.toggle('shift-now', red)
   p.classList.toggle('top-gear', top)
   p.querySelector('.drag-velocity')!.textContent =
-    'ПЕРЕДАЧА ' + gear + '　·　' + Math.round(Math.abs(c.speed) * 3.6) + ' КМ/Ч'
+    'ПЕРЕДАЧА ' + gear + '　·　' + Math.round(c.groundSpeed * 3.6) + ' КМ/Ч'
   p.querySelector('b')!.textContent = (top ? '' : action + ' · ') + hint
   p.querySelector('span')!.textContent =
     d.heat > 0.4 ? 'НАГРЕВ ' + Math.floor(100 * d.heat) + '%' : Math.floor(rpm) + ' RPM'

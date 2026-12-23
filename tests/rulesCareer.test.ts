@@ -11,12 +11,12 @@ before(async () => {
   await R.init()
 })
 
-const slower: Partial<Record<Kind, number>> = { sprint: 0.65, circuit: 0.65, highway: 0.57, duel: 0.88 }
-// Only driver inputs vary. Car dynamics, AI, gate order and rewards all run
+const slower: Partial<Record<Kind, number>> = { sprint: 0.65, circuit: 0.65, highway: 0.57, duel: 0.65 }
+// On the beginner preset only driver inputs vary. Car dynamics, AI, gate order and rewards all run
 // through the same fixed-step code as the single-player game.
 function attempt(career: Career, id: number, fast: boolean) {
   const e = events[id]
-  const s = new Session(career.build, 'Balanced', 5, e)
+  const s = new Session(career.build, 'Balanced', 5, e, false, undefined, { difficulty: 0 })
   try {
     const r = s.run!
     const pace = fast ? 1.065 : (slower[e.kind] ?? 0.47)

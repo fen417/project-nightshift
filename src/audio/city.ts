@@ -53,7 +53,7 @@ class PassBy {
       this.car = undefined
       return
     }
-    const speed = Math.abs(car.speed)
+    const speed = car.groundSpeed
     const p = relative(driver, car)
     const scale = clamp((75 - p.distance) / 30)
     place(this.source, p.x, p.y, p.z, t, car === this.car ? 0.026 : 0.006)
@@ -216,7 +216,7 @@ export class CityAudio {
   ) {
     const mix = this.mixer,
       t = mix.ctx.currentTime
-    const speed = Math.abs(c.speed),
+    const speed = c.groundSpeed,
       wet = localWet(c.x, c.z, w.wet)
     const enclosed = tunnelDepth(c.x, c.z),
       rain = w.rain * (1 - shelter(c.x, c.z))

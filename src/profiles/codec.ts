@@ -1,6 +1,6 @@
 import { plateText, models, parts, stock, type Build, type Upgrade, type Wear } from '../../shared/catalog'
 import { variants, features } from '../../shared/customization'
-import { events, Run } from '../../shared/race'
+import { districts, events, Run } from '../../shared/race'
 import { clamp, roads } from '../../shared/roads'
 
 import { contracts, depots, stamp } from '../world/venues'
@@ -12,6 +12,7 @@ export const fresh = () => ({
   car: 0,
   cars: [stock()],
   wins: [] as number[],
+  legacyDistricts: [] as number[],
   courseVersion,
   previousRecords: {} as Record<number, number>,
   previousScores: {} as Record<number, number>,
@@ -116,6 +117,12 @@ export function decodeProfile(data: unknown): Profile | null {
   if (p.credits < 0) return null
   p.rep = integer(data.rep, 0)
   p.wins = list(data.wins, events.length - 1)
+  // Only pre-0.20 profiles lack this field. Keep the districts those
+  // players already owned, without exempting their future victories.
+  const previous = data.legacyDistricts === undefined
+    ? districts.map((_, i) => i)
+    : list(data.legacyDistricts, districts.length - 1)
+  p.legacyDistricts = previous.filter((area) => p.wins.filter((i) => events[i].area === area).length >= 2)
   const next = events.findIndex((_, i) => !p.wins.includes(i))
   p.selected = integer(data.selected, clamp(next, 0, events.length - 1), events.length - 1)
   if (object(data.street)) {

@@ -4,6 +4,7 @@ import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import profiles from '../../shared/bodyProfiles.json'
 import { baseHeight, cameraHeights, inspectionEye } from './cabinLayout'
 import { dimensions } from '../../shared/catalog'
+import type { VehiclePose } from './vehiclePose'
 import type { Car } from '../../shared/physics'
 import { angle, clamp, ground, offset } from '../../shared/roads'
 import { settings } from '../settings'
@@ -152,12 +153,12 @@ export class CameraRig {
     cam.rotation.z = 0
     cam.fov = fov
   }
-  position(cam: FreeCamera, c: Car, index: number, back: boolean, dt: number, time: number, orbit: Orbit) {
+  position(cam: FreeCamera, c: Car, index: number, back: boolean, dt: number, time: number, orbit: Orbit, pose: VehiclePose = c) {
     const aspect = innerWidth / innerHeight
     if (index === 4) {
-      const p = offset({ x: c.x, z: c.z, yaw: orbit.orbit }, 0, -orbit.zoom)
-      cam.position.set(p.x, c.y + orbit.elevation, p.z)
-      cam.setTarget(this.aim.set(c.x, c.y + (c.spec.shape === 'suv' ? 0.9 : 0.76), c.z))
+      const p = offset({ x: pose.x, z: pose.z, yaw: orbit.orbit }, 0, -orbit.zoom)
+      cam.position.set(p.x, pose.y + orbit.elevation, p.z)
+      cam.setTarget(this.aim.set(pose.x, pose.y + (c.spec.shape === 'suv' ? 0.9 : 0.76), pose.z))
       const frameWidth = orbit.inspectMode
         ? 0.858
         : innerWidth <= 660
@@ -166,19 +167,19 @@ export class CameraRig {
       cam.fov = Math.max(0.48, 2 * Math.atan((frameWidth * 0.5) / aspect))
       return
     }
-    const velocity = Math.abs(c.speed),
+    const velocity = c.groundSpeed,
       chase = index === 0
     const shape = c.spec.shape,
       [width, length] = dimensions[shape]
     const [eyeHeight, seatForward, panelHeight] = cameraHeights[shape]
     const k = 1 - Math.exp(-dt * 9)
-    this.heading += angle(c.yaw - this.heading) * (1 - Math.exp(-dt * settings.follow))
-    this.height += (c.y - this.height) * (1 - Math.exp(-dt * 16))
+    this.heading += angle(pose.yaw - this.heading) * (1 - Math.exp(-dt * settings.follow))
+    this.height += (pose.y - this.height) * (1 - Math.exp(-dt * 16))
     this.speedFov += (velocity * 0.00246 - c.accel * 0.0016 - this.speedFov) * (1 - Math.exp(-dt * 5))
-    this.lean += (clamp(c.roll * 0.62, -0.047, 0.047) - this.lean) * k
+    this.lean += (clamp(pose.roll * 0.62, -0.047, 0.047) - this.lean) * k
     this.forward += (clamp(c.accel * 0.004, -0.05, 0.038) - this.forward) * k
-    const yaw = (chase ? this.heading : c.yaw) + (back ? Math.PI : 0)
-    const anchor = { x: c.x, z: c.z, yaw }
+    const yaw = (chase ? this.heading : pose.yaw) + (back ? Math.PI : 0)
+    const anchor = { x: pose.x, z: pose.z, yaw }
     const retreat = back && !chase
     const driver = index === 1 && !retreat
     const x = driver ? -0.405 * width : 0
@@ -202,17 +203,17 @@ export class CameraRig {
             ? panelHeight + settings.hoodHeight - c.build.height * 0.027
             : 0.49 + settings.bumperHeight
     const shake = c.impact * Math.sin(time * 109) * 0.073
-    const anglePitch = chase ? 0 : (-c.pitch * z + c.roll * x) * (back ? -0.4 : 0.74)
-    const y = chase ? this.height : c.y
+    const anglePitch = chase ? 0 : (-pose.pitch * z + pose.roll * x) * (back ? -0.4 : 0.74)
+    const y = chase ? this.height : pose.y
     cam.position.set(pos.x, y + high + anglePitch + shake, pos.z)
     const gaze = chase ? 10 : retreat ? 18 : index === 1 ? 13 : index === 2 ? 20 : 26
     const look = offset(anchor, x, gaze)
     const target = chase
-      ? 0.84 + ground(look.x, look.z) - ground(c.x, c.z)
+      ? 0.84 + ground(look.x, look.z) - ground(pose.x, pose.z)
       : retreat
-        ? 0.82 + ground(look.x, look.z) - ground(c.x, c.z)
-        : (index === 1 ? high - 1.54 : index === 2 ? 0.49 : 1.16) - c.pitch * 9
-    cam.setTarget(this.aim.set(look.x, c.y + target, look.z))
+        ? 0.82 + ground(look.x, look.z) - ground(pose.x, pose.z)
+        : (index === 1 ? high - 1.54 : index === 2 ? 0.49 : 1.16) - pose.pitch * 9
+    cam.setTarget(this.aim.set(look.x, pose.y + target, look.z))
     cam.rotation.z = driver ? this.lean : 0
     const fov = retreat
       ? settings.fov + 3

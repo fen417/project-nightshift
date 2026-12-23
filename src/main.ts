@@ -23,6 +23,7 @@ import { changeGraphics, syncGraphics } from './ui/graphicsOptions'
 import { options } from './ui/options'
 import { defaults, type Key, settings, write } from './settings'
 import { icon } from './ui/icons'
+import { showHistory } from './ui/history'
 import { holdFinish, streetCountdown } from './ui/arrival'
 import { finishScreen } from './ui/results'
 import { radio, transmissions } from './ui/radio'
@@ -208,6 +209,7 @@ function home() {
   if (['drive', 'pause', 'result', 'map', 'stop', 'phone'].includes(page)) save()
   if (page === 'profiles') profiles.close()
   game?.stop()
+  const fromHistory = page === 'history'
   page = 'home'
   binding = undefined
   toast('')
@@ -219,6 +221,7 @@ function home() {
     ['garage', 'car', 'Гараж'],
     ['net', 'net', 'Сетевая игра'],
     ['config', 'cfg', 'Настройки'],
+    ['history', 'history', 'История обновлений'],
   ] as const
   ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><button class="profile-trigger ${warning(vault) ? 'bad' : ''}" data-act="profiles" title="Профили и сохранения">${icon('pilot')}<b>${career.p.name}</b></button></div>${status()}</header>
  <div class="hero"><h1 aria-label="NIGHTSHIFT">NIGHT<span>SHIFT</span></h1>
@@ -227,7 +230,8 @@ function home() {
  <div class="tools"><button data-act="sound" title="Звук" aria-label="Звук">${icon(muted ? 'mute' : 'sound')}</button><button data-act="full" title="Во весь экран" aria-label="Во весь экран">${icon('full')}</button></div></footer>`
   if (warning(vault)) toast(warning(vault))
   ui.querySelectorAll<HTMLButtonElement>('.menu button').forEach((b) => {
-    b.onpointerenter = () => select(b as HTMLButtonElement)
+    b.onpointerenter = b.onfocus = () => select(b)
+    if (fromHistory && b.dataset.act === 'history') b.focus({ preventScroll: true })
   })
 }
 function select(el: HTMLButtonElement) {
@@ -596,6 +600,10 @@ function action(act: string) {
       garage = new Garage(career)
       void play(undefined, true)
       break
+    case 'history':
+      page = 'history'
+      showHistory(screen, ui)
+      break
     case 'config':
       config()
       break
@@ -794,8 +802,14 @@ window.onkeydown = (e) => {
   if (page === 'home' && ['ArrowUp', 'ArrowDown', 'Enter'].includes(k)) {
     const menu = [...ui.querySelectorAll<HTMLButtonElement>('.menu button')]
     const index = menu.findIndex((b) => b.classList.contains('sel'))
-    if (k === 'Enter') menu[index].click()
-    else select(menu[(index + menu.length + (k === 'ArrowUp' ? -1 : 1)) % menu.length])
+    if (k === 'Enter') {
+      if (e.target instanceof HTMLButtonElement && !e.target.closest('.menu')) return
+      menu[index].click()
+    } else {
+      const next = menu[(index + menu.length + (k === 'ArrowUp' ? -1 : 1)) % menu.length]
+      next.focus({ preventScroll: true })
+      select(next)
+    }
     e.preventDefault()
   }
 }

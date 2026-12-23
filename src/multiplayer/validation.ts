@@ -1,5 +1,5 @@
 import { models, plateText } from '../../shared/catalog'
-import { courseVersion, venues, type Lobby, type Result, type Snapshot } from '../../shared/network'
+import { networkVersion, venues, type Lobby, type Result, type Snapshot } from '../../shared/network'
 
 const validId = (id: string) => typeof id === 'string' && /^[a-z0-9_-]{1,64}$/i.test(id)
 const ok = (num: number) => Number.isFinite(num) && Math.abs(num) < 1e6
@@ -7,7 +7,7 @@ const seat = (n: number) => Number.isInteger(n) && n >= 1 && n <= 4
 const unique = (rows: { id: string }[]) => new Set(rows.map((d) => d.id)).size === rows.length
 export const validLobby = (l: Lobby, self: string) =>
   !!l &&
-  l.courseVersion === courseVersion &&
+  l.courseVersion === networkVersion &&
   venues.includes(l.event) &&
   Array.isArray(l.racers) &&
   seat(l.racers.length) &&

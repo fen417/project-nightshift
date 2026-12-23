@@ -16,7 +16,7 @@ export function holdFinish(
     win = !run.failed && run.position === 1
   const title = run.failed ? 'Заезд окончен' : win ? 'Победа' : 'Финиш'
   const rank = run.failed ? '—' : pad(run.position)
-  const speed = Math.round(Math.abs(s.player.speed) * 3.6)
+  const speed = Math.round(s.player.groundSpeed * 3.6)
   ui.innerHTML = `<div class="arrival ${win ? 'arrival-won' : ''}" role="status">
     <div class="arrival-top"><span><i></i> Лиора</span><b>${kinds[run.event.kind]}</b></div>
     <div class="arrival-event">${run.event.title}</div>

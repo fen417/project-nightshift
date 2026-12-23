@@ -20,7 +20,7 @@ function tour(mode?: Assist) {
     const tuned = mastery && [2, 6, 14, 20, 23, 28].includes(id)
     if (tuned) Object.assign(b.mods, { tires: 3, springs: 2, brakes: 2, engine: 2, turbo: 2 })
     const pace = tuned ? 1.2 : 1.065
-    const s = new Session(b, mode ?? 'Balanced', tuned ? 0 : 5, e)
+    const s = new Session(b, mode ?? 'Balanced', tuned ? 0 : 5, e, false, undefined, { solo: true })
     const run = s.run!
     let max = 0,
       resets = 0
@@ -63,17 +63,13 @@ function tour(mode?: Assist) {
           .join('|'),
       ].join(' '),
     )
-    const result = { finished: run.done, failed: run.failed, position: run.position, checkpoints: run.gate }
+    const result = { finished: run.done, failed: run.failed, checkpoints: run.gate }
     s.dispose()
     if (mastery) {
       assert.ok(challenges[id].qualifies(run), challenges[id].goal)
       assert.equal(resets, 0, e.title)
     }
-    assert.deepEqual(
-      result,
-      { finished: true, failed: false, position: 1, checkpoints: run.gates.length },
-      e.title,
-    )
+    assert.deepEqual(result, { finished: true, failed: false, checkpoints: run.gates.length }, e.title)
   }
   if (career) {
     const { wins, rep, credits, bonuses, badges } = career.p

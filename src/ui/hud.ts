@@ -64,6 +64,16 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
     g.strokeStyle = '#152433'
     g.stroke(line)
   }
+  if (run?.fork && !run.alternate && run.forkDistance < 220 && run.forkDistance > -16) {
+    g.beginPath()
+    for (let d = 0; d <= 240; d += 3) {
+      const p = run.fork.bypass.at(run.fork.from + d)
+      g.lineTo(p.x, p.z)
+    }
+    g.strokeStyle = '#ffd166'
+    g.lineWidth = 5
+    g.stroke()
+  }
   if (len > 0) {
     g.beginPath()
     const reach = Math.min(len, 355)
@@ -126,7 +136,7 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
     if (policeUnit(p) || !p.body.isEnabled()) return
     g.beginPath()
     g.arc(p.x, p.z, 5, 0, 7)
-    g.fillStyle = '#ff7747'
+    g.fillStyle = run && p.body.isKinematic() ? '#b9c5d8' : '#ff7747'
     g.fill()
   })
   if (roam?.pursuit) drawPatrol(g, roam.pursuit, scale)
@@ -220,7 +230,9 @@ export class HUD {
     const status = captured
       ? 'Захвачен'
       : open
-        ? 'Победы ' + r.career.victories(area) + ' / 2'
+        ? r.career.needsRival(area)
+          ? 'Победи лидера'
+          : 'Победы ' + r.career.victories(area) + ' / 2'
         : districts[area].rival
     const district = where + status + ri
     if (this.district !== district) {
@@ -308,7 +320,7 @@ export class HUD {
           const safe = Math.sqrt((grip * 22) / Math.max(0.001, Math.abs(bend)))
           if (
             safe < velocity &&
-            c.speed * c.speed > safe * safe + Math.max(0, i * 9 - 10) * 2 * grip * 0.85
+            c.groundSpeed ** 2 > safe * safe + Math.max(0, i * 9 - 10) * 2 * grip * 0.85
           ) {
             velocity = safe
             direction = Math.sign(bend)
@@ -324,6 +336,8 @@ export class HUD {
               ' км/ч'
             : ''
       }
+      if (r.fork && !r.alternate && r.forkDistance > 0 && r.forkDistance < 140)
+        this.el('advice').textContent = '↑ КОЛЬЦО　↱ МЕРИДИАН　' + Math.ceil(r.forkDistance) + ' М'
       const t = r.splits.at(-1)
       const split = this.el('split')
       let caption = '',
@@ -386,7 +400,7 @@ export class HUD {
     }
     this.el('signal').textContent = note
     this.el('signal').classList.toggle('wrong', note === 'РАЗВОРОТ')
-    this.el('speed').textContent = String(Math.round(Math.abs(c.speed) * 3.6)).padStart(3, '0')
+    this.el('speed').textContent = String(Math.round(c.groundSpeed * 3.6)).padStart(3, '0')
     this.el('gear').textContent = c.gear < 0 ? 'R' : String(c.gear)
     this.el('rpm').style.setProperty('--rpm', clamp(c.rpm / 7500) * 100 + '%')
     this.el('assist').textContent = c.gearbox.limiter ? 'LIMIT' : c.abs ? 'ABS' : c.tcs ? 'TC' : ''

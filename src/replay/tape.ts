@@ -20,7 +20,7 @@ const carFields = [
 ] as const
 const weatherFields = ['wet', 'rain', 'cloud', 'fog'] as const
 const stride = carFields.length + 5 + 4 * 7
-const base = 8
+const base = 9
 const interval = 4
 const capacity = (s: Session) =>
   1 + Math.round(clamp((s.event?.length ?? 0) / 15, 360, 850) / step / interval)
@@ -70,6 +70,7 @@ export class Tape {
     a[j++] = input.brake
     a[j++] = +input.hand
     a[j++] = s.run!.progress
+    a[j++] = +s.run!.alternate
     for (let i = 0; i < s.cars.length; i++) {
       const c = s.cars[i]
       for (const k of carFields) a[j++] = c[k]
@@ -80,7 +81,7 @@ export class Tape {
       for (let k = 0; k < 4; k++) if (c.tires[k].abs) flags |= 2 << k
       a[j++] = flags
       a[j++] = +c.body.isEnabled()
-      a[j++] = s.runs[i].resets
+      a[j++] = s.runs[i]?.resets ?? 0
       for (let k = 0; k < 4; k++) {
         const tire = c.tires[k]
         a[j++] = c.wheels[k]
@@ -101,7 +102,10 @@ export class Tape {
       const at = Math.floor(
         ((points - 1) * (this.times[row] - this.first)) / Math.max(0.001, this.end - this.first),
       )
-      bins[at] = Math.max(bins[at], Math.abs(this.frames[row * this.row + base + carFields.indexOf('speed')]))
+      const car = row * this.row + base
+      const speed = this.frames[car + carFields.indexOf('speed')]
+      const lateral = this.frames[car + carFields.indexOf('lateral')]
+      bins[at] = Math.max(bins[at], Math.hypot(speed, lateral))
     }
     return bins
   }
@@ -127,13 +131,14 @@ export class Tape {
     s.time = t
     const run = s.run!
     run.time = t
+    run.alternate = this.frames[i + 8] === 1
     const resetIndex = base + carFields.length + 4
     run.progress = this.frames[i + resetIndex] === this.frames[j + resetIndex] ? val(7) : this.frames[i + 7]
     for (let k = 0; k < s.cars.length; k++)
       this.restore(s.cars[k], s.runs[k], i + base + k * stride, j + base + k * stride, f)
     return { gas: val(4), brake: val(5), hand: this.frames[i + 6] === 1 }
   }
-  private restore(car: Car, run: { resets: number }, i: number, j: number, f: number) {
+  private restore(car: Car, run: { resets: number } | undefined, i: number, j: number, f: number) {
     const n = carFields.length
     const a = this.frames
     // A tow to the previous gate is a cut, never a drive through the scenery.
@@ -146,7 +151,7 @@ export class Tape {
     car.braking = !!(flags & 1)
     const enabled = !!a[i + n + 3]
     if (car.body.isEnabled() !== enabled) car.body.setEnabled(enabled)
-    run.resets = a[i + n + 4]
+    if (run) run.resets = a[i + n + 4]
     for (let k = 0; k < 4; k++) {
       const b = n + 5 + k * 7
       const tire = car.tires[k]

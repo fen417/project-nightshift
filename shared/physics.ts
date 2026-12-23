@@ -52,6 +52,9 @@ export class Car implements Pose {
   roll = 0
   speed = 0
   lateral = 0
+  get groundSpeed() {
+    return Math.hypot(this.speed, this.lateral)
+  }
   steering = 0
   readonly gearbox = new Transmission()
   readonly tires = [new Tire(), new Tire(), new Tire(), new Tire()]
@@ -114,7 +117,10 @@ export class Car implements Pose {
     )
     this.reset(p)
   }
+  // Consumers of interpolated local poses must cut, even for a short tow.
+  resetSerial = 0
   reset(p: Pose) {
+    this.resetSerial++
     this.x = p.x
     this.z = p.z
     this.yaw = p.yaw
@@ -252,7 +258,7 @@ export class Car implements Pose {
         powered,
         stopping,
         rearLock,
-        front ? 11.4 : 12.8 + diff,
+        front ? 11.4 : 12.8,
         assist,
         cfg.inertia,
       )
@@ -270,14 +276,17 @@ export class Car implements Pose {
         true,
       )
     }
+    // Garage stance lowers the body and centre of mass. Wheel travel and
+    // the collision hull stay stock so all builds clear the same roads.
     const cg = cfg.height - this.build.height * 0.024
     this.pv += ((pitchT - totalZ * cg) / (kg * 1.62 * sz * sz)) * step
     this.rv += ((rollT + totalX * cg) / (kg * 0.65 * sx * sx)) * step
     this.pitch = clamp(this.pitch + this.pv * step, -0.21, 0.21)
     this.roll = clamp(this.roll + this.rv * step, -0.17, 0.17)
-    const drag = car.drag * speed * speed + kg * (drive ? 0.105 : 0.39)
+    const contact = clamp((heave + downforce) / (kg * 9.81))
+    const drag = car.drag * speed * speed + contact * kg * (drive ? 0.105 : 0.39)
     const resist = clamp(this.speed * 10, -1, 1) * drag
-    const stabilize = input.hand ? 0 : clamp(this.lateral * 0.9, -4, 4) * kg * assist
+    const stabilize = input.hand ? 0 : clamp(this.lateral * 0.9, -4, 4) * kg * assist * contact
     b.applyImpulse(
       {
         x: (gradeX - resist * sin - stabilize * cos) * step,
@@ -286,7 +295,7 @@ export class Car implements Pose {
       },
       true,
     )
-    b.setAngularDamping(input.hand ? 0.7 : 1.35 + assist * 2)
+    b.setAngularDamping(contact * (input.hand ? 0.7 : 1.35 + assist * 2))
     this.slip += (clamp(slip) - this.slip) * 0.12
   }
   after() {
@@ -299,13 +308,14 @@ export class Car implements Pose {
     this.yaw = angle(2 * Math.atan2(q.y, q.w))
     const cos = Math.cos(this.yaw),
       sin = Math.sin(this.yaw)
-    const speed = sin * v.x + cos * v.z
-    this.accel += 0.1 * (clamp((speed - this.speed) / step, -18, 18) - this.accel)
-    this.speed = speed
-    this.lateral = v.x * cos - v.z * sin
     const dx = v.x - this.prevX,
       dz = v.z - this.prevZ,
       dv = Math.hypot(dx, dz)
+    // The camera and g-meter should feel actual acceleration, not the
+    // change in longitudinal speed caused solely by rotating into a slide.
+    this.accel += 0.1 * (clamp((dx * sin + dz * cos) / step, -18, 18) - this.accel)
+    this.speed = sin * v.x + cos * v.z
+    this.lateral = v.x * cos - v.z * sin
     this.impact = Math.max(this.impact - step * 2.6, 0)
     this.collision = dv > 1.65 ? dv : 0
     if (this.collision) {

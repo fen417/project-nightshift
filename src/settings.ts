@@ -43,6 +43,7 @@ export const defaults = {
   resolution: 0,
   renderPercent: 100,
   mode: 'Balanced' as Assist,
+  difficulty: 1,
   weather: 5,
   sensitivity: 0.95,
   dead: 0.13,
@@ -118,6 +119,7 @@ const range: Record<
   [number, number]
 > = {
   quality: [0, 3],
+  difficulty: [0, 2],
   resolution: [0, 8],
   renderPercent: [50, 150],
   weather: [0, 5],
@@ -145,7 +147,7 @@ export function restoreSettings(data: Settings) {
   for (const k of Object.keys(range) as (keyof typeof range)[]) {
     const [lo, hi] = range[k]
     if (Number.isFinite(data[k]) && data[k] >= lo && data[k] <= hi)
-      s[k] = k === 'quality' || k === 'weather' || k === 'resolution' ? Math.round(data[k]) : data[k]
+      s[k] = k === 'difficulty' || k === 'quality' || k === 'weather' || k === 'resolution' ? Math.round(data[k]) : data[k]
   }
   if (['Arcade', 'Balanced', 'Simulation'].includes(data.mode)) s.mode = data.mode
   for (const k of [

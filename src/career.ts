@@ -1,6 +1,6 @@
 import { type Build, models, stock, type Upgrade } from '../shared/catalog'
 import { challenges } from '../shared/challenges'
-import { districts, events, finale, type Run } from '../shared/race'
+import { districts, events, finale, rivalCount, type Run } from '../shared/race'
 import { fresh as initial } from './profiles/codec'
 export { initial }
 export type { Profile } from './profiles/codec'
@@ -18,8 +18,25 @@ export class Career {
   victories(area: number) {
     return this.p.wins.filter((i) => events[i].area === area).length
   }
+  // Return the exact first win that transferred the district. Radio,
+  // SMS and rewards replay this same history even after save migration.
+  captureEvent(area: number) {
+    let count = 0
+    let beaten = this.p.legacyDistricts.includes(area)
+    for (const id of this.p.wins) {
+      const event = events[id]
+      if (event.area !== area) continue
+      if (rivalCount(event)) beaten = true
+      if (++count >= 2 && beaten) return id
+    }
+    return undefined
+  }
   controls(area: number) {
-    return this.victories(area) >= 2
+    return this.captureEvent(area) !== undefined
+  }
+  needsRival(area: number) {
+    return this.victories(area) > 0 && !this.p.legacyDistricts.includes(area) &&
+      !this.p.wins.some((i) => events[i].area === area && rivalCount(events[i]))
   }
   get territory() {
     return districts.reduce((n, _, a) => n + Number(this.controls(a)), 0)
@@ -37,6 +54,7 @@ export class Career {
     // Go straight to the next opponent when a territory changes hands.
     const left = events.map((_, j) => j).filter((i) => this.open(i) && !this.p.wins.includes(i))
     return (
+      left.find((i) => this.needsRival(events[i].area) && rivalCount(events[i])) ??
       left.find((i) => !this.controls(events[i].area)) ??
       (left.includes(finale) ? finale : (left[0] ?? finale))
     )
@@ -109,7 +127,7 @@ export class Career {
     p.selected = win ? this.next : i
     const unlocks = events.map((_, j) => j).filter((j) => !access[j] && this.open(j))
     const showroom = models.filter((m) => m.rep > previousRep && m.rep <= p.rep).map((m) => m.name)
-    const captured = first && this.victories(run.event.area) === 2
+    const captured = first && this.captureEvent(run.event.area) === i
     return { captured, win, credits, rep, badge, first, prior, bonus, unlocks, showroom }
   }
 }

@@ -3,7 +3,7 @@ import { keyText } from '../input'
 import { settings } from '../settings'
 import { clamp, distance, type Pose } from '../../shared/roads'
 import { structures } from '../../shared/police/sites'
-import { divisions } from '../../shared/police/fleet'
+import { patrolSensor, coverRadius } from '../../shared/police/unit'
 import type { Pursuit } from '../../shared/police/pursuit'
 import type { View } from '../rendering/view'
 
@@ -34,12 +34,19 @@ export function drawPatrol(g: CanvasRenderingContext2D, s: Pursuit, scale: numbe
     g.save()
     g.translate(c.x, c.z)
     g.rotate(-c.yaw)
-    if (!full && u.duty === 'patrol') {
+    if (u.duty === 'patrol' || s.phase === 'search') {
+      const half = Math.acos(patrolSensor.cosHalf)
+      const forward = Math.PI / 2
       g.beginPath()
-      g.moveTo(0, 0)
-      g.arc(0, 0, 83, 0.64, 2.5)
+      if (s.hiding || u.siren) {
+        g.arc(0, 0, s.hiding ? coverRadius : s.searchRadius, 0, Math.PI * 2)
+      } else {
+        // One contour avoids double shading the near and far overlap.
+        g.arc(0, 0, patrolSensor.radius, forward - half, forward + half)
+        g.arc(0, 0, patrolSensor.near, forward + half, forward - half + Math.PI * 2)
+      }
       g.closePath()
-      g.fillStyle = 'rgba(76,153,255,.15)'
+      g.fillStyle = u.siren ? 'rgba(255,76,103,.12)' : 'rgba(76,153,255,.18)'
       g.fill()
     }
     g.beginPath()
@@ -53,6 +60,12 @@ export function drawPatrol(g: CanvasRenderingContext2D, s: Pursuit, scale: numbe
     g.fillStyle = u.siren ? (Math.sin(s.now * 11 + u.id) > 0 ? '#ff405f' : '#52b5ff') : '#70bcff'
     g.fill()
     g.restore()
+  }
+  if (s.active && !s.observed) {
+    g.beginPath()
+    g.arc(s.lastSeen.x, s.lastSeen.z, size * 1.75, 0, Math.PI * 2)
+    g.strokeStyle = '#ffcf69'
+    g.stroke()
   }
   if (s.block) {
     const b = s.block
@@ -98,7 +111,7 @@ export function updatePolice(s: Pursuit) {
   hud.classList.toggle('collapse', !!s.cut)
   hud.classList.toggle('wanted', s.active)
   const limit = set('limit', String(s.limit))
-  limit.classList.toggle('over', Math.abs(p.speed) * 3.6 > s.limit + 12)
+  limit.classList.toggle('over', p.groundSpeed * 3.6 > s.limit + 12)
   set('watch', !s.active ? (s.observed ? 'Патруль' : s.heat > 0 ? 'Жалобы' : '') : '')
   const warning = s.warning
   const sign = warning
@@ -130,9 +143,9 @@ export function updatePolice(s: Pursuit) {
   const caught = s.arrest > 0,
     search = s.phase === 'search'
   panel.dataset.mode = caught ? 'arrest' : search ? 'search' : 'chase'
-  const phase = caught ? 'Задержание' : search ? (s.hiding ? 'В укрытии' : 'Поиск') : 'Розыск ' + s.level
+  const phase = caught ? 'Задержание' : search ? (s.hiding ? 'В укрытии' : 'Ищут') : s.observed ? 'Замечен' : 'Потерян'
   set('phase', phase)
-  set('unit-count', 'В погоне ' + s.unitCount + '  /  Выведено ' + s.disabled)
+  set('unit-count', 'Экипажи ' + s.unitCount + '  /  Выведено ' + s.disabled)
   const progress = caught
     ? s.arrest
     : search
@@ -148,8 +161,8 @@ export function updatePolice(s: Pursuit) {
     : search
       ? (s.hiding ? 'Оставайся здесь' : 'Не попадайся на глаза') + ' · ' + remain + ' с'
       : s.unseen > 0
-        ? 'Вне поля зрения · ' + remain + ' с'
-        : divisions[s.level - 1].name + ' · оторвись от хвоста'
+        ? 'До начала поиска · ' + remain + ' с'
+        : 'Розыск ' + s.level + ' · оторвись от хвоста'
   set('police-task', task)
   find('pursuit-fill').style.transform = 'scaleX(' + clamp(progress) + ')'
   const meter = panel.querySelector('.heat-meter')!

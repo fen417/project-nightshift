@@ -2,13 +2,28 @@
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import assert from 'node:assert/strict'
-const web = await createServer({ server: { host: '127.0.0.1', port: 5214, strictPort: true } })
-const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome', headless: true })
+const web = await createServer({
+  server: { host: '127.0.0.1', port: 5214, strictPort: true, watch: null, hmr: false },
+})
+const software = process.env.QA_SOFTWARE_GL === '1'
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH
+    ? { executablePath: process.env.CHROME_PATH }
+    : { channel: process.env.CHANNEL || 'chrome' }),
+  ...(software ? { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } : {}),
+})
 const errors = []
 try {
   await web.listen()
   const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })
-  p.setDefaultTimeout(22000)
+  p.setDefaultTimeout(software ? 90000 : 22000)
+  if (software)
+    await p.addInitScript(() => {
+      localStorage.setItem(
+        'nightshift.settings',
+        JSON.stringify({ quality: 0, resolution: 8, renderPercent: 50 }),
+      )
+    })
   p.on('pageerror', (e) => {
     errors.push(e.stack)
     console.error(e.message)
@@ -29,7 +44,50 @@ try {
   const key = (k) => p.keyboard.press(k)
   const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('nightshift.career-v1')))
   await p.goto('http://127.0.0.1:5214/?qa')
+  // Probe the pixels painted by the real HUD, not only the detector helper.
+  // World coordinates are metres; stay away from the antialiased boundary.
+  const sensor = await p.evaluate(async () => {
+    const { drawPatrol } = await import('/src/ui/pursuit.ts')
+    const { inPatrolField } = await import('/shared/police/unit.ts')
+    const car = { x: 110, z: 110, yaw: 0.55 }
+    const u = { car, duty: 'patrol', siren: false, id: 0 }
+    const ctx = new OffscreenCanvas(220, 220).getContext('2d')
+    drawPatrol(ctx, { player: car, units: [u], phase: 'quiet', now: 0 }, 1)
+    const sample = (metres, degrees) => {
+      const yaw = car.yaw + (degrees * Math.PI) / 180
+      const q = { x: car.x + metres * Math.sin(yaw), z: car.z + metres * Math.cos(yaw), yaw }
+      const pixel = ctx.getImageData(Math.floor(q.x), Math.floor(q.z), 1, 1).data
+      return [!!pixel[3], inPatrolField(car, q)]
+    }
+    return [
+      [50, 70],
+      [50, 95],
+      [24, 180],
+      [36, 180],
+      [84, 0],
+      [92, 0],
+    ].map(([d, theta]) => sample(d, theta))
+  })
+  assert.deepEqual(sensor, [
+    [true, true],
+    [false, false],
+    [true, true],
+    [false, false],
+    [true, true],
+    [false, false],
+  ])
+  console.log('Patrol HUD and actual field: 6/6 painted samples agree')
   await go('career')
+  if (software) {
+    await p.waitForSelector('.hud')
+    // Advance fixed steps behind the rendered HUD on a software GPU instead
+    // of making the timing assertion depend on sustaining a hardware FPS.
+    await p.evaluate(async () => {
+      const { idle } = await import('/shared/physics.ts')
+      const s = nightTest.session
+      for (let i = 0; i < 250 && s.time < 2.15; i++) s.tick(idle)
+    })
+  }
   await p.waitForSelector('#incoming')
   await key('t')
   await p.waitForSelector('.handset')
@@ -153,6 +211,12 @@ try {
   assert.ok(
     await p.evaluate((t) => Math.abs(nightTest.audio.playlist.media.currentTime - t) < 0.025, position),
   )
+  if (software)
+    await p.evaluate(async () => {
+      const { idle } = await import('/shared/physics.ts')
+      const s = nightTest.session
+      for (let i = 0; i < 1200 && s.pursuit.phase === 'search'; i++) s.tick(idle)
+    })
   await p.waitForFunction(() => nightTest.roam.career.p.escapes > 0)
   await playing('finish')
   await p.waitForFunction(

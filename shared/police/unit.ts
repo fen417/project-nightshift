@@ -26,6 +26,15 @@ export function lineOfSight(c: Car, p: Pose, range: number) {
   )
   return !c.world.castRay(ray, d - 0.25, true, R.QueryFilterFlags.ONLY_FIXED)
 }
+// Angles are measured from the vehicle's forward axis. The HUD draws
+// the same union of a close circle and a forward sector used by scan().
+export const patrolSensor = { radius: 88, near: 30, cosHalf: 0.06 }
+export const coverRadius = 22
+export function inPatrolField(car: Pose, point: Pose, d = distance(car, point)) {
+  const { radius, near, cosHalf } = patrolSensor
+  return d <= near || (d <= radius && ahead(car, point) >= d * cosHalf)
+}
+
 export class Unit {
   readonly car: Car
   readonly spec: (typeof divisions)[number]
@@ -129,7 +138,7 @@ export class Unit {
       this.avoid = 0
     }
   }
-  steer(t: number, point: Pose, speed: number, cars: Car[], role: number): Input {
+  steer(t: number, point: Pose, speed: number, cars: Car[], role: number, searching = false): Input {
     const c = this.car,
       v = Math.max(0, c.speed),
       d = distance(c, point)
@@ -149,10 +158,10 @@ export class Unit {
       this.scan(cars, loc?.lane ?? 0)
     }
     this.drift += clamp(this.avoid - this.drift, -step * 7, step * 7)
-    let target = chasing ? this.spec.pace : 14
+    let target = searching ? 19 + this.tier * 1.7 : chasing ? this.spec.pace : 14
     let aim: Pose
     const right = clamp(lane + this.drift, -4.7, 4.7)
-    const crawl = chasing && Math.abs(speed) < 3
+    const crawl = chasing && !searching && Math.abs(speed) < 3
     // Close the last metres at walking pace. When a target has already
     // stopped, hold the perimeter instead of pushing the car down the road.
     if (crawl) {
@@ -162,7 +171,7 @@ export class Unit {
         return { gas: 0, brake: v > 0.25 ? 1 : 0, hand: true, steer: 0 }
       }
       target = Math.min(target, Math.sqrt(10.9 * gap), gap * 1.42)
-    } else if (chasing && d < 29) {
+    } else if (chasing && !searching && d < 29) {
       const leadSpeed = speed * Math.cos(point.yaw - c.yaw)
       const buffer = this.tier === 2 ? 7.8 : role === 0 ? 3.85 : 5.7
       target = Math.min(target, Math.max(0, leadSpeed) + buffer + Math.max(0, d - 5) * 0.49)
@@ -189,6 +198,7 @@ export class Unit {
     // behind the suspect. Only the armoured unit tries to meet it head-on.
     if (
       chasing &&
+      !searching &&
       this.tier !== 2 &&
       speed > 7 &&
       Math.cos(point.yaw - c.yaw) < -0.62 &&

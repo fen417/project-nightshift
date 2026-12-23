@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
+import { events, Run } from '../shared/race.ts'
 const web = await createServer({ server: { port: 5183, strictPort: true } })
-const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome', headless: true })
+const browser = await chromium.launch(process.env.CHROME_PATH
+  ? { executablePath: process.env.CHROME_PATH }
+  : { channel: process.env.CHANNEL || 'chrome', headless: true })
 const errors = []
 async function tab() {
   const page = await browser.newPage({ viewport: { width: 1380, height: 780 } })
@@ -164,7 +167,7 @@ try {
     assert.equal(profile.cars[0].mods.engine, 1)
     assert.ok(profile.credits >= 5100)
     assert.ok(profile.distance > 700 && profile.topSpeed > 110)
-    assert.equal(profile.sections[0].length, 10)
+    assert.equal(profile.sections[0].length, new Run(events[0]).gates.length)
     assert.equal(profile.races, 1)
     assert.deepEqual(profile.wins, [0])
   }

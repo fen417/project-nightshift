@@ -138,7 +138,9 @@ export class StreetUI {
     if (code === 'sector' && page === 'map' && !r.delivery) {
       this.mode = undefined
       const group = rounds(+arg)
-      const id = group.find((i) => r.career.open(i) && !r.career.p.wins.includes(i)) ?? group[0]
+      const id = group.includes(r.career.next)
+        ? r.career.next
+        : group.find((i) => r.career.open(i) && !r.career.p.wins.includes(i)) ?? group[0]
       if (id !== undefined) {
         this.view = overview()
         this.show(g, starts[id])

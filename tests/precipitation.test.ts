@@ -46,6 +46,7 @@ function driver(x = 0, z = 0) {
     spec: tune(build),
     loads: [3400, 3400, 3400, 3400],
     speed: 45,
+    groundSpeed: 45,
     lateral: 0,
     braking: false,
     tires: Array.from({ length: 4 }, () => ({ slip: 0.03 })),

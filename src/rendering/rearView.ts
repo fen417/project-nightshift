@@ -48,7 +48,7 @@ export class RearView {
         m.name !== 'falling rain',
     )
   }
-  update(c: Car, enabled: boolean) {
+  update(c: Pick<Car, 'x' | 'y' | 'z' | 'yaw'>, enabled: boolean) {
     const targets = this.scene.customRenderTargets
     if (enabled && !targets.includes(this.texture)) targets.push(this.texture)
     if (this.enabled && !enabled && targets.includes(this.texture))

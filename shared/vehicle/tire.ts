@@ -49,26 +49,34 @@ export class Tire {
     const v = Math.max(4, Math.abs(along))
     const limit = (this.limit = contact ? load * mu : 0)
     this.slipAngle = Math.atan2(side, v)
-    // The lateral brush saturates gradually. Once the rear is locked, more of
-    // the available friction acts along the wheel's direction of travel.
+    // Estimate each demand independently. A locked tread loses lateral
+    // authority progressively as the brake winds down wheel speed.
     const magnitude = Math.abs(this.slipAngle)
     const slide = 1 - 0.19 * clamp((magnitude - 0.19) / 0.52)
-    const lateral =
-      limit > 0 ? -limit * Math.tanh((this.slipAngle * cornering) / mu) * slide * (hand ? 0.21 : 1) : 0
-    const traction = Math.sqrt(Math.max(0, limit * limit - lateral * lateral))
+    const lateral = limit > 0 ? -limit * Math.tanh((this.slipAngle * cornering) / mu) * slide : 0
+    // Project the combined force onto the friction circle. ABS and TCS
+    // estimate the same projection at their respective target slip ratios.
+    const scale = (fx: number) => limit / Math.max(1, limit, Math.hypot(fx, lateral))
     // Solve longitudinal slip implicitly. The speed difference is evaluated
     // at the end of the step, avoiding sign oscillation at walking speeds.
     const mass = inertia / (this.radius * this.radius)
     const k = dt / mass
     const stiffness = (load * 13) / v
     const available = 1 + stiffness * k
-    const absLimit = Math.max(0, traction + (Math.sign(along) * this.speed - Math.abs(along) * 0.865) / k)
+    const corner = limit > 0 ? (lateral / limit) ** 2 : 0
+    const brakeSlip = 0.135 * (1 - 0.62 * corner)
+    const brakeGrip = load * 13 * brakeSlip
+    const absLimit = Math.max(
+      0,
+      brakeGrip * scale(brakeGrip) + (Math.sign(along) * this.speed - Math.abs(along) * (1 - brakeSlip)) / k,
+    )
     this.abs = contact && !hand && brake > absLimit && Math.abs(along) > 2
     if (this.abs) brake = absLimit
-    const slipControl = assist > 0 ? 0.065 + (1 - assist) * 0.16 : 0.46
+    const slipControl = Math.max(mu / 13, 0.065 + (1 - assist) * 0.16) * (1 - 0.65 * corner)
     const direction = Math.sign(drive)
     const overflow = (this.speed - along) * direction - v * slipControl
-    const control = traction + Math.max(0, -overflow / k)
+    const driveGrip = load * 13 * slipControl
+    const control = Math.max(0, driveGrip * scale(driveGrip) - overflow / k)
     this.tcs = contact && assist > 0 && Math.abs(drive) > control
     if (this.tcs) drive = direction * control
     const free = this.speed + k * drive
@@ -76,9 +84,9 @@ export class Tire {
     const locked = Math.abs(predicted) <= (k * brake) / available
     const rolling = locked ? 0 : predicted - (Math.sign(predicted) * k * brake) / available
     const requested = (rolling - along) * stiffness
-    this.fx = clamp(requested, -traction, traction)
-    const remaining = Math.sqrt(Math.max(0, limit * limit - this.fx * this.fx))
-    this.fy = clamp(lateral, -remaining, remaining)
+    const combined = scale(requested)
+    this.fx = requested * combined
+    this.fy = lateral * combined
     const tread = free - k * this.fx
     this.speed = clamp(tread - clamp(tread, -k * brake, k * brake), -120, 120)
     this.roll(dt * this.speed)

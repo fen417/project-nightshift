@@ -1,0 +1,282 @@
+import type { Car, Input } from './physics'
+import { angle, clamp, distance, mix, mod, roads, type Road } from './roads'
+import { closest } from './roadGraph'
+import { styles } from './challenges'
+import type { Run } from './race'
+import { localWet } from './shelter'
+
+// Skill changes the safety margin, never engine torque or the player's results.
+export const skills = [
+  { straight: 0.73, corner: 0.72, braking: 0.74, space: 3.55, drag: 0.79 },
+  { straight: 1, corner: 1, braking: 1, space: 3.15, drag: 0.975 },
+  { straight: 1.23, corner: 1.22, braking: 1.23, space: 2.85, drag: 1 },
+]
+type Skill = (typeof skills)[number]
+const spacing = 5
+const tracks = new WeakMap<Road, ReturnType<typeof survey>>()
+function survey(road: Road) {
+  const count = Math.ceil(road.length / spacing)
+  const ds = road.length / count
+  const points = Array.from({ length: count + 1 }, (_, i) => {
+    const s = ds * i
+    const p = road.at(s)
+    const surface = roads[closest(p).ri]
+    const turn = angle(road.at(s + 10).yaw - road.at(s - 10).yaw)
+    const entry = angle(road.at(s + 41).yaw - road.at(s + 15).yaw)
+    // Turn in from the outside, clip the inside near the apex. Keep a margin
+    // for the whole chassis at tight junctions and on narrow connectors.
+    const line = clamp(4 * turn - 2.7 * entry, -1.8, 1.8)
+    const half = Math.min(5.55, surface.halfWidth - 3.85) * (1 - 0.53 * clamp((Math.abs(turn) - 0.33) / 0.7))
+    return { turn, line, half, p }
+  })
+  return { count, ds, points }
+}
+
+// Sample one road once, then build a per-car envelope. The duplicate end
+// sample and the second pass propagate braking and acceleration across lap zero.
+export class RacingLine {
+  private track
+  private speed: Float32Array
+  private dry: Float32Array
+  readonly skill: Skill
+  private style
+  constructor(
+    private car: Car,
+    private run: Run,
+    private index: number,
+    level: number,
+  ) {
+    const road = run.route
+    this.track = tracks.get(road) ?? survey(road)
+    tracks.set(road, this.track)
+    const skill = skills[level] ?? skills[1]
+    // On a highway the timing rule also applies to the computer drivers.
+    this.skill =
+      run.event.kind === 'highway' && level === 0
+        ? { ...skill, straight: 0.95, corner: 0.92, braking: 0.95 }
+        : skill
+    this.style = index === 0 ? styles[run.event.area] : undefined
+    this.dry = this.profile(0)
+    this.speed = this.profile(1)
+  }
+  private profile(rain: number) {
+    const { ds, points, count } = this.track
+    const { spec, mode, build } = this.car
+    const { event } = this.run
+    const technical = !!event.route || this.run.route !== roads[0]
+    const ability = this.style?.pace ?? [1, 0.974, 0.956][this.index]
+    const duel = event.kind === 'duel'
+    const speedLimit = (spec.max / 3.6) * Math.min(1, (duel ? 0.475 : 0.617) * ability * this.skill.straight)
+    const grip = spec.grip * (mode === 'Arcade' ? 1.04 : mode === 'Simulation' ? 0.92 : 1)
+    const lateral = (duel ? 5.18 : technical ? 5.65 : 7.56) * grip * this.skill.corner * ability ** 2
+    const brake =
+      Math.min(13, spec.brake) * (technical ? 0.395 : 0.51) * this.skill.braking * (this.style?.brake ?? 1)
+    const wet = points.map(({ p }) => 1 - localWet(p.x, p.z, rain) * [0.19, 0.245, 0.13][build.compound])
+    const limits = Float32Array.from(points, ({ turn }, i) => {
+      const curve = Math.abs(turn) / 20
+      const radius = Math.max(0, 1 / Math.max(curve, 0.0001) - Math.sign(turn) * points[i].line)
+      const corner = lateral * wet[i] * radius
+      return Math.min(speedLimit ** 2, Math.max(6 ** 2, corner))
+    })
+    for (let lap = 0; lap < (this.run.route.loop ? 2 : 1); lap++) {
+      if (lap) limits[count] = limits[0]
+      for (let i = count - 1; i >= 0; i--)
+        limits[i] = Math.min(limits[i], limits[i + 1] + 2 * brake * wet[i] * ds)
+      if (lap) limits[0] = Math.min(limits[0], limits[count])
+      for (let i = 1; i <= count; i++) {
+        const v = Math.sqrt(limits[i - 1])
+        const gear = spec.gears.find((ratio) => v * 112 * ratio < 6850) ?? spec.gears.at(-1)!
+        const shift = v * 112 * gear > 6550 ? 0.7 : 1
+        const force = Math.min(spec.nm * gear * 10.2, (spec.hp * 700) / Math.max(v, 1))
+        const pull = Math.min(8.8 * grip * wet[i], Math.max(0, (force - spec.drag * v * v) / spec.kg)) * shift
+        limits[i] = Math.min(limits[i], limits[i - 1] + 2 * ds * pull)
+      }
+    }
+    return limits.map(Math.sqrt)
+  }
+  sample(s: number, wet: number) {
+    const { points, ds, count } = this.track
+    const road = this.run.route
+    const u = (road.loop ? mod(s, road.length) : clamp(s, 0, road.length)) / ds
+    const i = Math.min(count - 1, Math.floor(u))
+    const at = (j: number) => mix(this.dry[j], this.speed[j], wet)
+    const apex = this.style?.apex ?? 0.3
+    return {
+      speed: mix(at(i), at(i + 1), u - i),
+      lane: mix(points[i].line, points[i + 1].line, u - i) * (0.65 + apex),
+      half: Math.min(points[i].half, points[i + 1].half),
+    }
+  }
+}
+
+type Neighbour = { gap: number; lane: number; lead: number; drift: number; clearance: number }
+function neighbours(road: Road, car: Car, cars: Car[], s: number) {
+  const nearby: Neighbour[] = []
+  const horizon = clamp(32 + car.speed * 2.2, 48, 157)
+  for (const other of cars) {
+    if (car === other || !other.body.isEnabled() || distance(car, other) > horizon) continue
+    const p = road.nearest(other)
+    const gap = road.loop ? mod(p.s - s + road.length / 2, road.length) - road.length / 2 : p.s - s
+    if (gap < -21 || gap > horizon || p.d > 11.8) continue
+    const a = other.yaw - road.at(p.s).yaw
+    const sin = Math.sin(a),
+      cos = Math.cos(a)
+    nearby.push({
+      gap,
+      lane: p.lane,
+      lead: other.speed * cos - other.lateral * sin,
+      drift: other.speed * sin + other.lateral * cos,
+      clearance: 1.22 * Math.abs(sin),
+    })
+  }
+  return nearby
+}
+
+export class Rival {
+  readonly line: RacingLine
+  state: 'free' | 'follow' | 'pass' | 'return' | 'recover' = 'free'
+  private lane: number
+  private nextPlan = 0
+  private limit = Infinity
+  private held = 0
+  private stuck = 0
+  private best = 0
+  private reverseUntil = 0
+  constructor(
+    private car: Car,
+    private run: Run,
+    private index: number,
+    level: number,
+  ) {
+    this.line = new RacingLine(car, run, index, level)
+    this.lane = run.route.nearest(car).lane
+  }
+  private choose(s: number, current: number, cars: Car[], preferred: number, half: number) {
+    const { car, run, line } = this
+    const speed = Math.max(0, car.speed)
+    const others = neighbours(run.route, car, cars, s)
+    const room = line.skill.space
+    const paths = [preferred, this.lane, current, -half, half, -half * 0.5, half * 0.5, 0]
+    let best = Infinity,
+      chosen = 0,
+      limit = Infinity
+    let attack = false
+    for (const candidate of paths) {
+      const lane = clamp(candidate, -half, half)
+      const change = Math.abs(lane - current)
+      let cost =
+        Math.abs(lane - preferred) +
+        0.28 * change +
+        Math.abs(lane - this.lane) * (run.time < this.held ? 2.6 : 0.34)
+      let safe = Infinity
+      for (const other of others) {
+        const { gap, lead, drift } = other
+        const closing = speed - lead
+        const eta = clamp((gap - 4.8) / Math.max(0.1, closing), 0, 3.2)
+        const side = other.lane + clamp(drift * Math.min(0.58, eta), -1.6, 1.6)
+        const clearance = room + other.clearance
+        // Keep a clear swept path across adjacent lanes, including faster
+        // cars coming up from behind. Do not squeeze through a closing gap.
+        const crosses = (current - side) * (lane - side) <= 0
+        const separation = Math.min(Math.abs(lane - side), Math.abs(lane - other.lane))
+        if (gap < 6.6 && gap > -7 - Math.max(0, -closing) * 0.8) {
+          if (crosses && change > 1) cost += 140
+          cost += 32 * Math.max(0, clearance - separation)
+        }
+        if (gap < 0 || (gap > 12 + speed * 0.32 && eta >= 3.2)) continue
+        if (Math.abs(current - side) < clearance || Math.abs(preferred - side) < clearance) attack = true
+        if (separation < clearance || (crosses && eta < 1.05)) {
+          const headway = 5.7 + Math.max(0, lead) * 0.32
+          const follow = Math.sqrt(Math.max(0, lead) ** 2 + 10.5 * Math.max(0, gap - headway))
+          if (gap < headway && lead > 0) safe = Math.min(safe, Math.max(0, lead + (gap - headway) * 0.8))
+          else safe = Math.min(safe, follow)
+          cost += 12 + 13 * Math.max(0, clearance - separation) + 24 / (0.6 + eta)
+        }
+      }
+      if (cost < best) {
+        best = cost
+        limit = safe
+        chosen = lane
+      }
+    }
+    if (attack && Math.abs(this.lane - chosen) > 1.8) this.held = run.time + 1.2
+    this.lane = chosen
+    this.limit = limit
+    this.state = Number.isFinite(limit)
+      ? 'follow'
+      : attack
+        ? 'pass'
+        : Math.abs(chosen - preferred) > 0.6
+          ? 'return'
+          : 'free'
+  }
+  drive(cars: Car[], wet: number): Input {
+    const { car, run, line } = this
+    const road = run.route
+    const p = road.nearest(car)
+    const v = Math.abs(car.speed)
+    const corner = Math.abs(angle(road.at(p.s + 29).yaw - road.at(p.s - 7).yaw))
+    const tight = clamp((corner - 0.45) / 0.62)
+    const look = clamp(6 + v * 0.42, 7, 25) * (1 - 0.22 * tight)
+    const ahead = line.sample(p.s + look, wet)
+    if (run.time >= this.nextPlan) {
+      this.nextPlan = run.time + 0.095
+      const natural = [-3.95, 4.2, -1.4][this.index] * (1 - 0.78 * tight)
+      const preferred = ahead.lane + natural * (1 - clamp(run.time / 9) * 0.42)
+      const room = run.event.fork ? 4.1 : Infinity
+      this.choose(p.s, p.lane, cars, preferred, Math.min(room, ahead.half, line.sample(p.s, wet).half))
+    }
+    const aim = road.at(p.s + look, this.lane)
+    const error = angle(Math.atan2(aim.x - car.x, aim.z - car.z) - car.yaw)
+    const steer = clamp((error - (car.lateral / Math.max(10, v)) * 0.22) * (0.9 + 0.00165 * v * v), -1, 1)
+    const water = Math.max(...car.water)
+    let target = line.sample(p.s + 6 + v * 0.16, wet).speed * (1 - 0.08 * water)
+    target *= car.flats ? 0.66 : 1
+    if (Math.abs(this.lane - p.lane) > 2.8 && corner > 0.16) target *= 0.88
+    if (car.impact > 0 || p.d > 6.8 || Math.abs(error) > 0.65) target *= 0.67
+    target = Math.min(target, this.limit)
+    // Try steering out under reverse first. Only an extended failure to
+    // advance may tow a car, and only to a free pose behind a validated gate.
+    if (run.progress > this.best + 1.5) {
+      this.best = run.progress
+      this.stuck = run.time
+    }
+    if (run.time - this.stuck > 5.5) {
+      for (const lane of [0, -3.4, 3.4]) {
+        const pose = road.at(run.event.start + Math.max(0, run.last - 3), lane)
+        if (cars.some((c) => c !== car && c.body.isEnabled() && distance(c, pose) < 8)) continue
+        car.reset(pose)
+        run.recover()
+        this.best = run.progress
+        this.stuck = run.time
+        this.nextPlan = 0
+        this.lane = lane
+        break
+      }
+    } else if (run.time - this.stuck > 1.45 && run.time - this.stuck < 1.6 && v < 2.1) {
+      const behind = road.at(p.s - 5, p.lane)
+      if (!cars.some((c) => c !== car && c.body.isEnabled() && distance(c, behind) < 5.5))
+        this.reverseUntil = run.time + 1.05
+    }
+    if (run.time < this.reverseUntil) {
+      this.state = 'recover'
+      return { gas: 0, brake: 0.86, steer: -steer, hand: false }
+    }
+    const style = this.index === 0 ? styles[run.event.area] : undefined
+    return {
+      gas: car.gear < 0 ? 1 : clamp((target - v) * 0.52),
+      brake: car.gear < 0 || v < 0.55 ? 0 : clamp((v - target) * 0.32),
+      steer,
+      hand:
+        !!style?.hand &&
+        v > 16 &&
+        v < 21 &&
+        p.d < 2.5 &&
+        v > target &&
+        corner > 0.42 &&
+        Math.abs(steer) > 0.36 &&
+        Math.abs(car.lateral) < 1.2 &&
+        run.time % 2.4 < style.hand * 0.35,
+    }
+  }
+}

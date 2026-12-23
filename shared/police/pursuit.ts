@@ -4,8 +4,9 @@ import { closest, lanePose } from '../roadGraph'
 import { laneCentre, stopLine } from '../traffic/paths'
 import { overlap } from '../traffic/spacing'
 import type { Traffic } from '../traffic'
-import { Unit, lineOfSight, policeUnit } from './unit'
+import { Unit, coverRadius, inPatrolField, lineOfSight, patrolSensor, policeUnit } from './unit'
 import { divisions } from './fleet'
+import { heading, Search } from './search'
 import {
   ahead,
   sideOf,
@@ -86,6 +87,9 @@ export class Pursuit {
   nearestDistance = Infinity
   lastSeen: Pose
   private sweep?: Pose
+  private search?: Search
+  private seenAt = 0
+  private pendingTier = 0
   notice = ''
   transmission = ''
   readonly signals: Dispatch[] = []
@@ -111,7 +115,7 @@ export class Pursuit {
   private speeding = 0
   private observeAt = 0
   private offenceAt = -10
-  private activeSpeed = 0
+  private reportSpeed = 0
   private roadAt = 0
   private notifyAt = 0
   private side = 1
@@ -128,6 +132,9 @@ export class Pursuit {
   }
   get progress() {
     return this.cut ? clamp((this.now - this.cut.at) / shotLength) : 0
+  }
+  get searchRadius() {
+    return 64 + this.level * 4
   }
   get searchTime() {
     return escapeScale * (9 + this.level * 2)
@@ -180,12 +187,14 @@ export class Pursuit {
     this.notice = text
     this.until = this.now + duration
   }
-  private clear(p: Pose, gap = 9) {
+  private freeOfTraffic(p: Pose, gap: number) {
     return (
-      distance(p, this.player) > gap &&
       !this.traffic.drivers.some((d) => distance(d.c, p) < gap) &&
       !this.units.some((u) => u.duty !== 'reserve' && distance(u.car, p) < gap)
     )
+  }
+  private clear(p: Pose, gap = 9) {
+    return distance(p, this.player) > gap && this.freeOfTraffic(p, gap)
   }
   private patrol() {
     for (const [id, post] of home.entries()) {
@@ -223,6 +232,7 @@ export class Pursuit {
     this.outcome = undefined
     this.disabled = this.sent = this.unseen = this.searching = this.arrest = 0
     this.hold = false
+    this.pendingTier = 0
     this.reported = !witness
     this.emit(witness ? call : 'dispatch')
     this.barrierAt = this.now + 6
@@ -234,6 +244,9 @@ export class Pursuit {
   }
   private remember() {
     this.sweep = undefined
+    this.search = undefined
+    this.reportSpeed = this.player.speed
+    this.seenAt = this.now
     const p = this.lastSeen
     p.x = this.player.x
     p.z = this.player.z
@@ -242,11 +255,10 @@ export class Pursuit {
   // Once sight is broken the lead unit checks the last known direction of
   // travel. A turn behind cover still works. No target follows a hidden car.
   private extrapolate() {
-    if (Math.abs(this.activeSpeed) < 6) return
-    const { ri, s } = closest(this.lastSeen)
+    if (Math.abs(this.reportSpeed) < 6) return
+    const { ri, s, dir } = heading(this.lastSeen, this.reportSpeed)
     const road = roads[ri]
-    const dir = Math.sign(this.activeSpeed * Math.cos(this.lastSeen.yaw - road.at(s).yaw))
-    const along = s + dir * clamp(Math.abs(this.activeSpeed) * 3.2, 24, 135)
+    const along = s + dir * clamp(Math.abs(this.reportSpeed) * 3.2, 24, 135)
     this.sweep = road.at(road.loop ? mod(along, road.length) : clamp(along, 3, road.length - 3))
     if (dir < 0) this.sweep.yaw = angle(this.sweep.yaw + Math.PI)
   }
@@ -261,6 +273,7 @@ export class Pursuit {
     this.phase = 'quiet'
     this.heat = this.speeding = this.unseen = this.searching = this.arrest = 0
     this.hiding = this.observed = false
+    this.search = undefined
     this.sight = this.nearest = undefined
     this.nearestDistance = Infinity
     this.until = 0
@@ -291,29 +304,44 @@ export class Pursuit {
     }
   }
   private escalate() {
-    this.emit('level')
+    this.pendingTier = this.level - 1
     this.dispatchAt = this.now
     this.barrierAt = Math.min(this.barrierAt, this.now + 3.5)
-    this.say('Подкрепление · ' + divisions[this.level - 1].name)
+  }
+  private announce() {
+    if (!this.pendingTier || !this.units.some((q) => q.duty === 'chase' && q.tier === this.pendingTier))
+      return
+    this.emit('level')
+    this.say('Подкрепление · ' + divisions[this.pendingTier].name)
+    this.pendingTier = 0
   }
   private reinforce() {
-    const team = rosters[this.level - 1],
-      live = this.units.filter((u) => u.duty === 'chase')
+    const team = rosters[this.level - 1]
     this.dispatchAt = this.now + 1.5
-    if (!team || live.length >= team.length) return
+    const origin = this.lastSeen
+    // Keep witnesses and the nearest cars on duty. Multiple patrols can
+    // join at L1, and former block crews can temporarily overfill a team.
+    const live = this.units.filter((u) => u.duty === 'chase')
+      .sort((a, b) => Number(b.seen) - Number(a.seen) || distance(a.car, origin) - distance(b.car, origin))
     const need = [...team]
+    const surplus: Unit[] = []
     for (const q of live) {
       const k = need.indexOf(q.tier)
       if (k >= 0) need.splice(k, 1)
+      else surplus.push(q)
     }
-    const u =
-      need.map((tier) => this.units.find((q) => q.tier === tier && q.duty === 'reserve')).find(Boolean) ??
-      this.units.find((q) => q.duty === 'reserve' && q.tier < this.level)
+    // Depart under power. Only release a full team's last substitute
+    // once its replacement has actually found a clear entry.
+    const release = (count: number) => {
+      while (count-- > 0 && surplus.length) surplus.pop()!.set('return', this.now)
+    }
+    release(live.length - Math.max(2, team.length))
+    this.announce()
+    if (!need.length) return
+    const u = need.map((tier) => this.units.find((q) => q.tier === tier && q.duty === 'reserve')).find(Boolean)
     if (!u) return
-    const origin = this.reported && this.unseen > 0 ? this.lastSeen : this.player
-    const { ri, s } = closest(origin),
-      r = roads[ri],
-      dir = Math.cos(origin.yaw - r.at(s).yaw) > 0 ? 1 : -1
+    const { ri, s, dir } = heading(origin, this.reportSpeed),
+      r = roads[ri]
     const lead = this.sent % 3 === 1 && this.level >= 2
     for (const delta of [0, 14, 31, 49, 66, 78, 94, 115]) {
       const interception = (lead || delta > 90) && delta < 105
@@ -326,8 +354,10 @@ export class Pursuit {
         laneCentre(ri) * (this.sent % 2 ? 1 : -0.3),
       )
       if (crossing(p, 3) || !this.clear(p, 12) || distance(p, this.player) < 37) continue
-      const speed = interception ? 12 : clamp(Math.abs(this.player.speed) + 4, 14, u.spec.pace * 0.85)
+      const speed = interception ? 12 : clamp(Math.abs(this.reportSpeed) + 4, 14, u.spec.pace * 0.85)
       u.place(p, speed, this.now, 'chase')
+      if (live.length >= team.length) release(1)
+      this.announce()
       this.sent++
       this.dispatchAt = this.now + clamp(7.3 - this.level * 0.77, 2.8, 6.9)
       return
@@ -337,16 +367,19 @@ export class Pursuit {
     const cruiser = this.units
       .filter((q) => q.duty === 'patrol')
       .sort((a, b) => distance(a.car, origin) - distance(b.car, origin))[0]
-    if (cruiser && distance(cruiser.car, origin) < 225) this.activate(cruiser)
+    if (live.length < team.length && cruiser && distance(cruiser.car, origin) < 225) this.activate(cruiser)
   }
   private roadblock() {
     this.barrierAt = this.now + 1.2
-    if (this.block || Math.abs(this.player.speed) < 6) return
-    const { ri, s } = this.road,
+    const age = this.now - this.seenAt
+    const speed = Math.abs(this.reportSpeed)
+    // A report expires. Only clearance checks below can use the actual
+    // position of a hidden driver, never the direction or distance of travel.
+    if (this.block || speed < 6 || age > 8) return
+    const { ri, s, dir } = heading(this.lastSeen, this.reportSpeed),
       r = roads[ri],
-      w = r.halfWidth,
-      dir = Math.cos(this.player.yaw - r.at(s).yaw) > 0 ? 1 : -1
-    const length = clamp(Math.abs(this.player.speed) * 4.7, 122, 257)
+      w = r.halfWidth
+    const length = clamp(speed * (4.7 + age), 122, 375)
     const pool = this.units
       .filter((u) => u.duty === 'reserve' && u.tier < this.level)
       .sort((a, b) => Math.abs(a.tier - 2) - Math.abs(b.tier - 2))
@@ -359,11 +392,13 @@ export class Pursuit {
       if (
         reserved(ri, at, 19) ||
         crossing(point, 15) ||
-        distance(point, this.player) < 95 ||
         Math.abs(angle(r.at(at + 12).yaw - r.at(at - 12).yaw)) > 0.28 ||
-        !this.clear(point, 12)
+        !this.freeOfTraffic(point, 12)
       )
         continue
+      // Select a site from the report first. The live player may veto an
+      // unsafe spawn, but must not steer dispatch down a different route.
+      if (distance(point, this.player) < 95) return
       const gap = this.side * (w - 2.95)
       this.side *= -1
       // Always leave a marked, spike-free shoulder wide enough for any build.
@@ -413,8 +448,8 @@ export class Pursuit {
       age = this.now - b.at
     if (
       age > 24 ||
-      (d > 44 && ahead(b.point, this.player) > 20) ||
-      (this.road.ri !== b.ri && age > 6 && d > 90)
+      (this.observed && d > 44 && ahead(b.point, this.player) > 20) ||
+      (this.observed && this.road.ri !== b.ri && age > 6 && d > 90)
     ) {
       for (const u of this.units)
         if (u.duty === 'block') u.set(this.phase === 'pursuit' ? 'chase' : 'return', this.now)
@@ -568,16 +603,16 @@ export class Pursuit {
         this.nearest = u
         this.nearestDistance = d
       }
-      if (this.hiding && d > 22) continue
-      const range = watch ? 88 : this.phase === 'search' ? 64 + this.level * 4 : 94 + this.level * 8
-      if (d > range || (watch && d > 30 && ahead(u.car, c) < d * 0.06)) continue
+      if (this.hiding && d > coverRadius) continue
+      const range = watch ? patrolSensor.radius : this.phase === 'search' ? this.searchRadius : 94 + this.level * 8
+      if (d > range || (watch && !inPatrolField(u.car, c, d))) continue
       if (!lineOfSight(u.car, c, range)) continue
       u.seen = true
-      if (this.active && watch && this.unitCount < divisions[this.level - 1].count + 1) this.activate(u)
+      if (this.active && watch && this.unitCount < Math.max(2, divisions[this.level - 1].count)) this.activate(u)
       if (!this.sight || d < distance(this.sight.car, c)) this.sight = u
     }
     this.observed = !!this.sight && this.now >= this.recovery
-    if (this.nearestDistance <= 22) this.hiding = false
+    if (this.nearestDistance <= coverRadius) this.hiding = false
   }
   private updateAlert() {
     const c = this.player
@@ -587,7 +622,8 @@ export class Pursuit {
       this.road = closest(c, this.road.ri)
       this.limit = roads[this.road.ri].speedLimit
     }
-    if (this.now >= this.observeAt) this.scan()
+    const scanned = this.now >= this.observeAt
+    if (scanned) this.scan()
     if (!this.active) {
       if (this.now - this.offenceAt > 6) this.heat = Math.max(0, this.heat - step * 2.85)
       this.speeding = this.observed && speed > this.limit + 12 ? this.speeding + step : 0
@@ -600,7 +636,9 @@ export class Pursuit {
       return
     }
     if (this.sight?.seen) {
-      this.remember()
+      // Between sensor samples steer using the report, even when a
+      // driver rounds a corner before the next line-of-sight check.
+      if (scanned) this.remember()
       if (this.reported) this.emit('identify')
       this.reported = false
       if (this.phase === 'search') {
@@ -609,7 +647,6 @@ export class Pursuit {
       }
       this.phase = 'pursuit'
       this.unseen = this.searching = 0
-      this.activeSpeed = c.speed
       const before = this.level
       this.heat = Math.min(499, this.heat + step * (1.53 + clamp((speed - this.limit) / 36, 0, 3.6)))
       if (before < this.level) this.escalate()
@@ -617,9 +654,9 @@ export class Pursuit {
       this.sight = undefined
       if (this.unseen === 0) this.extrapolate()
       this.unseen += step
-      this.activeSpeed = 0
       if (this.phase === 'pursuit' && this.unseen >= this.loseTime) {
         this.phase = 'search'
+        this.search = new Search(this.lastSeen, this.reportSpeed)
         this.emit('search')
         this.say('Оторвался · спрячься под зелёной крышей')
       }
@@ -668,8 +705,9 @@ export class Pursuit {
         }
         c.before(u.steer(this.now, dest, 10, this.moving, 0), wet)
       } else {
-        const target = this.sight ? this.player : role % 2 === 0 && this.sweep ? this.sweep : this.lastSeen
-        c.before(u.steer(this.now, target, this.activeSpeed, this.moving, role++), wet)
+        const waypoint = this.search?.target(u, this.now)
+        const target = waypoint ?? (!this.sight && role % 2 === 0 && this.sweep ? this.sweep : this.lastSeen)
+        c.before(u.steer(this.now, target, this.sight ? this.reportSpeed : 0, this.moving, role++, !!waypoint), wet)
       }
     }
   }
@@ -681,9 +719,9 @@ export class Pursuit {
       const d = distance(u.car, this.player),
         age = time - u.since
       if (
-        (u.duty === 'return' && (age > 16 || d > 105)) ||
+        (u.duty === 'return' && (d > 175 || (age > 16 && d > 35 && !lineOfSight(u.car, this.player, 175)))) ||
         (u.duty === 'wreck' && (age > 9 || d > 130)) ||
-        (u.duty === 'chase' && d > 174 && age > 4)
+        (u.duty === 'chase' && this.observed && d > 174 && age > 4)
       ) {
         this.returnTo.delete(u)
         u.set('reserve', time)

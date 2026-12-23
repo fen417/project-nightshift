@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import R from '#rapier'
+import { Link } from '../src/client'
+import { Session } from '../shared/session'
+import { idle } from '../shared/physics'
+import type { State } from '../shared/network'
+
+test('network snaps and remote cars retain lateral velocity during a drift, including at finish', async () => {
+  await R.init()
+  const order = ['self', 'rival']
+  const s = Session.grid(
+    0,
+    order.map((id) => ({ id, model: 0, ready: true })),
+  )
+  const link = new Link({ start() {}, grid() {}, finish() {}, disconnected() {} })
+  link.s = s
+  link.order = order
+  try {
+    const states: State[] = s.cars.map((c, i) => ({
+      id: order[i],
+      x: c.x,
+      y: c.y,
+      z: c.z,
+      yaw: Math.PI / 3,
+      speed: 10,
+      vx: 0,
+      vz: 20,
+      brake: false,
+      gear: 2,
+      rpm: 3500,
+      gate: 0,
+      pos: i + 1,
+      progress: 0,
+      done: true,
+      failed: false,
+      time: 10,
+      sent: 0,
+    }))
+    const receive = (clock: number) =>
+      link.receive('room', 'self', { type: 'frame', body: { clock, countdown: 0, states: [...states] } })
+    receive(10)
+    assert.ok(Math.abs(s.player.groundSpeed - 20) < 1e-5)
+    // Change the angle before interpolation catches up. Both velocity
+    // components must still describe one snapshot, not two poses.
+    states[1] = { ...states[1], yaw: -Math.PI / 3 }
+    receive(10.04)
+    link.predict(idle)
+    assert.ok(Math.abs(s.cars[1].lateral - Math.sqrt(300)) < 1e-5)
+    assert.ok(Math.abs(s.cars[1].groundSpeed - 20) < 1e-5)
+  } finally {
+    link.leave()
+    s.dispose()
+  }
+})

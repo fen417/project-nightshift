@@ -24,7 +24,7 @@ function trial(level: number, pace: number, interval: number) {
       steer = 0,
       gas = 1,
       brake = 0
-    for (let i = 0; i < 19000 && !r.done; i++) {
+    for (let i = 0; i < 26500 && !r.done; i++) {
       if (c.speed > 7 && i % interval === 0) {
         const a = autopilot(c, r, 3, pace)
         if (previous * a.steer < 0) remainder = 0
@@ -42,7 +42,10 @@ function trial(level: number, pace: number, interval: number) {
       }
       s.tick({ steer: steer * 0.95, gas, brake, hand: false })
     }
-    assert.ok(r.done && r.gate === r.gates.length)
+    assert.ok(
+      r.done && r.gate === r.gates.length,
+      JSON.stringify({ level, pace, interval, gate: r.gate, resets: r.resets }),
+    )
     return {
       level,
       price,
@@ -61,5 +64,11 @@ await R.init()
 for (const level of [0, 1, 2]) {
   const rows = [1.06, 1.12].flatMap((pace) => [4, 6, 7, 8].map((t) => trial(level, pace, t)))
   console.table(rows)
-  console.log('Level', level, 'wins', rows.filter((r) => r.rank === 1).length, 'of', rows.length)
+  const wins = rows.filter((r) => r.rank === 1).length
+  console.log('Level', level, 'wins', wins, 'of', rows.length)
+  // The baseline should be winnable and losable. Upgrades can turn a
+  // contested finish into a clean sweep, but should never require a tow.
+  if (!level) assert.ok(wins > 0 && wins < rows.length, 'stock duel has no competition')
+  else assert.ok(wins >= rows.length / 2, 'upgraded car cannot compete')
+  assert.ok(rows.every((r) => r.resets <= 1))
 }

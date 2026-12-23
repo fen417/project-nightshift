@@ -115,7 +115,7 @@ function segment(g: Screen, x: number, digit: number, color: string) {
 export function gauges(g: Screen, c: Car, parked = false) {
   const shape = c.spec.shape,
     color = illumination[shape]
-  const speed = Math.round(Math.abs(c.speed) * 3.6),
+  const speed = Math.round(c.groundSpeed * 3.6),
     tach = c.rpm / 1000
   const gear = parked ? 'P' : c.gear < 0 ? 'R' : c.gear === 0 ? 'N' : String(c.gear)
   const max = Math.ceil(c.spec.max / 40) * 40

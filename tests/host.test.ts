@@ -2,6 +2,7 @@ import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
 import R from '@dimforge/rapier3d-compat'
 import { idle } from '../shared/physics'
+import { courseVersion, networkVersion } from '../shared/network'
 import { RaceHost, validInput, type Notice } from '../shared/host'
 import { validFrame, validLobby, validPodium } from '../src/multiplayer/validation'
 import { autopilot } from '../shared/race'
@@ -37,6 +38,9 @@ test('accepts only finite, bounded controls and valid seat assignments', () => {
   assert.ok(!host.join('a', 1))
   for (const id of ['b', 'c', 'd']) assert.ok(host.join(id, 1))
   assert.ok(!host.join('e', 1))
+  assert.equal(host.lobby.courseVersion, networkVersion)
+  assert.notEqual(networkVersion, courseVersion)
+  assert.ok(!validLobby({ ...host.lobby, courseVersion }, 'b'))
   assert.ok(validLobby(host.lobby, 'b'))
   assert.ok(!validLobby(host.lobby, 'z'))
   host.leave('b')

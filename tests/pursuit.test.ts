@@ -5,6 +5,9 @@ import { ring, offset, distance, roads, type Pose } from '../shared/roads'
 import { stock, models, dimensions } from '../shared/catalog'
 import { idle, step, type Car } from '../shared/physics'
 import { hideouts, edge } from '../shared/curbs'
+import { closest, routeSegments } from '../shared/roadGraph'
+import { heading, searchPoints } from '../shared/police/search'
+import { inPatrolField } from '../shared/police/unit'
 import { Pursuit } from '../shared/police/pursuit'
 import { structures, puncture, inYard } from '../shared/police/sites'
 import { Session } from '../shared/session'
@@ -231,4 +234,143 @@ test('all models and colour families have both patrol readings, old profiles rec
   assert.match(list[0].reply!, /Первая смена/)
   assert.match(list.at(-1)!.text, /Сити твой/)
   assert.equal(new Phone(old, () => {}).unread, true)
+})
+
+test('two ordinary L1 patrols exchange one crew for an interceptor without despawning it in view', () => {
+  const { session, sim, c } = city(97)
+  try {
+    const witness = sim.units.find((q) => q.duty === 'patrol')!
+    const backup = sim.units.find((q) => q.duty === 'chase')!
+    backup.place(offset(witness.car, -4, 9), 6, 0, 'chase')
+    drive(c, offset(witness.car, 1.7, 34), 0)
+    session.tick(idle)
+    const ranks = () =>
+      sim.units
+        .filter((q) => q.duty === 'chase')
+        .map((q) => q.tier)
+        .sort()
+    assert.equal(sim.level, 1)
+    assert.deepEqual(ranks(), [0, 0])
+    assert.ok(!sim.signals.includes('level'))
+    sim.heat = 99.999
+    for (let i = 0; i < 20; i++) session.tick(idle)
+    assert.equal(sim.level, 2)
+    assert.deepEqual(ranks(), [0, 1])
+    assert.ok(sim.signals.includes('level'))
+    assert.match(sim.notice, /Перехват/)
+    const outgoing = sim.units.find((q) => q.duty === 'return')!
+    assert.ok(outgoing && outgoing.car.body.isEnabled() && distance(outgoing.car, c) < 50)
+  } finally {
+    session.dispose()
+  }
+})
+
+test('roadblocks follow the same dispatch report across hidden turns and stop after it expires', () => {
+  function plan(ri: number, time: number) {
+    const session = new Session(stock(), 'Balanced', 0, undefined, true)
+    const c = session.player
+    try {
+      drive(c, ring.at(0), 24)
+      const sim = new Pursuit(c, session.traffic!, 120)
+      drive(c, roads[ri].at(420), ri === 3 ? 0 : 44)
+      sim.after(time)
+      assert.equal(sim.observed, false)
+      assert.equal(sim.street, ri)
+      if (!sim.block) return undefined
+      const { ri: road, dir, s } = sim.block
+      return { road, dir, s }
+    } finally {
+      session.dispose()
+    }
+  }
+  const first = plan(3, 6.05)
+  assert.equal(first?.road, 0)
+  assert.deepEqual(plan(4, 6.05), first)
+  assert.equal(plan(4, 9), undefined)
+})
+
+test('a hidden player near the planned block can veto an unsafe spawn but not pick a new site', () => {
+  function dispatch(hidden: Pose) {
+    const session = new Session(stock(), 'Balanced', 0, undefined, true)
+    try {
+      const c = session.player
+      drive(c, ring.at(0), 24)
+      const sim = new Pursuit(c, session.traffic!, 120)
+      // The dispatcher has a report but no units in sight. Ordinary traffic
+      // is identical in both runs, including its occupancy of possible sites.
+      for (const u of sim.units) {
+        if (u.duty === 'patrol') session.traffic!.dispatch(u.car)
+        u.set('reserve', 0)
+      }
+      drive(c, hidden, 0)
+      sim.after(6.05)
+      assert.equal(sim.observed, false)
+      return sim.block
+    } finally {
+      session.dispose()
+    }
+  }
+  const clear = dispatch(roads[3].at(420))
+  assert.ok(clear)
+  assert.equal(dispatch(clear.point), undefined)
+})
+
+test('crews keep moving, cover distinct road exits, then abandon the sweep on renewed contact', () => {
+  const { session, sim, c } = city(110)
+  try {
+    sim.units.find((q) => q.duty === 'reserve' && q.tier === 0)!.place(ring.at(5, 4), 0, 0, 'chase')
+    const crews = sim.units.filter((q) => q.duty === 'chase')
+    const targets = crews.map(() => new Set<Pose>())
+    const moving = crews.map(() => 0)
+    for (const [i, u] of crews.entries()) {
+      const steer = u.steer.bind(u)
+      u.steer = (...args) => {
+        if (args[5]) targets[i].add(args[1])
+        return steer(...args)
+      }
+    }
+    c.reset(roads[16].at(2800))
+    sim.unseen = sim.loseTime - step / 2
+    for (let i = 0; i < 1050; i++) {
+      session.tick(idle)
+      for (const [j, u] of crews.entries()) if (Math.abs(u.car.speed) > 3) moving[j]++
+    }
+    assert.equal(sim.phase, 'search')
+    assert.equal(crews.length, 2)
+    assert.ok(crews.every((q) => q.duty === 'chase'))
+    assert.ok(moving.every((n) => n > 525))
+    assert.ok(targets.some((pts) => pts.size >= 2))
+    const first = targets.map((pts) => [...pts][0])
+    assert.notEqual(closest(first[0]).ri, closest(first[1]).ri)
+    assert.ok(distance(first[0], first[1]) > 45)
+    drive(c, offset(crews[1].car, 0, 11), 5)
+    for (let i = 0; i < 15; i++) session.tick(idle)
+    assert.equal(sim.phase, 'pursuit')
+    assert.ok(sim.signals.includes('spotted'))
+    assert.equal(sim.searching, 0)
+  } finally {
+    session.dispose()
+  }
+})
+
+test('search exits remain reachable on the street graph, not just across a wall or a river', () => {
+  const report = roads[15].at(1235)
+  const origin = heading(report, 20)
+  const points = searchPoints(report, 20)
+  assert.ok(points.length >= 5)
+  for (const point of points) {
+    const byRoad = routeSegments(origin, closest(point)).reduce((sum, leg) => sum + leg.length, 0)
+    assert.ok(byRoad <= 550.01, `unreachable search target: ${byRoad.toFixed(0)} road metres`)
+  }
+})
+
+test('patrol field includes the rear near circle and the 70 degree example at 50 m', () => {
+  const p = { x: 0, z: 0, yaw: 0 }
+  const radial = (d: number, degrees: number) => offset({ ...p, yaw: (degrees * Math.PI) / 180 }, 0, d)
+  assert.ok(inPatrolField(p, radial(30, 180)))
+  assert.ok(!inPatrolField(p, radial(30.1, 180)))
+  assert.ok(inPatrolField(p, radial(50, 70)))
+  assert.ok(!inPatrolField(p, radial(50, 88)))
+  assert.ok(inPatrolField(p, radial(88, 0)))
+  assert.ok(!inPatrolField(p, radial(88.1, 0)))
 })

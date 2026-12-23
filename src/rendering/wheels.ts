@@ -9,6 +9,7 @@ import { vehicleGrade } from '../graphicsProfile'
 import { heroWheelFace, fixedHeroBrake } from './wheelHero'
 import { models, wheelRadius, type Build } from '../../shared/catalog'
 import { wheelSites } from '../../shared/physics'
+import type { VehiclePose } from './vehiclePose'
 import type { Car } from '../../shared/physics'
 
 const tau = Math.PI * 2
@@ -510,7 +511,7 @@ export class WheelSet {
     }
     this.close = near
   }
-  update(c: Car, visible: boolean, quality = vehicleGrade(settings)) {
+  update(c: Car, visible: boolean, quality = vehicleGrade(settings), pose: VehiclePose = c) {
     // Race distance is always zero for the hero; use the *rendering camera*,
     // so a free photo camera far away does not render close wheel tessellation.
     const eye = this.wheelScene.activeCamera?.globalPosition
@@ -521,10 +522,10 @@ export class WheelSet {
       hub.setEnabled(visible)
       if (!visible) continue
       const radius = wheelRadius(c.spec.shape)
-      hub.position.y = radius + c.wheels[i]
+      hub.position.y = radius + pose.wheels[i]
       hub.scaling.y = (radius - (c.flats & (1 << i) ? 0.073 : 0)) / 0.34
-      hub.rotation.y = c.tires[i].steer
-      this.wheels[i].rotation.x = c.tires[i].rotation
+      hub.rotation.y = pose.tires[i].steer
+      this.wheels[i].rotation.x = pose.tires[i].rotation
     }
   }
 }

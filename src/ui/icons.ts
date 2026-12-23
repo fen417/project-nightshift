@@ -1,4 +1,5 @@
 const paths = {
+  history: 'M3 4v6h6m-6 0a9 9 0 1 1 1.8 7.7M12 7v5l3.8 2.2',
   message: 'M3 3H21V17H12L6 21V17H3ZM7 8H17M7 12H14',
   hideout: 'M2 10L12 3l10 7v11H2zM6 21v-9h12v9M6 15h12',
   breaker: 'M12 2L1 21h22zM12 9v5m0 3v1',

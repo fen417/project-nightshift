@@ -1,6 +1,10 @@
 import type { Input } from './physics'
 import type { Pose } from './roads'
+// Course geometry/record IDs are unchanged for existing profiles.
+// The physics contract changed in 0.20; reject 0.19 network rooms instead
+// of predicting with different dynamics. Keep the wire key for old clients.
 export const courseVersion = 2
+export const networkVersion = 3
 export const venues = [0, 4, 9, 12, 17, 20, 21, 23, 26, 31]
 export interface Driver {
   id: string

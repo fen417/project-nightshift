@@ -6,9 +6,20 @@ import { preview } from 'vite'
 const live = process.argv.includes('--public')
 const friends = process.argv.includes('--friends')
 const film = process.argv.includes('--film')
+// Opt-in CPU fallback for local production smoke tests. Not a hardware benchmark.
+const softwareGL = !live && process.env.NS_SOFTWARE_GL === '1'
+const readyTimeout = softwareGL ? 120_000 : 30_000
 const expected = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[\w-]+\.js/)[0]
 const url = live ? 'https://fen417.github.io/project-nightshift/' : 'http://127.0.0.1:5186/'
-const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome', headless: true })
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH
+    ? { executablePath: process.env.CHROME_PATH }
+    : { channel: process.env.CHANNEL || 'chrome' }),
+  ...(softwareGL
+    ? { args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] }
+    : {}),
+  headless: true,
+})
 let web
 const errors = []
 // In a local --friends run only rendezvous is simulated. Both copies still use the
@@ -41,13 +52,18 @@ async function isolatedRendezvous(p) {
   await p.addInitScript(() => {
     const RTC = window.RTCPeerConnection
     window.RTCPeerConnection = class extends RTC {
-      constructor(options) { super({ ...options, iceServers: [] }) }
+      constructor(options) {
+        super({ ...options, iceServers: [] })
+      }
     }
   })
 }
-const click = (p, act) => p.click('[data-act="' + act + '"]', { timeout: 12000 })
+const click = (p, act) => p.click('[data-act="' + act + '"]', { timeout: softwareGL ? readyTimeout : 12000 })
 async function tab(hash = '') {
-  const p = await browser.newPage({ viewport: { width: 1440, height: 860 } })
+  const p = await browser.newPage({
+    viewport: softwareGL ? { width: 640, height: 360 } : { width: 1440, height: 860 },
+  })
+  p.setDefaultTimeout(readyTimeout)
   if (friends && !live) await isolatedRendezvous(p)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (m) => {
@@ -65,16 +81,35 @@ async function tab(hash = '') {
   return p
 }
 async function drive(p) {
-  await p.waitForSelector('.hud', { timeout: 25000 })
+  await p.waitForSelector('.hud', { timeout: readyTimeout })
+  // Keep the shipping controls and 55 km/h pass condition unchanged.
+  const hud = () =>
+    p.evaluate(() =>
+      ['speed', 'signal', 'time', 'position'].map((id) => [id, document.getElementById(id)?.textContent]),
+    )
+  if (softwareGL) console.log('Before throttle', await hud())
   await p.keyboard.down('w')
-  await p.waitForFunction(() => Number(document.getElementById('speed')?.textContent) >= 55)
-  await p.keyboard.up('w')
+  try {
+    await p.waitForFunction(() => Number(document.getElementById('speed')?.textContent) >= 55)
+  } catch (error) {
+    console.error('Drive timeout; last actual HUD:', await hud())
+    throw error
+  } finally {
+    await p.keyboard.up('w')
+  }
   console.log('Driving', await p.locator('#speed').innerText(), await p.locator('#position').innerText())
   assert.equal(await p.evaluate(() => typeof window.nightTest), 'undefined')
 }
 try {
   if (!live) web = await preview({ preview: { port: 5186, host: '127.0.0.1', strictPort: true } })
   const p = await tab()
+  if (softwareGL) {
+    console.log('Local production smoke: headless SwiftShader, 640×360, Low (no FPS claims)')
+    await click(p, 'config')
+    await p.selectOption('[data-opt=quality]', '0')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('[data-act=career]')
+  }
   if (friends) {
     await click(p, 'net')
     if (!live) await click(p, 'direct')
@@ -107,7 +142,13 @@ try {
     await p.waitForSelector('[data-act=resume]')
     await click(p, 'home') // only this action closes the host-owned room
     await Promise.all([p, q].map((t) => t.waitForSelector('[data-act=career]', { timeout: 18000 })))
-    console.log('Private WebRTC: host paused and resumed; guest clock', start, '->', end, '; explicit host exit closed the room')
+    console.log(
+      'Private WebRTC: host paused and resumed; guest clock',
+      start,
+      '->',
+      end,
+      '; explicit host exit closed the room',
+    )
   } else if (film) {
     // A fresh player can enter this timed event. Let the clock expire
     // after driving and recovering. Use only the shipped game controls.
@@ -147,6 +188,7 @@ try {
     await click(p, 'career')
     await p.waitForSelector('.hud')
     await p.keyboard.press('m')
+    console.log('Career loaded; starting first sprint')
     await click(p, 'run.0')
     await drive(p)
     await p.keyboard.press('c')

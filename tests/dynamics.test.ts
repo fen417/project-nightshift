@@ -2,7 +2,8 @@ import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
 import R from '#rapier'
 import { Car, idle, step, type Input, type Assist } from '../shared/physics'
-import { stock } from '../shared/catalog'
+import { stock, tune } from '../shared/catalog'
+import { Tire } from '../shared/vehicle/tire'
 import { splitTorque, suspensionLoad } from '../shared/vehicle/chassis'
 import { waterDepth } from '../shared/weather'
 import { angle } from '../shared/roads'
@@ -127,5 +128,110 @@ test('gearbox limits overspeed and low speed input does not instantly switch dir
     assert.equal(box.gear, 1)
   } finally {
     free()
+  }
+})
+
+test('combined slip shares the friction circle under power and during lockup', () => {
+  const sample = (speed: number, brake = 0) => {
+    const tire = new Tire()
+    tire.speed = speed
+    tire.solve(step, 3500, 1.2, 20, 3, 0, brake, brake > 0, 12.8, 0, 1.43)
+    assert.ok(Math.hypot(tire.fx, tire.fy) <= 4200 + 1e-6)
+    return tire
+  }
+  const roll = sample(20)
+  const spin = sample(34)
+  const burnout = sample(57)
+  assert.ok(Math.abs(roll.fy) > Math.abs(spin.fy) && Math.abs(spin.fy) > Math.abs(burnout.fy))
+  assert.ok(burnout.fx > spin.fx && spin.fx > roll.fx)
+  const first = sample(20, 5400)
+  const locked = sample(0, 7000)
+  assert.ok(locked.fx < 0 && Math.abs(first.fy) > Math.abs(locked.fy))
+  assert.ok(Math.abs(first.fy) < Math.abs(roll.fy))
+})
+
+test('ground speed and airborne lateral drift are independent of road assists', () => {
+  for (const mode of ['Arcade', 'Balanced', 'Simulation'] as const) {
+    const { car, tick, free } = rig(0, mode)
+    try {
+      car.body.setTranslation({ x: 0, y: 25, z: 0 }, true)
+      car.body.setLinvel({ x: 10, y: 0, z: 0 }, true)
+      car.after()
+      tick({}, 100)
+      assert.ok(car.loads.every((v) => v === 0))
+      assert.ok(Math.abs(car.lateral - 10) < 1e-5)
+      assert.ok(Math.abs(car.groundSpeed - 10) < 1e-5)
+      assert.equal(car.body.angularDamping(), 0)
+    } finally {
+      free()
+    }
+  }
+})
+
+test('the differential alters powered axle torque without a coast grip bonus', () => {
+  for (const id of [0, 1, 3]) {
+    const build = stock(id)
+    const base = tune(build)
+    build.mods.diff = 3
+    assert.equal(tune(build).grip, base.grip)
+    for (const front of [true, false]) {
+      assert.equal(splitTorque(base.drive, front, 3, 5, 0), 0)
+      const factory = splitTorque(base.drive, front, 0, 5, 6000)
+      const upgraded = splitTorque(base.drive, front, 3, 5, 6000)
+      const powered = base.drive === 'AWD' || (base.drive === 'FWD') === front
+      assert.equal(upgraded > factory, powered)
+    }
+  }
+})
+
+test('a changing heading alone does not brake the speedometer, camera or g-meter', () => {
+  const { car, free } = rig()
+  try {
+    // A vehicle moving straight north at 72 km/h, now pointing 60° east.
+    // Use zero horizontal delta-v to isolate yaw from real braking.
+    car.body.setTranslation({ x: 0, y: 25, z: 0 }, true)
+    car.body.setLinvel({ x: 0, y: 0, z: 20 }, true)
+    car.after()
+    car.accel = 0
+    car.before(idle, 0)
+    const yaw = Math.PI / 3
+    car.body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true)
+    car.body.setLinvel({ x: 0, y: 0, z: 20 }, true)
+    car.after()
+    assert.ok(Math.abs(car.speed - 10) < 1e-4)
+    assert.ok(Math.abs(car.lateral + Math.sqrt(300)) < 1e-4)
+    assert.ok(Math.abs(car.groundSpeed * 3.6 - 72) < 1e-5)
+    assert.ok(Math.abs(car.accel) < 1e-5)
+  } finally {
+    free()
+  }
+})
+
+test('traction control retains cornering authority under power; lifting restores grip both ways', () => {
+  for (const dir of [1, -1]) {
+    const response = (assist: number) => {
+      const tire = new Tire()
+      tire.speed = 20 * dir
+      const solve = (drive: number, count: number) => {
+        for (let i = 0; i < count; i++) {
+          tire.solve(step, 3500, 1.2, 20 * dir, 3 * dir, drive * dir, 0, false, 12.8, assist, 1.43)
+          assert.ok(Math.hypot(tire.fx, tire.fy) <= tire.limit + 1e-5)
+        }
+      }
+      solve(0, 1)
+      const initial = Math.abs(tire.fy)
+      solve(8000, 24)
+      const onPower = Math.abs(tire.fy)
+      const slip = Math.abs(tire.ratio)
+      assert.equal(tire.tcs, assist > 0)
+      solve(0, 65)
+      assert.ok(Math.abs(Math.abs(tire.fy) - initial) < 1 && Math.abs(tire.ratio) < 0.001)
+      return { onPower, slip }
+    }
+    const arcade = response(1),
+      balanced = response(0.55),
+      simulation = response(0)
+    assert.ok(arcade.onPower > balanced.onPower && balanced.onPower > simulation.onPower)
+    assert.ok(arcade.slip < balanced.slip && balanced.slip < simulation.slip)
   }
 })

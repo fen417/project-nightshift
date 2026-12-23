@@ -22,6 +22,9 @@ function replacement(root: HTMLElement, source: HTMLElement) {
   return peers.find((b) => b.matches(kind) === source.matches(kind)) ?? peers[0]
 }
 function move(root: HTMLElement, source: HTMLElement, direction: Direction) {
+  const link = source.getAttribute('data-pad-' + direction)
+  const target = link && document.getElementById(link)
+  if (target && root.contains(target) && target.matches(enabled)) return target
   const start = source.getBoundingClientRect()
   const x = start.left + start.width * 0.5,
     y = start.top + start.height * 0.5
@@ -61,7 +64,8 @@ function adjust(node: HTMLElement, sign: number) {
     node.selectedIndex = Math.max(0, Math.min(node.options.length - 1, node.selectedIndex + sign))
   } else return false
   node.dispatchEvent(new Event('input', { bubbles: true }))
-  node.dispatchEvent(new Event('change', { bubbles: true }))
+  // A jump menu previews choices with the D-pad, then commits on A.
+  if (!node.hasAttribute('data-pad-confirm')) node.dispatchEvent(new Event('change', { bubbles: true }))
   return true
 }
 function focus(node: HTMLElement) {
@@ -126,6 +130,10 @@ export function menuPad(ui: HTMLElement, mode: () => string, back: () => void) {
     if (!node) return
     document.documentElement.classList.add('pad')
     if (tap(0)) {
+      if (node instanceof HTMLSelectElement && node.hasAttribute('data-pad-confirm')) {
+        node.dispatchEvent(new Event('change', { bubbles: true }))
+        return
+      }
       if (!adjust(node, 1)) {
         if (node.matches('input[type="text"],input:not([type])')) focus(node)
         else if (!node.matches('input[type="color"]')) node.click()

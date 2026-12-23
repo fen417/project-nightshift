@@ -354,7 +354,7 @@ export class TyreTrails {
       this.cloud.resize(budget.spray)
     }
     this.observer ??= car
-    const speed = Math.abs(car.speed)
+    const speed = car.groundSpeed
     const [sx, sz] = dimensions[car.spec.shape]
     const width = tireWidth(car.build) * sx
     const along = Math.sin(car.yaw),

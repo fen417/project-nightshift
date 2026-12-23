@@ -1,3 +1,4 @@
+import type { VehiclePose } from './vehiclePose'
 import { vehicleGrade } from '../graphicsProfile'
 import { settings } from '../settings'
 import { cabinMirror } from './cabinShell'
@@ -229,21 +230,30 @@ export class CarView {
     this.exterior.glass.dispose()
     this.exterior = undefined
   }
-  update(c: Car, interior: boolean, t: number, d: number, wet: number, trails: boolean) {
+  update(
+    c: Car,
+    interior: boolean,
+    t: number,
+    d: number,
+    wet: number,
+    trails: boolean,
+    pose: VehiclePose = c,
+    coverage = 1,
+  ) {
     this.fx.setVector4(
       'spray',
       new Vector4(
         +c.braking,
         (trails ? 0.18 : 1) *
-          clamp(Math.abs(c.speed) / 28) *
+          clamp(c.groundSpeed / 28) *
           (0.23 * wet + 0.32 * c.slip + 0.27 * Math.max(c.water[2], c.water[3])),
         0,
         0,
       ),
     )
-    this.root.position.set(c.x, c.y, c.z)
-    this.root.rotation.y = c.yaw
-    this.frame.rotation.set(c.pitch, 0, c.roll)
+    this.root.position.set(pose.x, pose.y, pose.z)
+    this.root.rotation.y = pose.yaw
+    this.frame.rotation.set(pose.pitch, 0, pose.roll)
     this.frame.position.y = -c.build.height * 0.027
     const detailed = d < 69
     this.detail.setEnabled(detailed)
@@ -251,7 +261,7 @@ export class CarView {
     const near = this.exterior ? clamp((35 - d) / 8) : 0
     const grade = vehicleGrade(settings)
     this.exterior?.setGrade(grade)
-    this.fade.set(near, clamp((d - 57) / 12), grade, 0)
+    this.fade.set(near, clamp((d - 57) / 12) * coverage, grade, 0)
     this.mat.setVector4('detailBlend', this.fade)
     this.pane?.setVector4('detailBlend', this.fade)
     this.glass.setEnabled(near < 1 && !interior)
@@ -261,13 +271,13 @@ export class CarView {
       this.exterior.glass.setEnabled(near > 0 && !interior)
     }
     this.plate.setEnabled(near < 0.5 && d < 63)
-    this.rolling?.update(c, detailed)
+    this.rolling?.update(c, detailed, grade, pose)
     this.wheels.forEach((w, i) => {
       w.setEnabled(detailed)
-      w.position.y = wheelRadius(c.spec.shape) + c.wheels[i]
-      w.rotation.set(c.tires[i].rotation, c.tires[i].steer, 0)
+      w.position.y = wheelRadius(c.spec.shape) + pose.wheels[i]
+      w.rotation.set(pose.tires[i].rotation, pose.tires[i].steer, 0)
     })
-    this.steer.rotation.z = handwheelAngle(c.steering)
+    this.steer.rotation.z = handwheelAngle(pose.steering)
     const blink = Math.sin(t * 9) > 0
     const indication = trafficIndicator(c) ?? (Math.abs(c.steering) > 0.16 ? Math.sign(c.steering) : 0)
     this.mat.setVector4(

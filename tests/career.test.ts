@@ -13,7 +13,7 @@ function drive(i: number, speed = 32, lateral = 4) {
     const c = {
       ...r.route.at(r.event.start + s, r.drag ? (s < 390 ? -6 : s < 685 ? 2 : 6) : 0),
       speed,
-      lateral,
+      lateral: r.drift ? 2 * lateral : lateral,
     } as Car
     r.tick(c, 1 / speed)
   }
@@ -23,7 +23,7 @@ test('ten rules, ordered gates, fail conditions and unlocks', () => {
   const c = new Career()
   assert.equal(new Set(events.map((e) => e.kind)).size, Object.keys(kinds).length)
   const skip = new Run(events[0])
-  skip.tick({ ...ring.at(skip.gates[1]), speed: 28 } as Car, 0.01)
+  skip.tick({ ...ring.at(skip.gates[1]), speed: 28, lateral: 0 } as Car, 0.01)
   assert.equal(skip.gate, 0)
   assert.throws(() => c.complete(skip))
   assert.throws(() => c.complete(drive(4)))

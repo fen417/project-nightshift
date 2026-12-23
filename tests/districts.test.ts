@@ -4,8 +4,10 @@ import { plateText } from '../shared/catalog'
 import { Career } from '../src/career'
 import { Garage } from '../src/ui/garage'
 import { decodeProfile, exportSave, parseSave } from '../src/profiles/codec'
-import { districts, events, finale } from '../shared/race'
+import { districts, events, finale, rivalCount, Run } from '../shared/race'
 import { districtFor } from '../shared/territories'
+import { messages } from '../src/world/sms'
+import { transmissions } from '../src/ui/radio'
 import { starts } from '../src/world/venues'
 import { Roam } from '../src/world/roam'
 import { roads } from '../shared/roads'
@@ -23,7 +25,7 @@ test('all starts and the territory map agree, including all four outer districts
     assert.equal(c.territory, i)
     assert.ok(!c.open(finale))
     assert.ok(c.open(i * 3) && c.open(12 + i))
-    c.p.wins.push(i * 3)
+    c.p.wins.push([0, 4, 6, 9][i])
     assert.equal(c.controls(i), false)
     c.p.wins.push(12 + i)
     assert.ok(c.controls(i))
@@ -70,4 +72,59 @@ test('photo crop keeps the centre in landscape and portrait', () => {
   assert.deepEqual(frameCrop(1920, 1080, 1), { x: 420, y: 0, width: 1080, height: 1080 })
   assert.deepEqual(frameCrop(1080, 1920, 4 / 5), { x: 0, y: 285, width: 1080, height: 1350 })
   assert.deepEqual(frameCrop(1200, 702, 0), { x: 0, y: 0, width: 1200, height: 702 })
+})
+
+const soloPairs = [[1, 2], [3, 5], [8, 14], [10, 15]]
+
+test('two solo wins qualify but only a head-to-head win transfers the district and its story once', () => {
+  let c = new Career()
+  const finish = (id: number, position = 1) => {
+    const run = new Run(events[id])
+    run.done = true
+    run.position = position
+    run.time = 64
+    return c.complete(run)
+  }
+  for (const [area, pair] of soloPairs.entries()) {
+    for (const id of pair) {
+      assert.equal(rivalCount(events[id]), 0)
+      const prize = finish(id)
+      assert.ok(!prize.captured)
+      assert.deepEqual(prize.unlocks, [])
+    }
+    c = new Career(parseSave(exportSave(c.p))!)
+    assert.equal(c.territory, area)
+    assert.ok(!c.open(finale))
+    assert.equal(c.needsRival(area), true)
+    assert.ok(!transmissions(c).some((q) => q.area > area))
+    const id = c.next
+    assert.equal(events[id].area, area)
+    assert.ok(rivalCount(events[id]) > 0)
+    assert.match(messages(c).at(-1)!.text, /победи лидера/)
+    assert.equal(messages(c).at(-1)!.target, starts[id])
+    assert.equal(finish(id, 2).captured, false)
+    assert.equal(c.territory, area)
+    const prize = finish(id)
+    assert.ok(prize.captured && prize.unlocks.length > 0)
+    assert.equal(c.territory, area + 1)
+    assert.equal(finish(id).captured, false)
+    assert.equal(c.captureEvent(area), id)
+    if (area < 3) assert.equal(transmissions(c).filter((q) => q.key === 'city.' + (area + 1)).length, 1)
+  }
+  assert.equal(c.next, finale)
+})
+
+test('pre-0.20 districts survive import but the exemption never spreads to new areas', () => {
+  const old = (wins: number[]) => new Career(decodeProfile({ ...new Career().p, legacyDistricts: undefined, wins })!)
+  const legacy = old(soloPairs.flat())
+  assert.equal(legacy.territory, 4)
+  assert.equal(legacy.next, finale)
+  assert.equal(new Career(parseSave(exportSave(legacy.p))!).territory, 4)
+  const partial = old([1, 2, 3])
+  assert.match(messages(partial)[2].text, /Сити твой/)
+  partial.p.wins.push(5)
+  const reloaded = new Career(parseSave(exportSave(partial.p))!)
+  assert.equal(reloaded.territory, 1)
+  assert.ok(reloaded.needsRival(1))
+  assert.ok(!reloaded.open(6))
 })

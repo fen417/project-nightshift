@@ -124,3 +124,43 @@ test('slow motion preserves forward and reverse wheel travel even above one turn
     dest.dispose()
   }
 })
+
+test('recording includes the street traffic and restores a branch choice only after it happened', async () => {
+  await R.init()
+  const street = replay(6),
+    streetCopy = replay(6),
+    fork = replay(9),
+    forkCopy = replay(9)
+  try {
+    assert.ok(street.cars.length > street.runs.length)
+    const tape = new Tape(street, 8)
+    street.countdown = 0
+    const traffic = street.cars.at(-1)!
+    for (let i = 1; i <= 8; i++) {
+      street.time = i / 100
+      traffic.x = 100 + i
+      tape.record(street, idle)
+    }
+    tape.read(0.06, streetCopy)
+    assert.equal(streetCopy.cars.at(-1)!.x, 106)
+
+    const branch = new Tape(fork, 8)
+    fork.countdown = 0
+    assert.ok(fork.run!.fork)
+    for (let i = 1; i <= 8; i++) {
+      fork.time = i / 100
+      if (i === 8) fork.run!.alternate = true
+      branch.record(fork, idle)
+    }
+    branch.read(0.08, forkCopy)
+    assert.equal(forkCopy.run!.alternate, true)
+    branch.read(0.06, forkCopy)
+    assert.equal(forkCopy.run!.alternate, false)
+    assert.notEqual(forkCopy.run!.route, forkCopy.run!.fork!.bypass)
+  } finally {
+    street.dispose()
+    streetCopy.dispose()
+    fork.dispose()
+    forkCopy.dispose()
+  }
+})

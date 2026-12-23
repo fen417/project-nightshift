@@ -155,6 +155,7 @@ export class Drag {
   ): Input {
     const q = this.closure
     let steer = 0
+    let yieldLane = false
     const approach = car.speed + (q?.vehicle ? convoy[q.vehicle].speed : 0)
     if (
       q &&
@@ -163,14 +164,15 @@ export class Drag {
     ) {
       const options = strip.map((_, i) => i).filter((i) => !q.lanes.includes(i))
       options.sort((a, b) => Math.abs(a - this.lane) - Math.abs(b - this.lane) || (index % 2 ? a - b : b - a))
-      const escape = options.find((i) => !blocked?.(i)) ?? options[0]
-      if (!this.lastTurn) steer = Math.sign(escape - this.lane)
+      const escape = options.find((i) => !blocked?.(i) && !blocked?.(this.lane + Math.sign(i - this.lane)))
+      if (escape === undefined) yieldLane = true
+      else if (!this.lastTurn) steer = Math.sign(escape - this.lane)
     }
-    const shift =
-      car.rpm >= (index === 3 ? 6650 : 6080 + index * 385) && car.gear < car.spec.gears.length ? 1 : 0
+    const rpm = shiftWindow[0] + (shiftWindow[1] - shiftWindow[0]) * ([0.56, 0.22, 0.8][index] ?? 0.46)
+    const shift = car.rpm >= rpm && car.gear < car.spec.gears.length ? 1 : 0
     return {
-      gas: time >= 0.09 * (index === 3 ? 0 : index + 1) ? clamp(pace) : 0,
-      brake: 0,
+      gas: !yieldLane && time >= 0.09 * (index === 3 ? 0 : index + 1) ? clamp(pace) : 0,
+      brake: yieldLane && car.speed > 5 ? 0.66 : 0,
       hand: false,
       steer,
       shift,

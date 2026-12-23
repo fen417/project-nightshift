@@ -1,17 +1,26 @@
 import { gridLane, strip } from './drag'
 import { Car, idle, step, worldForCity, type Assist, type Input } from './physics'
-import { ring, locate, type Pose } from './roads'
-import { styles } from './challenges'
+import { ring, locate, random, type Pose } from './roads'
+import { Rival, skills } from './rivals'
 import { stock, plateText, type Build } from './catalog'
-import { eliminationSeconds, Run, events, districts, autopilot, standings, type Event } from './race'
+import { eliminationSeconds, Run, events, districts, rivalCount, standings, type Event } from './race'
 import { colors, type Driver } from './network'
+import { RaceTraffic } from './raceTraffic'
 import { Traffic } from './traffic'
 import { Weather } from './weather'
 import type { Pursuit } from './police/pursuit'
+export interface RaceOptions {
+  seed?: number
+  difficulty?: number
+  solo?: boolean
+  finishField?: boolean
+}
 export class Session {
+  rivals: Rival[] = []
   pursuit?: Pursuit
   world = worldForCity()
   traffic?: Traffic
+  street?: RaceTraffic
   cars: Car[] = []
   runs: Run[] = []
   weather: Weather
@@ -35,6 +44,7 @@ export class Session {
     public event?: Event,
     free = false,
     spawn?: Pose,
+    readonly options: RaceOptions = {},
   ) {
     this.weather = new Weather(weather)
     const start = event?.start ?? 0
@@ -47,20 +57,19 @@ export class Session {
         mode,
       ),
     )
-    if (free) {
+    if (free && !event) {
       this.traffic = new Traffic(this.world, this.player)
       this.cars.push(...this.traffic.drivers.map((a) => a.c))
     }
     if (!event) return
     this.countdown = 3
-    this.runs.push(new Run(event))
-    const rivals =
-      event.kind === 'duel'
-        ? 1
-        : ['drag', 'sprint', 'circuit', 'knockout', 'highway'].includes(event.kind)
-          ? 3
-          : 0
+    this.runs.push(new Run(event, true))
+    const rivals = options.solo ? 0 : rivalCount(event)
+    const grid = random(options.seed ?? 0)
     for (let i = 0; i < rivals; i++) {
+      // Put the faster player's car in the first pair at the narrow port bend.
+      const row = event.fork ? [6, -5, -11][i] : 6 + i * 5
+      const stagger = options.seed ? (grid() - 0.5) * 0.8 : 0
       const b = stock(
         drag && (i === 0 || this.player.spec.hp < 205)
           ? build.id
@@ -70,6 +79,10 @@ export class Session {
               ? event.area
               : Math.min(5, event.area + 1),
       )
+      if (!drag && event.kind !== 'duel' && event.area >= 2) {
+        b.mods.brakes = 1
+        if (i > 0) b.mods.engine = event.area - 1
+      }
       b.paint = ['#ff831d', '#257aff', '#ee2452'][i]
       b.wing = i === 1 ? 2 : i === 2 ? 0 : 1
       this.cars.push(
@@ -77,16 +90,23 @@ export class Session {
           this.world,
           b,
           (event.route ?? ring).at(
-            drag ? start : start + 6 + i * 5,
+            drag ? start : start + row + stagger,
             drag ? strip[gridLane[i + 1]] : [-4.8, 4.6, -2.2][i],
           ),
         ),
       )
-      this.runs.push(new Run(event))
+      const run = new Run(event, i === 1)
+      run.alternate = !!run.fork
+      this.runs.push(run)
+      if (!drag) this.rivals.push(new Rival(this.cars[i + 1], run, i, options.difficulty ?? 1))
+    }
+    if (event.traffic && !options.solo) {
+      this.street = new RaceTraffic(this.world, event.route ?? ring, start, event.length, options.seed ?? 0)
+      this.cars.push(...this.street.cars)
     }
     this.runs.forEach((r, i) => {
       if (r.drag) r.drag.lane = gridLane[i]
-      r.position = this.runs.length - i
+      r.position = event.fork && rivals ? [2, 1, 3, 4][i] : this.runs.length - i
     })
   }
   static grid(id: number, drivers: Driver[]) {
@@ -121,11 +141,11 @@ export class Session {
   }
   private measure() {
     const c = this.player
-    this.distance += Math.hypot(c.speed, c.lateral) * step
-    this.peak = Math.max(this.peak, Math.abs(c.speed) * 3.6)
+    this.distance += c.groundSpeed * step
+    this.peak = Math.max(this.peak, c.groundSpeed * 3.6)
   }
   tick(input: Input, network?: Input[]) {
-    if (!network && this.run?.done) return
+    if (!network && this.run?.done && !this.options.finishField) return
     if (this.countdown > 0) {
       if (this.run?.drag)
         for (const [i, r] of this.runs.entries()) {
@@ -138,20 +158,16 @@ export class Session {
     }
     this.time = (Math.round(this.time / step) + 1) * step
     this.weather.update(this.weatherStart + this.time, step)
-    if (this.traffic) {
-      this.pursuit?.before(this.weather.wet)
-      this.traffic.tick(this.time, step, this.player)
-      this.player.before(input, this.weather.wet)
-      this.world.step()
-      this.player.after()
-      this.pursuit?.after(this.time)
-      this.measure()
-      return
-    }
-    this.cars.forEach((car, i) => {
-      if (!car.body.isEnabled()) return
+    this.pursuit?.before(this.weather.wet)
+    this.traffic?.tick(this.time, step, this.player)
+    this.street?.tick()
+    // Only racers (or the free-drive player) use the dynamic controller.
+    // Traffic and pursuit bodies have their own controllers in this same world.
+    const drivers = this.runs.length || 1
+    for (let i = 0; i < drivers; i++) {
+      const car = this.cars[i]
+      if (!car.body.isEnabled()) continue
       const run = this.runs[i]
-      if (!network && i && run.stall > 3 && !run.done) this.reset(i)
       const control = network
         ? network[i]
         : i === 0
@@ -164,36 +180,28 @@ export class Session {
                   run.progress,
                   this.time,
                   i - 1,
-                  Math.min(
-                    0.98,
-                    (0.73 + 0.055 * run.event.area + (i === 1 ? 0.045 : 0)) *
-                      Math.min(1, this.player.spec.hp / car.spec.hp),
-                  ),
+                  (skills[this.options.difficulty ?? 1] ?? skills[1]).drag - (i - 1) * 0.043,
                   (lane) =>
                     this.runs.some(
                       (other, j) =>
                         j !== i &&
                         !other.done &&
                         other.drag?.lane === lane &&
-                        Math.abs(other.progress - run.progress) < 12,
+                        Math.abs(other.progress - run.progress) < 8,
                     ),
                 )
-              : autopilot(
-                  car,
-                  run,
-                  i - 1,
-                  run.event.kind === 'duel' ? 0.98 : [0.67, 0.69, 0.71][i - 1] + 0.057 * run.event.area,
-                  i === 1 ? styles[run.event.area] : undefined,
-                )
+              : this.rivals[i - 1].drive(this.cars, this.weather.wet)
       car.before(run?.drag && !run.done ? run.drag.control(car, control, step) : control, this.weather.wet)
-    })
+    }
     this.world.step()
-    this.cars.forEach((c, i) => {
-      if (!c.body.isEnabled()) return
+    for (let i = 0; i < drivers; i++) {
+      const c = this.cars[i]
+      if (!c.body.isEnabled()) continue
       c.after()
       this.runs[i]?.tick(c, step)
       if (i && this.runs[i]?.drag?.failure) c.body.setEnabled(false)
-    })
+    }
+    this.pursuit?.after(this.time)
     this.measure()
     if (!this.run) return
     const order = [...this.runs].sort(standings)

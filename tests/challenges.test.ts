@@ -14,7 +14,7 @@ function pass(id: number, v = 50) {
       {
         ...r.route.at(r.event.start + s, r.drag ? (s < 390 ? -6 : s < 685 ? 2 : 6) : 0),
         speed: r.drag ? v + 9 : v,
-        lateral: 4,
+        lateral: r.drift ? 10 : 0,
         impact: 0,
       } as Car,
       1 / v,

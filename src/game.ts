@@ -162,6 +162,7 @@ export class Game {
       event,
       !garage && !event,
       spawn,
+      { difficulty: settings.difficulty },
     ))
     if (arrival) {
       s.weather = arrival.weather
@@ -175,7 +176,7 @@ export class Game {
     this.view.quality()
     this.view.resize()
     this.view.inspect(false)
-    this.view.use(s.cars, garage, s.pursuit)
+    this.view.use(s.cars, garage, s.pursuit, s.runs.length)
     await this.view.prepare(s.cars, s.weather, s.run, garage, () => this.session === s)
     if (this.session !== s) return
     if (event && !garage) this.tape = new Tape(s)
@@ -340,14 +341,19 @@ export class Game {
       // Steering stays live. The rig is restored immediately on skip.
       if (s.pursuit?.cut && input.hand) s.pursuit.skip()
       this.acc += dt * (s.pursuit?.cut ? 0.435 : 1)
-      if (this.acc >= step) this.controls.consumed()
+      let tickInput = input
       while (this.acc >= step) {
-        if (this.link) this.link.predict(input)
+        if (this.link) this.link.predict(tickInput)
         else {
-          s.tick(input)
-          this.tape?.record(s, input)
+          // Retain the pose immediately before the final local tick of this frame.
+          if (this.acc < 2 * step) this.view.capture(s.cars)
+          s.tick(tickInput)
+          this.tape?.record(s, tickInput)
         }
         this.acc -= step
+        // A released tap belongs to the first step only. Remaining catch-up
+        // steps still see held keys, touch controls and analogue inputs.
+        if (this.controls.consumed() && this.acc >= step) tickInput = this.controls.sample(!!s.run?.drag)
       }
       if (this.profile && !this.link) {
         this.profile.distance = this.initialDistance + s.distance
@@ -396,7 +402,18 @@ export class Game {
       }
     }
     this.view.radio = !this.muted && !garage ? (this.audio?.playlist.title ?? '') : ''
-    this.view.render(dt, s.cars, s.weather, s.run, garage, s.time, this.roam?.gps.guide, undefined, this.roam)
+    this.view.render(
+      dt,
+      s.cars,
+      s.weather,
+      s.run,
+      garage,
+      s.time,
+      this.roam?.gps.guide,
+      undefined,
+      this.roam,
+      this.link || garage ? undefined : this.acc / step,
+    )
     if (!garage && this.roam) this.hud?.locate(s, this.view)
   }
   dispose() {

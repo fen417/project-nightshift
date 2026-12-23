@@ -46,7 +46,7 @@ export class RainAudio {
   update(c: Car, rain: number, wet: number, cabin: boolean, enclosed: number) {
     const s = this.mixer,
       t = s.ctx.currentTime
-    const speed = Math.abs(c.speed),
+    const speed = c.groundSpeed,
       k = clamp(speed / 55)
     const left = c.water ? Math.max(c.water[0], c.water[2]) : 0
     const right = c.water ? Math.max(c.water[1], c.water[3]) : 0

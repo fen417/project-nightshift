@@ -14,7 +14,7 @@ export const options = {
   body: ['Арки', 'Сток', 'Расширенные'],
   rims: ['Диски', 'Vector', 'Gold', 'Graphite'],
   compound: ['Профиль шин', 'Sport', 'Низкий', 'Touring'],
-  height: ['Клиренс', 'Сток', '−27 мм', '−54 мм'],
+  height: ['Посадка кузова', 'Сток', '−27 мм', '−54 мм'],
 }
 export type Feature = keyof typeof options
 export const features = Object.keys(options) as Feature[]

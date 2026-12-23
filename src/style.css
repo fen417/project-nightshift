@@ -238,8 +238,8 @@ h1 span:after {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  width: min(24.2vw, 42vh);
-  min-width: 268px;
+  width: max-content;
+  min-width: max(268px, min(24.2vw, 42vh));
   gap: 0.62vh;
   margin-top: 5.5vh;
 }
@@ -259,6 +259,7 @@ h1 span:after {
 }
 .menu button {
   padding: 0 1.34em;
+  white-space: nowrap;
 }
 .menu button svg {
   width: 1.2em;
@@ -661,7 +662,6 @@ p {
   .menu button {
     height: 5.9vh;
     font-size: min(4.2vw, 2.4vh);
-    white-space: nowrap;
     gap: 0.8em;
   }
   .bar {

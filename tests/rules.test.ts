@@ -1,17 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Drift, Run, events, standings } from '../shared/race'
-import { Road } from '../shared/roads'
+import { Road, ring } from '../shared/roads'
 import type { Car } from '../shared/physics'
 
 test('drift chains reward fresh metres only, cap at x3 and break after a gap, reversing or a hit', () => {
   const drift = new Drift()
-  const car = { lateral: 4, impact: 0 } as Car
+  const car = { speed: 20, lateral: 4, impact: 0 } as Car
+  const points = 2 * Math.atan2(4, 20) * Math.hypot(20, 4)
   const step = (metres = 1, forward = 20) => drift.tick(car, 0.05, metres, forward)
-  assert.equal(step(), 8)
+  assert.equal(step(), points)
   for (let i = 1; i < 80; ++i) step()
   assert.equal(drift.multiplier, 3)
-  assert.equal(step(), 24)
+  assert.equal(step(), 3 * points)
   assert.equal(step(0), 0)
   const best = drift.chain
   for (let i = 1; i < 49; ++i) step(0)
@@ -19,7 +20,7 @@ test('drift chains reward fresh metres only, cap at x3 and break after a gap, re
   for (let i = 0; i < 2; ++i) step(0)
   assert.equal(drift.multiplier, 1)
   assert.equal(drift.chain, 0)
-  assert.equal(step(100), 8)
+  assert.equal(step(100), points)
   assert.equal(step(1, -1), 0)
   assert.equal(drift.chain, 0)
   step()
@@ -159,4 +160,64 @@ test('a reset cannot farm drift score on already travelled asphalt', () => {
   for (let i = 121; i <= 150; i++) sample(r, i, 20, 0, 0.05, 4)
   assert.ok(r.done && !r.failed && r.score > points)
   assert.equal(r.resets, 1)
+})
+
+test('a wide slide scores by road velocity, shallow lane changes do not start or sustain it', () => {
+  const r = race(5, 150)
+  function slide(at: number, degrees: number, kmh: number) {
+    const yaw = (degrees * Math.PI) / 180
+    const speed = kmh / 3.6
+    r.tick(
+      {
+        ...straight.at(at),
+        yaw,
+        speed: Math.cos(yaw) * speed,
+        lateral: -Math.sin(yaw) * speed,
+        impact: 0,
+      } as Car,
+      0.05,
+    )
+  }
+  slide(1, 4, 80)
+  slide(2, 4, 160)
+  slide(3, 6, 72)
+  assert.equal(r.score, 0)
+  slide(4, 60, 72)
+  assert.ok(r.score > 0)
+  assert.ok(Math.abs(r.drift!.distance - 1) < 1e-8)
+  const base = r.score
+  slide(5, 6, 72)
+  assert.ok(r.score > base)
+  const end = r.score
+  slide(6, 4, 160)
+  slide(7, 6, 72)
+  assert.equal(r.score, end)
+  assert.equal(Math.round(r.peak), 160)
+})
+
+test('port fork commits only on physical entry and both branches validate every gate', () => {
+  const e = events[9],
+    fork = e.fork!
+  for (const branch of [false, true]) {
+    const r = new Run(e, true)
+    const path = branch ? fork.bypass : ring
+    for (let metres = -1; metres <= e.length + 1; metres += 0.5) {
+      r.tick({ ...path.at(e.start + metres), speed: 25, lateral: 0, impact: 0 } as Car, 0.02)
+    }
+    assert.equal(r.alternate, branch)
+    assert.equal(r.gate, r.gates.length)
+    assert.ok(r.done && !r.failed)
+  }
+  const replay = new Run(e, true)
+  const at = fork.from + 60 - e.start + ring.length
+  const first = replay.checkpoint(at)
+  replay.alternate = true
+  const other = replay.checkpoint(at)
+  assert.ok(Math.hypot(first.x - other.x, first.z - other.z) > 10, 'same sector has two physical gate poses')
+  replay.alternate = false
+  assert.deepEqual(replay.checkpoint(at), first)
+  const remote = new Run(e)
+  assert.equal(remote.fork, undefined)
+  remote.alternate = true
+  assert.equal(remote.route, ring)
 })

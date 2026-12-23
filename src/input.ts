@@ -34,7 +34,9 @@ export class Controls {
     names.add(code)
   }
   consumed() {
+    const hadTaps = this.taps.size > 0
     this.taps.clear()
+    return hadTaps
   }
   gamepad = currentPad
   active(key: Key) {
@@ -56,20 +58,17 @@ export class Controls {
     const pedal = (i: number) => clamp((btn(i) - 0.035) / 0.965)
     const pressed = (key: Key) =>
       this.active(key) ||
-      (drag &&
-        (this.taps.has(key) ||
-          this.taps.has(settings.keys[key]) ||
-          (!!arrows[key] &&
-            this.taps.has(arrows[key]!) &&
-            !Object.values(settings.keys).includes(arrows[key]!))))
+      this.taps.has(key) ||
+      this.taps.has(settings.keys[key]) ||
+      (!!arrows[key] && this.taps.has(arrows[key]!) && !Object.values(settings.keys).includes(arrows[key]!))
     const shift: 1 | 0 | -1 =
       pressed('shiftUp') || btn(5) > 0.5 ? 1 : pressed('shiftDown') || btn(4) > 0.5 ? -1 : 0
     return {
       ...(drag ? { shift } : {}),
       steer: clamp((+pressed('right') - +pressed('left') + x) * (drag ? 1 : settings.sensitivity), -1, 1),
-      gas: Math.max(+this.active('gas'), pedal(7)),
-      brake: Math.max(+this.active('brake'), pedal(6)),
-      hand: this.active('hand') || btn(0) > 0.5,
+      gas: Math.max(+pressed('gas'), pedal(7)),
+      brake: Math.max(+pressed('brake'), pedal(6)),
+      hand: pressed('hand') || btn(0) > 0.5,
     }
   }
 }

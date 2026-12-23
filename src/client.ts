@@ -1,7 +1,7 @@
 import { type Command, type Result, type Lobby, type Snapshot, type State } from '../shared/network'
 import type { Notice } from '../shared/host'
 import type { Transport, Request } from './multiplayer/transport'
-import { courseVersion } from '../shared/network'
+import { networkVersion } from '../shared/network'
 import { validFrame, validLobby, validPodium } from './multiplayer/validation'
 import { Session } from '../shared/session'
 import { angle, clamp, ground, mix } from '../shared/roads'
@@ -14,6 +14,9 @@ export interface Callbacks {
   disconnected: (reason?: string) => void
 }
 const rotateSeat = <T>(a: T[], seat: number) => a.unshift(a.splice(seat, 1)[0])
+// speed is signed along the snapshot car, not along its interpolated pose.
+// Recover the matching lateral component without changing the wire format.
+const lateralSpeed = (d: State) => d.vx * Math.cos(d.yaw) - d.vz * Math.sin(d.yaw)
 export class Link {
   private connection?: Transport
   s?: Session
@@ -64,8 +67,8 @@ export class Link {
   receive(room: string, self: string, notice: Notice) {
     if (this.closed) return
     this.self = self
-    if ((notice.type === 'grid' || notice.type === 'start') && notice.body?.courseVersion !== courseVersion) {
-      this.disconnected('В этой комнате другая версия трасс. Обновите игру и сервер.')
+    if ((notice.type === 'grid' || notice.type === 'start') && notice.body?.courseVersion !== networkVersion) {
+      this.disconnected('В этой комнате другая версия игровой симуляции. Обновите игру и сервер.')
       return
     }
     if (notice.type === 'grid') {
@@ -121,6 +124,7 @@ export class Link {
     if (snap) {
       c.reset(d)
       c.speed = d.speed
+      c.lateral = lateralSpeed(d)
       c.gear = d.gear
       c.rpm = d.rpm
       c.freeRoll(0)
@@ -169,6 +173,7 @@ export class Link {
       c.gear = b.gear
       c.rpm = b.rpm
       c.speed = b.speed
+      c.lateral = lateralSpeed(b)
       c.freeRoll(
         b.speed * step,
         clamp((angle(b.yaw - a.yaw) * 2.68) / (0.04 * Math.max(3, Math.abs(b.speed))), -0.55, 0.55),

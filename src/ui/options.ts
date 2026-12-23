@@ -35,6 +35,7 @@ export function options() {
  </section>
  <section><h3>Звук</h3>${slider('music', 'Музыка')}${toggle('districtMusic', 'Темы районов вместо треков')}${slider('engine', 'Машины')}${slider('world', 'Окружение')}${slider('police', 'Рация полиции')}${toggle('radioText', 'Субтитры рации')}${slider('ui', 'Интерфейс')}<small>Голоса рации · ElevenLabs</small>
  <h3>Управление</h3>${select('mode', 'Физика', ['Arcade', 'Balanced', 'Simulation'])}
+ ${select('difficulty', 'Соперники', ['Новичок', 'Обычный', 'Эксперт'])}
  ${slider('sensitivity', 'Руль', 0.3, 1.4)}${slider('dead', 'Мёртвая зона', 0, 0.4, 0.01)}
  </section>
  <section><h3>Клавиши</h3>${(Object.keys(names) as Key[]).map((k) => `<button class="line" data-act="bind.${k}">${names[k]} <kbd>${keyText(k)}</kbd></button>`).join('')}

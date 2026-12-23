@@ -1,7 +1,7 @@
 import { Session } from './session'
 import { step, idle } from './physics'
 import { models, plateText } from './catalog'
-import { courseVersion, venues, type Command, type Snapshot, type Lobby, type Result } from './network'
+import { networkVersion, venues, type Command, type Snapshot, type Lobby, type Result } from './network'
 
 export type Notice =
   | { type: 'grid' | 'start'; body: Lobby }
@@ -40,7 +40,7 @@ export class RaceHost {
     event: number,
     private emit: (notice: Notice) => void,
   ) {
-    this.lobby = { courseVersion, event: venues.includes(event) ? event : venues[0], racers: [] }
+    this.lobby = { courseVersion: networkVersion, event: venues.includes(event) ? event : venues[0], racers: [] }
   }
   join(id: string, model: number, plate?: unknown) {
     if (

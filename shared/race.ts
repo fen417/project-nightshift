@@ -2,7 +2,7 @@ import { closest } from './roadGraph'
 import { Drag, strip, type Closure } from './drag'
 import { styles, aliases } from './challenges'
 import type { Car, Input } from './physics'
-import { angle, clamp, mod, ring, width, roads, Road, type Pose } from './roads'
+import { angle, clamp, connections, mod, ring, width, roads, Road, type Pose } from './roads'
 export const kinds = {
   sprint: 'Спринт',
   drag: 'Драг',
@@ -27,6 +27,14 @@ export interface Event {
   closures?: Closure[]
   laps?: number
   route?: Road
+  fork?: ReturnType<typeof meridianFork>
+  traffic?: boolean
+}
+// The career and the local starting grid must agree on which events
+// actually put a district rival on the road.
+export function rivalCount(event: Event) {
+  if (event.kind === 'duel') return 1
+  return ['drag', 'sprint', 'circuit', 'knockout', 'highway'].includes(event.kind) ? 3 : 0
 }
 type Segment = [number, number, number]
 const k = (id: number, knot: number) => roads[id].knots[knot]
@@ -96,6 +104,24 @@ const perimeter = circuit(
   [16, k(16, 6), k(16, 18)],
   [20, 0, end(20)],
 )
+// Both routes use the original timing sectors and finish. Only the local
+// sprint can take this turn. Map the shorter streets onto the same progress
+// interval so a switch cannot skip a gate or change a network record.
+function meridianFork() {
+  const from = k(0, 4),
+    to = k(0, 10)
+  const [south, east] = connections[4]
+  const bypass = circuit([0, 0, from], [2, 0, south.s], [1, east.s, end(1)], [0, to, end(0)])
+  const a = bypass.nearest(ring.at(from)).s
+  const b = bypass.nearest(ring.at(to)).s
+  for (const p of bypass.samples) {
+    if (p.s < a) p.s *= from / a
+    else if (p.s <= b) p.s = from + ((p.s - a) * (to - from)) / (b - a)
+    else p.s = to + ((p.s - b) * (ring.length - to)) / (bypass.length - b)
+  }
+  bypass.length = ring.length
+  return { from, to, bypass }
+}
 export const eliminationSeconds = 29
 // These ids are also used by profile records, bonus goals, radio messages
 // and multiplayer invitations. Append new starts after the original finale.
@@ -143,7 +169,16 @@ export const events: Event[] = [
     area: 1,
   },
   { title: 'Скольжение', kind: 'drift', start: 845, length: 1340, target: 780, reward: 5500, area: 1 },
-  { title: 'На один вдох', kind: 'highway', start: 1084, length: 2020, target: 92, reward: 6800, area: 2 },
+  {
+    title: 'На один вдох',
+    traffic: true,
+    kind: 'highway',
+    start: 1084,
+    length: 2020,
+    target: 92,
+    reward: 6800,
+    area: 2,
+  },
   {
     title: 'Глухая зона',
     kind: 'knockout',
@@ -164,7 +199,16 @@ export const events: Event[] = [
     reward: 6300,
     area: 2,
   },
-  { title: 'Красный причал', kind: 'sprint', start: 1660, length: 2030, target: 0, reward: 8200, area: 3 },
+  {
+    title: 'Красный причал',
+    fork: meridianFork(),
+    kind: 'sprint',
+    start: 1660,
+    length: 2030,
+    target: 0,
+    reward: 8200,
+    area: 3,
+  },
   {
     title: 'Последний паром',
     kind: 'trap',
@@ -362,6 +406,7 @@ export const events: Event[] = [
   },
   {
     title: 'Променад',
+    traffic: true,
     kind: 'highway',
     start: 0,
     length: seafront.length - 24,
@@ -460,12 +505,19 @@ export function goal(e: Event) {
     case 'duel':
       return 'Обойди Вегу за два круга. Победа вернёт эфир Лиоре.'
     case 'highway':
-      return 'Финишируй первым со средней скоростью от ' + e.target + ' км/ч за всю дистанцию.'
+      return (
+        'Учитывай встречный и попутный транспорт. Финишируй первым со средней скоростью от ' +
+        e.target +
+        ' км/ч за всю дистанцию.'
+      )
     default:
+      if (e.fork)
+        return 'На развилке держись кольца или сверни направо на Меридиан. На обеих ветках пройди все ворота и финишируй первым.'
       return 'Пройди все ворота и финишируй первым.'
   }
 }
 export class Drift {
+  private sliding = false
   distance = 0
   chain = 0
   best = 0
@@ -474,6 +526,7 @@ export class Drift {
     return 1 + Math.min(8, Math.floor(this.distance / 8)) * 0.25
   }
   end() {
+    this.sliding = false
     this.distance = 0
     this.chain = 0
     this.remaining = 0
@@ -487,11 +540,15 @@ export class Drift {
       this.remaining = Math.max(0, this.remaining - dt)
       if (!this.remaining) this.end()
     }
-    const slip = Math.abs(car.lateral)
-    if (car.impact > 0.015 || forward <= 6 || slip <= 2.3 || metres <= 0) return 0
-    // Count only the new part of the road actually driven this step.
+    // A shallow weave never starts a drift, even at motorway speeds. Allow
+    // some straightening before exiting, without resetting the chain timer.
+    const slip = Math.atan2(Math.abs(car.lateral), Math.abs(car.speed))
+    this.sliding = car.speed > 0 && forward > 6 && slip >= ((this.sliding ? 5.5 : 8) * Math.PI) / 180
+    if (car.impact > 0.015 || !this.sliding || metres <= 0) return 0
+    // Only count fresh road. Reward a controlled angle, not a spin.
     const travelled = Math.min(forward * dt, metres)
-    const gain = slip * travelled * 2 * this.multiplier
+    const speed = Math.min(36, Math.hypot(car.speed, car.lateral))
+    const gain = 2 * Math.min(slip, Math.PI / 4) * travelled * speed * this.multiplier
     this.chain += gain
     this.best = Math.max(this.best, this.chain)
     this.distance += travelled
@@ -534,7 +591,20 @@ export class Run {
   last = 0
   stall = 0
   position = 1
-  constructor(public event: Event) {
+  private alternateBranch = false
+  get alternate() {
+    return this.alternateBranch
+  }
+  set alternate(value: boolean) {
+    // Replays may rewind across a fork without crossing a new timing line;
+    // a gate with the same canonical progress still has a different pose.
+    if (this.alternateBranch !== value) this.marker = undefined
+    this.alternateBranch = value
+  }
+  constructor(
+    public event: Event,
+    readonly local = false,
+  ) {
     if (event.kind === 'drift') this.drift = new Drift()
     if (event.kind === 'drag') this.drag = new Drag(event)
     const laps = event.laps ?? 1
@@ -546,7 +616,23 @@ export class Run {
     return this.gates[this.gate] ?? this.event.length
   }
   get route() {
-    return this.event.route ?? ring
+    return this.alternate && this.fork ? this.fork.bypass : (this.event.route ?? ring)
+  }
+  get fork() {
+    return this.local ? this.event.fork : undefined
+  }
+  get forkDistance() {
+    return this.fork ? mod(this.fork.from - this.event.start, ring.length) - this.progress : Infinity
+  }
+  // Commit on physical entry, before the first branch gate. A recovery
+  // after that gate stays on the driver's branch.
+  private enterFork(car: Car) {
+    const fork = this.fork
+    if (!fork || this.alternate || Math.abs(this.forkDistance) > 19) return
+    const side = fork.bypass.nearest(car)
+    if (side.s > fork.from + 3 && side.s < fork.from + 17 && side.d < 8 && side.d + 1 < ring.nearest(car).d) {
+      this.alternate = true
+    }
   }
   // Narrow cut-throughs and full-width boulevards share one gate model.
   // The renderer and the timing line both use the clear width at this gate.
@@ -603,9 +689,11 @@ export class Run {
       this.done = this.failed = true
       return
     }
-    this.peak = Math.max(this.peak, Math.abs(car.speed) * 3.6)
+    const kmh = Math.hypot(car.speed, car.lateral) * 3.6
+    this.peak = Math.max(this.peak, kmh)
     if (car.impact > 0.15 && !this.contact) this.hits++
     this.contact = car.impact > 0.015
+    if (this.fork) this.enterFork(car)
     const nearest = this.route.nearest(car)
     const local = !this.route.loop
       ? nearest.s - e.start
@@ -619,7 +707,8 @@ export class Run {
         return
       }
     }
-    const forward = Math.cos(car.yaw - this.route.at(nearest.s).yaw) * car.speed
+    const heading = car.yaw - this.route.at(nearest.s).yaw
+    const forward = Math.cos(heading) * car.speed - Math.sin(heading) * car.lateral
     if (nearest.d < width + 1) {
       const crossed = Math.abs(local - this.next) < 6 && forward > 0 && this.crossing(car)
       this.progress = crossed ? this.next : clamp(local, this.last - 20, this.next - 0.001)
@@ -638,7 +727,7 @@ export class Run {
           this.lastLap = this.time
         }
         if (e.kind === 'trap') {
-          this.traps.push(car.speed * 3.6)
+          this.traps.push(forward * 3.6)
           // Recompute from the samples so an incremental mean cannot turn
           // an exact target into 72.99999999999999 km/h.
           const total = this.traps.reduce((sum, speed) => sum + speed, 0)
@@ -648,7 +737,7 @@ export class Run {
           this.limit = Math.round((this.limit + 3.35) * 100) / 100
         if (this.gate >= this.gates.length) {
           this.done = true
-          this.finishSpeed = Math.max(0, car.speed * 3.6)
+          this.finishSpeed = kmh
         }
       }
     } else this.drift?.end()
