@@ -1,1 +1,0 @@
-var e=e=>e===-1||e===0||e===1,t=e=>e>=.68?1:e<=-.68?-1:0,n=class{lit=0;holding=0;ticks=0;reset(){this.lit=this.holding=0,this.ticks=0}tick(e){let n=e.turnIntent??t(e.steer);n===0?this.reset():(n!==this.holding&&(this.ticks=0),this.holding=n,++this.ticks,this.lit=this.ticks>=120&&(this.ticks-120)%70<35?n:0)}};export{t as n,e as r,n as t};
