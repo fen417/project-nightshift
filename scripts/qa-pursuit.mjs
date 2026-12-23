@@ -1,3 +1,4 @@
+import {confirmFirstCareer} from './driver-entry.mjs'
 // No screen or audio capture. All changes are confined to a temporary browser profile.
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
@@ -78,6 +79,7 @@ try {
   ])
   console.log('Patrol HUD and actual field: 6/6 painted samples agree')
   await go('career')
+  await confirmFirstCareer(p)
   if (software) {
     await p.waitForSelector('.hud')
     // Advance fixed steps behind the rendered HUD on a software GPU instead
@@ -147,7 +149,7 @@ try {
   assert.deepEqual(status, [true, 'chase', true, 1])
   await p.waitForSelector('#pursuit')
   await p.waitForFunction(() => nightTest.audio.duck && nightTest.audio.response.sources.size > 0)
-  assert.match(await p.locator('#police-caption').textContent(), /Sora R.+Цвет белый/)
+  assert.match(await p.locator('#police-caption').textContent(), /Yarix SCP-10.+Цвет красный/)
   await playing('contact')
   assert.equal(await p.locator('.now-playing strong').textContent(), 'Maximum Heat Pursuit')
   const position = await p.evaluate(() => nightTest.audio.playlist.media.currentTime)
@@ -235,6 +237,7 @@ try {
   await go('home')
   await p.reload()
   await go('career')
+  await confirmFirstCareer(p)
   await p.waitForSelector('.hud')
   assert.equal(await p.evaluate(() => nightTest.roam.phone.unread), false)
   await key('t')

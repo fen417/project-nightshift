@@ -1,3 +1,4 @@
+import { browseModel } from './driver-entry.mjs'
 // Actual production garage, isolated browser storage, explicit opt-in artifact destination.
 // Usage: node scripts/qa-vehicle-finish.mjs before|after <external-folder> [dist-directory]
 import { chromium } from 'playwright-core'
@@ -50,7 +51,7 @@ try{
     {shape:'volf',id:8,poses:[['front','front',0],['rear','rear',0]]},
     {shape:'verto',id:9,poses:[['front','front',0],['front-close','front',-286]]}
   ]){
-    if(entry.id)await click('model.'+entry.id)
+    await browseModel(page,entry.id)
     await click('inspect')
     const light=page.locator('[data-act="light"]')
     if((await light.innerText()).includes('Цех'))await light.click()

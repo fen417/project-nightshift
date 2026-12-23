@@ -56,17 +56,17 @@ function startAt(ri: number, dir: number, initial: number) {
 export class Traffic {
   drivers: Driver[] = []
   private parked = 0
-  constructor(world: R.World, spawn?: Pose) {
+  constructor(world: R.World, spawn?: Pose, light = false) {
     let i = 0
     for (let ri = 0; ri < roads.length; ri++) {
       const road = roads[ri]
-      const count = Math.max(2, Math.round(road.length / (ri < 14 ? 173 : 390)))
+      const count = light ? Math.max(1, Math.round(road.length / 980)) : Math.max(2, Math.round(road.length / (ri < 14 ? 173 : 390)))
       for (let index = 0; index < count; index++, i++) {
         const dir = (index + ri) % 2 ? -1 : 1
         const s = startAt(ri, dir, (road.length * (index + 0.39)) / count)
         const lane = laneCentre(ri)
         const start = lanePose({ s, ri, dir }, lane)
-        if (spawn && distance(start, spawn) < 21) continue
+        if (spawn && distance(start, spawn) < (light ? 65 : 21)) continue
         const b = stock([1, 3, 4, 7, 8, 9, 2, 3, 7, 3, 4, 0, 9, 1, 8, 3][i % 16])
         b.paint = ['#cfd7de', '#4c5e70', '#e2a844', '#256679', '#702d49', '#51535c', '#4040b4'][i % 7]
         b.wing = 0

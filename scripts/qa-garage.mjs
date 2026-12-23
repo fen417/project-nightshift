@@ -1,3 +1,4 @@
+import { confirmFirstCareer } from './driver-entry.mjs'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import { readFile } from 'node:fs/promises'
@@ -35,12 +36,13 @@ try {
       ]
     })
   const first = await counts()
+  const firstId = await page.evaluate(() => nightTest.session.player.build.id)
   const count = await page.evaluate(async () => (await import('/shared/catalog.ts')).models.length)
   assert.equal(count, 10)
   for (let i = 1; i <= count; i++) {
     await click('browse.1')
     await ready()
-    assert.equal(await page.evaluate(() => nightTest.session.player.build.id), i % count)
+    assert.equal(await page.evaluate(() => nightTest.session.player.build.id), (firstId+i) % count)
   }
   assert.deepEqual(await counts(), first)
   await click('light')
@@ -89,6 +91,7 @@ try {
   await click('home')
   await page.setViewportSize({ width: 1440, height: 900 })
   await click('career')
+  await confirmFirstCareer(page)
   await click('map')
   await click('run.0')
   await page.waitForSelector('.hud')

@@ -357,6 +357,27 @@ export function trafficShell(b: Build, far = false) {
     }
     if (!tall || s < 0) {
       ring(tall ? 0.561 : 0.662, p.clearance + 0.081, rear - 0.06, tall ? 0.052 : 0.081, metal, 8)
+      // Two crossed ribbons meet the actual outlet. Their additive shader
+      // stays dark until this car (not the whole scene) uses the reservoir.
+      const x = s * (tall ? 0.561 : 0.662),
+        y = p.clearance + 0.081,
+        z = rear - 0.07
+      effects.quad(
+        [x - 0.09, y, z],
+        [x + 0.09, y, z],
+        [x + 0.18, y + 0.04, z - 0.99],
+        [x - 0.18, y + 0.04, z - 0.99],
+        0x56baff,
+        6.25,
+      )
+      effects.quad(
+        [x, y - 0.09, z],
+        [x, y + 0.09, z],
+        [x, y + 0.21, z - 0.99],
+        [x, y - 0.14, z - 0.99],
+        0x56baff,
+        6.25,
+      )
     }
     const x = s * 0.66,
       y0 = lampY - 0.627,

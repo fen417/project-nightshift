@@ -16,6 +16,7 @@ export const bindings = {
   track: 'KeyN',
   photo: 'KeyP',
   phone: 'KeyT',
+  nitro: 'ShiftLeft',
 }
 export type Key = keyof typeof bindings
 export const names: Record<Key, string> = {
@@ -34,6 +35,7 @@ export const names: Record<Key, string> = {
   track: 'Следующий трек',
   photo: 'Фоторежим',
   phone: 'Сообщения Мики',
+  nitro: 'Нитро',
 }
 export const defaults = {
   quality: 2,
@@ -147,7 +149,10 @@ export function restoreSettings(data: Settings) {
   for (const k of Object.keys(range) as (keyof typeof range)[]) {
     const [lo, hi] = range[k]
     if (Number.isFinite(data[k]) && data[k] >= lo && data[k] <= hi)
-      s[k] = k === 'difficulty' || k === 'quality' || k === 'weather' || k === 'resolution' ? Math.round(data[k]) : data[k]
+      s[k] =
+        k === 'difficulty' || k === 'quality' || k === 'weather' || k === 'resolution'
+          ? Math.round(data[k])
+          : data[k]
   }
   if (['Arcade', 'Balanced', 'Simulation'].includes(data.mode)) s.mode = data.mode
   for (const k of [
@@ -194,10 +199,10 @@ export function restoreSettings(data: Settings) {
   // Add new commands without taking an existing player's binding.
   const occupied = new Set(
     Object.entries(s.keys)
-      .filter(([key]) => key !== 'track' && key !== 'photo' && key !== 'phone')
+      .filter(([key]) => key !== 'track' && key !== 'photo' && key !== 'phone' && key !== 'nitro')
       .map(([, v]) => v),
   )
-  for (const key of ['track', 'photo', 'phone'] as const) {
+  for (const key of ['track', 'photo', 'phone', 'nitro'] as const) {
     if (occupied.has(s.keys[key])) {
       s.keys[key] = [bindings[key], 'KeyB', 'KeyT', 'KeyO', 'KeyU', ...Object.values(bindings)].find(
         (k) => !occupied.has(k),

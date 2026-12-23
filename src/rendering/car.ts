@@ -247,7 +247,7 @@ export class CarView {
         (trails ? 0.18 : 1) *
           clamp(c.groundSpeed / 28) *
           (0.23 * wet + 0.32 * c.slip + 0.27 * Math.max(c.water[2], c.water[3])),
-        0,
+        c.nitroLevel,
         0,
       ),
     )

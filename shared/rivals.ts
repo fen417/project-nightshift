@@ -2,8 +2,25 @@ import type { Car, Input } from './physics'
 import { angle, clamp, distance, mix, mod, roads, type Road } from './roads'
 import { closest } from './roadGraph'
 import { styles } from './challenges'
-import type { Run } from './race'
+import type { Event, Run } from './race'
 import { localWet } from './shelter'
+
+// A published starting class, chosen before the lights. The three compacts
+// have comparable stock power/weight. Tuning and actual driving still matter.
+export function beginnerCompactSlot(car: Car, event: Event, level: number, index: number) {
+  if (
+    level !== 0 ||
+    event.area !== 0 ||
+    event.kind === 'drag' ||
+    ![7, 8, 9].includes(car.build.id) ||
+    car.spec.hp / car.spec.kg >= 0.12
+  )
+    return undefined
+  // At the prologue split the least powerful entrant takes the short arc.
+  // Don't make a first-time driver learn a shortcut just to beat a Koralla
+  // with nearly twice the base power. No boost, ballast or in-race changes.
+  return (event.fork?.driver === 2 ? [9, 8, 7] : [7, 8, 9])[index]
+}
 
 // Skill changes the safety margin, never engine torque or the player's results.
 export const skills = [
@@ -64,7 +81,14 @@ export class RacingLine {
     const { spec, mode, build } = this.car
     const { event } = this.run
     const technical = !!event.route || this.run.route !== roads[0]
-    const ability = this.style?.pace ?? [1, 0.974, 0.956][this.index]
+    // On endurance grids the lighter and lower-powered challengers can
+    // commit later to the brakes. This is set before the lights and is
+    // independent of the player's position, speed, distance or upgrades.
+    const endurance =
+      this.skill.straight >= 1 && event.kind !== 'duel' ? clamp((event.length - 3200) / 6000) : 0
+    const ability =
+      (this.style?.pace ?? [1, 0.974, 0.956][this.index]) +
+      endurance * ([0, 0.061, 0.14][this.index] + endurance ** 2 * [0, 0.045, 0.066][this.index])
     const duel = event.kind === 'duel'
     const speedLimit = (spec.max / 3.6) * Math.min(1, (duel ? 0.475 : 0.617) * ability * this.skill.straight)
     const grip = spec.grip * (mode === 'Arcade' ? 1.04 : mode === 'Simulation' ? 0.92 : 1)
@@ -136,6 +160,7 @@ export class Rival {
   readonly line: RacingLine
   state: 'free' | 'follow' | 'pass' | 'return' | 'recover' = 'free'
   private lane: number
+  private boostCorridor = false
   private nextPlan = 0
   private limit = Infinity
   private held = 0
@@ -155,6 +180,17 @@ export class Rival {
     const { car, run, line } = this
     const speed = Math.max(0, car.speed)
     const others = neighbours(run.route, car, cars, s)
+    // Do not spend the driver's own bottle to enter an occupied lane.
+    // Project crossing traffic briefly as well as longitudinal headway.
+    this.boostCorridor = !others.some((o) => {
+      const closing = speed - o.lead
+      return (
+        o.gap > -5 &&
+        o.gap < Math.max(31, 14 + Math.max(0, closing) * 2) &&
+        Math.min(Math.abs(o.lane - current), Math.abs(o.lane + clamp(o.drift * 0.65, -1.8, 1.8) - current)) <
+          4.1
+      )
+    })
     const room = line.skill.space
     const paths = [preferred, this.lane, current, -half, half, -half * 0.5, half * 0.5, 0]
     let best = Infinity,
@@ -223,7 +259,7 @@ export class Rival {
       this.nextPlan = run.time + 0.095
       const natural = [-3.95, 4.2, -1.4][this.index] * (1 - 0.78 * tight)
       const preferred = ahead.lane + natural * (1 - clamp(run.time / 9) * 0.42)
-      const room = run.event.fork ? 4.1 : Infinity
+      const room = run.event.fork?.narrow ? 4.1 : Infinity
       this.choose(p.s, p.lane, cars, preferred, Math.min(room, ahead.half, line.sample(p.s, wet).half))
     }
     const aim = road.at(p.s + look, this.lane)
@@ -262,8 +298,38 @@ export class Rival {
       this.state = 'recover'
       return { gas: 0, brake: 0.86, steer: -steer, hand: false }
     }
+    // Same actuator, charge and traction limits as the player. A short
+    // sightline, lane change, brake zone or loss of grip cancels the burst.
+    let nitro = false
+    if (
+      line.skill.straight >= 1 &&
+      this.boostCorridor &&
+      this.state === 'free' &&
+      !car.flats &&
+      car.nitroCharge > (car.nitroActive ? 0.015 : 0.28) &&
+      v > 13 &&
+      car.gear > 0 &&
+      !car.impact &&
+      water < 0.72 &&
+      Math.abs(car.lateral) < 1.05 &&
+      Math.abs(error) < 0.1 &&
+      Math.abs(this.lane - p.lane) < 1.05 &&
+      Math.abs(steer) < 0.16 &&
+      corner < 0.18 &&
+      run.event.length - run.progress > 20
+    ) {
+      const future = clamp(24 + v * 1.35, 45, 105)
+      const bend = Math.abs(angle(road.at(p.s + future).yaw - road.at(p.s + 5).yaw))
+      const midway = Math.abs(angle(road.at(p.s + future * 0.52).yaw - road.at(p.s + 5).yaw))
+      const later = Math.min(
+        line.sample(p.s + future * 0.52, wet).speed,
+        line.sample(p.s + future, wet).speed,
+      )
+      if (bend < 0.17 && midway < 0.12 && later > v + 0.8 && target > v + 1.4) nitro = true
+    }
     const style = this.index === 0 ? styles[run.event.area] : undefined
     return {
+      nitro,
       gas: car.gear < 0 ? 1 : clamp((target - v) * 0.52),
       brake: car.gear < 0 || v < 0.55 ? 0 : clamp((v - target) * 0.32),
       steer,

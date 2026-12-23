@@ -1,5 +1,6 @@
 import './style.css'
 import './ui/garage.css'
+import { menuSoundtrack } from './audio/menuMusic'
 import { network, lobby, podium, local, invite, showRooms } from './ui/network'
 import type { Link } from './client'
 import type { Game } from './game'
@@ -7,7 +8,9 @@ import type { Session } from '../shared/session'
 import { models, plateText } from '../shared/catalog'
 import { events, type Event } from '../shared/race'
 import { Career } from './career'
-import { openVault, saveKey } from './profiles/vault'
+import { DriverSetup } from './ui/driverSetup'
+import { isDifficulty, type Profile } from './profiles/codec'
+import { openVault, saveKey, type Slot } from './profiles/vault'
 import { ProfileScreen, warning } from './ui/profiles'
 import { keyText } from './input'
 import { menuPad } from './ui/gamepad'
@@ -26,6 +29,8 @@ import { icon } from './ui/icons'
 import { showHistory } from './ui/history'
 import { holdFinish, streetCountdown } from './ui/arrival'
 import { finishScreen } from './ui/results'
+import { hotContract } from '../shared/police/hotRun'
+import { hotResult } from './ui/hotRun'
 import { radio, transmissions } from './ui/radio'
 const ui = document.querySelector<HTMLElement>('#ui')!,
   canvas = document.querySelector<HTMLCanvasElement>('#game')!,
@@ -60,6 +65,8 @@ let game: Game | undefined,
 let photoReturn = ''
 let settingsReturn: 'home' | 'pause' = 'home'
 let story = false
+const backgroundMusic = menuSoundtrack()
+backgroundMusic.levels(settings.music, muted)
 function toast(s: string) {
   alert.textContent = s
   clearTimeout(alarm)
@@ -67,6 +74,61 @@ function toast(s: string) {
 }
 const vault = openVault()
 const career = new Career(vault.profile)
+const setup = new DriverSetup(vault, ui, screen)
+// Keep the browser's fallback separate from a selected pilot: merely switching
+// slots (or changing sound/video) must not change a legacy pilot's difficulty.
+let fallbackDifficulty = settings.difficulty
+function activatePilot() {
+  career.p = vault.profile
+  settings.difficulty = career.p.difficulty ?? fallbackDifficulty
+}
+function writeSettings() {
+  backgroundMusic.levels(settings.music, muted)
+  write('settings', { ...settings, difficulty: fallbackDifficulty })
+}
+function saveDifficulty() {
+  if (!isDifficulty(settings.difficulty)) return
+  if (career.p.careerPending) fallbackDifficulty = settings.difficulty
+  else {
+    career.p.difficulty = settings.difficulty
+    if (!vault.flush()) toast(warning(vault))
+  }
+}
+activatePilot()
+function startStory() {
+  activatePilot()
+  if (!isDifficulty(career.p.difficulty) && isDifficulty(settings.difficulty)) {
+    career.p.difficulty = settings.difficulty
+    if (!vault.flush()) toast(warning(vault))
+  }
+  story = true
+  void play(undefined, false, streetSpawn() ?? ring.at(ring.length - 58, 3.34))
+}
+function startSetup(slot: Slot, guest?: Profile) {
+  const fromProfiles = page === 'profiles'
+  if (guest === vault.profile && vault.outdated) {
+    vault.problem = 'conflict'
+    action('profiles')
+    toast(warning(vault))
+    return
+  }
+  if (fromProfiles) profiles.close()
+  page = 'setup'
+  setup.open(
+    slot, guest, guest?.difficulty ?? fallbackDifficulty,
+    () => {
+      if (fromProfiles) {
+        page = 'profiles'
+        profiles.show()
+        ui.querySelector<HTMLElement>('[data-act="profile.new-' + slot + '"]')?.focus()
+      } else {
+        home()
+        ui.querySelector<HTMLElement>('[data-act=career]')?.focus()
+      }
+    },
+    startStory,
+  )
+}
 const street = new StreetUI(
   screen,
   toast,
@@ -79,10 +141,11 @@ const profiles = new ProfileScreen(
   vault,
   screen,
   () => {
-    career.p = vault.profile
+    activatePilot()
     home()
   },
   toast,
+  startSetup,
 )
 let garage: Garage, binding: Key | undefined
 function save() {
@@ -131,7 +194,8 @@ window.addEventListener('pagehide', save)
 window.addEventListener('storage', (e) => {
   if (e.key !== saveKey(vault.slot) || !vault.outdated) return
   if (page === 'home' && !vault.dirty) {
-    career.p = vault.load(vault.slot)
+    vault.load(vault.slot)
+    activatePilot()
     home()
     toast('Профиль обновлён в другой вкладке')
   } else {
@@ -175,10 +239,11 @@ ui.oninput = (e) => {
   if (!k) return
   const val = input.type === 'checkbox' ? input.checked : k === 'mode' ? input.value : Number(input.value)
   Object.assign(settings, { [k]: val })
+  if (k === 'difficulty') saveDifficulty()
   if (game && (k === 'quality' || k === 'contactShade' || k === 'wetReflection' || k === 'carShadows'))
     game.view.quality()
   if (input.nextElementSibling) input.nextElementSibling.textContent = input.value
-  write('settings', settings)
+  writeSettings()
 }
 ui.addEventListener('focusin', (e) => {
   if (page === 'garage' && e.target instanceof HTMLInputElement && e.target.hasAttribute('data-plate')) {
@@ -209,6 +274,7 @@ function home() {
   if (['drive', 'pause', 'result', 'map', 'stop', 'phone'].includes(page)) save()
   if (page === 'profiles') profiles.close()
   game?.stop()
+  backgroundMusic.scene('menu')
   const fromHistory = page === 'history'
   page = 'home'
   binding = undefined
@@ -223,7 +289,7 @@ function home() {
     ['config', 'cfg', 'Настройки'],
     ['history', 'history', 'История обновлений'],
   ] as const
-  ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><button class="profile-trigger ${warning(vault) ? 'bad' : ''}" data-act="profiles" title="Профили и сохранения">${icon('pilot')}<b>${career.p.name}</b></button></div>${status()}</header>
+  ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><button class="profile-trigger ${warning(vault) ? 'bad' : ''}" data-act="profiles" title="Профили и сохранения">${icon('pilot')}<b>${career.p.careerPending ? 'Гость' : career.p.name}</b></button></div>${status()}</header>
  <div class="hero"><h1 aria-label="NIGHTSHIFT">NIGHT<span>SHIFT</span></h1>
  <nav class="menu">${menu.map(([k, i, n], j) => `<button class="${j === 0 ? 'sel' : ''}" data-act="${k}">${icon(i)} ${n} ${icon('go')}</button>`).join('')}</nav></div>
  <footer><div class="keys"><span>v${document.querySelector<HTMLMetaElement>('meta[name="application-version"]')?.content ?? ''}</span><kbd>↑</kbd><kbd>↓</kbd><span>Выбор</span><kbd>Enter</kbd><span>Открыть</span></div>
@@ -250,6 +316,17 @@ function showStandings() {
   if (story) endCountdown = streetCountdown(ui, () => action('cruise'))
 }
 function finish(s: Session) {
+  if (s.hotRun) {
+    if (!s.hotRun.resolved) return
+    const bonus = s.hotRun.settle(career.p)
+    career.p.street = addressFor(s.player)
+    save()
+    page = 'result'
+    standings = hotResult(s.hotRun, bonus)
+    screen(standings, true)
+    toast('')
+    return
+  }
   page = 'arrival'
   const r = s.run!
   const prize = career.complete(r)
@@ -283,9 +360,9 @@ function pauseMenu() {
   const secondary = online
     ? ''
     : [
-        lastEvent ? btn('cruise', 'Выезд в город') : btn('map', 'Карта города'),
+        lastEvent ? btn('cruise', game.session?.hotRun ? 'Прервать контракт без награды' : 'Выезд в город') : btn('map', 'Карта города'),
         btn('photomode', 'Фоторежим · ' + keyText('photo')),
-        game.roam?.pursuit?.active ? '' : btn('retry', 'Сначала'),
+        game.roam?.pursuit?.active || game.session?.hotRun ? '' : btn('retry', 'Сначала'),
       ].join('')
   screen(
     `<div class="panel center"><h3>${game.session.event?.title ?? 'Свободная езда'}</h3><h2>${online ? 'Меню заезда' : 'Пауза'}</h2>
@@ -294,8 +371,13 @@ function pauseMenu() {
     true,
   )
 }
-async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, mapAt?: Place) {
+async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, mapAt?: Place, hotRun = false) {
   if (page === 'loading') return
+  const handoff = garage ? undefined : backgroundMusic.leaveForDrive()
+  if (garage) {
+    game?.audio?.silence()
+    backgroundMusic.scene('garage')
+  }
   street.close()
   if (game?.roam) save()
   lastEvent = event
@@ -312,7 +394,8 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, m
     game.muted = muted
     const roam = !event && !garage ? new Roam(career, toast, save, story) : undefined
     if (dest) roam?.set(dest)
-    await game.start(career.build, event, garage, garage ? undefined : career.p, roam, spawn)
+    if (handoff) await handoff
+    await game.start(career.build, event, garage, garage ? undefined : career.p, roam, spawn, hotRun)
     back.hidden = true
     page = garage ? 'garage' : 'drive'
     if (garage) showGarage()
@@ -374,6 +457,7 @@ async function connect(create: boolean, chosen?: string) {
         screen(lobby(id, r, self, direct, visibility))
       },
       start: (s) => {
+        backgroundMusic.scene(undefined)
         back.hidden = true
         page = 'drive'
         game!.online(s, l)
@@ -463,11 +547,11 @@ function action(act: string) {
     action('resume')
     return
   }
-  if (game?.roam?.pursuit?.cut && code === 'skip') {
-    game.roam.pursuit.skip()
+  if (game?.session?.pursuit?.cut && code === 'skip') {
+    game.session.pursuit.skip()
     return
   }
-  if (game?.roam?.pursuit?.active && ['run', 'retry', 'workshop'].includes(code)) {
+  if (game?.roam?.pursuit?.active && ['run', 'hotrun', 'retry', 'workshop'].includes(code)) {
     toast('Сначала оторвитесь от погони')
     return
   }
@@ -493,6 +577,10 @@ function action(act: string) {
     void play(undefined, false, p)
     return
   }
+  if (page === 'setup') {
+    if (code === 'setup') setup.act(arg)
+    return
+  }
   if (code === 'profile' && page === 'profiles') {
     profiles.act(arg)
     return
@@ -507,6 +595,13 @@ function action(act: string) {
   }
   if (code === 'event') {
     campaign(+arg)
+    return
+  }
+  if (code === 'hotrun') {
+    const id = +arg
+    if (page !== 'map' || !game?.roam || game.roam.delivery || game.roam.pursuit?.active || !career.open(id) || !hotContract(id)) return
+    career.p.selected = id
+    void play(events[id], false, undefined, undefined, undefined, true)
     return
   }
   if (code === 'run') {
@@ -588,8 +683,11 @@ function action(act: string) {
       break
     case 'career':
       if (page === 'home') {
-        story = true
-        void play(undefined, false, streetSpawn() ?? ring.at(ring.length - 58, 3.34))
+        if (vault.problem === 'unreadable' || vault.problem === 'conflict' || vault.recovered) {
+          action('profiles')
+          toast(warning(vault))
+        } else if (career.p.careerPending) startSetup(vault.slot, career.p)
+        else startStory()
       } else campaign()
       break
     case 'free':
@@ -609,8 +707,9 @@ function action(act: string) {
       break
     case 'defaults':
       Object.assign(settings, structuredClone(defaults))
+      saveDifficulty()
       game?.view.quality()
-      write('settings', settings)
+      writeSettings()
       config()
       break
     case 'pause-menu':
@@ -626,10 +725,12 @@ function action(act: string) {
       break
     case 'retry':
       save()
-      void play(lastEvent)
+      if (game?.session?.hotRun && !game.session.hotRun.resolved) break
+      void play(lastEvent, false, undefined, undefined, undefined, !!game?.session?.hotRun)
       break
     case 'sound':
       muted = !muted
+      backgroundMusic.levels(settings.music, muted)
       ui.querySelector('[data-act=sound]')!.innerHTML = icon(muted ? 'mute' : 'sound')
       break
     case 'full':
@@ -665,7 +766,7 @@ window.onkeydown = (e) => {
       const old = (Object.keys(settings.keys) as Key[]).find((b) => settings.keys[b] === k)
       if (old) settings.keys[old] = settings.keys[binding]
       settings.keys[binding] = k
-      write('settings', settings)
+      writeSettings()
       config()
     }
     binding = undefined
@@ -722,6 +823,10 @@ window.onkeydown = (e) => {
       e.preventDefault()
       if (!e.repeat || k.startsWith('Arrow')) action('film.' + cmd[k])
     }
+    return
+  }
+  if (page === 'setup') {
+    if (k === 'Escape') { e.preventDefault(); setup.act('cancel') }
     return
   }
   if (page === 'profiles') {
@@ -832,6 +937,7 @@ const closePad = menuPad(
     else if (page === 'config' && settingsReturn === 'pause') action('pause-menu')
     else if (page === 'photo') action('photo.exit')
     else if (page === 'replay') action('film.exit')
+    else if (page === 'setup') setup.act('cancel')
     else if (page === 'profiles') profiles.back()
     else if (page === 'garage' && garage.inspect) action('inspect')
     else

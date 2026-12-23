@@ -1,3 +1,4 @@
+import {confirmFirstCareer} from './driver-entry.mjs'
 // Simulation samples only. No capture, pixel readback or file export.
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
@@ -28,6 +29,7 @@ try {
       .first()
       .click()
   await go('career')
+  await confirmFirstCareer(p)
   const ready = () => p.waitForFunction(() => window.nightTest?.roam?.phone && nightTest.state === 'driving')
   await ready()
   const start = async () => {

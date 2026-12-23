@@ -1,3 +1,5 @@
+import './nitro.css'
+import { nitroRules } from '../../shared/vehicle/nitro'
 import { dragPanel, dragKeys, shiftPanel } from './drag'
 import { phoneHUD, updatePhone } from './messages'
 import { chaseMarkup, drawPatrol, locateUnit, updatePolice } from './pursuit'
@@ -9,6 +11,7 @@ import { metres, pointColor } from './cityMap'
 import { ownerColor } from './career'
 import { boundaries, districtFor } from '../../shared/territories'
 import { ring, roads, clamp, angle, roadNames, distance, type Pose } from '../../shared/roads'
+import { hideouts } from '../../shared/curbs'
 import { keyText } from '../input'
 import { settings } from '../settings'
 import type { Car } from '../../shared/physics'
@@ -17,8 +20,8 @@ import { clock, icon, pad } from './icons'
 import type { View } from '../rendering/view'
 const routes = new WeakMap<typeof ring, Path2D>()
 let districtsOnRadar: Path2D[] | undefined
-export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: Roam, cars?: Car[]) {
-  const gps = roam?.gps.guide
+export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: Roam, cars?: Car[], hotSession?: Session) {
+  const gps = hotSession?.hotRun?.gps.guide ?? roam?.gps.guide
   const start = gps?.progress ?? (run?.event.start ?? 0) + (run?.progress ?? 0)
   const len = gps?.remaining ?? (run?.event.length ?? 0) - (run?.progress ?? 0)
   const path = gps?.path ?? run?.route ?? ring
@@ -139,7 +142,14 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
     g.fillStyle = run && p.body.isKinematic() ? '#b9c5d8' : '#ff7747'
     g.fill()
   })
-  if (roam?.pursuit) drawPatrol(g, roam.pursuit, scale)
+  if (hotSession?.hotRun?.postFinish) for (const yard of hideouts) {
+    g.beginPath()
+    g.arc(yard.point.x, yard.point.z, 5.5, 0, Math.PI * 2)
+    g.fillStyle = '#62ff9c'
+    g.fill()
+  }
+  const police = hotSession?.pursuit ?? roam?.pursuit
+  if (police) drawPatrol(g, police, scale)
   g.restore()
   g.save()
   g.translate(center, size * 0.65)
@@ -172,8 +182,8 @@ export class HUD {
     const drag = !!session.run?.drag
     const actions = drag
       ? ['left', 'right', 'camera', 'shiftDown', 'shiftUp', 'brake', 'gas']
-      : ['left', 'right', 'camera', 'reset', 'hand', 'brake', 'gas']
-    const symbols = drag ? ['◀', '▶', 'C', '↓', '↑', '−', '+'] : ['◀', '▶', 'C', 'R', '▥', '−', '+']
+      : ['left', 'right', 'camera', 'reset', 'nitro', 'hand', 'brake', 'gas']
+    const symbols = drag ? ['◀', '▶', 'C', '↓', '↑', '−', '+'] : ['◀', '▶', 'C', 'R', 'NOS', '▥', '−', '+']
     root.innerHTML = `<div class="hud${drag ? ' drag' : ''}">
  ${drag ? dragPanel() : ''}
  ${session.pursuit ? chaseMarkup() : ''}
@@ -184,18 +194,19 @@ export class HUD {
  ${roam ? `<div id="route-beacon" hidden></div><button class="street-link" data-act="map">${icon('map')} Карта　${keyText('map')}</button><button class="street-prompt" data-act="use" hidden></button>` : ''}
  <button class="pause" data-act="pause" aria-label="${online ? 'Меню заезда' : 'Пауза'}">${icon('pause')}</button>
  <div class="radar"><canvas width="360" height="360" id="mini"></canvas></div>
- <div class="dial"><div id="assist"></div><div id="rpm"></div><b id="gear"></b><strong id="speed"></strong> КМ/Ч<div id="wear"></div></div>
+ <div class="dial">${drag ? '' : '<div id="nitro" role="meter" aria-label="Запас нитро" aria-valuemin="0" aria-valuemax="100"><span></span><i></i></div>'}<div id="assist"></div><div id="rpm"></div><b id="gear"></b><strong id="speed"></strong> КМ/Ч<div id="wear"></div></div>
  <section id="signal"></section><div id="advice"></div>
- <div id="keys">${drag ? dragKeys() : `<kbd>${keyText('gas')}</kbd> Газ　<kbd>${keyText('brake')}</kbd> Тормоз　<kbd>${keyText('hand')}</kbd> Ручник　<kbd>${keyText('camera')}</kbd> Камера　<kbd>${keyText('reset')}</kbd> На трассу${online ? '' : `　<kbd>${keyText('photo')}</kbd> Фото`}`}</div>
+ <div id="keys">${drag ? dragKeys() : `<kbd>${keyText('gas')}</kbd> Газ　<kbd>${keyText('brake')}</kbd> Тормоз　<kbd>${keyText('hand')}</kbd> Ручник　<kbd>${keyText('nitro')}</kbd> Нитро　<kbd>${keyText('camera')}</kbd> Камера　<kbd>${keyText('reset')}</kbd> На трассу${online ? '' : `　<kbd>${keyText('photo')}</kbd> Фото`}`}</div>
  <div class="touch">${actions.map((k, i) => `<button data-key="${k}">${symbols[i]}</button>`).join('')}</div>
  <small id="stats"></small></div>`
     this.map = (this.el('mini') as HTMLCanvasElement).getContext('2d')!
     this.update(session)
   }
   locate(s: Session, v: View) {
-    const b = this.el('route-beacon')
-    const r = this.roam!
     if (s.pursuit) locateUnit(s.pursuit, v)
+    if (!this.roam) return
+    const b = this.el('route-beacon')
+    const r = this.roam
     let dest = r.destination
     let d = dest ? distance(s.player, dest.point) : Infinity
     if (!dest && !r.pending && !s.pursuit?.active) {
@@ -283,7 +294,7 @@ export class HUD {
     }
   }
   update(session: Session, v?: View) {
-    const r = session.run,
+    const r = session.hotRun?.postFinish ? undefined : session.run,
       c = session.player,
       now = session.time
     const e = r?.event,
@@ -337,7 +348,7 @@ export class HUD {
             : ''
       }
       if (r.fork && !r.alternate && r.forkDistance > 0 && r.forkDistance < 140)
-        this.el('advice').textContent = '↑ КОЛЬЦО　↱ МЕРИДИАН　' + Math.ceil(r.forkDistance) + ' М'
+        this.el('advice').textContent = r.fork.sign.toLocaleUpperCase('ru-RU') + '　' + Math.ceil(r.forkDistance) + ' М'
       const t = r.splits.at(-1)
       const split = this.el('split')
       let caption = '',
@@ -398,9 +409,48 @@ export class HUD {
       this.el('nav').innerHTML =
         `<div>${stat}</div><b><i style="transform:rotate(${a}rad)">↑</i> ${Math.round(Math.hypot(p.x - c.x, p.z - c.z))} М</b>`
     }
+    const hot = session.hotRun
+    if (hot) {
+      if (hot.postFinish) {
+        const yard = hot.yard
+        const gps = hot.gps.guide
+        const point = gps?.path.at(gps.progress + 24)
+        const aim = yard && distance(c, yard.point) < 28 ? yard.point : point
+        const bearing = aim ? angle(Math.atan2(aim.x - c.x, aim.z - c.z) - c.yaw) : 0
+        this.el('position').innerHTML = 'ФИНИШ ЗАФИКСИРОВАН<b>' + hot.finish!.position + ' место</b>'
+        this.el('time').innerHTML = 'ВРЕМЯ ГОНКИ<b>' + clock(hot.finish!.time) + '</b>'
+        this.el('nav').innerHTML = '<div>УКРЫТИЕ · ' + (yard?.name ?? 'Любое') + '</div><b><i style="transform:rotate(' + bearing + 'rad)">↑</i> ' + metres(gps?.remaining ?? 0) + '</b>'
+        this.el('advice').textContent = hot.phase === 'hide' ? 'Контакт потерян. Остановись под зелёной крышей.' : 'Сбей хвост и остановись в любом укрытии.'
+        this.el('split').textContent = ''
+        if (now - hot.finish!.time < 2) note = 'ФИНИШ · УХОДИ'
+      } else if (hot.phase === 'grid') {
+        this.el('advice').textContent = 'АДРЕНАЛИН · полицейский радар на воротах ' + hot.contract.gate
+      }
+    }
     this.el('signal').textContent = note
     this.el('signal').classList.toggle('wrong', note === 'РАЗВОРОТ')
     this.el('speed').textContent = String(Math.round(c.groundSpeed * 3.6)).padStart(3, '0')
+    if (!r?.drag) {
+      const gauge = this.el('nitro')
+      const percent = Math.round(c.nitroCharge * 100)
+      // Keep the fill and label legible without per-frame live announcements.
+      const status = c.nitroActive ? 'ТЯГА'
+        : c.nitroHeld && c.speed < nitroRules.minimumSpeed ? 'ОТ 30 КМ/Ч'
+        : c.nitroHeld && c.nitroCharge < nitroRules.startCharge ? 'ОТПУСТИ'
+        : c.nitroHeld ? 'ГАЗ БЕЗ ТОРМОЗА'
+        : c.nitroCharge >= 1 ? 'ГОТОВО'
+        : c.nitroDelay > 0 ? 'ПАУЗА ' + Math.ceil(c.nitroDelay) + ' С'
+        : c.speed < nitroRules.minimumSpeed ? 'ОТ 30 КМ/Ч' : 'ЗАРЯД'
+      const label = 'NOS ' + percent + '% · ' + status
+      if (gauge.dataset.label !== label) {
+        gauge.dataset.label = label
+        gauge.firstElementChild!.textContent = label
+        gauge.setAttribute('aria-valuenow', String(percent))
+        gauge.setAttribute('aria-valuetext', label)
+        gauge.style.setProperty('--charge', percent + '%')
+        gauge.classList.toggle('on', c.nitroActive)
+      }
+    }
     this.el('gear').textContent = c.gear < 0 ? 'R' : String(c.gear)
     this.el('rpm').style.setProperty('--rpm', clamp(c.rpm / 7500) * 100 + '%')
     this.el('assist').textContent = c.gearbox.limiter ? 'LIMIT' : c.abs ? 'ABS' : c.tcs ? 'TC' : ''
@@ -417,7 +467,7 @@ export class HUD {
         v.engine._drawCalls.current +
         ' DC'
     if (now - this.prev > 0.045 || !now) {
-      drawMap(this.map, session.player, r, this.roam, session.cars)
+      drawMap(this.map, session.player, r, this.roam, session.cars, session.hotRun ? session : undefined)
       this.prev = now
     }
   }

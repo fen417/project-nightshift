@@ -1,3 +1,4 @@
+import { confirmFirstCareer } from './driver-entry.mjs'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import { mkdir, readFile } from 'node:fs/promises'
@@ -32,6 +33,7 @@ try {
   await server.listen()
   await page.goto('http://127.0.0.1:5198/?qa')
   await click('career')
+  await confirmFirstCareer(page)
   await click('map')
   await click('run.0')
   await page.waitForSelector('.hud')

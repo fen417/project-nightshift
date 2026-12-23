@@ -129,6 +129,9 @@ export class Link {
       c.rpm = d.rpm
       c.freeRoll(0)
     }
+    c.nitroCharge = d.nitroCharge
+    c.nitroLevel = d.nitroLevel
+    c.nitroDelay = d.nitroDelay
     const k = snap ? 1 : 0.31
     c.x = mix(c.x, x, k)
     c.z = mix(c.z, z, k)
@@ -172,6 +175,9 @@ export class Link {
       c.body.setEnabled(!b.failed)
       c.gear = b.gear
       c.rpm = b.rpm
+      c.nitroCharge = b.nitroCharge
+      c.nitroLevel = b.nitroLevel
+      c.nitroDelay = b.nitroDelay
       c.speed = b.speed
       c.lateral = lateralSpeed(b)
       c.freeRoll(

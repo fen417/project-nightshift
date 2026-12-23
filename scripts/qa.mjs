@@ -1,3 +1,4 @@
+import { confirmFirstCareer } from './driver-entry.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
@@ -143,6 +144,7 @@ try {
     await click(p, 'home')
     await p.reload()
     await click(p, 'career')
+    await confirmFirstCareer(p)
     await click(p, 'map')
     await click(p, 'run.0')
     await p.waitForSelector('.hud')

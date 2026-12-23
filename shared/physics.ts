@@ -1,6 +1,7 @@
 import R from '#rapier'
 import { waterDepth } from './weather'
 import { localWet } from './shelter'
+import { nitroRules, stepNitro } from './vehicle/nitro'
 import { Tire, ackermann } from './vehicle/tire'
 import { Transmission } from './vehicle/transmission'
 import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
@@ -10,6 +11,7 @@ import { dimensions, tune, wheelRadius, wheelSites, type Build, type Model } fro
 export const step = 1 / 100
 export interface Input {
   shift?: -1 | 0 | 1
+  nitro?: boolean
   gas: number
   brake: number
   steer: number
@@ -54,6 +56,13 @@ export class Car implements Pose {
   lateral = 0
   get groundSpeed() {
     return Math.hypot(this.speed, this.lateral)
+  }
+  nitroCharge = 1
+  nitroHeld = false
+  nitroLevel = 0
+  nitroDelay = 0
+  get nitroActive() {
+    return this.nitroLevel > 0
   }
   steering = 0
   readonly gearbox = new Transmission()
@@ -121,6 +130,8 @@ export class Car implements Pose {
   resetSerial = 0
   reset(p: Pose) {
     this.resetSerial++
+    this.nitroHeld = false
+    this.nitroLevel = 0 // A tow cuts thrust but never refills the reservoir or skips its cooldown.
     this.x = p.x
     this.z = p.z
     this.yaw = p.yaw
@@ -184,7 +195,12 @@ export class Car implements Pose {
       if (car.drive === 'AWD') drivenSpeed += speed * 0.25
       else if ((car.drive === 'FWD') === i < 2) drivenSpeed += speed * 0.5
     }
-    const drive = this.gearbox.torque(step, car, this.build.mods.gearbox, this.speed, drivenSpeed, input)
+    const motor = this.gearbox.torque(step, car, this.build.mods.gearbox, this.speed, drivenSpeed, input)
+    this.nitroHeld = !!input.nitro
+    const rolling = this.speed >= nitroRules.minimumSpeed && !this.gearbox.manual && this.gear > 0
+    const drive =
+      motor *
+      stepNitro(this, step, this.nitroHeld, rolling, input.gas > 0.55 && input.brake < 0.08 && !input.hand)
     const brake = this.gear > 0 ? input.brake : input.gas
     this.braking = brake > 0.05 || input.hand
     this.prevX = v.x

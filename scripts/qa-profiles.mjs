@@ -38,7 +38,8 @@ try {
   await click('profiles')
   await click('profile.new-1')
   await p.fill('#driver', 'Второй')
-  await p.keyboard.press('Enter')
+  await click('setup.confirm')
+  await p.reload()
   await click('profiles')
 
   const [save] = await Promise.all([p.waitForEvent('download', { timeout: 3800 }), click('profile.export-0')])

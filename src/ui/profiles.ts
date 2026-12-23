@@ -1,8 +1,9 @@
 import { models } from '../../shared/catalog'
 import { events } from '../../shared/race'
 import { money, pad, icon } from './icons'
+import { levels } from '../profiles/start'
 import { slots, type Slot, type Vault, type SaveProblem } from '../profiles/vault'
-import { exportSave, parseSave, safeName, fresh, type Profile } from '../profiles/codec'
+import { exportSave, parseSave, safeName, type Profile } from '../profiles/codec'
 import './profiles.css'
 
 const faults: Record<SaveProblem, string> = {
@@ -29,7 +30,7 @@ const button = (act: string, label: string, accent = false) =>
   `<button class="${accent ? 'primary' : 'ghost'}" data-act="profile.${act}">${label}</button>`
 const row = (p: Profile) => `<div class="profile-car">${icon('car')} ${models[p.car].name}</div>
 <div class="line">Победы<b>${pad(p.wins.length)} / ${events.length}</b></div><div class="line">Репутация<b>${p.rep} RP</b></div>
-<div class="line">Баланс<b>${money(p.credits)}</b></div><div class="line">В гараже<b>${pad(p.cars.length)}</b></div>`
+<div class="line">Соперники<b>${p.difficulty === undefined ? 'По настройкам' : levels[p.difficulty]}</b></div><div class="line">Баланс<b>${money(p.credits)}</b></div><div class="line">В гараже<b>${pad(p.cars.length)}</b></div>`
 
 interface Review {
   slot: Slot
@@ -46,6 +47,7 @@ export class ProfileScreen {
     private display: (html: string) => void,
     private home: () => void,
     private notify: (s: string) => void,
+    private create: (slot: Slot, guest?: Profile) => void,
   ) {}
   private draw() {
     const v = this.vault
@@ -71,20 +73,20 @@ export class ProfileScreen {
       .map((slot) => {
         const item = v.entry(slot)
         const source = item.primary ?? item.backup
-        const p = item.active ? v.profile : source
+        const p = item.active && (source || v.dirty) ? v.profile : source
         const keyed = (k: string, n: string, primary = false) => button(k + '-' + slot, n, primary)
         const date =
           Number.isFinite(item.updated) && item.updated > 0
             ? new Date(item.updated).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
             : ''
         return `<section class="profile-card ${item.active ? 'selected' : ''}">
-      <h3>${pad(slot + 1)}　/　${item.active ? 'За рулём' : source ? 'Карьера' : item.damaged ? 'Ошибка' : 'Свободно'}</h3>
+      <h3>${pad(slot + 1)}　/　${p?.careerPending ? 'Свободная езда' : (item.active && p) ? 'За рулём' : source ? 'Карьера' : item.damaged ? 'Ошибка' : 'Свободно'}</h3>
       <h2>${p?.name ?? 'Новый пилот'}</h2>
       <small>${date || 'Локальная запись'}</small>
       ${p ? row(p) : `<div class="empty-save">${icon('pilot')}<p>Начните собственную карьеру или загрузите файл с другого устройства.</p></div>`}
       <div class="profile-actions">
        ${
-         item.active
+         item.active && p
            ? (v.problem === 'conflict' || v.outdated) && source
              ? keyed('reload', 'Загрузить с диска', true)
              : v.recovered
@@ -97,7 +99,7 @@ export class ProfileScreen {
        ${p ? keyed('export', 'В файл') : ''}
        ${!item.active && v.problem === 'conflict' ? keyed('copy', 'Копия из памяти') : ''}
        ${item.backup ? keyed('backup', 'Из резерва') : ''}
-       ${keyed('new', source || item.active ? 'Начать заново' : 'Создать', !source && !item.active)}
+       ${keyed('new', p?.careerPending ? 'Оформить карьеру' : source ? 'Начать заново' : 'Создать', !source || !!p?.careerPending)}
        ${keyed('import', 'Из файла')}
       </div></section>`
       })
@@ -105,7 +107,7 @@ export class ProfileScreen {
     this.display(
       heading +
         `${warningText ? '<p class="save-alert">' + warningText + '</p>' : ''}<div class="profile-list">${entries}</div>
-     <p>Одно сохранение на слот. Для переноса на другое устройство сохраните файл JSON. Восстановление возвращает прогресс до предыдущей записи. Настройки и очки SP общие для всех пилотов этого браузера.</p>`,
+     <p>Одно сохранение на слот. Для переноса на другое устройство сохраните файл JSON. Восстановление возвращает прогресс до предыдущей записи. Уровень соперников сохраняется в профиле. Настройки физики и очки SP общие для этого браузера.</p>`,
     )
   }
   show() {
@@ -150,7 +152,7 @@ export class ProfileScreen {
     }
     if (k === 'reload' && source) return review(source, 'Версия на диске', true)
     if (k === 'export' && current) return saveFile(current)
-    if (k === 'new') return review(fresh(), 'Новая карьера')
+    if (k === 'new') return this.create(slot, current?.careerPending && (!entry.damaged || source) ? current : undefined)
     if (k === 'backup' && entry.backup) return review(entry.backup, 'Резервная копия')
     if (k === 'copy') return review(v.profile, 'Дублировать текущую карьеру')
     if (k === 'recover' || k === 'rename') {

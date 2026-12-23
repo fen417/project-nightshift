@@ -97,6 +97,16 @@ vec3 shopWindow(vec3 n,float d){
 void main(){
  if(dot(vec4(P,1.),mirrorCut)<-.025)discard;
  float k=mod(C.a+.125,32.)-.125;
+ // NOS ribbons share the vehicle's existing additive effects material.
+ if(k>6.125 && k<6.375){
+   if(spray.z<.008)discard;
+   float flicker=.88+.12*sin(38.*time+P.z*3.1);
+   float lengthScale=max(.02,spray.z*flicker);
+   float tip=U.y/lengthScale;
+   float jet=exp(-10.*abs(U.x-.5))*(1.-smoothstep(.04,1.,tip))*spray.z;
+   gl_FragColor=vec4(mix(C.rgb,vec3(.79,.96,1.),exp(-7.*U.y))*jet*2.7,1.);
+   return;
+ }
  if(k>6.5&&k<7.5){gl_FragColor=texture2D(atlas,U);return;}
  float d=distance(P,eye);
  vec3 n=N*inversesqrt(max(.000001,dot(N,N))),base=C.rgb;

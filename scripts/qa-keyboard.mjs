@@ -1,3 +1,4 @@
+import { confirmFirstCareer } from './driver-entry.mjs'
 import { driveKeyboard } from './keyboard-driver.mjs'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
@@ -15,6 +16,7 @@ try {
   const click = (k) => page.click('[data-act="' + k + '"]', { timeout: 8000 })
   await page.goto('http://127.0.0.1:5191/?qa')
   await click('career')
+  await confirmFirstCareer(page)
   await click('map')
   await click('run.0')
   await page.waitForSelector('.hud')

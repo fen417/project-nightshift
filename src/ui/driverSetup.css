@@ -1,0 +1,374 @@
+.screen:has(.driver-setup) {
+  padding: clamp(0.85rem, 3vh, 2.75rem) var(--pad);
+  background: linear-gradient(106deg, #091320f7, #0c1d2bf2 60%, #142636d9);
+}
+.driver-setup {
+  max-width: 76rem;
+  margin: auto;
+}
+.driver-setup nav,
+.setup-head,
+.setup-choices-label,
+.setup-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.driver-setup nav span,
+.setup-bottom > span {
+  color: #a6b9c9;
+  font: 0.74rem var(--mono);
+  letter-spacing: 0.05em;
+}
+.setup-head {
+  align-items: flex-end;
+  margin: clamp(0.8rem, 2.2vh, 1.8rem) 0 0.9rem;
+}
+.setup-title h2 {
+  font-size: clamp(2.35rem, 4.5vw, 4.2rem);
+  line-height: 1;
+}
+.setup-title .eyebrow,
+.setup-series,
+.stage-badge,
+.setup-choices-label h3 {
+  color: var(--a);
+  font: 0.72rem var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.setup-title .eyebrow {
+  margin-bottom: 0.42rem;
+}
+.setup-pilot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  width: min(29rem, 48%);
+}
+.setup-pilot label {
+  font-weight: 650;
+  font-size: 0.8rem;
+  color: #c2d4e0;
+}
+.setup-pilot input,
+.setup-pilot select {
+  display: block;
+  margin-top: 0.25rem;
+  padding: 0.55rem 0.65rem;
+  width: 100%;
+  min-height: 42px;
+  color: white;
+  border: 1px solid #4a6374;
+  background: #101e2b;
+}
+.driver-setup :is(button, input, select, summary):focus-visible {
+  outline: 2px solid var(--a);
+  outline-offset: 3px;
+}
+.setup-showcase {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  border: 1px solid #3b5063;
+  background: linear-gradient(110deg, #10202e, #0e1b29);
+  min-height: 0;
+}
+.setup-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 13rem;
+  aspect-ratio: 2.15;
+  background: radial-gradient(ellipse at 50% 65%, #293d4b 0%, #152636 43%, #101c28 80%);
+}
+.starter-hero-img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  display: block;
+}
+.stage-badge,
+.stage-id {
+  position: absolute;
+  left: 1rem;
+  z-index: 1;
+  pointer-events: none;
+}
+.stage-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  top: 0.75rem;
+  color: #cde1eb;
+  font-size: 0.62rem;
+  text-shadow: 0 1px 4px #08111b;
+}
+.stage-badge i {
+  width: 1.65rem;
+  height: 1px;
+  background: var(--model-paint);
+}
+.stage-id {
+  bottom: 0.55rem;
+  font: italic 700 1.4rem var(--cond);
+  color: #fff;
+  text-shadow: 0 1px 4px #08111b;
+}
+.stage-id small {
+  font: 0.63rem var(--mono);
+  color: #b4c7d2;
+}
+.garage-owned {
+  color: #bccfd9;
+  font-size: 1rem;
+}
+.setup-spec {
+  padding: clamp(0.78rem, 1.6vw, 1.4rem);
+  border-left: 1px solid #3b5063;
+}
+.setup-spec h3 {
+  margin: 0.1rem 0 0.18rem;
+  font:
+    italic 900 clamp(1.65rem, 2.9vw, 3rem)/1.05 'Exo 2 Variable',
+    sans-serif;
+  color: white;
+  letter-spacing: -0.02em;
+}
+.setup-blurb {
+  margin: 0.25rem 0 0.58rem;
+  font-size: 0.84rem;
+  line-height: 1.3;
+  color: #bdcfdc;
+}
+.setup-facts {
+  display: flex;
+  gap: 0.65rem;
+  margin-bottom: 0.7rem;
+}
+.setup-facts b {
+  font: 600 1rem var(--cond);
+  letter-spacing: 0.02em;
+  padding-right: 0.6rem;
+  border-right: 1px solid #425563;
+}
+.setup-facts b:last-child {
+  border: 0;
+}
+.setup-facts small {
+  font: 0.72rem var(--mono);
+  color: #a7bcce;
+  margin-left: 0.25rem;
+}
+.setup-metrics {
+  display: grid;
+  gap: 0.48rem;
+}
+.car-meter > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  color: #cbdce7;
+  font-size: 0.77rem;
+}
+.car-meter b {
+  font: 0.77rem var(--mono);
+  color: white;
+  white-space: nowrap;
+}
+.car-meter > i {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  margin-top: 0.19rem;
+  height: 0.39rem;
+  background: #314455;
+  border-radius: 1px;
+}
+.car-meter > i:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(105deg, transparent 0 calc(10% - 2px), #132130aa calc(10% - 2px) 10%);
+  pointer-events: none;
+}
+.car-meter em {
+  display: block;
+  width: var(--score);
+  height: 100%;
+  background: linear-gradient(90deg, #259c9d, #49ffdb);
+  border-right: 2px solid #c8fff0;
+}
+.setup-choices-label {
+  margin: 0.74rem 0 0.4rem;
+}
+.setup-choices-label h3 {
+  margin: 0;
+}
+.setup-choices-label small,
+.setup-method {
+  font-size: 0.75rem;
+  color: #b3c6d3;
+}
+.starter-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+.starter-list button {
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 4rem;
+  text-align: left;
+  background: #142533;
+  border: 1px solid #486071;
+}
+.starter-list button[aria-pressed='true'] {
+  border-color: var(--a);
+  box-shadow: inset 0 -3px var(--a);
+  background: linear-gradient(115deg, #19323b, #173740);
+}
+.starter-list button[aria-pressed='true']::after {
+  content: '✓';
+  position: absolute;
+  top: 0.15rem;
+  right: 0.34rem;
+  color: var(--a);
+  font-size: 0.86rem;
+  font-weight: bold;
+}
+.starter-list img {
+  display: block;
+  width: 38%;
+  max-height: 5rem;
+  aspect-ratio: 1.85;
+  object-fit: cover;
+  object-position: 50% 50%;
+}
+.starter-card-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.25rem;
+  padding: 0.5rem;
+}
+.starter-card-label b {
+  font:
+    italic 850 clamp(0.96rem, 1.62vw, 1.55rem)/1.03 'Exo 2 Variable',
+    sans-serif;
+}
+.starter-card-label small {
+  font: 0.62rem var(--mono);
+  color: #a9c4cd;
+}
+.setup-method {
+  margin-top: 0.4rem;
+}
+.setup-method summary {
+  width: max-content;
+  padding: 0.23rem 0;
+  cursor: pointer;
+}
+.setup-method p {
+  margin: 0.3rem 0;
+}
+.setup-bottom {
+  margin-top: 0.5rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid #344856;
+}
+.setup-bottom b {
+  color: white;
+}
+.setup-error {
+  color: #ffcb8c;
+}
+.setup-error:empty {
+  display: none;
+}
+@media (max-width: 720px) {
+  .screen:has(.driver-setup) {
+    padding: 0.8rem 0.9rem;
+  }
+  .setup-head {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+  .setup-pilot {
+    width: 100%;
+  }
+  .setup-showcase {
+    grid-template-columns: 1fr;
+  }
+  .setup-stage {
+    min-height: 0;
+    aspect-ratio: 2.25;
+  }
+  .setup-spec {
+    border-left: 0;
+    border-top: 1px solid #3b5063;
+    padding: 0.7rem;
+  }
+  .setup-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.43rem 0.8rem;
+  }
+  .car-meter > div {
+    font-size: 0.7rem;
+    flex-wrap: wrap;
+    gap: 0.1rem 0.3rem;
+  }
+  .car-meter b {
+    font-size: 0.69rem;
+  }
+  .setup-facts {
+    margin-bottom: 0.5rem;
+  }
+  .starter-list button {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .starter-list img {
+    width: 100%;
+    aspect-ratio: 2.2;
+    max-height: 3.6rem;
+  }
+  .starter-card-label {
+    padding: 0.3rem 0.45rem 0.55rem;
+    gap: 0.12rem;
+  }
+  .starter-card-label small {
+    font-size: 0.55rem;
+  }
+  .setup-bottom {
+    gap: 0.5rem;
+  }
+  .setup-bottom > span {
+    font-size: 0.68rem;
+  }
+  .setup-bottom .primary {
+    min-height: 44px;
+  }
+}
+@media (max-width: 380px) {
+  .setup-choices-label small {
+    font-size: 0.68rem;
+  }
+  .setup-bottom {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen > .driver-setup {
+    animation: none;
+  }
+}

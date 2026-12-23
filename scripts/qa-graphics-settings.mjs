@@ -1,3 +1,4 @@
+import { confirmFirstCareer } from './driver-entry.mjs'
 // Actual production game, storage and WebGL canvas; no dev hooks, recording or screenshots.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
@@ -60,6 +61,7 @@ try {
     await click('config')
   }
   await click('career')
+  await confirmFirstCareer(p)
   await pauseOptions()
   await p.locator('summary').filter({ hasText: 'Детальные настройки' }).click()
   for (const q of [0, 1, 2, 3]) {
@@ -109,6 +111,7 @@ try {
   await verify(1152, 864)
   await p.reload()
   await click('career')
+  await confirmFirstCareer(p)
   await pauseOptions()
   assert.equal(await p.locator('[data-opt=quality]').inputValue(), '4')
   assert.equal(await p.locator('[data-opt=resolution]').inputValue(), '8')

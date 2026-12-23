@@ -1,0 +1,24 @@
+#nitro {
+  position: absolute;
+  bottom: calc(100% + 0.84rem);
+  left: 0;
+  width: min(72%, 9.5rem);
+  color: #b9e8ff;
+  font: 600 clamp(0.55rem, 0.84vw, 0.7rem)/1.2 var(--mono);
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+}
+#nitro i {
+  display: block;
+  height: 0.21rem;
+  margin-top: 0.2rem;
+  background: linear-gradient(90deg, #61caff var(--charge), #62829b4d var(--charge));
+}
+#nitro.on {
+  color: white;
+  text-shadow: 0 0 0.45rem #16a8ef;
+}
+.touch [data-key='nitro'] {
+  color: #8deaff;
+  font: 700 clamp(0.62rem, 2.5vw, 1.1rem) var(--mono);
+}

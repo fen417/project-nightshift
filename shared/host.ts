@@ -22,6 +22,7 @@ export function validInput(data: unknown): data is Command {
     d.brake >= 0 &&
     d.brake <= 1 &&
     typeof d.hand === 'boolean' &&
+    (d.nitro === undefined || typeof d.nitro === 'boolean') &&
     (d.reset === undefined || typeof d.reset === 'boolean')
   )
 }
@@ -76,8 +77,8 @@ export class RaceHost {
     if (!s || this.ended || !validInput(data) || data.seq <= (this.controls.get(id)?.seq ?? -1)) return false
     const i = this.lobby.racers.findIndex((d) => d.id === id)
     if (i < 0 || s.runs[i].done) return false
-    const { seq, sent, gas, brake, hand, steer } = data
-    this.controls.set(id, { seq, sent, gas, brake, hand, steer })
+    const { seq, sent, gas, brake, hand, steer, nitro } = data
+    this.controls.set(id, { seq, sent, gas, brake, hand, steer, nitro })
     this.lastInput.set(id, s.time)
     if (data.reset && !s.countdown && s.time - (this.lastReset.get(id) ?? -10) > 2) {
       s.reset(i)
@@ -131,6 +132,9 @@ export class RaceHost {
           y: c.y,
           z: c.z,
           yaw: c.yaw,
+          nitroCharge: c.nitroCharge,
+          nitroLevel: c.nitroLevel,
+          nitroDelay: c.nitroDelay,
           speed: c.speed,
           vx: v.x,
           vz: v.z,

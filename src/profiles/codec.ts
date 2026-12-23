@@ -6,7 +6,12 @@ import { clamp, roads } from '../../shared/roads'
 import { contracts, depots, stamp } from '../world/venues'
 
 import { courseVersion } from '../../shared/network'
+// Optional keys keep pre-0.21 pilots byte-for-field compatible. Only a guest
+// created by this version carries a pending flag; missing never means "new".
+export type Difficulty = 0 | 1 | 2
+export const isDifficulty = (v: unknown): v is Difficulty => v === 0 || v === 1 || v === 2
 export const fresh = () => ({
+  ...({} as { careerPending?: true; difficulty?: Difficulty }),
   credits: 6500,
   rep: 0,
   car: 0,
@@ -105,6 +110,8 @@ export function decodeProfile(data: unknown): Profile | null {
   )
     return null
   const p = fresh()
+  if (data.careerPending === true) p.careerPending = true
+  if (isDifficulty(data.difficulty)) p.difficulty = data.difficulty
   p.cars = []
   for (const item of data.cars.slice(0, models.length * 2)) {
     const c = readCar(item)

@@ -1,10 +1,10 @@
 import type { Input } from './physics'
 import type { Pose } from './roads'
 // Course geometry/record IDs are unchanged for existing profiles.
-// The physics contract changed in 0.20; reject 0.19 network rooms instead
+// The reservoir and boost impulse are authoritative in 0.21; reject older rooms instead
 // of predicting with different dynamics. Keep the wire key for old clients.
 export const courseVersion = 2
-export const networkVersion = 3
+export const networkVersion = 4
 export const venues = [0, 4, 9, 12, 17, 20, 21, 23, 26, 31]
 export interface Driver {
   id: string
@@ -24,6 +24,9 @@ export interface Command extends Input {
 }
 export interface State extends Pose {
   id: string
+  nitroCharge: number
+  nitroLevel: number
+  nitroDelay: number
   speed: number
   vx: number
   vz: number

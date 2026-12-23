@@ -1,4 +1,5 @@
 import { closest } from './roadGraph'
+import type { StreetPattern } from './raceTraffic'
 import { Drag, strip, type Closure } from './drag'
 import { styles, aliases } from './challenges'
 import type { Car, Input } from './physics'
@@ -27,8 +28,8 @@ export interface Event {
   closures?: Closure[]
   laps?: number
   route?: Road
-  fork?: ReturnType<typeof meridianFork>
-  traffic?: boolean
+  fork?: ReturnType<typeof raceFork>
+  traffic?: StreetPattern
 }
 // The career and the local starting grid must agree on which events
 // actually put a district rival on the road.
@@ -94,7 +95,7 @@ const quarry = route([17, 2200, k(17, 16)], [21, 0, end(21)])
 const seafront = route([11, 119, end(11)], [10, k(10, 5), k(10, 7)], [14, end(14), 740])
 const beacon = route([18, 766, 0], [14, k(14, 13), 0], [12, k(12, 3), 130])
 const descent = route([19, 514, 0], [15, k(15, 19), end(15)])
-const perimeter = circuit(
+const perimeterLegs: Segment[] = [
   [17, k(17, 5), k(17, 16)],
   [21, 0, end(21)],
   [14, k(14, 3), k(14, 13)],
@@ -103,31 +104,110 @@ const perimeter = circuit(
   [19, 0, end(19)],
   [16, k(16, 6), k(16, 18)],
   [20, 0, end(20)],
-)
-// Both routes use the original timing sectors and finish. Only the local
-// sprint can take this turn. Map the shorter streets onto the same progress
-// interval so a switch cannot skip a gate or change a network record.
+]
+const perimeter = circuit(...perimeterLegs)
+
+// Measure each physical branch once and map it to the main road's existing
+// timing sectors. Before the split and after the merge, progress, gates and
+// finish order keep their original meaning. The network uses the primary path.
+function raceFork(
+  main: Road,
+  bypass: Road,
+  from: number,
+  to: number,
+  names: [string, string],
+  driver = 1,
+  narrow = false,
+) {
+  const a = bypass.nearest(main.at(from)).s
+  const b = bypass.nearest(main.at(to)).s
+  const prefix = from / a,
+    middle = (to - from) / (b - a),
+    suffix = (main.length - to) / (bypass.length - b)
+  if (![prefix, middle, suffix].every((x) => Number.isFinite(x) && x > 0))
+    throw Error('Invalid branch intervals')
+  for (const p of bypass.samples) {
+    if (p.s < a) p.s *= prefix
+    else if (p.s <= b) p.s = from + (p.s - a) * middle
+    else p.s = to + (p.s - b) * suffix
+  }
+  bypass.length = main.length
+  const arrow = (road: Road) => {
+    const turn = angle(road.at(from + 24).yaw - main.at(from - 14).yaw)
+    return Math.abs(turn) < 0.32 ? '↑' : turn < 0 ? '↰' : '↱'
+  }
+  return {
+    from,
+    to,
+    bypass,
+    names,
+    driver,
+    narrow,
+    sign: arrow(main) + ' ' + names[0] + '　' + arrow(bypass) + ' ' + names[1],
+  }
+}
 function meridianFork() {
   const from = k(0, 4),
     to = k(0, 10)
   const [south, east] = connections[4]
-  const bypass = circuit([0, 0, from], [2, 0, south.s], [1, east.s, end(1)], [0, to, end(0)])
-  const a = bypass.nearest(ring.at(from)).s
-  const b = bypass.nearest(ring.at(to)).s
-  for (const p of bypass.samples) {
-    if (p.s < a) p.s *= from / a
-    else if (p.s <= b) p.s = from + ((p.s - a) * (to - from)) / (b - a)
-    else p.s = to + ((p.s - b) * (ring.length - to)) / (bypass.length - b)
-  }
-  bypass.length = ring.length
-  return { from, to, bypass }
+  return raceFork(
+    ring,
+    circuit([0, 0, from], [2, 0, south.s], [1, east.s, end(1)], [0, to, end(0)]),
+    from,
+    to,
+    ['Кольцо', 'Меридиан'],
+    1,
+    true,
+  )
 }
+const atNode = (node: number, road: number) => connections[node].find((x) => x.ri === road)!.s
+const onCourse = (course: Road, node: number) => {
+  const q = connections[node][0]
+  return course.nearest(roads[q.ri].at(q.s)).s
+}
+// A novice can stay on the boulevard. The compact direct arc is shorter
+// but requires two almost right-angle turns: a missed braking point costs time.
+const firstFork = raceFork(
+  ring,
+  circuit([0, 0, atNode(0, 0)], [1, 0, end(1)], [0, atNode(2, 0), end(0)]),
+  atNode(0, 0),
+  atNode(2, 0),
+  ['Бульвар', 'Короткая дуга'],
+  2,
+)
+// The embankment saves about 435 m against the fast coast road, but has
+// tighter entries and rejoins on the climb. Give a trailer the tactical line.
+const quayFork = raceFork(
+  perimeter,
+  circuit(
+    ...perimeterLegs.slice(0, 2),
+    [14, atNode(38, 14), 0],
+    [12, atNode(23, 12), end(12)],
+    [10, atNode(21, 10), atNode(25, 10)],
+    [15, 0, atNode(33, 15)],
+    ...perimeterLegs.slice(5),
+  ),
+  onCourse(perimeter, 38),
+  onCourse(perimeter, 32),
+  ['Береговое шоссе', 'Медная набережная'],
+  2,
+  true,
+)
 export const eliminationSeconds = 29
 // These ids are also used by profile records, bonus goals, radio messages
 // and multiplayer invitations. Append new starts after the original finale.
 export const finale = 11
 export const events: Event[] = [
-  { title: 'Первая смена', kind: 'sprint', start: 0, length: 1465, target: 0, reward: 3800, area: 0 },
+  {
+    title: 'Первая смена',
+    fork: firstFork,
+    kind: 'sprint',
+    start: 0,
+    length: 1465,
+    target: 0,
+    reward: 3800,
+    area: 0,
+  },
   {
     title: 'Нулевой меридиан',
     kind: 'time',
@@ -171,7 +251,7 @@ export const events: Event[] = [
   { title: 'Скольжение', kind: 'drift', start: 845, length: 1340, target: 780, reward: 5500, area: 1 },
   {
     title: 'На один вдох',
-    traffic: true,
+    traffic: 'highway',
     kind: 'highway',
     start: 1084,
     length: 2020,
@@ -286,6 +366,7 @@ export const events: Event[] = [
   },
   {
     title: 'Огни Миража',
+    traffic: 'freight',
     kind: 'circuit',
     start: 1850,
     length: lagoon.length,
@@ -351,6 +432,7 @@ export const events: Event[] = [
   },
   {
     title: 'Периметр Вектора',
+    traffic: 'airport',
     kind: 'circuit',
     start: 3200,
     length: terminal.length,
@@ -406,7 +488,7 @@ export const events: Event[] = [
   },
   {
     title: 'Променад',
-    traffic: true,
+    traffic: 'highway',
     kind: 'highway',
     start: 0,
     length: seafront.length - 24,
@@ -437,6 +519,7 @@ export const events: Event[] = [
   },
   {
     title: 'Большое кольцо Лиоры',
+    fork: quayFork,
     kind: 'circuit',
     start: 830,
     length: perimeter.length,
@@ -478,6 +561,16 @@ export const districts = [
   },
 ]
 export function goal(e: Event) {
+  if (e.fork === firstFork)
+    return 'Бульвар идёт прямо. На Короткой дуге раньше тормози перед двумя крутыми поворотами. Пройди ворота и финишируй первым.'
+  if (e.fork === quayFork)
+    return 'Береговое шоссе шире. Медная набережная короче примерно на 435 м, но требует точного входа в повороты. Финишируй первым.'
+  if (e.fork)
+    return (
+      'На развилке выбери путь: ' +
+      e.fork.names.join(' или ') +
+      '. Пройди все ворота выбранной ветки и финишируй первым.'
+    )
   switch (e.kind) {
     case 'drag':
       return (
@@ -511,8 +604,6 @@ export function goal(e: Event) {
         ' км/ч за всю дистанцию.'
       )
     default:
-      if (e.fork)
-        return 'На развилке держись кольца или сверни направо на Меридиан. На обеих ветках пройди все ворота и финишируй первым.'
       return 'Пройди все ворота и финишируй первым.'
   }
 }
@@ -622,7 +713,10 @@ export class Run {
     return this.local ? this.event.fork : undefined
   }
   get forkDistance() {
-    return this.fork ? mod(this.fork.from - this.event.start, ring.length) - this.progress : Infinity
+    if (!this.fork) return Infinity
+    const road = this.event.route ?? ring
+    const at = this.fork.from - this.event.start
+    return (road.loop ? mod(at, road.length) : at) - this.progress
   }
   // Commit on physical entry, before the first branch gate. A recovery
   // after that gate stays on the driver's branch.
@@ -630,7 +724,12 @@ export class Run {
     const fork = this.fork
     if (!fork || this.alternate || Math.abs(this.forkDistance) > 19) return
     const side = fork.bypass.nearest(car)
-    if (side.s > fork.from + 3 && side.s < fork.from + 17 && side.d < 8 && side.d + 1 < ring.nearest(car).d) {
+    if (
+      side.s > fork.from + 3 &&
+      side.s < fork.from + 17 &&
+      side.d < 8 &&
+      side.d + 1 < (this.event.route ?? ring).nearest(car).d
+    ) {
       this.alternate = true
     }
   }
@@ -773,12 +872,14 @@ export function autopilot(
   const road = run.route.nearest(car),
     s = road.s,
     v = Math.abs(car.speed)
+  const technical =
+    !!run.event.route || (run.alternate && !!run.fork && s > run.fork.from - 95 && s < run.fork.to + 20)
   const bend = angle(run.route.at(s + 35).yaw - run.route.at(s + 5).yaw)
   const corner = Math.abs(angle(run.route.at(s + 29).yaw - run.route.at(s - 7).yaw))
   const lane = ([-4.8, 4.6, -1.8, 1][index] ?? 0) + clamp(bend * 3, -1, 1) * (driver?.apex ?? 0) * 2.2
   pace *= driver?.pace ?? 1
   // Tight joins need a lower entry speed and room to unwind the wheel.
-  const tighten = run.event.route ? clamp((corner - 0.45) / 0.62) : 0
+  const tighten = technical ? clamp((corner - 0.45) / 0.62) : 0
   const aim = run.route.at(s + clamp(6 + v * 0.42, 7, 25) * (1 - 0.22 * tighten), lane * (1 - 0.74 * tighten))
   const error = angle(Math.atan2(aim.x - car.x, aim.z - car.z) - car.yaw)
   const steer = clamp((error - (car.lateral / Math.max(10, v)) * 0.22) * (0.9 + 0.00165 * v * v), -1, 1)
@@ -789,12 +890,12 @@ export function autopilot(
     target = Math.min(
       target,
       Math.sqrt(
-        ((run.event.route ? 4.9 : 6.8) * car.spec.grip) / Math.max(0.001, curve) +
-          i * 13 * (run.event.route ? 9 : 12) * (driver?.brake ?? 1),
+        ((technical ? 4.9 : 6.8) * car.spec.grip) / Math.max(0.001, curve) +
+          i * 13 * (technical ? 9 : 12) * (driver?.brake ?? 1),
       ) * Math.min(1, pace),
     )
   }
-  if (run.event.route)
+  if (technical)
     for (let i = 0; i < 8; i++) {
       const at = s + i * 10
       const turn = Math.abs(angle(run.route.at(at + 19).yaw - run.route.at(at - 2).yaw))

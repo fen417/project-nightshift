@@ -1,4 +1,5 @@
-import { fresh, parseSave, type Profile } from './codec'
+import { freshGuest } from './start'
+import { parseSave, type Profile } from './codec'
 
 export const slots = [0, 1, 2] as const
 export type Slot = (typeof slots)[number]
@@ -18,7 +19,7 @@ export interface Entry {
 
 export class Vault {
   slot: Slot = 0
-  profile = fresh()
+  profile = freshGuest()
   problem?: SaveProblem
   recovered = false
   private loaded: string | null = null
@@ -78,7 +79,7 @@ export class Vault {
     const old = primary ? null : parseSave(this.get(saveKey(slot) + '.backup'))
     this.recovered = !!old
     if (!primary && !old && this.loaded !== null) this.problem = 'unreadable'
-    this.profile = primary ?? old ?? fresh()
+    this.profile = primary ?? old ?? freshGuest()
     this.last = JSON.stringify(this.profile)
     return this.profile
   }
@@ -116,8 +117,7 @@ export class Vault {
   }
   replace(slot: Slot, next: Profile, expected: string | null) {
     const key = saveKey(slot)
-    if (slot !== this.slot && !this.problem && (this.dirty || this.loaded === null) && !this.flush(true))
-      return false
+    if (slot !== this.slot && !this.problem && this.dirty && !this.flush(true)) return false
     const old = this.get(key)
     if (old !== expected) {
       this.problem = 'conflict'

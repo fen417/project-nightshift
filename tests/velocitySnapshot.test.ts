@@ -23,6 +23,9 @@ test('network snaps and remote cars retain lateral velocity during a drift, incl
       y: c.y,
       z: c.z,
       yaw: Math.PI / 3,
+      nitroCharge: 0.43,
+      nitroLevel: 0.7,
+      nitroDelay: 3,
       speed: 10,
       vx: 0,
       vz: 20,
@@ -40,12 +43,16 @@ test('network snaps and remote cars retain lateral velocity during a drift, incl
     const receive = (clock: number) =>
       link.receive('room', 'self', { type: 'frame', body: { clock, countdown: 0, states: [...states] } })
     receive(10)
+    assert.equal(s.player.nitroCharge, 0.43)
+    assert.equal(s.player.nitroLevel, 0.7)
     assert.ok(Math.abs(s.player.groundSpeed - 20) < 1e-5)
     // Change the angle before interpolation catches up. Both velocity
     // components must still describe one snapshot, not two poses.
     states[1] = { ...states[1], yaw: -Math.PI / 3 }
     receive(10.04)
     link.predict(idle)
+    assert.equal(s.cars[1].nitroLevel, 0.7)
+    assert.equal(s.cars[1].nitroDelay, 3)
     assert.ok(Math.abs(s.cars[1].lateral - Math.sqrt(300)) < 1e-5)
     assert.ok(Math.abs(s.cars[1].groundSpeed - 20) < 1e-5)
   } finally {

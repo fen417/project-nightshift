@@ -1,3 +1,4 @@
+import { browseModel } from './driver-entry.mjs'
 // Inspect the real GLB and lens output, then buy and drive each starter in a
 // separate browser context. No user saves or generated marketing renders.
 import { chromium } from 'playwright-core'
@@ -47,7 +48,7 @@ try {
   const models = await p.evaluate(async () => (await import('/shared/catalog.ts')).models)
   const rows = []
   for (const [id, m] of models.entries()) {
-    if (id) await click('browse.1')
+    await browseModel(p,id)
     await ready()
     if (id === 7) await capture('shop', true)
     await click('inspect')
@@ -256,7 +257,7 @@ try {
     await click('garage')
     await click('model.' + id)
     await ready()
-    await click('buy')
+    if (id !== 7) await click('buy') // The new guest already owns Yarix.
     await click('tab.style')
     await click('kit.1')
     await click('apply')

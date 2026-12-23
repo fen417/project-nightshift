@@ -1,7 +1,13 @@
+import type { Input } from '../shared/physics'
 import { settings, type Key } from './settings'
 import { clamp } from '../shared/roads'
 export const keyText = (key: Key) =>
-  settings.keys[key].replace('Key', '').replace('Digit', '').replace('Arrow', '')
+  settings.keys[key]
+    .replace('ShiftLeft', 'L Shift')
+    .replace('ShiftRight', 'R Shift')
+    .replace('Key', '')
+    .replace('Digit', '')
+    .replace('Arrow', '')
 const arrows: Partial<Record<Key, string>> = {
   left: 'ArrowLeft',
   right: 'ArrowRight',
@@ -51,7 +57,7 @@ export class Controls {
     this.touch.clear()
     this.consumed()
   }
-  sample(drag = false) {
+  sample(drag = false): Input {
     const pad = this.gamepad()
     const x = axisValue(pad?.axes[0] || 0, settings.dead)
     const btn = (i: number) => clamp(pad?.buttons[i]?.value || 0)
@@ -64,7 +70,7 @@ export class Controls {
     const shift: 1 | 0 | -1 =
       pressed('shiftUp') || btn(5) > 0.5 ? 1 : pressed('shiftDown') || btn(4) > 0.5 ? -1 : 0
     return {
-      ...(drag ? { shift } : {}),
+      ...(drag ? { shift } : pressed('nitro') || btn(4) > 0.5 ? { nitro: true } : {}),
       steer: clamp((+pressed('right') - +pressed('left') + x) * (drag ? 1 : settings.sensitivity), -1, 1),
       gas: Math.max(+pressed('gas'), pedal(7)),
       brake: Math.max(+pressed('brake'), pedal(6)),

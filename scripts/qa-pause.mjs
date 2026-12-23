@@ -1,3 +1,4 @@
+import { confirmFirstCareer } from './driver-entry.mjs'
 // Use the real Vite production entry point. No debug hooks, screenshots or recording.
 // Run after npm run build: node --import tsx scripts/qa-pause.mjs
 import assert from 'node:assert/strict'
@@ -67,6 +68,7 @@ try {
   })
   const offline = await tab()
   await click(offline, 'career')
+  await confirmFirstCareer(offline)
   await hud(offline)
   await click(offline, 'map')
   await click(offline, 'run.0')

@@ -1,3 +1,4 @@
+import {confirmFirstCareer} from './driver-entry.mjs'
 // Non-recording integration pass. Use isolated profiles and a separate
 // directory id. No screenshots, downloads or changes to an existing save.
 import { chromium } from 'playwright-core'
@@ -49,6 +50,7 @@ async function gameplay() {
   await go('home')
   await p.reload()
   await go('career')
+  await confirmFirstCareer(p)
   await p.waitForSelector('.hud')
   await p.waitForSelector('#incoming')
   assert.equal(await p.locator('#street-map').count(), 0)
@@ -208,12 +210,14 @@ async function gameplay() {
   await p.waitForSelector('.claim-award.taken')
   assert.deepEqual((await saved(p)).wins, [0, 12])
   await go('career')
+  await confirmFirstCareer(p)
   await p.waitForSelector('.claim-sweep polygon')
   assert.match(await p.locator('.territories button').first().innerText(), /захвачен/i)
   assert.equal(await p.isDisabled(act('route')), false)
   assert.equal(await p.locator('.territories [aria-pressed="true"]').getAttribute('data-act'), 'sector.1')
   await go('radio')
   await go('career')
+  await confirmFirstCareer(p)
   await p.waitForSelector('#street-map')
   await p.close()
   console.log(

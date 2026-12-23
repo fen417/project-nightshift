@@ -17,6 +17,8 @@ const carFields = [
   'steering',
   'rpm',
   'slip',
+  'nitroLevel',
+  'nitroCharge',
 ] as const
 const weatherFields = ['wet', 'rain', 'cloud', 'fog'] as const
 const stride = carFields.length + 5 + 4 * 7

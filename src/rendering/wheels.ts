@@ -454,6 +454,10 @@ function caliper(b: Build) {
   for (let i = 0; i < 4; i++) m.box([0.098, 0.018 - 0.011 * i, -r + 0.016], 0.006, 0.006, 0.018, 0xdecaba)
   return m
 }
+// Offline catalog previews reuse the exact high-detail garage geometry.
+export function previewWheelMesh(build: Build) {
+  return [rolling(build, true), fixedHeroBrake(build)]
+}
 export class WheelSet {
   private hubs: TransformNode[] = []
   private wheels: Mesh[] = []

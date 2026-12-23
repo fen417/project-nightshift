@@ -1,23 +1,29 @@
 import { gridLane, strip } from './drag'
 import { Car, idle, step, worldForCity, type Assist, type Input } from './physics'
 import { ring, locate, random, type Pose } from './roads'
-import { Rival, skills } from './rivals'
+import { beginnerCompactSlot, Rival, skills } from './rivals'
 import { stock, plateText, type Build } from './catalog'
 import { eliminationSeconds, Run, events, districts, rivalCount, standings, type Event } from './race'
 import { colors, type Driver } from './network'
 import { RaceTraffic } from './raceTraffic'
 import { Traffic } from './traffic'
 import { Weather } from './weather'
-import type { Pursuit } from './police/pursuit'
+import { Pursuit } from './police/pursuit'
+import { HotRun } from './police/hotRun'
 export interface RaceOptions {
   seed?: number
   difficulty?: number
   solo?: boolean
   finishField?: boolean
+  hotRun?: boolean
 }
 export class Session {
   rivals: Rival[] = []
   pursuit?: Pursuit
+  hotRun?: HotRun
+  get complete() {
+    return this.hotRun ? this.hotRun.resolved : !!this.run?.done
+  }
   world = worldForCity()
   traffic?: Traffic
   street?: RaceTraffic
@@ -66,18 +72,20 @@ export class Session {
     this.runs.push(new Run(event, true))
     const rivals = options.solo ? 0 : rivalCount(event)
     const grid = random(options.seed ?? 0)
+    const staggerGrid = !!event.fork?.narrow // Keep partners staggered on narrow approaches to the split.
     for (let i = 0; i < rivals; i++) {
       // Put the faster player's car in the first pair at the narrow port bend.
-      const row = event.fork ? [6, -5, -11][i] : 6 + i * 5
+      const row = staggerGrid ? [6, -5, -11][i] : 6 + i * 5
       const stagger = options.seed ? (grid() - 0.5) * 0.8 : 0
       const b = stock(
-        drag && (i === 0 || this.player.spec.hp < 205)
-          ? build.id
-          : i === 0
-            ? districts[event.area].car
-            : i === 1
-              ? event.area
-              : Math.min(5, event.area + 1),
+        beginnerCompactSlot(this.player, event, options.difficulty ?? 1, i) ??
+          (drag && (i === 0 || this.player.spec.hp < 205)
+            ? build.id
+            : i === 0
+              ? districts[event.area].car
+              : i === 1
+                ? event.area
+                : Math.min(5, event.area + 1)),
       )
       if (!drag && event.kind !== 'duel' && event.area >= 2) {
         b.mods.brakes = 1
@@ -95,18 +103,30 @@ export class Session {
           ),
         ),
       )
-      const run = new Run(event, i === 1)
+      const run = new Run(event, i === event.fork?.driver)
       run.alternate = !!run.fork
       this.runs.push(run)
       if (!drag) this.rivals.push(new Rival(this.cars[i + 1], run, i, options.difficulty ?? 1))
     }
-    if (event.traffic && !options.solo) {
-      this.street = new RaceTraffic(this.world, event.route ?? ring, start, event.length, options.seed ?? 0)
+    if (options.hotRun && !options.solo) this.hotRun = HotRun.for(event)
+    if (this.hotRun) {
+      this.traffic = new Traffic(this.world, this.player, true)
+      this.pursuit = new Pursuit(this.player, this.traffic, 0, this.cars.slice(1))
+      this.cars.push(...this.traffic.drivers.map((d) => d.c), ...this.pursuit.cars)
+    } else if (event.traffic && !options.solo) {
+      this.street = new RaceTraffic(
+        this.world,
+        event.route ?? ring,
+        start,
+        event.length,
+        options.seed ?? 0,
+        event.traffic,
+      )
       this.cars.push(...this.street.cars)
     }
     this.runs.forEach((r, i) => {
       if (r.drag) r.drag.lane = gridLane[i]
-      r.position = event.fork && rivals ? [2, 1, 3, 4][i] : this.runs.length - i
+      r.position = staggerGrid && rivals ? [2, 1, 3, 4][i] : this.runs.length - i
     })
   }
   static grid(id: number, drivers: Driver[]) {
@@ -135,7 +155,7 @@ export class Session {
   reset(i = 0) {
     const c = this.cars[i]
     const run = this.runs[i]
-    if (run?.done || this.countdown > 0) return
+    if (run?.done || this.countdown > 0 || (!i && this.hotRun && this.hotRun.phase !== 'grid')) return
     c.reset(run?.respawn ?? locate(c))
     run?.recover()
   }
@@ -145,7 +165,7 @@ export class Session {
     this.peak = Math.max(this.peak, c.groundSpeed * 3.6)
   }
   tick(input: Input, network?: Input[]) {
-    if (!network && this.run?.done && !this.options.finishField) return
+    if (!network && (this.hotRun ? this.hotRun.resolved : this.run?.done && !this.options.finishField)) return
     if (this.countdown > 0) {
       if (this.run?.drag)
         for (const [i, r] of this.runs.entries()) {
@@ -158,9 +178,10 @@ export class Session {
     }
     this.time = (Math.round(this.time / step) + 1) * step
     this.weather.update(this.weatherStart + this.time, step)
-    this.pursuit?.before(this.weather.wet)
+    const police = this.hotRun?.phase === 'grid' ? undefined : this.pursuit
+    police?.before(this.weather.wet)
     this.traffic?.tick(this.time, step, this.player)
-    this.street?.tick()
+    this.street?.tick(this.cars)
     // Only racers (or the free-drive player) use the dynamic controller.
     // Traffic and pursuit bodies have their own controllers in this same world.
     const drivers = this.runs.length || 1
@@ -201,11 +222,18 @@ export class Session {
       this.runs[i]?.tick(c, step)
       if (i && this.runs[i]?.drag?.failure) c.body.setEnabled(false)
     }
-    this.pursuit?.after(this.time)
+    police?.after(this.time)
     this.measure()
     if (!this.run) return
+    // The race classification is fixed at the finish tick. Police and traffic
+    // continue in the same world, including the player's existing momentum.
+    if (this.hotRun?.postFinish) {
+      this.hotRun.advance(this.run, this.pursuit!, this.player, this.time)
+      return
+    }
     const order = [...this.runs].sort(standings)
     order.forEach((r, i) => (r.position = i + 1))
+    this.hotRun?.advance(this.run, this.pursuit!, this.player, this.time)
     if (
       this.run.event.kind === 'knockout' &&
       this.eliminated < order.length - 1 &&

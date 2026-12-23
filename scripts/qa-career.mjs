@@ -1,3 +1,4 @@
+import { browseModel, confirmFirstCareer } from './driver-entry.mjs'
 import { driveKeyboard } from './keyboard-driver.mjs'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
@@ -25,10 +26,12 @@ try {
   })
   await page.goto('http://127.0.0.1:5190/?qa')
   await click('career')
+  await confirmFirstCareer(page)
   await click('map')
   await click('radio')
   await page.waitForSelector('.broadcast')
   await click('career')
+  await confirmFirstCareer(page)
   const order = await page.evaluate(async () => {
     const { rounds } = await import('/src/ui/career.ts')
     const { districts } = await import('/shared/race.ts')
@@ -63,18 +66,18 @@ try {
     console.log(i, run, p.car, p.credits, p.rep, Math.round(p.distance), p.bonuses.length)
     assert.ok(p.wins.includes(i), 'event ' + i)
     assert.equal(p.sections[i].length, run[3])
-    assert.equal(p.car, 2 * area)
+    assert.equal(p.car, area ? 2 * area : 7)
     assert.ok((await page.locator('.finish-title').innerText()).includes('ПОБЕДА'))
     if (i === 11) break
     if (last) {
       await click('garage')
-      await click('browse.1')
-      await click('browse.1')
+      await browseModel(page, 2 * (area + 1))
       await click('buy')
       await click('home')
       await page.reload()
     }
     await click('career')
+    await confirmFirstCareer(page)
     if (last) await click('map')
   }
   await click('radio.11')

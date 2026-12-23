@@ -149,7 +149,7 @@ export class Game {
       })
     })
   }
-  async start(build: Build, event?: Event, garage = false, profile?: Profile, roam?: Roam, spawn?: Pose) {
+  async start(build: Build, event?: Event, garage = false, profile?: Profile, roam?: Roam, spawn?: Pose, hotRun = false) {
     const arrival = roam && spawn && this.session?.run?.done ? this.session : undefined
     this.stop()
     this.profile = profile
@@ -162,7 +162,7 @@ export class Game {
       event,
       !garage && !event,
       spawn,
-      { difficulty: settings.difficulty },
+      { difficulty: settings.difficulty, hotRun },
     ))
     if (arrival) {
       s.weather = arrival.weather
@@ -179,7 +179,7 @@ export class Game {
     this.view.use(s.cars, garage, s.pursuit, s.runs.length)
     await this.view.prepare(s.cars, s.weather, s.run, garage, () => this.session === s)
     if (this.session !== s) return
-    if (event && !garage) this.tape = new Tape(s)
+    if (event && !garage && !s.hotRun) this.tape = new Tape(s)
     this.previousModel = JSON.stringify({ ...build, plate: '' })
     if (garage) {
       this.state = 'garage'
@@ -253,7 +253,7 @@ export class Game {
     this.controls.clear()
     if (finish && !this.muted) {
       const r = this.session!.run!
-      this.audio?.finishCue(!r.failed && r.position === 1)
+      this.audio?.finishCue(this.session!.hotRun ? this.session!.hotRun.phase === 'safe' : !r.failed && r.position === 1)
     } else this.audio?.silence()
   }
   finishFrame() {
@@ -291,7 +291,7 @@ export class Game {
       this.link.pending = true
       return
     }
-    if (this.roam?.pursuit?.active) {
+    if (this.roam?.pursuit?.active || (this.session?.hotRun && this.session.hotRun.phase !== 'grid')) {
       this.toast('Возврат на дорогу недоступен в погоне')
       return
     }
@@ -395,7 +395,7 @@ export class Game {
             hand: input.hand,
           },
         )
-      if (!this.link && s.run?.done) {
+      if (!this.link && s.complete) {
         this.suspend(true)
         this.complete(s)
         return
@@ -406,15 +406,15 @@ export class Game {
       dt,
       s.cars,
       s.weather,
-      s.run,
+      s.hotRun?.postFinish ? undefined : s.run,
       garage,
       s.time,
-      this.roam?.gps.guide,
+      s.hotRun?.gps.guide ?? this.roam?.gps.guide,
       undefined,
       this.roam,
       this.link || garage ? undefined : this.acc / step,
     )
-    if (!garage && this.roam) this.hud?.locate(s, this.view)
+    if (!garage && (this.roam || s.hotRun)) this.hud?.locate(s, this.view)
   }
   dispose() {
     this.stop()

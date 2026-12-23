@@ -145,6 +145,7 @@ export class Motor {
   readonly engine: GainNode
   readonly layers: GainNode[]
   readonly oscillators: OscillatorNode[]
+  readonly nitro: GainNode
   readonly turbo: GainNode
   readonly texture: GainNode
   readonly rubber: GainNode
@@ -186,6 +187,7 @@ export class Motor {
     const air = studio.noise(this.filter, 2170, 2.1)
     this.turbo = air.volume
     this.blower = air.tone
+    this.nitro = studio.noise(this.filter, 1630, 0.68).volume
     this.brakes = new Brakes(studio, this.filter)
     this.rubber = this.brakes.rubber
   }
@@ -268,6 +270,7 @@ export class Motor {
     smooth(this.returnGain.gain, 0.52 * enclosed, t, 0.125)
     smooth(this.blower.frequency, 968 + rev * 2870, t, 0.143)
     smooth(this.turbo.gain, turbo * load * rev * 0.064 * (cabin ? 0.59 : 1), t, 0.106)
+    smooth(this.nitro.gain, c.nitroLevel * (cabin ? 0.26 : 0.46), t, 0.045)
     this.brakes.update(c, gas, reverse, hand, cabin, wet)
     if (this.prevGas > 0.59 && throttle < 0.14 && speed > 7 && t > this.lift) {
       this.lift = t + 0.29

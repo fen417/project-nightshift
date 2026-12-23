@@ -175,7 +175,7 @@ export class CameraRig {
     const k = 1 - Math.exp(-dt * 9)
     this.heading += angle(pose.yaw - this.heading) * (1 - Math.exp(-dt * settings.follow))
     this.height += (pose.y - this.height) * (1 - Math.exp(-dt * 16))
-    this.speedFov += (velocity * 0.00246 - c.accel * 0.0016 - this.speedFov) * (1 - Math.exp(-dt * 5))
+    this.speedFov += (velocity * 0.00246 + c.nitroLevel * 0.065 - c.accel * 0.0016 - this.speedFov) * (1 - Math.exp(-dt * 5))
     this.lean += (clamp(pose.roll * 0.62, -0.047, 0.047) - this.lean) * k
     this.forward += (clamp(c.accel * 0.004, -0.05, 0.038) - this.forward) * k
     const yaw = (chase ? this.heading : pose.yaw) + (back ? Math.PI : 0)

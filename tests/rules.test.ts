@@ -195,29 +195,51 @@ test('a wide slide scores by road velocity, shallow lane changes do not start or
   assert.equal(Math.round(r.peak), 160)
 })
 
-test('port fork commits only on physical entry and both branches validate every gate', () => {
-  const e = events[9],
-    fork = e.fork!
-  for (const branch of [false, true]) {
-    const r = new Run(e, true)
-    const path = branch ? fork.bypass : ring
-    for (let metres = -1; metres <= e.length + 1; metres += 0.5) {
-      r.tick({ ...path.at(e.start + metres), speed: 25, lateral: 0, impact: 0 } as Car, 0.02)
-    }
-    assert.equal(r.alternate, branch)
-    assert.equal(r.gate, r.gates.length)
-    assert.ok(r.done && !r.failed)
-  }
-  const replay = new Run(e, true)
-  const at = fork.from + 60 - e.start + ring.length
-  const first = replay.checkpoint(at)
-  replay.alternate = true
-  const other = replay.checkpoint(at)
-  assert.ok(Math.hypot(first.x - other.x, first.z - other.z) > 10, 'same sector has two physical gate poses')
-  replay.alternate = false
-  assert.deepEqual(replay.checkpoint(at), first)
-  const remote = new Run(e)
-  assert.equal(remote.fork, undefined)
-  remote.alternate = true
-  assert.equal(remote.route, ring)
-})
+for (const id of [0, 9, 31]) {
+  test(
+    'fork ' + id + ': physical entry only, each branch validates all gates, rejects shortcuts and rewinds',
+    () => {
+      const e = events[id],
+        fork = e.fork!,
+        main = e.route ?? ring
+      const start = new Run(e, true).forkDistance
+      assert.ok(start > 100 && start < e.length - 140)
+      assert.ok(fork.to > fork.from && fork.to - fork.from > 200)
+      for (const branch of [false, true]) {
+        const r = new Run(e, true),
+          path = branch ? fork.bypass : main
+        let activated = -1,
+          checked = false
+        for (let d = -1; d <= e.length + 1; d += 0.5) {
+          r.tick({ ...path.at(e.start + d), speed: 25, lateral: 0, impact: 0 } as Car, 0.02)
+          if (r.alternate && activated < 0) activated = d
+          if (!checked && d > start + 160) {
+            checked = true
+            assert.equal(r.alternate, branch)
+            const at = path.nearest(r.respawn)
+            assert.ok(Math.abs(at.d) < 0.1)
+            assert.ok(r.last < r.next && r.last <= r.progress)
+          }
+        }
+        if (branch) assert.ok(activated >= start - 3 && activated < start + 25)
+        assert.ok(r.done && !r.failed && r.gate === r.gates.length)
+        assert.equal(r.splits.length, r.gates.length)
+      }
+      const replay = new Run(e, true),
+        at = start + Math.min(170, (fork.to - fork.from) / 2)
+      const first = replay.checkpoint(at)
+      replay.alternate = true
+      const other = replay.checkpoint(at)
+      assert.ok(Math.hypot(first.x - other.x, first.z - other.z) > 10)
+      replay.alternate = false
+      assert.deepEqual(replay.checkpoint(at), first)
+      replay.tick({ ...fork.bypass.at(fork.to + 2), speed: 20, lateral: 0, impact: 0 } as Car, 0.01)
+      assert.equal(replay.gate, 0)
+      assert.equal(replay.alternate, false)
+      const remote = new Run(e)
+      assert.equal(remote.fork, undefined)
+      remote.alternate = true
+      assert.equal(remote.route, main)
+    },
+  )
+}

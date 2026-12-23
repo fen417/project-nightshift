@@ -1,4 +1,5 @@
 import './cityMap.css'
+import { hotContract, hotStamp } from '../../shared/police/hotRun'
 import { areaOf, roadNames, type Pose } from '../../shared/roads'
 import { districts, events, finale, type Kind, kinds } from '../../shared/race'
 import { closest, routeSegments } from '../../shared/roadGraph'
@@ -58,7 +59,10 @@ function details(r: Roam, p: Place, mode?: Kind) {
     <div class="line">Остановка<b>${r.delivery.cargo} / ${spec.route.length - 1}</b></div>
     <h3>Пункт доставки</h3><h2>${p.label}</h2><p>${p.detail}</p>`
   }
-  if (p.kind === 'race') return raceBrief(r.career, p.id, mode)
+  if (p.kind === 'race') {
+    const special = hotContract(p.id)
+    return raceBrief(r.career, p.id, mode) + (special && r.available(p) ? `<p><b>Адреналин · ${special.title}</b><br>Радар на воротах ${special.gate}. После финиша уйдите от полиции и остановитесь в любом укрытии. ${r.career.p.badges.includes(hotStamp(p.id)) ? 'Разовая награда получена' : 'За первый успех: +' + money(special.credits)}. Карьерный старт остаётся обычным.</p>` : '')
+  }
   const head = `<h3>${zone(p)} · ${roadNames[p.ri]}</h3><h2>${p.label}</h2><p>${p.detail}</p>`
   if (p.kind === 'job') {
     const j = contracts[p.id]
@@ -169,6 +173,7 @@ export function mapPanel(r: Roam, p: Place, player: Pose, mode?: Kind) {
             : `<button class="primary wide-btn" data-act="route" ${r.available(p) ? '' : 'disabled'}>${icon(r.available(p) ? 'pin' : 'lock')} ${r.available(p) ? 'Проложить GPS' : p.kind === 'breaker' ? 'Обрушено' : 'Старт закрыт'} <b id="walk-distance">${dist}</b></button>
         <div class="route-options">
         ${racing && !r.pursuit?.active && r.available(p) ? `<button data-act="run.${p.id}">${icon('flag')} ${travel < 15 ? 'На старт' : 'Быстрый старт'}</button>` : ''}
+        ${racing && !r.pursuit?.active && r.available(p) && hotContract(p.id) ? `<button data-act="hotrun.${p.id}">${icon('flag')} Адреналин · с погоней</button>` : ''}
         ${r.destination ? '<button data-act="clear">Убрать GPS</button>' : ''}
         </div>
         ${escapePlace(p) ? '<small>Укрытия отмечены зелёным, конструкции оранжевым</small>' : r.pursuit?.active ? '<small>Сначала избавьтесь от погони</small>' : r.available(p) && p.kind !== 'pin' ? `<small>У цели сбросьте скорость до 12 км/ч и нажмите <b>${keyText('use')}</b></small>` : ''}`

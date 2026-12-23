@@ -21,7 +21,7 @@ export const models: Model[] = [
     name: 'Sora R',
     shape: 'coupe',
     paint: '#d7e5ef',
-    price: 0,
+    price: 5200,
     rep: 0,
     kg: 1280,
     hp: 265,

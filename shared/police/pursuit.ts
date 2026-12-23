@@ -121,6 +121,7 @@ export class Pursuit {
   private side = 1
   private sight?: Unit
   private sent = 0
+  private heatCeiling = 499
   private reported = false
   private moving: Car[] = []
   private returnTo = new Map<Unit, Pose>()
@@ -165,6 +166,7 @@ export class Pursuit {
     readonly player: Car,
     readonly traffic: Traffic,
     wanted = 0,
+    private readonly raceCars?: Car[],
   ) {
     this.road = closest(player)
     this.limit = roads[this.road.ri].speedLimit
@@ -173,7 +175,7 @@ export class Pursuit {
       (tier, id) => new Unit(player.world, player, id, tier),
     )
     this.cars = this.units.map((u) => u.car)
-    this.patrol()
+    if (!this.raceCars) this.patrol()
     this.respawn = 5
     if (wanted > 0) {
       this.heat = clamp(wanted, 1, 499)
@@ -189,6 +191,7 @@ export class Pursuit {
   }
   private freeOfTraffic(p: Pose, gap: number) {
     return (
+      !this.raceCars?.some((car) => car.body.isEnabled() && distance(car, p) < gap) &&
       !this.traffic.drivers.some((d) => distance(d.c, p) < gap) &&
       !this.units.some((u) => u.duty !== 'reserve' && distance(u.car, p) < gap)
     )
@@ -242,6 +245,26 @@ export class Pursuit {
     else this.reinforce()
     this.say(reason, 3.4)
   }
+  // Only used by a local hot run when a real validated timing gate is crossed.
+  gateReport(time: number, heat: number, reason: string, ceiling = 499) {
+    this.heatCeiling = ceiling
+    this.now = time
+    this.recovery = 0
+    if (!this.active) {
+      this.heat = heat
+      this.start(reason)
+    } else {
+      const old = this.level
+      this.heat = Math.max(this.heat, heat)
+      this.phase = 'pursuit'
+      this.remember()
+      this.reported = !this.observed
+      this.unseen = this.searching = 0
+      this.dispatchAt = time
+      if (this.level > old) this.escalate()
+      this.say(reason)
+    }
+  }
   private remember() {
     this.sweep = undefined
     this.search = undefined
@@ -286,7 +309,7 @@ export class Pursuit {
     if (this.now < this.recovery) return
     this.offenceAt = this.now
     const before = this.level
-    this.heat = Math.min(499, this.heat + points)
+    this.heat = Math.min(this.heatCeiling, this.heat + points)
     if (!before) {
       if (witness || this.heat >= 66)
         this.start(witness ? reason : 'Вызов по рации · ' + reason, witness, call)
@@ -648,7 +671,7 @@ export class Pursuit {
       this.phase = 'pursuit'
       this.unseen = this.searching = 0
       const before = this.level
-      this.heat = Math.min(499, this.heat + step * (1.53 + clamp((speed - this.limit) / 36, 0, 3.6)))
+      this.heat = Math.min(this.heatCeiling, this.heat + step * (1.53 + clamp((speed - this.limit) / 36, 0, 3.6)))
       if (before < this.level) this.escalate()
     } else {
       this.sight = undefined
@@ -683,6 +706,7 @@ export class Pursuit {
   before(wet: number) {
     this.moving.length = this.traffic.obstacles.length = 0
     for (const d of this.traffic.drivers) this.moving.push(d.c)
+    for (const car of this.raceCars ?? []) if (car.body.isEnabled()) this.moving.push(car)
     for (const u of this.units) {
       if (u.duty === 'reserve' || u.duty === 'patrol') continue
       this.moving.push(u.car)
@@ -733,7 +757,7 @@ export class Pursuit {
     this.structures()
     this.checkBlock()
     if (this.now >= this.respawn) {
-      if (!this.active) this.patrol()
+      if (!this.active && !this.raceCars) this.patrol()
       this.respawn = this.now + 5
       for (const o of this.objects)
         if (o.broken >= 0 && this.now - o.broken > 75 && distance(o.point, this.player) > 160) o.broken = -1
