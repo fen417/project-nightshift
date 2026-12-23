@@ -252,10 +252,20 @@ export const asphalt =
   fixtureLibrary +
   `
 uniform sampler2D reflection,aggregateTex;
+#ifdef LITE_STREET
+const float hasAggregate=0.;
+#else
 uniform float hasAggregate;
+#endif
+
 uniform vec4 cars[8];
 uniform vec3 trim;
+#ifdef LITE_STREET
+const float mirrors=0.;
+#else
 uniform float mirrors;
+#endif
+
 // Integrate a rectangular paint stroke over its projected pixel. This keeps
 // distant double lines separate for as long as the resolution allows.
 float stripe(float x,float radius,float span){
@@ -482,6 +492,11 @@ void main(){
  vec3 fallback=airGlow*.54+indirect.rgb*(.46+.41*fres)+poolLight.rgb*.21;
  mir=mix(fallback,mir,reliability*step(.5,mirrors));
  c+=mir*(mir*film+mix(.003,.119,runoff))*(1.-.24*repair-.38*drain);
+ if(areaPractical.w>.5 && roadTier>1.5 && d<39.){
+    float reach=1.-smoothstep(26.,39.,d);
+    c+=areaPractical.rgb*poolLight.rgb*(.045+.17*runoff)*(1.-.78*poolLight.a)*reach;
+    if(runoff>.065)c+=localTailMirrors(P,reflected,rough)*(.22+.58*runoff)*reach;
+ }
  if(roadTier>1.5 && d<29. && wet>.04 && lightBars[0].w>.0){
    vec3 strip=paintLights(P,rn,reflected,aggregate,rough);
    c+=strip*(.16+.14*pool)*film*(1.-smoothstep(17.,29.,d));
@@ -541,6 +556,7 @@ vec3 registration(vec2 uv){
 }
 varying vec3 localPoint,sheetNormal;
 uniform vec4 signals;
+uniform vec4 roadResidue,axleFrame;
 uniform vec4 damage;
 void main(){
  if(dot(vec4(P,1.),mirrorCut)<-.025)discard;
@@ -569,6 +585,8 @@ void main(){
  env+=fillLight*1.21*exp(-abs(r.y-.57)*18.);
  float lacquer=finish<.5?.34:finish<1.5?1.9:.06;
  float wet=indoor>1.5?.86:indoor>.5?0.:climate.x;
+ bool filmed=indoor<.5 && vfTier>1.5 && roadResidue.x>=0. && detailLevel<2.5;
+ if(filmed && C.a>.5 && C.a<2.5)wet=mix(wet,roadResidue.x,1.-smoothstep(30.,42.,d));
  // Match the width of the actual garage/road strip reflection to the clearcoat.
  if(finishHQ && C.a>.5 && C.a<1.5)
    lacquer=mix(finish<.5?.39:finish<1.5?1.45:.16,.18,.61*wet);
@@ -601,8 +619,12 @@ void main(){
    float skyline=smoothstep(elev-.10,elev+.10,wall.a)*smoothstep(.015,.12,wall.a);
    vec3 openSky=mix(airGlow*.31,fillLight*.48+vec3(.051,.075,.12),smoothstep(-.08,.75,r.y));
    vec3 curb=wall.rgb*(.24+fillLight*.41)+lamp.rgb*(.64+.36*skyline);
+   if(areaPractical.w>.5)curb+=areaPractical.rgb*lamp.rgb*(.20+.25*skyline);
    vec3 localLight=mix(openSky+lamp.rgb*.38,curb,skyline);
    env=mix(env,localLight, (.77-.20*step(.5,lacquer))*(1.-smoothstep(48.,72.,d)));
+ }
+ if(areaPractical.w>.5 && vfTier>1.5 && detailLevel<2.5 && d<35. && C.a>.5 && C.a<2.5){
+   env+=localTailMirrors(P,r,C.a>1.5?.2:lacquer)*(1.-smoothstep(24.,35.,d));
  }
  if(indoor>.5)env=studio(P,r,C.a>1.5?.12:lacquer);
  if(indoor>.5 && indoor<1.5 && bayProbeOn>.5) {
@@ -639,7 +661,15 @@ void main(){
  float ggx=a2/(3.14159*sq(nh*nh*(a2-1.)+1.));
  float vis=1./(4.*mix(.22,1.,nl)*mix(.22,1.,facing));
  vec3 spec=vec3(.77,.88,1.)*ggx*vis*nl*.4;
- if(C.a<.5)c=c*(.48+nl*.46)+env*(.035+fres*.1);
+ if(C.a<.5){
+   c=c*(.48+nl*.46)+env*(.035+fres*.1);
+   // The existing traffic disc uses tag .25: base paint/Low geometry unchanged.
+   if(C.a>.24 && C.a<.26 && roadResidue.z>=0. && d<32.){
+     float heat=dot(P.xz-axleFrame.xy,axleFrame.zw)>0.?roadResidue.z:roadResidue.w;
+     float ember=smoothstep(.30,.88,heat);
+     c+=vec3(.75,.035+.16*ember,.008)*ember*smoothstep(.075,.14,length(localPoint.yz))*(1.-smoothstep(20.,32.,d));
+   }
+ }
  else if(C.a<1.5){
  if(finishHQ){
    float lift=indoor>.5?P.y:localPoint.y;
@@ -797,7 +827,13 @@ void main(){
     vec2 holes=vec2(a*3.81972+radial*6.,radial*61.);
     float dotMask=1.-smoothstep(.115,.157,length(fract(holes)-.5));
     float rows=step(.113,radial)*dotMask;
-    c=(vec3(.163,.173,.19)+.017*sin(radial*1297.)+env*.11)*(1.-.79*rows)+vec3(.25,.055,.022)*signals.x*step(.13,radial);
+    c=(vec3(.163,.173,.19)+.017*sin(radial*1297.)+env*.11)*(1.-.79*rows);
+    if(roadResidue.z>=0. && d<42.){
+       float heat=dot(P.xz-axleFrame.xy,axleFrame.zw)>0.?roadResidue.z:roadResidue.w;
+       float ember=smoothstep(.30,.88,heat);
+       c+=vec3(.85,.035+.21*ember,.004+.018*ember*ember)*ember*
+           smoothstep(.077,.139,radial)*(1.-.90*rows)*(1.-smoothstep(24.,42.,d));
+    }else if(vfTier<1.5)c+=vec3(.25,.055,.022)*signals.x*step(.13,radial);
  }else if(C.a>16.5)c=c*(.75+.29*nl)+.13*env;
  else if(C.a>15.5)c=finishHQ?vfAlloy(C.rgb,env,facing,nl,nh,C.a,localPoint,wet,vfTier):c*(.23+.53*nl)+env*(.26+fres*.4)*(.36+c*.77)+spec*.4;
  else if(C.a>14.5){
@@ -841,6 +877,21 @@ void main(){
      c+=highlight*(.72+fres*.37)*(1.-smoothstep(13.,24.,d));
    }
    c*=.62+.38*smoothstep(.045,.47,localPoint.y);
+ }
+ if(filmed && roadResidue.y>.001 && C.a>.5 && C.a<1.5 && d<42.){
+   // Dust sticks to the sills and curls up immediately BEHIND each wheel. Coordinates
+   // are object-space; highlights flatten where a dry film coats clear varnish.
+   vec3 p=localPoint;
+   float lower=1.-smoothstep(.17,.77,p.y);
+   float rightAfter=min(abs(p.z-1.04),abs(p.z+1.64));
+   float arch=exp(-rightAfter*rightAfter*7.)*(1.-smoothstep(.28,.89,p.y));
+   vec2 uv=vec2(p.z+.45*p.x,p.y);
+   float grit=noise(uv*vec2(13.,24.));
+   float streak=noise(uv*vec2(29.,4.)+vec2(0.,grit*.66));
+   float face=smoothstep(.36,.89,abs(sheetNormal.x))+.54*smoothstep(.42,.95,-sheetNormal.z);
+   float mask=roadResidue.y*clamp(face,0.,1.)*(.55*lower+.28*arch)*(.45+.55*grit)*(.70+.30*streak)*(1.-smoothstep(26.,42.,d));
+   vec3 silt=mix(vec3(.212,.17,.125),vec3(.106,.085,.067),wet)*(.57+.45*nl+.26*grit);
+   c=mix(c,silt,clamp(mask*1.6,0.,.78));
  }
  if(indoor<.5 && C.a<2.5)c+=strobes()*(.067+.36*fres+.09*nl);
  c=c*(1.-.22*bead)+vec3(.58,.78,1.)*glint*1.2;

@@ -43,6 +43,19 @@ const category = {
   suv: 'Внедорожник',
   gt: 'Гран-туризмо',
 }
+// Factory character, not performance promises: these notes describe the stock setup.
+const characterNotes: Record<(typeof models)[number]['shape'], string> = {
+  coupe: 'Шестёрка раскрывается на оборотах. Задний привод охотно доворачивает машину под газом.',
+  hatch: 'На разгоне слышен высокий впуск. Короткая пауза при переключении помогает держать лёгкий хетчбэк в тяге.',
+  fastback: 'Низкий пульсирующий V8 тянет с середины оборотов. На мокрой дороге задняя ось раньше уходит в скольжение.',
+  sedan: 'В салоне мотор заметно приглушён. Быстрая семиступенчатая коробка и полный привод дают плавный разгон.',
+  suv: 'Бас выхлопа слышен ещё на низких оборотах. Мягкая подвеска дольше раскачивается, коробка переключается без спешки.',
+  gt: 'Мотор любит обороты, выпуск хорошо слышен под нагрузкой. Собранная подвеска и короткие переключения подходят быстрым дугам.',
+  sport: 'Высокий тон впуска, жёсткая подвеска и самая короткая пауза при смене передачи. Шины заметно чувствительнее к воде.',
+  yarix: 'Высокий голос небольшого мотора, тихий сброс газа. Узкие шины срываются в скольжение постепенно.',
+  volf: 'Мягкий звук впуска, тяга доступна с середины оборотов. В повороте передняя ось первой начинает распрямлять траекторию.',
+  verto: 'Двигатель приглушён из салона. Мягкая подвеска и длинная пауза коробки напоминают, что это семейный компактвэн.',
+}
 const benefits: Record<Upgrade, string> = {
   engine: 'Мощность и момент',
   turbo: 'Тяга под наддувом',
@@ -95,6 +108,7 @@ export class Garage {
       .filter(Boolean)
     return `<div class="switch"><button aria-label="Предыдущая машина" data-act="browse.-1">${icon('back')}</button><span>${pad(b.id + 1)} / ${pad(models.length)}</span><button aria-label="Следующая машина" data-act="browse.1">${icon('go')}</button></div>
     <div class="garage-choices" aria-label="Городская серия">${models.map((car, id) => (['yarix', 'volf', 'verto'].includes(car.shape) ? `<button class="${id === b.id ? 'chosen' : ''}" data-act="model.${id}">${car.name}</button>` : '')).join('')}</div>
+    <p class="fine factory-note"><b>В заводском исполнении.</b> ${characterNotes[m.shape]}</p>
     ${summary(b)}
     <div class="line">Двигатель <b>${m.cylinders} цил.</b></div>
     <div class="line">Коробка передач <b>${m.gears.length} ст. · AT</b></div>

@@ -36,3 +36,20 @@ export function rackYawDamping(speed: number, steer: number, lateral: number, as
   const grip = clamp((3 - Math.abs(lateral)) / 2)
   return (1.35 + 2 * assist) * (1 - 0.42 * city * command * grip)
 }
+
+/** Arcade pavement cornering envelope. Only a deliberate input with rolling tyres can ask
+ * for extra lateral force. A released stick, reverse, handbrake, established drift, highway
+ * corrections and Simulation use the original envelope. No idea where any road or apex is. */
+export function streetCorner(
+  velocity: number,
+  demand: number,
+  lateral: number,
+  assist: number,
+  hand: boolean,
+) {
+  if (!assist || hand || velocity <= 5 || velocity >= 36) return 0
+  const band = clamp((velocity - 5) / 8) * clamp((36 - velocity) / 10)
+  const turn = clamp((Math.abs(demand) - 0.23) / 0.49)
+  const rolling = clamp((0.22 - Math.abs(lateral) / Math.max(8, velocity)) / 0.13)
+  return band * (turn * turn * (3 - 2 * turn)) * rolling * Math.sqrt(assist)
+}

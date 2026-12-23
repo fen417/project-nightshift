@@ -93,7 +93,7 @@ try {
   await p.waitForSelector('#incoming')
   await key('t')
   await p.waitForSelector('.handset')
-  assert.match(await p.locator('.sms-history').innerText(), /два разных заезда/)
+  assert.match(await p.locator('.sms-history').innerText(), /шесть разных заездов/)
   for (const [width, height] of [
     [390, 844],
     [844, 390],

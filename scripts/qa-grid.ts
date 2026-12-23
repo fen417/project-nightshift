@@ -6,7 +6,7 @@ import { Client, type Room } from '@colyseus/sdk'
 import { Session } from '../shared/session'
 import { autopilot } from '../shared/race'
 import { validFrame, validLobby, validPodium } from '../src/multiplayer/validation'
-import type { Lobby, Result, Snapshot } from '../shared/network'
+import { networkVersion, type Lobby, type Result, type Snapshot } from '../shared/network'
 
 // The drivers only read regular SDK snapshots. No test can move a server
 // car or force the finish. Delay and drop commands before the ordered socket.
@@ -44,8 +44,8 @@ try {
   for (let i = 0; i < 4; i++) {
     const sdk = new Client(url)
     const room = i
-      ? await sdk.joinById(rooms[0].roomId, { model: i })
-      : await sdk.create('street', { event: 0, model: 0 })
+      ? await sdk.joinById(rooms[0].roomId, { model: i, physicsVersion: networkVersion })
+      : await sdk.create('street', { event: 0, model: 0, physicsVersion: networkVersion })
     rooms.push(room)
     Object.assign(room.reconnection, { minUptime: 0, maxRetries: 6, maxDelay: 1000 })
     room.onMessage('grid', () => {})

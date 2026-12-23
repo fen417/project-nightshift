@@ -35,20 +35,62 @@ export class Controls {
   // A tap can start and finish between render frames. Keep it until at least
   // one fixed simulation step has received it.
   private taps = new Set<string>()
+  // Browser events keep their monotonic timestamps while a slow GPU is rendering. Replay the
+  // signed duration across actual simulation ticks instead of making a 35ms tap one 10ms pulse.
+  private steeringEdges: { at: number; value: number }[] = []
+  private timed = false
+  private heldAtTick = 0
+  private analogue = 0
+  private record(at: number | undefined, was: number) {
+    const value = this.digitalTurn()
+    if (at === undefined || !Number.isFinite(at) || was === value) return
+    // Historical DOM implementations used an epoch timestamp instead of a performance timestamp.
+    if (at > 1e11) at = Math.min(performance.now(), Math.max(0, at - performance.timeOrigin))
+    this.timed = true
+    const edges = this.steeringEdges
+    edges.push({ at: Math.max(edges.at(-1)?.at ?? at, at), value })
+    if (edges.length > 64) this.heldAtTick = edges.shift()!.value
+  }
+  steeringTick(input: Input, from: number, to: number): Input {
+    if (!this.timed || to <= from) return input
+    let t = from,
+      area = 0
+    const edges = this.steeringEdges
+    while (edges.length && edges[0].at <= to) {
+      const e = edges.shift()!,
+        next = Math.max(t, e.at)
+      area += this.heldAtTick * (next - t)
+      this.heldAtTick = e.value
+      t = next
+    }
+    const digital = (area + this.heldAtTick * (to - t)) / (to - from)
+    const raw = digital + this.analogue
+    const steer = clamp(raw * settings.sensitivity, -1, 1)
+    // Lamp intent is not touch sensitivity and not a synthetic increase in steering.
+    if (steer === input.steer) return input
+    const turn = deliberateTurn(raw)
+    return { ...input, steer, turnIntent: turn }
+  }
   private turnEdges = 0
   private committedTurn: TurnSide = 0
   private sampledTurn: TurnSide = 0
   private digitalTurn() {
     return +this.active('right') - +this.active('left')
   }
-  press(code: string, touch = false) {
+  press(code: string, touch = false, at?: number) {
     const names = touch ? this.touch : this.keys
     if (names.has(code)) return
     const was = this.digitalTurn()
     this.taps.add(code)
     names.add(code)
+    this.record(at, was)
     const now = this.digitalTurn()
     if (now && now !== was) this.turnEdges |= now > 0 ? 1 : 2
+  }
+  release(code: string, touch = false, at?: number) {
+    const was = this.digitalTurn()
+    ;(touch ? this.touch : this.keys).delete(code)
+    this.record(at, was)
   }
   consumed() {
     const hadTaps = this.taps.size > 0
@@ -66,6 +108,9 @@ export class Controls {
     return key === 'look' && !!this.gamepad()?.buttons[2]?.pressed
   }
   clear() {
+    this.steeringEdges.length = 0
+    this.timed = false
+    this.heldAtTick = 0
     this.keys.clear()
     this.touch.clear()
     this.sampledTurn = 0
@@ -73,7 +118,7 @@ export class Controls {
   }
   sample(drag = false): Input {
     const pad = this.gamepad()
-    const x = axisValue(pad?.axes[0] || 0, settings.dead)
+    const x = (this.analogue = axisValue(pad?.axes[0] || 0, settings.dead))
     const btn = (i: number) => clamp(pad?.buttons[i]?.value || 0)
     const pedal = (i: number) => clamp((btn(i) - 0.035) / 0.965)
     const pressed = (key: Key) =>

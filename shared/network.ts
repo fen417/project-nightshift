@@ -2,10 +2,11 @@ import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
 import type { Pose } from './roads'
 // Course geometry/record IDs are unchanged for existing profiles.
-// Protocol 8 shares the revised front rack/yaw response between client and host.
-// The wire layout and course/record IDs remain compatible; v7 predicts different motion.
+// Protocol 9 shares the model-specific suspension, gear and tyre response.
+// Packet layout is unchanged, but a v8 peer would predict different motion.
 export const courseVersion = 2
-export const networkVersion = 8
+export const networkVersion = 9
+export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
 export const loadTimeoutSeconds = 75
 export const botId = (slot: number) => 'ai-seat-' + slot

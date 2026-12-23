@@ -4,6 +4,7 @@ import R from '#rapier'
 import { Car, idle, step, type Input, type Assist } from '../shared/physics'
 import { stock, tune } from '../shared/catalog'
 import { Tire } from '../shared/vehicle/tire'
+import { character } from '../shared/vehicle/character'
 import { splitTorque, suspensionLoad } from '../shared/vehicle/chassis'
 import { waterDepth } from '../shared/weather'
 import { angle } from '../shared/roads'
@@ -58,7 +59,7 @@ test('rolling, individual contacts, spring droop, weight transfer, clutch and di
     assert.ok(car.gear < 0 && car.speed < -1)
     tick(go, 200)
     assert.ok(car.gear > 0 && car.speed > 0)
-    assert.equal(suspensionLoad(1300, 31000, 0.25, -0.25, 2), 0)
+    assert.equal(suspensionLoad(1300, 31000, 0.25, -0.25, 2, character.coupe.ride, -0.25), 0)
     const pos = car.body.translation()
     car.body.setTranslation({ ...pos, y: pos.y + 1.5 }, true)
     tick({}, 3)

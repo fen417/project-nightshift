@@ -45,7 +45,10 @@ try {
   const fixture = fileURLToPath(new URL('../tests/fixtures/career-0234-pilot.json', import.meta.url))
   const old = JSON.parse(await readFile(fixture, 'utf8')).profile
   await p.goto(server.resolvedUrls.local[0])
-  assert.equal(await p.locator('meta[name=application-version]').getAttribute('content'), '0.24.0')
+  assert.equal(
+    await p.locator('meta[name=application-version]').getAttribute('content'),
+    JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version,
+  )
   assert.equal(await p.evaluate(() => typeof window.nightTest), 'undefined')
   await click('config')
   await p.selectOption('[data-opt=quality]', '0')
@@ -129,7 +132,7 @@ try {
   await a('resume').waitFor()
   assert.deepEqual(errors, [])
   console.log(
-    'Production 0.24.0: imported real-format 0.23.4 save, retained City/not next reward, fitted two vinyl layers, paid from existing balance, restored garage project after reload, launched playable City rematch at >25 km/h and paused. No debug hooks.',
+    'Production career: imported real-format 0.23.4 save, retained City/not next reward, fitted two vinyl layers, paid from existing balance, restored garage project after reload, launched playable City rematch at >25 km/h and paused. No debug hooks.',
   )
 } finally {
   await browser.close()

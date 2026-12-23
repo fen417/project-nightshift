@@ -12,14 +12,8 @@ import { hasCrewReward } from '../src/careerKings'
 await R.init()
 let career = new Career()
 for (const [area, e] of crownEvents.entries()) {
-  career.p.wins.push(
-    ...[
-      [0, 1],
-      [3, 4],
-      [6, 7],
-      [9, 10],
-    ][area],
-  )
+  // Seed qualified starts; this test drives the four duels, not the qualification races.
+  career.p.wins.push(...[[0,1,2,12,16,18],[3,4,5,13,19,20],[6,7,8,14,22,24],[9,10,15,25,26,27]][area])
   for (const attempt of ['slow', 'race', 'replay'] as const) {
     const b = stock([0, 2, 4, 6][area])
     const s = new Session(b, 'Balanced', 5, e, false, undefined, { difficulty: 0 })

@@ -229,8 +229,8 @@ test('all models and colour families have both patrol readings, old profiles rec
   const modern = new Career(decodeProfile(c.p)!)
   const invitation = messages(modern).at(-1)!
   assert.equal(modern.controls(0), false)
-  assert.equal(invitation.target, starts[0])
-  assert.match(invitation.text, /отдельной дуэли/)
+  assert.equal(invitation.target, starts[1])
+  assert.match(invitation.text, /Победы 2\/6 · с соперниками 2\/2/)
   assert.doesNotMatch(invitation.text, /Сити твой/)
   // The real 0.23 codec did not serialize the 0.24 crown ledger.
   const { crowns: _newField, ...oldSave } = c.p

@@ -1,5 +1,6 @@
 import { clamp } from '../../shared/roads'
 import { Brakes } from './brakes'
+import { powertrain, shiftAccent } from './powertrain'
 import type { Model } from '../../shared/catalog'
 import type { Car } from '../../shared/physics'
 import { filter, gain, oscillator, smooth, type Mixer } from './mixer'
@@ -37,8 +38,8 @@ export const voices: Record<Shape, Voicing> = {
     air: 1.15,
   },
   volf: {
-    bank: [1, 0.8, 0.87, 0.78],
-    irregularity: 0.055,
+    bank: [1, 0.59, 0.85, 0.66],
+    irregularity: 0.095,
     rolloff: 1.26,
     cut: 2690,
     resonance: 338,
@@ -130,6 +131,23 @@ export function harmonics(shape: Shape, intake = false) {
   return { real, imag }
 }
 
+// The player and the three nearby Doppler pass-by voices reuse one wave bank
+// per shape/context (including in spectating and replays).
+const waveBanks = new WeakMap<BaseAudioContext, Map<Shape, PeriodicWave[]>>()
+export function modelWaves(ctx: BaseAudioContext, shape: Shape) {
+  let bank = waveBanks.get(ctx)
+  if (!bank) waveBanks.set(ctx, (bank = new Map()))
+  let waves = bank.get(shape)
+  if (!waves) {
+    waves = [false, true].map((intake) => {
+      const { real, imag } = harmonics(shape, intake)
+      return ctx.createPeriodicWave(real, imag)
+    })
+    bank.set(shape, waves)
+  }
+  return waves
+}
+
 export function combustion(c: Car, gas: number, countdown: number, reverse = 0) {
   const throttle = clamp(c.gear < 0 ? reverse : gas)
   const load = throttle * (c.gearbox?.limiter ? 0.08 : c.gearbox?.shifting ? 0.16 : 1)
@@ -151,10 +169,15 @@ export class Motor {
   readonly rubber: GainNode
   readonly reflections: DelayNode
   readonly returnGain: GainNode
+  private wall: BiquadFilterNode
+  private firstReturns: GainNode
   private blower: BiquadFilterNode
   private hiss: BiquadFilterNode
   readonly brakes: Brakes
-  private waveCache = new Map<Shape, PeriodicWave[]>()
+  private tail: GainNode
+  private mouth: GainNode
+  private pipe: BiquadFilterNode
+  private inlet: BiquadFilterNode
   private shape?: Shape
   private prevGas = 0
   lastGear = 1
@@ -169,7 +192,7 @@ export class Motor {
     const room = studio.ctx.createDelay(0.3)
     const feedback = gain(room, 0.34)
     this.returnGain = gain(this.filter)
-    const wall = filter(this.returnGain, 1940)
+    const wall = (this.wall = filter(this.returnGain, 1940))
     wall.connect(feedback)
     room.delayTime.value = 0.087
     room.connect(wall)
@@ -177,10 +200,34 @@ export class Motor {
 
     this.engine = gain(this.filter)
     this.engine.connect(room)
+    // A pair of asymmetrical side-wall returns precedes the darker feedback
+    // tail. Keep dry transients direct, and never send music or radio to FX.
+    this.firstReturns = gain(this.filter)
+    for (const [seconds, side] of [
+      [0.027, -0.72],
+      [0.046, 0.66],
+    ]) {
+      const pan = studio.ctx.createStereoPanner()
+      pan.pan.value = side
+      pan.connect(this.firstReturns)
+      const early = studio.ctx.createDelay(0.1)
+      early.delayTime.value = seconds
+      early.connect(filter(pan, 3010))
+      this.engine.connect(early)
+    }
     this.chamber = filter(this.engine, 260, 'peaking', 1.18)
     this.timbre = filter(this.chamber, 2200)
     this.layers = [this.timbre, this.timbre, this.chamber, this.engine, this.engine].map((node) => gain(node))
     this.oscillators = this.layers.map((level, i) => oscillator(level, i === 2 ? 'triangle' : 'sine', 55))
+    // Parallel body resonances use the actual firing-order waves, not two
+    // more oscillators or a long authored loop per car. Both enter the same
+    // cockpit filter, world echo and existing engine volume control.
+    this.tail = gain(this.engine)
+    this.mouth = gain(this.engine)
+    this.pipe = filter(this.tail, 190, 'bandpass', 1.58)
+    this.inlet = filter(this.mouth, 1200, 'bandpass', 1.1)
+    this.oscillators[0].connect(this.pipe)
+    this.oscillators[1].connect(this.inlet)
     const mechanical = studio.noise(this.engine, 138, 0.65)
     this.texture = mechanical.volume
     this.hiss = mechanical.tone
@@ -190,6 +237,7 @@ export class Motor {
     this.nitro = studio.noise(this.filter, 1630, 0.68).volume
     this.brakes = new Brakes(studio, this.filter)
     this.rubber = this.brakes.rubber
+    this.rubber.connect(gain(room, 0.31))
   }
   start() {
     this.brakes.reset()
@@ -211,14 +259,7 @@ export class Motor {
   private voice(shape: Shape) {
     if (this.shape === shape) return
     this.shape = shape
-    let waves = this.waveCache.get(shape)
-    if (!waves) {
-      waves = [false, true].map((intake) => {
-        const { real, imag } = harmonics(shape, intake)
-        return this.mixer.ctx.createPeriodicWave(real, imag)
-      })
-      this.waveCache.set(shape, waves)
-    }
+    const waves = modelWaves(this.mixer.ctx, shape)
     this.oscillators[0].setPeriodicWave(waves[0])
     this.oscillators[1].setPeriodicWave(waves[1])
   }
@@ -249,6 +290,11 @@ export class Motor {
     const tones = [cycle, cycle * 1.003, firing * 0.5, firing * 1.01, whirr]
     for (let i = 0; i < this.oscillators.length; i++)
       smooth(this.oscillators[i].frequency, tones[i], t, 0.023)
+    const signature = powertrain(c.spec, rev, load, c.build.mods, cabin)
+    smooth(this.pipe.frequency, signature.pipeHz, t, 0.065)
+    smooth(this.inlet.frequency, signature.inletHz, t, 0.08)
+    smooth(this.tail.gain, signature.pipeLevel, t, load > 0.4 ? 0.037 : 0.105)
+    smooth(this.mouth.gain, signature.inletLevel, t, 0.045)
     const bark = 0.64 + 0.72 * load + 0.29 * rev
     smooth(this.layers[0].gain, (0.21 + 0.027 * exhaust) * bark, t)
     smooth(this.layers[1].gain, (0.05 + 0.16 * load + 0.035 * intake) * model.air, t)
@@ -260,16 +306,18 @@ export class Motor {
     smooth(this.chamber.gain, 2.9 + 1.54 * load + exhaust * 0.52, t)
     smooth(this.hiss.frequency, 142 + 231 * rev + 179 * load, t)
     smooth(this.texture.gain, 0.069 + 0.21 * load + 0.13 * rev + engine * 0.017, t)
-    smooth(this.filter.frequency, cabin ? 2060 : 13600, t, 0.084)
+    smooth(this.filter.frequency, signature.cabinHz, t, 0.084)
     smooth(
       this.engine.gain,
-      (0.47 + 0.57 * load + rev * 0.31) * (0.29 + 0.71 * warm) * (cabin ? 0.61 : 1),
+      (0.47 + 0.57 * load + rev * 0.31) * (0.29 + 0.71 * warm) * signature.cabinGain,
       t,
       0.029,
     )
     smooth(this.returnGain.gain, 0.52 * enclosed, t, 0.125)
+    smooth(this.firstReturns.gain, 0.14 * enclosed * (cabin ? 0.61 : 1), t, 0.083)
+    smooth(this.wall.frequency, 2700 - 1120 * enclosed, t, 0.14)
     smooth(this.blower.frequency, 968 + rev * 2870, t, 0.143)
-    smooth(this.turbo.gain, turbo * load * rev * 0.064 * (cabin ? 0.59 : 1), t, 0.106)
+    smooth(this.turbo.gain, signature.boost * 0.084 * (cabin ? 0.59 : 1), t, 0.106)
     smooth(this.nitro.gain, c.nitroLevel * (cabin ? 0.26 : 0.46), t, 0.045)
     this.brakes.update(c, gas, reverse, hand, cabin, wet)
     if (this.prevGas > 0.59 && throttle < 0.14 && speed > 7 && t > this.lift) {
@@ -278,10 +326,13 @@ export class Motor {
         s.hit(this.filter, t, 2150, turbo * 0.124, 0.38, 0.82, 0.016)
         s.note(this.filter, t, 1130, 0.047 * turbo, 0.23, 187, 'triangle')
       }
-      const pop = (0.084 + 0.04 * exhaust) * (0.35 + 0.65 * rev)
-      s.hit(this.filter, t + 0.083, 236, pop * 2.6, 0.18)
-      s.note(this.filter, t + 0.082, 136, pop, 0.149, 59, 'triangle')
-      if (exhaust > 1) s.hit(this.filter, t + 0.189, 444, pop, 0.11)
+      const pop = signature.pop,
+        hz = signature.popHz
+      if (pop > 0.004) {
+        s.hit(this.filter, t + 0.078, hz * 1.83, pop * 1.97, 0.1 + 0.085 * model.body, 0.92)
+        s.note(this.filter, t + 0.078, hz, pop, 0.097 + 0.058 * model.body, hz * 0.5, 'triangle')
+        if (exhaust > 1) s.hit(this.filter, t + 0.17, hz * 3.6, pop * 0.63, 0.105)
+      }
     }
     this.prevGas = throttle
     if (t > this.thump && speed > 7 && (bridge || c.loads?.some((l) => l > c.spec.kg * 4.3))) {
@@ -291,8 +342,9 @@ export class Motor {
       if (bridge) s.hit(this.filter, t + 2.65 / speed, 294, 0.118, 0.094)
     }
     if (c.gear !== this.lastGear) {
-      s.note(this.filter, t, 139, 0.24, 0.16, 43, 'triangle')
-      s.hit(this.filter, t, 732, 0.091, 0.089)
+      const a = shiftAccent(c.spec, this.lastGear, c.gear, throttle)
+      s.note(this.filter, t, a.hz, a.level, a.decay, a.hz * 0.39, 'triangle')
+      s.hit(this.filter, t, a.click, a.level * 0.54, a.decay * 0.52, 0.93)
       this.lastGear = c.gear
     }
     if (c.impact > this.impact + 0.08) {

@@ -4,7 +4,7 @@ import R from '@dimforge/rapier3d-compat'
 import { FramePriority, LatestSend } from '../shared/freshWire'
 import type { Snapshot } from '../shared/network'
 import { RaceHost } from '../shared/host'
-import { maxRaceEntrants, type Result } from '../shared/network'
+import { compatiblePhysics, maxRaceEntrants, type Result } from '../shared/network'
 import { record, initStore } from './store'
 
 const reconnectSeconds = 8
@@ -71,7 +71,8 @@ class Street extends Room {
       this.host.drive(client.sessionId, data)
     })
   }
-  onJoin(client: Client, options: { model?: number; plate?: unknown }) {
+  onJoin(client: Client, options: { model?: number; plate?: unknown; physicsVersion?: number }) {
+    if (!compatiblePhysics(options.physicsVersion)) throw Error('Разные версии физики: обновите игру и сервер.')
     if (!this.host.join(client.sessionId, options.model ?? 0, options.plate)) throw Error('Room closed')
   }
   async onDrop(client: Client) {

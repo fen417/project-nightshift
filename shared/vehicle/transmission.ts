@@ -1,10 +1,19 @@
 import type { Model } from '../catalog'
 import type { Input } from '../physics'
+import { character } from './character'
 import { clamp } from '../roads'
 
 // Shared with the workshop's comparison table; this is the real automatic shift interruption.
-export const automaticShiftSeconds = (previous: number, next: number, level: number) =>
-  (Math.sign(next) !== Math.sign(previous) ? 0.09 : 0.16) - level * 0.02
+export const automaticShiftSeconds = (
+  previous: number,
+  next: number,
+  level: number,
+  shape: Model['shape'],
+) => {
+  const stock = Math.sign(next) !== Math.sign(previous) ? 0.09 : character[shape].motor.shiftSeconds
+  // Even the shortest-shifting stock car gets a real improvement at every garage level.
+  return stock - level * Math.min(0.02, (stock - 0.045) / 3)
+}
 
 export class Transmission {
   manual = false
@@ -41,16 +50,22 @@ export class Transmission {
       this.directionLock = 0
     }
     if (reverse && this.idleTime > 0.8) g = 1
+    const c = character[car.shape].motor
     const gears = car.gears
     const ratio = (i: number) => gears[i - 1] ?? 2.7
     const coupled = Math.abs(drivenSpeed)
     const rpmAt = (i: number) => speed * 112 * ratio(i)
     if (!this.manual && g > 0 && this.shifting <= 0 && this.hold <= 0) {
-      if (rpmAt(g) > 6850 && g < gears.length) g++
-      else if (g > 1 && rpmAt(g) < 3500 && rpmAt(g - 1) < 6550) g--
+      // Part-throttle cruise shifts earlier; lifting in a corner doesn't command a new upshift.
+      // Near-full pedal and manual drag keep distinct full-power shift timing and fixed skill windows.
+      const gas = clamp(input.gas)
+      const up = gas < 0.08 ? c.shiftRpm : c.cruiseRpm + (c.shiftRpm - c.cruiseRpm) * gas
+      const down = Math.min(up * 0.67, 3100 + 400 * gas)
+      if (rpmAt(g) > up && g < gears.length) g++
+      else if (g > 1 && rpmAt(g) < down && rpmAt(g - 1) < up - 360) g--
     }
     if (g !== this.gear) {
-      this.shifting = automaticShiftSeconds(this.gear, g, level)
+      this.shifting = automaticShiftSeconds(this.gear, g, level, car.shape)
       this.hold = this.shifting + 0.16
       this.gear = g
     }
@@ -67,7 +82,7 @@ export class Transmission {
     if (this.rpm >= redline) this.limiter = true
     else if (this.rpm < redline - 180) this.limiter = false
     const maxSpeed = g < 0 ? 13 : car.max / 3.6
-    const torque = car.nm * (0.98 - 0.3 * ((this.rpm - 4400) / 3500) ** 2)
+    const torque = car.nm * (0.98 - 0.3 * ((this.rpm - c.peakNmRpm) / c.width) ** 2)
     const force = Math.min(torque * ratio(g) * 10.2, (car.hp * 700) / Math.max(speed, 1))
     const power =
       pedal *

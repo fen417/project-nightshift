@@ -1,5 +1,7 @@
 import type { VehiclePose } from './vehiclePose'
-import { vehicleGrade } from '../graphicsProfile'
+import { vehicleGrade, type GraphicsRecipe } from '../graphicsProfile'
+import { DriveFinish } from './driveFinish'
+import { shelter } from '../../shared/shelter'
 import { settings } from '../settings'
 import { cabinMirror } from './cabinShell'
 import { Driver, gripHasPaddles, handwheelAngle } from './driver'
@@ -45,7 +47,7 @@ function wheel(b: Build, side: number) {
   ring(0.265, tire + 0.02, 0.25, tire + 0.024, rim, 8)
   ring(0.25, tire + 0.024, 0.25, 0.078, black, 0)
   ring(0.25, 0.079, 0, 0.079, 0x2a3038, 0)
-  ring(0.19, 0.09, 0, 0.09, 0x4d535a, 0)
+  ring(0.19, 0.09, 0, 0.09, 0x4d535a, 0.25)
   ring(0.067, tire + 0.024, 0, tire + 0.024, metal, 8)
   const count = [
     ({ yarix: 12, volf: 5, verto: 10 } as Record<string, number>)[models[b.id].shape] ?? 6,
@@ -82,6 +84,10 @@ export class CarView {
   detailState: 'waiting' | 'ready' | 'proxy' = 'proxy'
   private requested = false
   private fade = new Vector4()
+  private surfaceHistory = new DriveFinish()
+  private residue = new Vector4()
+  private spray = new Vector4()
+  private axleFrame = new Vector4()
   private body
   private plate
   inside
@@ -248,16 +254,37 @@ export class CarView {
     pose: VehiclePose = c,
     coverage = 1,
     wetSpray = true,
+    graphics?:GraphicsRecipe, outside=false, dt=0, precipitation=0,
   ) {
+    const grade = vehicleGrade(settings)
+    const nearFx=outside && grade>=2 && d<42
+    const film=!!(nearFx && graphics?.coachworkFilm)
+    const mechanical=!!(nearFx && graphics?.mechanicalFx)
+    const h=this.surfaceHistory
+    const blend=clamp((42-d)/12)
+    if(film || mechanical){
+      const rain=precipitation>0 ? precipitation*(1-shelter(c.x,c.z)) : 0
+      const kinematic=c.body.isKinematic()
+      h.step(dt,c.resetSerial,c.speed,c.rpm,c.braking,c.tires[0].fx+c.tires[1].fx,c.tires[2].fx+c.tires[3].fx,c.spec.kg,
+             c.slip,wet,rain,Math.max(c.water[2],c.water[3]),kinematic || (c.loads[0]+c.loads[1]+c.loads[2]+c.loads[3])>1,kinematic)
+    }
+    // Negative channels keep the legacy Low preview or disable new High/Ultra effects.
+    this.residue.set(film?h.water:-1,film?h.soil*blend:0,mechanical?h.front*blend:-1,mechanical?h.rear*blend:-1)
+    if(mechanical){
+      this.axleFrame.set(pose.x,pose.z,Math.sin(pose.yaw),Math.cos(pose.yaw))
+      this.mat.setVector4('axleFrame',this.axleFrame)
+    }
+    this.mat.setVector4('roadResidue',this.residue)
+    this.pane?.setVector4('roadResidue',this.residue)
     this.fx.setVector4(
       'spray',
-      new Vector4(
+      this.spray.set(
         +c.braking,
         (trails ? 0.18 : 1) *
           clamp(c.groundSpeed / 28) *
           ((wetSpray ? 0.23 * wet + 0.27 * Math.max(c.water[2], c.water[3]) : 0) + 0.32 * c.slip * (wetSpray ? 1 : 1 - wet)),
         c.nitroLevel,
-        0,
+        mechanical && (graphics?.particles ?? 0)>1 ? h.exhaust*blend : 0,
       ),
     )
     this.root.position.set(pose.x, pose.y, pose.z)
@@ -268,7 +295,6 @@ export class CarView {
     this.detail.setEnabled(detailed)
     this.low.setEnabled(d > 57)
     const near = this.exterior ? clamp((35 - d) / 8) : 0
-    const grade = vehicleGrade(settings)
     this.exterior?.setGrade(grade)
     this.fade.set(near, clamp((d - 57) / 12) * coverage, grade, 0)
     this.mat.setVector4('detailBlend', this.fade)

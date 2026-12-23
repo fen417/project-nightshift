@@ -16,7 +16,12 @@ import type { Car } from '../../shared/physics'
  * Compare receiver height so a car on an overpass does not shade the top of a nearby hill. */
 export const carShadowSample = `
 uniform sampler2D carShadow;
+#ifdef LITE_STREET
+const vec4 shadowOrigin=vec4(0.);
+#else
 uniform vec4 shadowOrigin;
+#endif
+
 float roadCast(vec3 p){
  if(shadowOrigin.w<=0.)return 0.;
  vec2 uv=.5+(p.xz-shadowOrigin.xy-vec2(.53,-.33)*(p.y-shadowOrigin.z))/shadowOrigin.w;

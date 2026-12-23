@@ -1,4 +1,4 @@
-import { crowned } from './crownFixture'
+import { crowned, careerOrder } from './crownFixture'
 import { before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import R from '@dimforge/rapier3d-compat'
@@ -78,14 +78,15 @@ function attempt(career: Career, id: number, fast: boolean) {
 test('all ten rules in one career: lose, retry, win, unlock and never pay twice', () => {
   const c = new Career()
   assert.equal(new Set(events.map((e) => e.kind)).size, Object.keys(kinds).length)
-  for (const [i, e] of events.entries()) {
+  for (const [order, i] of careerOrder.entries()) {
+    const e = events[i]
     if ([3,6,9].includes(i)) crowned(c,e.area-1)
     assert.ok(c.open(i))
     assert.ok(c.select(e.area * 2))
     attempt(c, i, false)
-    assert.equal(c.p.wins.length, i)
+    assert.equal(c.p.wins.length, order)
     attempt(c, i, true)
-    assert.equal(c.p.wins.length, i + 1)
+    assert.equal(c.p.wins.length, order + 1)
   }
   assert.equal(
     c.p.rep,

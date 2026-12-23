@@ -1,4 +1,5 @@
 import './career.css'
+import { districtGoals, qualifierTally } from '../careerKings'
 import { kings } from '../../shared/streetKings'
 import { challenges, league, styles } from '../../shared/challenges'
 import { events, finale, goal, kinds, districts, rivalCount, type Kind } from '../../shared/race'
@@ -40,13 +41,13 @@ export function territoryStrip(c: Career, focus: number) {
   return districts
     .map((d, i) => {
       const ours = c.controls(i),
-        n = c.victories(i),
+        q = c.qualifying(i),
         pending = c.needsRival(i)
       return `<button data-act="sector.${i}" style="--team:${ownerColor(c, i)}" aria-pressed="${i === focus}">
       ${crest(ours ? 4 : i)}
-      <span><strong>${d.name}</strong><small>${ours ? 'Захвачен' : pending ? 'Победите лидера' : league[i]}</small></span>
-      <b>${ours ? icon('check') : pending ? icon('flag') : n + ' / 2'}</b>
-      <i style="--claim:${ours ? 100 : n > 0 ? 50 : 0}%"></i></button>`
+      <span><strong>${d.name}</strong><small>${ours ? 'Захвачен' : pending ? 'Победите лидера' : 'С соперниками ' + Math.min(q.rivals, districtGoals.rivals) + '/' + districtGoals.rivals}</small></span>
+      <b>${ours ? icon('check') : pending ? icon('flag') : Math.min(q.wins, districtGoals.wins) + ' / ' + districtGoals.wins}</b>
+      <i style="--claim:${ours || pending ? 100 : 100 * (Math.min(q.wins, districtGoals.wins) + Math.min(q.rivals, districtGoals.rivals)) / (districtGoals.wins + districtGoals.rivals)}%"></i></button>`
     })
     .join('')
 }
@@ -78,9 +79,10 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
     last = c.p.records[id]
   const wins = c.victories(e.area),
     taken = c.controls(e.area)
-  const before = id === finale ? 3 : e.area - 1
+  const tally = qualifierTally(c.qualifying(e.area))
+  const before = e.area - 1
   const hint = !open
-    ? `${id === finale && c.areaOpen(3) ? "Выиграй две трассы в порту" : "Сначала захвати район «" + districts[before].name + "»"}`
+    ? `${id === finale && c.areaOpen(3) ? 'До дуэли: ' + tally : "Сначала захвати район «" + districts[before].name + "»"}`
     : id === finale
       ? win
         ? 'Эфир Лиоры восстановлен'
@@ -89,9 +91,7 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
         ? 'Район под вашим контролем'
         : c.needsRival(e.area)
           ? 'Получен личный вызов. Для захвата выиграй отдельную дуэль.'
-          : wins === 1
-            ? 'Выиграйте ещё один новый заезд'
-            : 'Две разные победы откроют личный вызов. Район решится в дуэли.'
+          : 'Выиграй шесть разных заездов района, из них минимум два с соперниками. Повторы не считаются.'
   const options = mode ? events.flatMap((race, i) => (race.kind === mode ? [i] : [])) : rounds(e.area)
   const badges = options
     .map(
@@ -102,7 +102,7 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
   const score = c.p.scores[id]
   return `<section class="territory-hero" style="--team:${ownerColor(c, e.area)}">
     ${crest(taken ? 4 : e.area)}
-    <div><small>Район ${pad(e.area + 1)}　/　${taken ? 'Захвачен' : c.needsRival(e.area) ? 'Вызов' : wins + ' из 2'}</small>
+    <div><small>Район ${pad(e.area + 1)}　/　${taken ? 'Захвачен' : c.needsRival(e.area) ? 'Вызов' : tally}</small>
     <strong>${d.name}</strong>
     <span>${taken ? 'Ваша команда' : league[e.area] + ' · ' + d.rival}</span></div>
   </section>

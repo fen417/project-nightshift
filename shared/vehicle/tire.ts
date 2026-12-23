@@ -44,15 +44,18 @@ export class Tire {
     cornering: number,
     assist: number,
     inertia: number,
+    slideLoss = 0.19,
+    lateralScale = 1,
   ) {
     const contact = load > 1
     const v = Math.max(4, Math.abs(along))
-    const limit = (this.limit = contact ? load * mu : 0)
+    const limit = contact ? load * mu : 0
+    this.limit = Math.max(1, lateralScale) * limit
     this.slipAngle = Math.atan2(side, v)
     // Estimate each demand independently. A locked tread loses lateral
     // authority progressively as the brake winds down wheel speed.
     const magnitude = Math.abs(this.slipAngle)
-    const slide = 1 - 0.19 * clamp((magnitude - 0.19) / 0.52)
+    const slide = 1 - slideLoss * clamp((magnitude - 0.19) / 0.52)
     const lateral = limit > 0 ? -limit * Math.tanh((this.slipAngle * cornering) / mu) * slide : 0
     // Project the combined force onto the friction circle. ABS and TCS
     // estimate the same projection at their respective target slip ratios.
@@ -86,7 +89,8 @@ export class Tire {
     const requested = (rolling - along) * stiffness
     const combined = scale(requested)
     this.fx = requested * combined
-    this.fy = lateral * combined
+    // Stretch only the lateral axis of the combined-slip ellipse, not acceleration, braking or ABS.
+    this.fy = lateral * combined * lateralScale
     const tread = free - k * this.fx
     this.speed = clamp(tread - clamp(tread, -k * brake, k * brake), -120, 120)
     this.roll(dt * this.speed)

@@ -50,7 +50,7 @@ export function phonePanel(r: Roam, c: Pose) {
     ${phone.thread
       .map(
         (m) => `<div class="sms-subject">${m.title}</div><div class="bubble">${m.text}</div>
-      ${m.key === 'call' ? '<div class="bubble">Наши датчики подключены к ретрансляторам. Выиграй два разных заезда в Сити. Хотя бы в одном придётся обогнать меня!</div>' : ''}
+      ${m.key === 'call' ? '<div class="bubble">Наши датчики подключены к ретрансляторам. Выиграй шесть разных заездов в Сити, из них минимум два с соперниками. Потом встретимся в дуэли!</div>' : ''}
       ${m.reply ? '<div class="bubble mine">' + m.reply + '</div>' : ''}`,
       )
       .join('')}

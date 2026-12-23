@@ -1,4 +1,5 @@
 import type { Model } from '../catalog'
+import type { Ride } from './character'
 import { clamp } from '../roads'
 
 interface Chassis {
@@ -29,12 +30,20 @@ export function suspensionLoad(
   share: number,
   travel: number,
   closingRate: number,
+  ride: Ride,
+  axleTravel: number,
 ) {
   const droop = Math.min(0.155, (kg * 9.81 * share) / spring + 0.028)
   if (travel < -droop) return 0
-  const damping = 2 * Math.sqrt(spring * kg * share) * (closingRate < 0 ? 0.79 : 0.63)
+  const damping = 2 * Math.sqrt(spring * kg * share) * (closingRate < 0 ? ride.rebound : ride.bump)
   const stop = Math.max(0, travel - 0.085)
-  return clamp(kg * 9.81 * share + spring * (travel + stop * stop * 19) + damping * closingRate, 0, kg * 12)
+  // The anti-roll bar adds equal/opposite forces from left/right travel, never common heave.
+  const bar = clamp(travel - axleTravel, -0.11, 0.11) * ride.rollCoupling
+  return clamp(
+    kg * 9.81 * share + spring * (travel + bar + stop * stop * 19) + damping * closingRate,
+    0,
+    kg * 12,
+  )
 }
 export function splitTorque(
   drive: Model['drive'],

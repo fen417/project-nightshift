@@ -1,8 +1,8 @@
-import { crowned } from './crownFixture'
+import { crowned, careerOrder } from './crownFixture'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Career } from '../src/career'
-import { events, Run, kinds } from '../shared/race'
+import { events, Run, kinds, rivalCount } from '../shared/race'
 import { models, tune } from '../shared/catalog'
 import { ring } from '../shared/roads'
 import type { Car } from '../shared/physics'
@@ -10,6 +10,7 @@ import { Weather } from '../shared/weather'
 
 function drive(i: number, speed = 32, lateral = 4) {
   const r = new Run(events[i])
+  r.careerRivals = rivalCount(r.event) // representative populated grid in this timing-only fixture
   for (let s = 0; s < r.event.length + 2 && !r.done; s++) {
     const c = {
       ...r.route.at(r.event.start + s, r.drag ? (s < 390 ? -6 : s < 685 ? 2 : 6) : 0),
@@ -29,7 +30,7 @@ test('ten rules, ordered gates, fail conditions and unlocks', () => {
   assert.throws(() => c.complete(skip))
   assert.throws(() => c.complete(drive(4)))
   assert.ok(!c.open(3) && !c.select(6))
-  for (let i = 0; i < events.length; i++) {
+  for (const i of careerOrder) {
     if ([3,6,9].includes(i)) crowned(c,events[i].area-1)
     assert.equal(c.open(i), true)
     const r = drive(i)

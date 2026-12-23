@@ -1,5 +1,5 @@
 import { RacePipe } from './racePipe'
-import { maxRaceEntrants, networkVersion } from '../../shared/network'
+import { maxRaceEntrants, networkVersion, compatiblePhysics } from '../../shared/network'
 import * as peerjs from 'peerjs'
 import type { DataConnection } from 'peerjs'
 import { advertise, browse, options, roomPattern, listing } from './directory'
@@ -162,6 +162,7 @@ export function openDirect(
         !authority ||
         closing ||
         conn.label !== label ||
+        !compatiblePhysics(conn.metadata?.fresh) ||
         conn.serialization !== 'json' ||
         authority.game ||
         authority.lobby.racers.length >= maxRaceEntrants ||

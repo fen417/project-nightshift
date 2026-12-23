@@ -62,6 +62,17 @@ try {
   await p.keyboard.press('m')
   await click('run.0')
   await p.waitForSelector('.hud')
+  // Exercise the actual in-race pause/settings flow, not only a startup preference.
+  await p.keyboard.press('Escape')
+  await click('config')
+  await p.selectOption('[data-opt=mode]', 'Simulation')
+  await click('defaults')
+  assert.equal(await p.locator('[data-opt=mode]').inputValue(), 'Balanced')
+  await p.selectOption('[data-opt=quality]', '0')
+  await p.selectOption('[data-opt=mode]', 'Arcade')
+  await p.keyboard.press('Escape')
+  await click('resume')
+  await p.waitForSelector('.hud')
   await p.keyboard.down('w')
   await p.waitForFunction(
     () => Number(document.querySelector('#speed')?.textContent) > 30 && Number.isFinite(window.qaHeading),

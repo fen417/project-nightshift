@@ -50,7 +50,10 @@ export class DetailStream {
   private totalTris = 0
   private lastBuild = 0
   private rejected = new Set<Entry>()
-  constructor(private upload: (r: DetailRecipe, reach: number) => DetailResource) {}
+  constructor(
+    private upload: (r: DetailRecipe, reach: number) => DetailResource,
+    private prepare?: (r: DetailRecipe) => boolean,
+  ) {}
   register(r: DetailRecipe) {
     if (this.ids.has(r.id)) throw Error('duplicate district detail ' + r.id)
     if (
@@ -148,7 +151,15 @@ export class DetailStream {
       for (const e of this.queue) if (!e.value) this.queue[n++] = e
       this.queue.length = n
     }
-    const entry = this.queue.shift()
+    // Request a bounded window asynchronously; if one sector is in flight, a different
+    // already-ready one may upload first. Never rebuild a sector merely because its fetch is pending.
+    let ready = -1
+    for (let i = 0; i < Math.min(12, this.queue.length); i++) {
+      const deliver = !this.prepare || this.prepare(this.queue[i].source)
+      if (deliver && ready < 0) ready = i
+      if (!this.prepare) break
+    }
+    const entry = ready < 0 ? undefined : this.queue.splice(ready, 1)[0]
     if (!entry) return
     const start = performance.now()
     const resource = this.upload(entry.source, Math.min(entry.source.reach, budget.detailReach))

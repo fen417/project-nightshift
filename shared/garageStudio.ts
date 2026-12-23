@@ -121,7 +121,7 @@ export function compareParts(b: Build, k: Upgrade) {
       ['Торможение', 'м/с²', m.brake, 1],
       ['Жёсткость', 'кН/м', m.spring, 1],
       ['Лимит перераспр. момента', '%', cap, 0],
-      ['Переключение АКП', 'мс', automaticShiftSeconds(1, 2, v.mods.gearbox) * 1000, 0],
+      ['Переключение АКП', 'мс', automaticShiftSeconds(1, 2, v.mods.gearbox, m.shape) * 1000, 0],
     ] as const
   }
   const old = measure(b)

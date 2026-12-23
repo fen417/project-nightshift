@@ -207,21 +207,21 @@ async function gameplay() {
     () => nightTest.state === 'driving' && nightTest.session?.run?.event.title === 'Береговой огонь',
   )
   await race()
-  await p.waitForSelector('.claim-award.taken')
+  await p.waitForSelector('.claim-award')
   assert.deepEqual((await saved(p)).wins, [0, 12])
+  assert.match(await p.locator('.claim-award').innerText(), /Победы 2\/6/)
   await go('career')
   await confirmFirstCareer(p)
-  await p.waitForSelector('.claim-sweep polygon')
-  assert.match(await p.locator('.territories button').first().innerText(), /захвачен/i)
+  await p.waitForSelector('#street-map')
+  assert.equal(await p.locator('[data-act="crown.0"]').count(), 0)
   assert.equal(await p.isDisabled(act('route')), false)
-  assert.equal(await p.locator('.territories [aria-pressed="true"]').getAttribute('data-act'), 'sector.1')
   await go('radio')
   await go('career')
   await confirmFirstCareer(p)
   await p.waitForSelector('#street-map')
   await p.close()
   console.log(
-    'Registration, 32 starts at 5 viewport sizes, GPS, photo controls, territory transfer and city return',
+    'Registration, 32 starts at 5 viewport sizes, GPS, photo controls, two wins counted without premature territory transfer and city return',
   )
 }
 async function rooms() {

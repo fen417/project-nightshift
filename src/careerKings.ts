@@ -1,5 +1,5 @@
 import { kings } from '../shared/streetKings'
-import { events, rivalCount } from '../shared/race'
+import { events, finale, rivalCount } from '../shared/race'
 
 export interface CrownStamp {
   area: number
@@ -11,6 +11,20 @@ type Pilot = { wins: number[]; legacyDistricts: number[]; crowns: CrownStamp[] }
 export function hasCrewReward(p: Omit<Pilot, 'crowns'> & { crowns?: CrownStamp[] }, id: string) {
   const area = kings.findIndex((k) => k.id === id)
   return area >= 0 && (p.crowns ?? readCrowns(undefined, p)).some((c) => c.area === area)
+}
+// Count first victories by stable public event ID. The port finale is a boss
+// even when launched through the original public event rather than the duel card.
+export const districtGoals = { wins: 6, rivals: 2 } as const
+export function qualifiesForDuel(wins: number, rivals: number) {
+  return wins >= districtGoals.wins && rivals >= districtGoals.rivals
+}
+export function districtQualification(ids: readonly number[], area: number) {
+  const qualified = [...new Set(ids)].filter(i => i !== finale && events[i]?.area === area && !events[i].crown)
+  const wins = qualified.length, rivals = qualified.filter(i => rivalCount(events[i]) > 0).length
+  return { wins, rivals, ready: qualifiesForDuel(wins, rivals) }
+}
+export function qualifierTally(q: ReturnType<typeof districtQualification>) {
+  return `Победы ${Math.min(q.wins, districtGoals.wins)}/${districtGoals.wins} · с соперниками ${Math.min(q.rivals, districtGoals.rivals)}/${districtGoals.rivals}`
 }
 // Preserve actual captures from 0.23 and earlier, not unplayed districts or future wins.
 export function oldCapture(p: Pick<Pilot, 'wins' | 'legacyDistricts'>, area: number) {

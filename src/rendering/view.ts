@@ -98,6 +98,8 @@ export class View {
   private skyLight = new Atmosphere()
   private bayCoat?: Texture
   private bayFailed = false
+  private areaPractical = Vector4.Zero()
+  private tailActivity = Vector4.Zero()
   private streetLook = Vector4.Zero()
   private beamMount = Vector4.Zero()
   private peerPose = [Vector4.Zero(),Vector4.Zero()]
@@ -154,8 +156,12 @@ export class View {
   private order = new OpaqueOrder()
   private baseScale = 1
   constructor(canvas: HTMLCanvasElement) {
-    this.engine = new Engine(canvas, true, {
-      antialias: true,
+    // All 3D geometry goes into the Lens camera target (its samples/FXAA are
+    // selected separately). Default-framebuffer MSAA only multisampled the final
+    // full-screen copy. The last pass always writes alpha 1, including Photo.
+    this.engine = new Engine(canvas, false, {
+      antialias: false,
+      alpha: false,
       stencil: false,
       preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
@@ -330,7 +336,7 @@ export class View {
           'mirrors',
           'beamMount',
           'beamPeerA', 'beamPeerB', 'mountPeerA', 'mountPeerB',
-          'streetLook',
+          'streetLook', 'areaPractical', 'tailActivity', 'roadResidue', 'axleFrame',
           'bayProbeOn',
           'trim',
           'damage',
@@ -370,9 +376,11 @@ export class View {
     // frame, not six dictionaries per trim, billboard and traffic mesh.
     if (fragment === city || fragment === vehicle || fragment === asphalt)
       m.setVector4('streetLook', this.streetLook)
+        .setVector4('areaPractical', this.areaPractical).setVector4('tailActivity',this.tailActivity)
         .setVector4('beamMount', this.beamMount)
         .setVector4('beamPeerA', this.peerPose[0]).setVector4('mountPeerA',this.peerMount[0])
         .setVector4('beamPeerB', this.peerPose[1]).setVector4('mountPeerB',this.peerMount[1])
+    if (fragment === vehicle) m.setVector4('roadResidue', new Vector4(-1,0,-1,-1))
     if (fragment === city || fragment === vehicle) m.setVector4('mirrorCut', this.clipMirror)
     return m
   }
@@ -473,6 +481,11 @@ export class View {
     const g = (this.gfx = effectiveGraphics(settings)),
       q = g.mirrors
     if (this.localShadow && this.localShadow.quality !== g.shadow + 1) this.clearLocalShadow()
+    // Compile out branches that are identically disabled, rather than paying their
+    // register pressure on an entry-level iGPU. Any custom override uses the full shader.
+    const lite = !g.asphalt && !g.environment && !g.particles && !g.mirrors && !g.shadow && !g.ao && !g.ssr &&
+      !g.fixtureLight && !g.surfacePbr && !g.wetFinish && !g.coatProbes && !g.lightHaze && !g.districtPracticals
+    for (const material of [this.road,this.city,this.glow]) material.setDefine('LITE_STREET',lite)
     this.rebindLight(g.environment)
     this.rear.quality(q)
     this.surfaceMaps.set(g)
@@ -865,6 +878,14 @@ export class View {
     }
     plane.normalize()
     this.skyLight.update(cam.position.x, cam.position.z, garage)
+    const practical=!garage && this.gfx.districtPracticals && grade>=2
+    if(practical){
+      // Existing atmosphere blends spatially across actual neighbourhood boundaries.
+      // Chromatic adaptation only colours light in the influence of practical fixtures.
+      const a=this.skyLight.haze, inv=1/Math.max(.01,a.x,a.y,a.z)
+      this.areaPractical.set(.25+.75*a.x*inv,.25+.75*a.y*inv,.25+.75*a.z*inv,1)
+    }else this.areaPractical.set(0,0,0,0)
+    this.tailActivity.set(+c.braking,0,0,0)
     const climate = this.climate.set(w.wet, w.rain, w.fog, w.cloud),
       driver = this.driverPose.set(focus.x, focus.z, Math.sin(focus.yaw), Math.cos(focus.yaw))
     this.beamMount.set(focus.y + .61 - c.build.height*.027, -focus.pitch, 1.91*sz,.69*sx)
@@ -887,13 +908,15 @@ export class View {
       if (!coverage) return
       const history = !garage && racer && d < 84
       const pose = i === anchor ? focus : this.motion[i].sample(other, alpha)
-      if (!garage && this.gfx.fixtureLight && i!==anchor && d<secondLight){
+      if (!garage && (this.gfx.fixtureLight || practical) && i!==anchor && d<secondLight){
         let slot=1
         if(d<firstLight){
           this.peerPose[1].copyFrom(this.peerPose[0]); this.peerMount[1].copyFrom(this.peerMount[0])
+          this.tailActivity.z=this.tailActivity.y
           secondLight=firstLight; firstLight=d; slot=0
         } else secondLight=d
         const [width,length]=dimensions[other.spec.shape]
+        if(slot===0)this.tailActivity.y=+other.braking;else this.tailActivity.z=+other.braking
         this.peerPose[slot].set(pose.x,pose.z,Math.sin(pose.yaw),Math.cos(pose.yaw))
         this.peerMount[slot].set(pose.y+.61-other.build.height*.027,-pose.pitch,1.91*length,.69*width)
       }
@@ -907,6 +930,7 @@ export class View {
         pose,
         coverage,
         this.gfx.tyreSpray,
+        this.gfx, !garage, (photo || replay ? 0 : dt), w.rain,
       )
       if (history && !photo) this.trails.wheel(other, t, w.wet, this.gfx.particles, this.gfx.tyreSpray)
       if (!i) {

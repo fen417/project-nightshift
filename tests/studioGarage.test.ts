@@ -47,7 +47,7 @@ test('legacy stock + modified appearance migrate untouched; design books bounded
   assert.equal(c.designs?.[0]?.[1], null)
   assert.equal(c.designs?.[0]?.[0]?.paint, stock(0).paint)
   assert.equal(c.cars[0].mods.engine, 0)
-  assert.equal(networkVersion, 8)
+  assert.equal(networkVersion, 9)
 })
 test('drafts, affordability, sorting, three independent look slots; no accidental free purchases or stat resets', () => {
   const c = new Career(),
@@ -200,4 +200,22 @@ test('same vehicle in separate pilot slots never inherits the other pilot’s lo
   assert.equal(v.profile.cars[0].aero, 2)
   assert.ok(v.profile.designs?.[0]?.[0])
   assert.equal(v.profile.credits, a.credits - 1130)
+})
+
+test('browsing the ten dealership cars describes each stock character without buying it or changing the active driver car', () => {
+  const c = new Career(),
+    g = new Garage(c)
+  const active = c.p.car,
+    money = c.p.credits
+  const notes = new Set<string>()
+  for (let i = 0; i < models.length; i++) {
+    const panel = g.panel()
+    const note = panel.match(/class="fine factory-note"[^>]*><b>[^<]+<\/b> ([^<]+)<\/p>/)?.[1]
+    assert.ok(note && note.length > 40)
+    notes.add(note)
+    g.act('browse', '1')
+  }
+  assert.equal(notes.size, models.length)
+  assert.equal(c.p.car, active)
+  assert.equal(c.p.credits, money)
 })

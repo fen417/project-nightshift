@@ -1,3 +1,6 @@
+import { qualifierTally } from '../careerKings'
+import type { FameResult } from '../fame'
+import { fameReceipt } from './fameDossier'
 import { kings } from '../../shared/streetKings'
 import type { Career } from '../career'
 import type { Session } from '../../shared/session'
@@ -61,6 +64,7 @@ export function finishScreen(
   prize: ReturnType<Career['complete']>,
   watch = false,
   story = false,
+  fame?: FameResult,
 ) {
   const r = s.run!,
     e = r.event,
@@ -133,7 +137,7 @@ export function finishScreen(
   <h3>${kinds[e.kind]}　/　${e.title}</h3>
   <div class="finish-title"><h2>${headline}</h2><strong>${clock(r.time)}</strong></div>
   ${reason ? `<p class="locked">${reason}</p>` : ''}
-  ${first ? `<div class="claim-award ${captured ? 'taken' : ''}" style="--team:${ownerColor(c, e.area)}">${crest(c.controls(e.area) ? 4 : e.area)}<div><b>${districts[e.area].name}</b><span>${captured ? 'Район захвачен' : c.controls(e.area) ? 'Заезд выигран' : c.needsRival(e.area) ? 'Победите лидера в очном заезде' : 'Ещё одна новая победа откроет вызов'}</span></div>${districtsWon(c, e.area, captured)}<strong>${c.territory} / 4<small>Районы</small></strong></div>` : ''}
+  ${first ? `<div class="claim-award ${captured ? 'taken' : ''}" style="--team:${ownerColor(c, e.area)}">${crest(c.controls(e.area) ? 4 : e.area)}<div><b>${districts[e.area].name}</b><span>${captured ? 'Район захвачен' : c.controls(e.area) ? 'Заезд выигран' : c.needsRival(e.area) ? 'Открыта дуэль с лидером района' : qualifierTally(c.qualifying(e.area))}</span></div>${districtsWon(c, e.area, captured)}<strong>${c.territory} / 4<small>Районы</small></strong></div>` : ''}
   <div class="times">
     <section>${standings}${metric(r)}
     ${row('Ворота', r.gate + ' / ' + r.gates.length)}
@@ -143,6 +147,7 @@ export function finishScreen(
     </section>
     <section>
     <div class="total">${money(credits)}　<small>+${rep} RP</small></div>
+    ${fameReceipt(fame)}
     ${row(first ? 'Первая победа' : win ? 'Повторная победа' : 'За участие', money(credits - bonus - (badge ? 1500 : 0)))}
     ${badge ? row(icon('cup') + badge, money(1500)) : ''}
     <div class="extra ${bonus ? 'complete' : ''}"><div><b>${goal.name}</b><span>${bonus ? '+' + money(bonus) : text}</span></div>

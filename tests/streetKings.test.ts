@@ -1,12 +1,13 @@
+import { messages } from '../src/world/sms'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasCrewReward } from '../src/careerKings'
+import { hasCrewReward, districtQualification, qualifiesForDuel } from '../src/careerKings'
 import { kings, crownEvents, signatureCar, MountainMatch } from '../shared/streetKings'
 import { registerDriver } from '../src/profiles/start'
-import { events, finale, districts, Run } from '../shared/race'
+import { events, finale, districts, rivalCount, Run } from '../shared/race'
 import { decodeProfile, exportSave, parseSave } from '../src/profiles/codec'
 import { Career } from '../src/career'
-import { crowned } from './crownFixture'
+import { crowned, qualifiedIds, normalIds } from './crownFixture'
 import { styles } from '../shared/challenges'
 test('district heats do not mutate the online event list; each distinct boss kit is an actual build', () => {
   assert.equal(events.length, 32)
@@ -25,18 +26,14 @@ test('district heats do not mutate the online event list; each distinct boss kit
     assert.ok(styles[i].style)
   }
 })
-test('new career: two victories only qualify; no reward for loss, replay or invalid event', () => {
+test('new career: six distinct victories with two actual grids only qualify; no reward for loss, replay or invalid event', () => {
   let c = new Career(registerDriver('Короли', 0, 9)!)
-  for (const [area, pair] of [
-    [0, 1],
-    [3, 4],
-    [6, 7],
-    [9, 10],
-  ].entries()) {
+  for (const area of [0,1,2,3]) {
+    const ids = qualifiedIds(area)
     assert.throws(() => crowned(c, area))
-    c.p.wins.push(pair[0])
+    c.p.wins.push(...ids.slice(0,5))
     assert.ok(!c.challengeOpen(area))
-    c.p.wins.push(pair[1])
+    c.p.wins.push(ids[5])
     assert.ok(c.challengeOpen(area))
     assert.ok(!c.controls(area))
     const before = c.p.credits
@@ -74,7 +71,7 @@ test('0.23 imported: only actually captured districts inherited, money/records/p
   assert.ok(!hasCrewReward(c.p, 'crew-yan'))
   c.p.wins.push(4)
   c = new Career(parseSave(exportSave(c.p))!)
-  assert.ok(c.needsRival(1))
+  assert.ok(!c.needsRival(1))
   assert.equal(c.p.crowns.length, 1)
   assert.ok(!c.open(6))
   assert.ok(!hasCrewReward(c.p, 'not-a-reward'))
@@ -95,4 +92,48 @@ test('mountain scoring is distance based: no idle/reverse farming, sustained bre
   assert.equal(m.phase, 2)
   assert.ok(m.bank > 0)
   assert.equal(m.earned, 0)
+})
+
+test('5→6 threshold, repeated ID, loss, empty grid and the port finale cannot stand in for an ordinary win', () => {
+  const c = new Career()
+  for(const [i,ids] of districts.map((_,i)=>normalIds(i)).entries()){
+    assert.equal(ids.length,i===3 ? 7 : 8)
+    assert.ok(ids.filter(id=>rivalCount(events[id])>0).length>=2)
+    assert.equal(new Set(ids).size,ids.length)
+    assert.ok(!ids.includes(finale))
+  }
+  c.p.wins.push(0,1,2,12,16)
+  const wrong = new Run(events[17])
+  wrong.time=45; wrong.done=true
+  assert.throws(()=>c.complete(wrong),/Missing career opponents/)
+  assert.equal(c.p.wins.length,5)
+  wrong.careerRivals=3; wrong.position=2
+  assert.ok(!c.complete(wrong).win)
+  const again = new Run(events[0]); again.careerRivals=3; again.done=true; again.time=43
+  assert.ok(!c.complete(again).first)
+  assert.deepEqual(c.qualifying(0),{wins:5,rivals:3,ready:false})
+  const sixth = new Run(events[18]); sixth.done=true; sixth.time=70
+  assert.ok(c.complete(sixth).win && c.needsRival(0))
+  assert.equal(c.qualifying(0).wins,6)
+  assert.ok(!c.controls(0) && !c.areaOpen(1))
+  assert.deepEqual(districtQualification([9,10,15,25,26,26,finale],3),{wins:5,rivals:3,ready:false})
+  assert.equal(qualifiesForDuel(6,0),false)
+})
+test('6 different North Line victories with just one real opponent event: route to an unplayed grid, not to the boss', () => {
+  const c = new Career(decodeProfile({...new Career().p, wins:[0,1,3,5,13,19,29,4],crowns:[{area:0,after:2,best:48}],credits:1234,records:{0:58,1:60}})!)
+  assert.ok(c.controls(0) && !c.controls(1))
+  assert.match(messages(c).at(-1)!.text,/Победы 6\/6 · с соперниками 1\/2/)
+  assert.deepEqual(c.qualifying(1),{wins:6,rivals:1,ready:false})
+  assert.ok(!c.streetChallenge(kings[1].anchor) && !c.challengeOpen(1))
+  assert.throws(()=>crowned(c,1))
+  const id=c.next
+  assert.equal(events[id].area,1)
+  assert.ok(rivalCount(events[id])>0 && !c.p.wins.includes(id))
+  const seventh=new Run(events[id]);seventh.careerRivals=3;seventh.done=true;seventh.time=81
+  seventh.splits=seventh.gates.map((_,i)=>(i+1)*81/seventh.gates.length)
+  c.complete(seventh)
+  assert.ok(c.needsRival(1) && !c.controls(1))
+  assert.equal(c.next,kings[1].anchor)
+  assert.match(messages(c).at(-1)!.text,/победи лидера/)
+  assert.deepEqual(parseSave(exportSave(c.p))!,c.p)
 })

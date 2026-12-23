@@ -18,17 +18,30 @@ const expected = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[\
 const port = Number(process.env.NS_RELEASE_PORT || 5186)
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'invalid preview port')
 const url = live ? 'https://fen417.github.io/project-nightshift/' : 'http://127.0.0.1:' + port + '/'
-const browser = await chromium.launch({
-  ...(process.env.CHROME_PATH
-    ? { executablePath: process.env.CHROME_PATH }
-    : { channel: process.env.CHANNEL || 'chrome' }),
-  args: [
-    ...(softwareGL ? ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] : []),
-    // This fixture rejects non-loopback requests and supplies zero public ICE servers.
-    ...(friends && !live && !dedicatedBots ? ['--allow-loopback-in-peer-connection'] : []),
-  ],
-  headless: true,
-})
+const launch = () =>
+  chromium.launch({
+    ...(process.env.CHROME_PATH
+      ? { executablePath: process.env.CHROME_PATH }
+      : { channel: process.env.CHANNEL || 'chrome' }),
+    args: [
+      ...(softwareGL
+        ? [
+            '--enable-unsafe-swiftshader',
+            '--use-gl=angle',
+            '--use-angle=swiftshader',
+            '--disable-dev-shm-usage',
+            '--disable-background-timer-throttling',
+            '--disable-renderer-backgrounding',
+            '--disable-backgrounding-occluded-windows',
+          ]
+        : []),
+      // This fixture rejects non-loopback requests and supplies zero public ICE servers.
+      ...(friends && !live && !dedicatedBots ? ['--allow-loopback-in-peer-connection'] : []),
+    ],
+    headless: true,
+  })
+const browser = await launch()
+let guestBrowser
 let web, raceServer
 const ws = 'ws://127.0.0.1:' + (port + 1)
 const errors = []
@@ -69,8 +82,8 @@ async function isolatedRendezvous(p) {
   })
 }
 const click = (p, act) => p.click('[data-act="' + act + '"]', { timeout: softwareGL ? readyTimeout : 12000 })
-async function tab(hash = '') {
-  const p = await browser.newPage({
+async function tab(hash = '', instance = browser) {
+  const p = await instance.newPage({
     viewport: softwareGL ? { width: 640, height: 360 } : { width: 1440, height: 860 },
   })
   p.setDefaultTimeout(readyTimeout)
@@ -102,11 +115,22 @@ async function drive(p) {
       ['speed', 'signal', 'time', 'position'].map((id) => [id, document.getElementById(id)?.textContent]),
     )
   if (softwareGL) console.log('Before throttle', await hud())
+  if (friends && softwareGL)
+    await p.waitForFunction(
+      () =>
+        /ВРЕМЯ/i.test(document.querySelector('#time')?.textContent || '') &&
+        /[1-9]/.test(document.querySelector('#time')?.textContent || ''),
+    )
   await p.keyboard.down('w')
   try {
     await p.waitForFunction(() => Number(document.getElementById('speed')?.textContent) >= 55)
   } catch (error) {
-    console.error('Drive timeout; last actual HUD:', await hud(), (await p.locator('body').innerText()).slice(-1000), errors)
+    console.error(
+      'Drive timeout; last actual HUD:',
+      await hud(),
+      (await p.locator('body').innerText()).slice(-1000),
+      errors,
+    )
     throw error
   } finally {
     await p.keyboard.up('w')
@@ -139,7 +163,9 @@ try {
     }
     await click(p, 'create')
     const code = await p.locator('code').innerText({ timeout: 26000 })
-    const q = await tab(dedicatedBots ? '' : '#join=' + code)
+    // Independent clients must not steal each other's foreground keyboard state.
+    guestBrowser = await launch()
+    const q = await tab(dedicatedBots ? '' : '#join=' + code, guestBrowser)
     if (dedicatedBots) {
       await click(q, 'net')
       await q.locator('#endpoint').fill(ws)
@@ -175,7 +201,11 @@ try {
     if (friendsBots) {
       for (const t of [p, q]) {
         assert.match(await t.locator('#position').innerText(), /\/\s*06\b/)
-        assert.equal(await t.locator('.grid-skip').count(), 0, 'career-only director must not be on either network HUD')
+        assert.equal(
+          await t.locator('.grid-skip').count(),
+          0,
+          'career-only director must not be on either network HUD',
+        )
       }
     }
     const raceSeconds = () => {
@@ -264,6 +294,7 @@ try {
   console.error(error)
   process.exitCode = 1
 } finally {
+  await guestBrowser?.close()
   await browser.close()
   if (raceServer) await raceServer.gracefullyShutdown(false)
   await web?.close()

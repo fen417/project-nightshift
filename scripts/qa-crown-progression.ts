@@ -10,7 +10,7 @@ import { Career } from '../src/career'
 import { registerDriver } from '../src/profiles/start'
 await R.init()
 const c = new Career(registerDriver('Лиора', 0, 9)!)
-for (const e of [events[0], events[1], crownEvents[0]]) {
+for (const e of [...[0,1,2,12,16,18].map(i=>events[i]), crownEvents[0]]) {
   const s = new Session(c.build, 'Balanced', 0, e, false, undefined, { difficulty: 0 })
   try {
     for (let i = 0; i < 65000 && !s.complete; i++) s.tick(raceDriver(s.player, s.run!, i))

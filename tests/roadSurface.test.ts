@@ -64,6 +64,8 @@ test(
           ['probeTex', 'streetRange'],
         ],
         [vert, asphalt, ['roadTier', 'aggregateTex', 'probeTex', 'reflection', 'groundLight', 'overhangs']],
+        [vert, '#define LITE_STREET\n' + asphalt, ['groundLight', 'overhangs']],
+        ['#define DISTRICT\n' + vert, '#define LITE_STREET\n' + city, ['streetRange', 'mirrorCut']],
         [vert, sky, ['weatherTier', 'climate']],
         [fallingRainVertex, fallingRainFragment, ['flow', 'viewport', 'overhangs']],
         [fieldVertex, fieldFragment, ['weather', 'groundLight', 'overhangs']],
@@ -112,6 +114,19 @@ test(
           { vert: vertexSource, asphalt: fragmentSource },
         )
         for (const name of expected) assert.ok(active.includes(name), name)
+        if (fragmentSource.startsWith('#define LITE_STREET'))
+          for (const name of [
+            'roadTier',
+            'reflection',
+            'hasAggregate',
+            'carShadow',
+            'aggregateTex',
+            // ANGLE can retain an inactive sampler referenced as a function argument;
+            // probeCells is the actual (compile-time-zero) gate on reading it.
+            'probeCells',
+            'areaPractical',
+          ])
+            assert.ok(!active.includes(name), 'disabled option retained sampler/uniform: ' + name)
       }
     } finally {
       await browser.close()

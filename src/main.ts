@@ -1,4 +1,5 @@
 import './style.css'
+import './ui/fameDossier.css'
 import './ui/garage.css'
 import { menuSoundtrack } from './audio/menuMusic'
 import { network, podium, local, invite, showRooms } from './ui/network'
@@ -12,6 +13,8 @@ import { models, plateText } from '../shared/catalog'
 import { crownEvents } from '../shared/streetKings'
 import { events, finale, type Event } from '../shared/race'
 import { Career } from './career'
+import { fileRace, fileContract } from './fame'
+import { fameDossier } from './ui/fameDossier'
 import { DriverSetup } from './ui/driverSetup'
 import { isDifficulty, type Profile } from './profiles/codec'
 import { openVault, saveKey, type Slot } from './profiles/vault'
@@ -243,6 +246,9 @@ ui.oninput = (e) => {
   if (!k) return
   const val = input.type === 'checkbox' ? input.checked : k === 'mode' ? input.value : Number(input.value)
   Object.assign(settings, { [k]: val })
+  // The physical assist is a live solo driver setting. Never change the
+  // multiplayer prediction model: the authoritative grid uses Balanced.
+  if (k === 'mode' && game?.session && !game.link) game.session.player.mode = settings.mode
   if (k === 'difficulty') saveDifficulty()
   if (game && (k === 'quality' || k === 'contactShade' || k === 'wetReflection' || k === 'carShadows'))
     game.view.quality()
@@ -298,7 +304,7 @@ function home() {
     ['config', 'cfg', 'Настройки'],
     ['history', 'history', 'История обновлений'],
   ] as const
-  ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><button class="profile-trigger ${warning(vault) ? 'bad' : ''}" data-act="profiles" title="Профили и сохранения">${icon('pilot')}<b>${career.p.careerPending ? 'Гость' : career.p.name}</b></button></div>${status()}</header>
+  ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><button class="profile-trigger ${warning(vault) ? 'bad' : ''}" data-act="profiles" title="Профили и сохранения">${icon('pilot')}<b>${career.p.careerPending ? 'Гость' : career.p.name}</b></button><button class="fame-trigger" data-act="dossier" title="Список известности Лиоры">${icon('cup')} Досье</button></div>${status()}</header>
  <div class="hero"><h1 aria-label="NIGHTSHIFT">NIGHT<span>SHIFT</span></h1>
  <nav class="menu">${menu.map(([k, i, n], j) => `<button class="${j === 0 ? 'sel' : ''}" data-act="${k}">${icon(i)} ${n} ${icon('go')}</button>`).join('')}</nav></div>
  <footer><div class="keys"><span>v${document.querySelector<HTMLMetaElement>('meta[name="application-version"]')?.content ?? ''}</span><kbd>↑</kbd><kbd>↓</kbd><span>Выбор</span><kbd>Enter</kbd><span>Открыть</span></div>
@@ -313,6 +319,7 @@ function select(el: HTMLButtonElement) {
   ui.querySelector('.sel')?.classList.remove('sel')
   el.classList.add('sel')
 }
+let dossierOrigin: 'home' | 'map' = 'home', dossierCar = 0, dossierRival = 0
 let standings = ''
 let endHold: (() => void) | undefined, endCountdown: (() => void) | undefined
 function showStandings() {
@@ -328,10 +335,11 @@ function finish(s: Session) {
   if (s.hotRun) {
     if (!s.hotRun.resolved) return
     const bonus = s.hotRun.settle(career.p)
+    const report = fileContract(career.p, s.player.build.id, s.hotRun)
     career.p.street = addressFor(s.player)
     save()
     page = 'result'
-    standings = hotResult(s.hotRun, bonus)
+    standings = hotResult(s.hotRun, bonus, report)
     screen(standings, true)
     toast('')
     return
@@ -339,10 +347,11 @@ function finish(s: Session) {
   page = 'arrival'
   const r = s.run!
   const prize = career.complete(r)
+  const report = fileRace(career.p, s.player.build.id, r)
   if (prize.captured) street.claim(career, r.event.area)
   career.p.street = addressFor(s.player)
   save()
-  standings = finishScreen(s, career, prize, game?.replayable, story)
+  standings = finishScreen(s, career, prize, game?.replayable, story, report)
   toast('')
   endHold = holdFinish(ui, canvas, s, () => game?.finishFrame(), showStandings)
 }
@@ -561,6 +570,30 @@ function action(act: string) {
     endCountdown = undefined
   }
   const [code, arg] = act.split('.')
+  if (code === 'dossier' && (page === 'home' || page === 'map')) {
+    dossierOrigin = page
+    dossierCar = career.p.car
+    dossierRival = 0
+    if (page === 'map') street.close()
+    page = 'dossier'
+    screen(fameDossier(career.p, dossierCar, dossierRival), true)
+    ui.querySelector<HTMLButtonElement>('[data-act="dossier-rival.0"]')?.focus()
+    return
+  }
+  if (page === 'dossier') {
+    if (code === 'dossier-back') {
+      if (dossierOrigin === 'map' && game?.roam) street.show(game,street.chosen)
+      else home()
+      ui.querySelector<HTMLButtonElement>('[data-act=dossier]')?.focus({preventScroll:true})
+    } else if ((code === 'dossier-car' && career.owned(Number(arg))) ||
+               (code === 'dossier-rival' && /^[0-3]$/.test(arg))) {
+      if (code === 'dossier-car') dossierCar=Number(arg)
+      else dossierRival=Number(arg)
+      screen(fameDossier(career.p,dossierCar,dossierRival),true)
+      ui.querySelector<HTMLButtonElement>('[data-act="'+act+'"]')?.focus({preventScroll:true})
+    }
+    return
+  }
   if (page === 'photo') {
     if (act === 'photo.exit') {
       game?.closePhoto()
@@ -778,6 +811,7 @@ function action(act: string) {
       break
     case 'defaults':
       Object.assign(settings, structuredClone(defaults))
+      if (game?.session && !game.link) game.session.player.mode = settings.mode
       saveDifficulty()
       game?.view.quality()
       writeSettings()
@@ -828,11 +862,11 @@ ui.onpointerdown = (e) => {
   el.setPointerCapture(e.pointerId)
   if (key === 'camera') game.camera()
   else if (key === 'reset') game.reset()
-  else game.controls.press(key, true)
+  else game.controls.press(key, true, e.timeStamp)
 }
 ui.onpointercancel = ui.onpointerup = (e) => {
   const key = (e.target as HTMLElement).dataset.key
-  if (key) game?.controls.touch.delete(key)
+  if (key) game?.controls.release(key, true, e.timeStamp)
 }
 window.onkeydown = (e) => {
   const k = e.code
@@ -944,7 +978,7 @@ window.onkeydown = (e) => {
     else if (!e.repeat && k === settings.keys.reset) game.reset()
     else if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && k === settings.keys.track)
       game.audio?.playlist.next()
-    else game.controls.press(k)
+    else game.controls.press(k, false, e.timeStamp)
     if (!e.ctrlKey && !e.altKey) e.preventDefault()
     return
   }
@@ -973,6 +1007,7 @@ window.onkeydown = (e) => {
   }
   if (k === 'Escape') {
     e.preventDefault()
+    if (page === 'dossier') { action('dossier-back'); return }
     if (page === 'config' && settingsReturn === 'pause') {
       action('pause-menu')
       return
@@ -1003,7 +1038,7 @@ window.onkeydown = (e) => {
   }
 }
 window.onkeyup = (e) => {
-  game?.controls.keys.delete(e.code)
+  game?.controls.release(e.code, false, e.timeStamp)
   game?.photo?.keys.delete(e.code)
 }
 window.onblur = () => {
@@ -1016,7 +1051,8 @@ const closePad = menuPad(
   ui,
   () => (binding ? 'binding' : page),
   () => {
-    if (page === 'arrival') showStandings()
+    if (page === 'dossier') action('dossier-back')
+    else if (page === 'arrival') showStandings()
     else if (page === 'result' && story) action('cruise')
     else if (page === 'config' && settingsReturn === 'pause') action('pause-menu')
     else if (page === 'photo') action('photo.exit')

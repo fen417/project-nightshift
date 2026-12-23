@@ -1,8 +1,8 @@
-import { crowned } from './crownFixture'
+import { crowned, careerOrder } from './crownFixture'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Career } from '../src/career'
-import { Run, events } from '../shared/race'
+import { Run, events, rivalCount } from '../shared/race'
 import { challenges } from '../shared/challenges'
 import { exportSave, parseSave } from '../src/profiles/codec'
 import type { Car } from '../shared/physics'
@@ -10,6 +10,7 @@ import { radio, transmissions, unread } from '../src/ui/radio'
 import { locate, roads, angle } from '../shared/roads'
 function pass(id: number, v = 50) {
   const r = new Run(events[id])
+  r.careerRivals = rivalCount(r.event) // representative populated grid in this timing-only fixture
   for (let s = 0; s < r.event.length + 2 && !r.done; s++) {
     r.tick(
       {
@@ -30,7 +31,8 @@ test('bonuses and captures apply once, even across export, profile import and re
   assert.ok(radio(c).includes('Проверка связи'))
   assert.equal(unread(c), 0)
   let payout = 0
-  for (const [i, e] of events.entries()) {
+  for (const i of careerOrder) {
+    const e = events[i]
     if ([3,6,9].includes(i)) payout+=crowned(c,e.area-1).credits
     const a = pass(i)
     const reward = c.complete(a)
@@ -50,9 +52,9 @@ test('bonuses and captures apply once, even across export, profile import and re
     if (i === 1) {
       assert.equal(unread(c), 2)
       assert.deepEqual(reward.unlocks, [])
-      assert.ok(c.challengeOpen(0) && !c.open(3))
+      assert.ok(!c.challengeOpen(0) && !c.open(3))
     }
-    if (i === 10) assert.deepEqual(reward.unlocks, [11])
+    if (i === 27) assert.deepEqual(reward.unlocks, [11])
   }
   assert.equal(c.p.bonuses.length, events.length)
   assert.equal(c.p.topSpeed, 212)

@@ -150,6 +150,7 @@ export class Session {
       )
       this.cars.push(...this.street.cars)
     }
+    this.runs[0].careerRivals = this.runs.length - 1
     this.installCourse(event, true)
     this.runs.forEach((r, i) => {
       if (r.drag) r.drag.lane = gridLane[i]
@@ -284,6 +285,7 @@ export class Session {
         match.swap(this.time)
         for (const [i,car] of this.cars.entries()) {
           const old = this.runs[i], fresh = new Run(old.event, !i)
+          fresh.careerRivals = old.careerRivals
           this.runs[i] = fresh
           car.reset(fresh.route.at(old.event.start + (i ? 0 : match.leadStart), i ? -2.6 : 2.6))
           fresh.position = i + 1

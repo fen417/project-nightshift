@@ -4,6 +4,7 @@ import { Tape } from './replay/tape'
 import { Replay } from './replay/replay'
 import type { Link } from './client'
 import { View, cameraNames } from './rendering/view'
+import { points as famePoints } from './fame'
 import { Pursuit } from '../shared/police/pursuit'
 import { Session } from '../shared/session'
 import type { Lobby } from '../shared/network'
@@ -176,6 +177,7 @@ export class Game {
       roam.pursuit = s.pursuit = new Pursuit(s.player, s.traffic, roam.career.p.wanted)
       s.cars.push(...s.pursuit.cars)
     }
+    if (s.pursuit) s.pursuit.pressure.fame = famePoints(profile?.fame?.[build.id])
     this.canvas.hidden = false
     this.view.quality()
     this.view.resize()
@@ -385,15 +387,24 @@ export class Game {
       // Steering stays live. The rig is restored immediately on skip.
       if (input.hand) this.view.cityStage.skip()
       if (s.pursuit?.cut && input.hand) s.pursuit.skip()
-      this.acc += dt * (s.pursuit?.cut ? 0.435 : 1)
+      const clockScale = s.pursuit?.cut ? 0.435 : 1
+      this.acc += dt * clockScale
       let tickInput = input
       while (this.acc >= step) {
         // Network playback now advances on these same fixed ticks too.
         if (this.acc < 2 * step) this.view.capture(s.cars)
-        if (this.link) this.link.predict(tickInput)
+        const fixedInput =
+          watcher?.active || s.run?.drag
+            ? tickInput
+            : this.controls.steeringTick(
+                tickInput,
+                now - (this.acc * 1000) / clockScale,
+                now - ((this.acc - step) * 1000) / clockScale,
+              )
+        if (this.link) this.link.predict(fixedInput)
         else {
-          s.tick(tickInput)
-          this.tape?.record(s, tickInput)
+          s.tick(fixedInput)
+          this.tape?.record(s, fixedInput)
         }
         this.acc -= step
         // A released tap belongs to the first step only. Remaining catch-up

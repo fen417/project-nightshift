@@ -1,7 +1,8 @@
 import { type Build, models, stock, type Upgrade } from '../shared/catalog'
 import { kings, crownEvents } from '../shared/streetKings'
 import { challenges } from '../shared/challenges'
-import { districts, events, finale, type Run } from '../shared/race'
+import { districts, events, finale, rivalCount, type Run } from '../shared/race'
+import { districtGoals, districtQualification } from './careerKings'
 import { fresh as initial } from './profiles/codec'
 export { initial }
 export type { Profile } from './profiles/codec'
@@ -19,6 +20,7 @@ export class Career {
   victories(area: number) {
     return this.p.wins.filter((i) => events[i].area === area).length
   }
+  qualifying(area: number) { return districtQualification(this.p.wins, area) }
   // Return the exact first win that transferred the district. Radio,
   // SMS and rewards replay this same history even after save migration.
   captureEvent(area: number) {
@@ -28,7 +30,7 @@ export class Career {
   }
   controls(area: number) { return this.captureEvent(area) !== undefined }
   needsRival(area: number) {
-    return !this.controls(area) && this.victories(area) >= 2 && this.areaOpen(area)
+    return !this.controls(area) && this.qualifying(area).ready && this.areaOpen(area)
   }
   // The duel shares a real street meeting place, but never steals the original
   // race's ID. The atlas keeps an explicit quick start for each of the two.
@@ -37,7 +39,7 @@ export class Career {
     return area !== undefined && kings[area].anchor === id && this.needsRival(area) ? kings[area] : undefined
   }
   challengeOpen(area: number) {
-    return !!kings[area] && this.areaOpen(area) && (this.controls(area) || this.victories(area) >= 2)
+    return !!kings[area] && this.areaOpen(area) && (this.controls(area) || this.qualifying(area).ready)
   }
   get territory() {
     return districts.reduce((n, _, a) => n + Number(this.controls(a)), 0)
@@ -56,8 +58,15 @@ export class Career {
     const call = kings.findIndex((_,area) => this.needsRival(area))
     if (call >= 0) return kings[call].anchor
     const left = events.map((_, j) => j).filter((i) => this.open(i) && !this.p.wins.includes(i))
+    // If six different finishes still lack a grid victory, route to a race that counts.
+    const short = districts.findIndex((_, a) => {
+      if (!this.areaOpen(a) || this.controls(a)) return false
+      const q = this.qualifying(a)
+      return q.wins >= districtGoals.wins && q.rivals < districtGoals.rivals
+    })
+    const grid = short < 0 ? undefined : left.find(i => i !== finale && events[i].area === short && rivalCount(events[i]) > 0)
     return (
-      left.find((i) => !this.controls(events[i].area)) ??
+      grid ?? left.find((i) => !this.controls(events[i].area)) ??
       (left.includes(finale) ? finale : (left[0] ?? finale))
     )
   }
@@ -87,6 +96,7 @@ export class Career {
     return this.pay(repair(this.build), () => (this.build.wear = [0, 0, 0, 0]))
   }
   complete(run: Run) {
+    if (rivalCount(run.event) > 0 && run.careerRivals < 1) throw Error('Missing career opponents')
     const area = run.event.area
     if (run.event.crown && run.event !== crownEvents[area]) throw Error('Invalid district duel')
     if (run.event.crown && area < 3) {

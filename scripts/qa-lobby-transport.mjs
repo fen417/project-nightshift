@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createServer } from 'node:net'
+import { Client } from '@colyseus/sdk'
+import { networkVersion } from '../shared/network.ts'
 import { Link } from '../src/client.ts'
 import { autopilot } from '../shared/race.ts'
 // Optional disconnect of the guest's actual client WebSocket, never the room
@@ -62,6 +64,13 @@ try {
   const [a, b] = [seat(), seat()]
   await a.link.connect({ server: url, event: 0, model: 0, code: '' })
   await until(() => a.room)
+  // A v8 installation must never occupy a seat in the v9 physics simulation.
+  const stale = new Client(url)
+  await assert.rejects(
+    stale.joinById(a.room, { model: 0, physicsVersion: networkVersion - 1 }),
+    /версии физики/,
+  )
+  assert.equal(a.grid.racers.length, 1)
   await b.link.connect({ server: url, event: 0, model: 1, code: a.room })
   await until(() => b.grid?.racers.length === 2 && a.grid?.racers.length === 2)
   assert.equal(a.grid.owner, a.link.self)

@@ -99,7 +99,16 @@ void main(){
  float k=mod(C.a+.125,32.)-.125;
  // NOS ribbons share the vehicle's existing additive effects material.
  if(k>6.125 && k<6.375){
-   if(spray.z<.008)discard;
+   if(spray.z<.008){
+     if(spray.w<.004)discard;
+     // The existing two NOS ribbons are bolted to each model's outlet. Condensation
+     // is scattered exhaust, not a flame: irregular, pale, and fading along its wake.
+     float travel=U.y, phase=travel*5.-time*2.7;
+     float eddy=.35+.65*noise(vec2(phase,(U.x-.5)*3.+phase*.22));
+     float core=1.-smoothstep(.05,.47,abs(U.x-.5+.095*sin(phase*2.64)*travel));
+     float vapor=spray.w*eddy*core*(1.-smoothstep(.22,.96,travel))*smoothstep(.0,.08,travel);
+     gl_FragColor=vec4(vec3(.52,.59,.65)*vapor*.60,1.); return;
+   }
    float flicker=.88+.12*sin(38.*time+P.z*3.1);
    float lengthScale=max(.02,spray.z*flicker);
    float tip=U.y/lengthScale;
@@ -250,6 +259,10 @@ void main(){
    float fadeHeight=1.-smoothstep(2.,13.,abs(P.y-eye.y));
    c+=strobes()*(base*.31+.12)*(1.-smoothstep(4.,12.,P.y));
    c+=incident.rgb*(.082+base*.32)*fadeHeight;
+   if(areaPractical.w>.5 && d<75.){
+     // Bounce only under local practicals, not a full-screen district colour grade.
+     c+=areaPractical.rgb*incident.rgb*(.10+base*.43)*(1.-.72*incident.a)*fadeHeight*(1.-smoothstep(48.,75.,d));
+   }
    c*=1.-incident.a*.69*fadeHeight;
    // Sample the EXISTING local key shadow only on lit faces, not on active windows.
    // Offset the receiver to avoid streaks from its own near-coplanar wall caster.

@@ -137,6 +137,7 @@ export function mapPanel(r: Roam, p: Place, player: Pose, mode?: Kind) {
       <span class="atlas-total">${crest(4)}<b>${c.territory} / 4</b> <small>районов</small></span>
       <span class="atlas-money">${money(c.p.credits)}</span>
       ${r.delivery ? '' : `<button class="icon onair" data-act="radio">${icon('sound')} Эфир ${messages ? `<i>${messages}</i>` : ''}</button>`}
+      <button class="icon" data-act="dossier" title="Список известности">${icon('cup')} Досье</button>
       <button class="icon map-home" data-act="home">Меню</button>
     </div>
     <div class="atlas-grid">

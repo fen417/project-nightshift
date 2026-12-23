@@ -1,0 +1,142 @@
+// Compact immutable district tiles. Render-thread work is limited to binding typed arrays;
+// original static recipes still exist as the offline/error fallback. File format is versioned.
+import type { DetailRecipe } from './detailStream'
+export type Chunk = {
+  pos: Float32Array
+  norm: Int8Array
+  uv: Float32Array
+  col: Float32Array
+  idx: Uint16Array | Uint32Array
+}
+export type PackedDetail = [Chunk | null, Chunk | null]
+export const detailTile = (r: Pick<DetailRecipe, 'x' | 'z' | 'minTier'>) =>
+  Math.floor(r.x / 320) + '_' + Math.floor(r.z / 320) + '_' + r.minTier
+const align = (n: number) => (n + 3) & ~3
+// Header: magic, byte-count of UTF-8 table (id, [vertices,indices] for each of two materials), payload.
+export function unpackTile(data: ArrayBuffer) {
+  if (data.byteLength < 8 || data.byteLength > 16 * 1048576) throw Error('district pack length')
+  const header = new DataView(data)
+  const n = header.getUint32(4, true)
+  if (header.getUint32(0, true) !== 0x314c534e || n > data.byteLength - 8) throw Error('district pack header')
+  const table = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 8, n))) as [
+    string,
+    number,
+    number,
+    number,
+    number,
+  ][]
+  if (!Array.isArray(table) || table.length > 512) throw Error('district pack table')
+  let p = align(8 + n)
+  const chunk = (v: number, i: number): Chunk | null => {
+    if (!Number.isInteger(v) || !Number.isInteger(i) || v < 0 || i < 0 || i % 3 || !i !== !v)
+      throw Error('district pack shape')
+    if (!i) return null
+    const indexBytes = v < 65536 ? 2 : 4
+    const end = align(p + v * 40 + i * indexBytes)
+    if (end < p || end > data.byteLength) throw Error('district pack overflow')
+    const pos = new Float32Array(data, p, v * 3)
+    p += v * 12
+    const norm = new Int8Array(data, p, v * 4)
+    p += v * 4
+    const uv = new Float32Array(data, p, v * 2)
+    p += v * 8
+    const col = new Float32Array(data, p, v * 4)
+    p += v * 16
+    const idx = indexBytes === 2 ? new Uint16Array(data, p, i) : new Uint32Array(data, p, i)
+    p = end
+    return { pos, norm, uv, col, idx }
+  }
+  const recipes = new Map<string, PackedDetail>()
+  for (const [id, v, i, g, j] of table) {
+    if (typeof id !== 'string' || recipes.has(id)) throw Error('district pack id')
+    recipes.set(id, [chunk(v, i), chunk(g, j)])
+  }
+  if (p !== data.byteLength) throw Error('district pack trailing data')
+  return recipes
+}
+type Tile = { size: number; data: Map<string, PackedDetail> }
+const maxBytes = 12 * 1048576
+export class DistrictTileCache {
+  private tiles = new Map<string, Tile>()
+  private pending = new Map<string, AbortController>()
+  private failed = new Set<string>()
+  private bytes = 0
+  hits = 0
+  misses = 0
+  fallbacks = 0
+  constructor(private load?: (key: string, signal: AbortSignal) => Promise<ArrayBuffer>) {}
+  ready(r: DetailRecipe) {
+    if (!this.load) return true
+    const key = detailTile(r)
+    if (this.tiles.has(key) || this.failed.has(key)) return true
+    if (this.pending.has(key) || this.pending.size >= 3) return false
+    const active = new AbortController()
+    this.pending.set(key, active)
+    this.misses++
+    const timeout = setTimeout(() => active.abort(), 8000)
+    void this.load(key, active.signal)
+      .then((buf) => {
+        if (this.pending.get(key) !== active) return
+        if (buf.byteLength > maxBytes) throw Error('oversized tile')
+        const tile = { size: buf.byteLength, data: unpackTile(buf) }
+        while (this.bytes + tile.size > maxBytes && this.tiles.size) {
+          const first = this.tiles.keys().next().value!
+          this.bytes -= this.tiles.get(first)!.size
+          this.tiles.delete(first)
+        }
+        this.tiles.set(key, tile)
+        this.bytes += tile.size
+      })
+      .catch(() => {
+        if (this.pending.get(key) === active) this.failed.add(key)
+      })
+      .finally(() => {
+        clearTimeout(timeout)
+        if (this.pending.get(key) === active) this.pending.delete(key)
+      })
+    return false
+  }
+  get(r: DetailRecipe) {
+    const key = detailTile(r),
+      tile = this.tiles.get(key)
+    if (tile) {
+      // Touch only on use, not speculative requests.
+      this.tiles.delete(key)
+      this.tiles.set(key, tile)
+      const result = tile.data.get(r.id)
+      if (result) {
+        this.hits++
+        return result
+      }
+    }
+    this.fallbacks++
+    return undefined
+  }
+  clear() {
+    for (const c of this.pending.values()) c.abort()
+    this.pending.clear()
+    this.tiles.clear()
+    this.failed.clear()
+    this.bytes = 0
+  }
+  stats() {
+    return {
+      tileBytes: this.bytes,
+      tileRequests: this.misses,
+      tileBindings: this.hits,
+      tileFallbacks: this.fallbacks,
+      tilePending: this.pending.size,
+    }
+  }
+}
+export function districtLoader() {
+  if (!import.meta.env?.PROD || typeof DecompressionStream === 'undefined') return undefined
+  const version = document.querySelector('meta[name="application-version"]')?.getAttribute('content')
+  if (!version) return undefined
+  const base = new URL('districts/' + encodeURIComponent(version) + '/', document.baseURI)
+  return async (key: string, signal: AbortSignal) => {
+    const res = await fetch(new URL(key + '.nsg', base), { signal })
+    if (!res.ok || !res.body) throw Error('missing district tile')
+    return new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  }
+}

@@ -3,9 +3,10 @@ import { waterDepth } from './weather'
 import { localWet } from './shelter'
 import type { HumanTurnSignal, TurnSide } from './vehicle/turnSignal'
 import { nitroRules, stepNitro } from './vehicle/nitro'
-import { advanceRack, rackYawDamping } from './vehicle/steeringRack'
+import { advanceRack, rackYawDamping, streetCorner } from './vehicle/steeringRack'
 import { Tire, ackermann } from './vehicle/tire'
 import { Transmission } from './vehicle/transmission'
+import { character } from './vehicle/character'
 import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
 import { bodyDatum, LandingContacts } from './vehicle/landing'
 import { CityContactWorld } from './vehicle/contactWorld'
@@ -117,6 +118,7 @@ export class Car implements Pose {
   private pv = 0
   private rv = 0
   private axleSpeeds = [0, 0, 0, 0]
+  private readonly stroke = new Float64Array(4)
   private prevX = 0
   private prevZ = 0
   constructor(
@@ -207,11 +209,13 @@ export class Car implements Pose {
       cos = Math.cos(this.yaw)
     const speed = Math.abs(this.speed)
     const assist = this.mode === 'Arcade' ? 1 : this.mode === 'Balanced' ? 0.55 : 0
-    const cfg = chassis[car.shape]
+    const cfg = chassis[car.shape],
+      setup = character[car.shape]
     const [sx, sz] = dimensions[car.shape]
     const wheelbase = 2.68 * sz,
       offsetZ = (cfg.front - 0.5) * wheelbase
     this.steering = advanceRack(this.steering, input.steer, speed, cfg.steering, step)
+    const corner = streetCorner(this.speed, input.steer, this.lateral, assist, input.hand)
     let drivenSpeed = 0
     for (let i = 0; i < 4; i++) {
       const speed = (this.axleSpeeds[i] = this.tires[i].speed)
@@ -231,7 +235,7 @@ export class Car implements Pose {
     const spring = car.spring * 1000
     const downforce = cfg.aero * speed * speed
     const tireGrip = car.grip * (1 + 0.12 * assist)
-    const waterSensitivity = [0.245, 0.312, 0.168][this.build.compound]
+    const waterSensitivity = [0.245, 0.312, 0.168][this.build.compound] * setup.tires.wetSensitivity
     const bodyY = b.translation().y
     let heave = -downforce,
       pitchT = 0,
@@ -242,6 +246,22 @@ export class Car implements Pose {
       gradeX = 0,
       gradeZ = 0
     const hillHold = speed < 0.48 && Math.abs(this.lateral) < 0.5 && (!drive || this.braking)
+    // Sample both ends of each anti-roll bar before solving either side. No extra terrain samples.
+    for (let i = 0; i < 4; i++) {
+      const x = wheelSites[i][0] * sx,
+        z = wheelSites[i][1] * sz
+      const h =
+        this.landing.tireSurface(
+          i,
+          this.x,
+          this.z,
+          this.yaw,
+          car.shape,
+          this.x + cos * x + sin * z,
+          this.z - sin * x + cos * z,
+        ) - this.y
+      this.stroke[i] = h - this.roll * x + this.pitch * z - ((this.flats & (1 << i)) !== 0 ? 0.073 : 0)
+    }
     for (let i = 0; i < 4; i++) {
       const [wx, wz] = wheelSites[i],
         x = wx * sx,
@@ -249,16 +269,22 @@ export class Car implements Pose {
         arm = z - offsetZ
       const front = i < 2
       const p = offset(this, x, z)
-      const h = this.landing.tireSurface(i, this.x, this.z, this.yaw, car.shape, p.x, p.z) - this.y
       const flat = (this.flats & (1 << i)) !== 0
-      const stroke = h - this.roll * x + this.pitch * z - (flat ? 0.073 : 0)
       const share = (front ? cfg.front : 1 - cfg.front) * 0.5
       // Sample the broad slope separately from the small asphalt irregularities.
       const gradientX = ground(p.x + 0.5, p.z) - ground(p.x - 0.5, p.z)
       const gradientZ = ground(p.x, p.z + 0.5) - ground(p.x, p.z - 0.5)
       const vertical = v.y + this.rv * x - this.pv * z
       const closing = gradientX * v.x + gradientZ * v.z - vertical
-      const load = (this.loads[i] = suspensionLoad(kg, spring, share, stroke, closing))
+      const load = (this.loads[i] = suspensionLoad(
+        kg,
+        spring,
+        share,
+        this.stroke[i],
+        closing,
+        setup.ride,
+        this.stroke[i ^ 1],
+      ))
       heave += load
       pitchT -= load * arm
       rollT += load * x
@@ -295,9 +321,11 @@ export class Car implements Pose {
         powered,
         stopping,
         rearLock,
-        front ? 11.4 : 12.8,
+        front ? 11.4 * setup.tires.front : 12.8 * setup.tires.rear,
         assist,
         cfg.inertia,
+        setup.tires.slideLoss,
+        1 + corner * (front ? 0.65 : 0.56),
       )
       slip = Math.max(slip, tire.slip)
       const tx = tire.fy * c + tire.fx * s,
@@ -332,7 +360,9 @@ export class Car implements Pose {
       },
       true,
     )
-    b.setAngularDamping(contact * rackYawDamping(speed, input.steer, this.lateral, assist, input.hand))
+    b.setAngularDamping(
+      contact * rackYawDamping(speed, input.steer, this.lateral, assist, input.hand) * (1 - 0.42 * corner),
+    )
     this.slip += (clamp(slip) - this.slip) * 0.12
   }
   // Re-sample road support after any accepted replica pose correction too.

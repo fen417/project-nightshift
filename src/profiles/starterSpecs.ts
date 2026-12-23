@@ -3,16 +3,16 @@ import { models } from '../../shared/catalog'
 // Actual dry, stock, Balanced 0–80 times and 80–stop distances. Reproduce:
 // node --import tsx scripts/starter-bench.ts. Verified against Rapier in tests.
 export const stockBench: readonly (readonly [number, number])[] = [
-  [3.7, 21.1],
-  [4.2, 22],
+  [3.6, 21],
+  [4.1, 22],
   [3.8, 21.7],
   [2.9, 20.4],
-  [2.9, 22.7],
+  [3, 22.9],
   [3, 18.7],
-  [2.1, 18],
+  [2.1, 17.9],
   [8.3, 25.8],
-  [7.5, 24],
-  [7, 23.3],
+  [7.5, 24.1],
+  [7, 23.4],
 ]
 const fmt = (n: number, digits = 0) =>
   n.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits })

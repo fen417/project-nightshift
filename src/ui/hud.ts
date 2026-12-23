@@ -1,3 +1,4 @@
+import { qualifierTally } from '../careerKings'
 import { kings } from '../../shared/streetKings'
 import type { Spectator } from '../multiplayer/spectator'
 import { spectatorPanel, updateSpectator } from './spectator'
@@ -243,7 +244,7 @@ export class HUD {
       : open
         ? r.career.needsRival(area)
           ? 'Победи лидера'
-          : 'Победы ' + r.career.victories(area) + ' / 2'
+          : qualifierTally(r.career.qualifying(area))
         : districts[area].rival
     const district = where + status + ri
     if (this.district !== district) {

@@ -1,5 +1,6 @@
 // Real local game menu / Colyseus server / Chromium. No public signaling or remote endpoints.
 import { Client } from '@colyseus/sdk'
+import { networkVersion } from '../shared/network.ts'
 import { matchMaker } from '@colyseus/core'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -97,7 +98,7 @@ try {
   const id = await page.locator('code').innerText(),
     url = 'ws://127.0.0.1:' + port
   for (let i = 0; i < 2; i++) {
-    const room = await new Client(url).joinById(id, { model: i + 2 })
+    const room = await new Client(url).joinById(id, { model: i + 2, physicsVersion: networkVersion })
     room.onMessage('grid', () => {})
     room.onMessage('frame', () => {})
     room.onMessage('end', () => {})

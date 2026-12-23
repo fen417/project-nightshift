@@ -1,3 +1,4 @@
+import { character } from './vehicle/character'
 import type { Car, Input } from './physics'
 import { angle, clamp, distance, mix, mod, roads, type Road } from './roads'
 import { closest } from './roadGraph'
@@ -117,7 +118,9 @@ export class RacingLine {
       (online ? (technical ? 0.6 : 0.65) : technical ? 0.395 : 0.51) *
       this.skill.braking *
       (this.style?.brake ?? 1)
-    const sensitivity = [0.19, 0.245, 0.13][build.compound]
+    // Plan with the stock car's true wet response and shift map. No extra tyre/engine force for bots.
+    const setup = character[spec.shape]
+    const sensitivity = [0.19, 0.245, 0.13][build.compound] * setup.tires.wetSensitivity
     const wet = points.map(({ p }) => 1 - localWet(p.x, p.z, rain) * sensitivity)
     const limits = Float32Array.from(points, ({ turn }, i) => {
       const curve = Math.abs(turn) / 20
@@ -136,8 +139,8 @@ export class RacingLine {
       if (lap) limits[0] = Math.min(limits[0], limits[count])
       for (let i = 1; i <= count; i++) {
         const v = Math.sqrt(limits[i - 1])
-        const gear = spec.gears.find((ratio) => v * 112 * ratio < 6850) ?? spec.gears.at(-1)!
-        const shift = v * 112 * gear > 6550 ? 0.7 : 1
+        const gear = spec.gears.find((ratio) => v * 112 * ratio < setup.motor.shiftRpm) ?? spec.gears.at(-1)!
+        const shift = v * 112 * gear > setup.motor.shiftRpm - 300 ? 0.7 : 1
         const force = Math.min(spec.nm * gear * 10.2, (spec.hp * 700) / Math.max(v, 1))
         const pull = Math.min(8.8 * grip * wet[i], Math.max(0, (force - spec.drag * v * v) / spec.kg)) * shift
         limits[i] = Math.min(limits[i], limits[i - 1] + 2 * ds * pull)

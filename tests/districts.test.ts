@@ -1,4 +1,4 @@
-import { crowned } from './crownFixture'
+import { crowned, qualifiedIds, normalIds } from './crownFixture'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { plateText } from '../shared/catalog'
@@ -30,6 +30,8 @@ test('all starts and the territory map agree, including all four outer districts
     assert.equal(c.controls(i), false)
     c.p.wins.push(12 + i)
     assert.equal(c.controls(i),false)
+    assert.ok(!c.challengeOpen(i))
+    c.p.wins.push(...qualifiedIds(i).filter(id => !c.p.wins.includes(id)))
     assert.ok(c.challengeOpen(i))
     crowned(c,i)
     assert.ok(c.controls(i))
@@ -80,10 +82,11 @@ test('photo crop keeps the centre in landscape and portrait', () => {
 
 const soloPairs = [[1, 2], [3, 5], [8, 14], [10, 15]]
 
-test('two solo wins qualify but only a head-to-head win transfers the district and its story once', () => {
+test('two solo wins are partial progress; only a head-to-head win transfers the district and its story once', () => {
   let c = new Career()
   const finish = (id: number, position = 1) => {
     const run = new Run(events[id])
+    run.careerRivals = rivalCount(run.event)
     run.done = true
     run.position = position
     run.time = 64
@@ -94,7 +97,13 @@ test('two solo wins qualify but only a head-to-head win transfers the district a
       assert.equal(rivalCount(events[id]), 0)
       const prize = finish(id)
       assert.ok(!prize.captured)
-      assert.deepEqual(prize.unlocks, area===3 && id===pair[1] ? [finale] : [])
+      assert.deepEqual(prize.unlocks, [])
+    }
+    assert.ok(!c.challengeOpen(area))
+    const next = normalIds(area).filter(id => !pair.includes(id)).sort((a,b) => rivalCount(events[b])-rivalCount(events[a])).slice(0,4)
+    for (const [i,id] of next.entries()) {
+      const res=finish(id)
+      assert.deepEqual(res.unlocks, area===3 && i===3 ? [finale] : [])
     }
     c = new Career(parseSave(exportSave(c.p))!)
     assert.equal(c.territory, area)
@@ -130,6 +139,6 @@ test('pre-0.20 districts survive import but the exemption never spreads to new a
   partial.p.wins.push(5)
   const reloaded = new Career(parseSave(exportSave(partial.p))!)
   assert.equal(reloaded.territory, 1)
-  assert.ok(reloaded.needsRival(1))
+  assert.ok(!reloaded.needsRival(1))
   assert.ok(!reloaded.open(6))
 })

@@ -1,3 +1,4 @@
+import { readFame, type FameBook } from '../fame'
 import { readCrowns, type CrownStamp } from "../careerKings"
 import { plateText, models, parts, stock, type Build, type Upgrade, type Wear } from '../../shared/catalog'
 import { hasCrewReward, readCrowns as studioReadCrowns } from '../careerKings'
@@ -14,7 +15,7 @@ import { courseVersion } from '../../shared/network'
 export type Difficulty = 0 | 1 | 2
 export const isDifficulty = (v: unknown): v is Difficulty => v === 0 || v === 1 || v === 2
 export const fresh = () => ({
-  ...({} as { careerPending?: true; difficulty?: Difficulty; designs?: DesignBook }),
+  ...({} as { careerPending?: true; difficulty?: Difficulty; designs?: DesignBook; fame?: FameBook }),
   credits: 6500,
   rep: 0,
   car: 0,
@@ -123,6 +124,8 @@ export function decodeProfile(data: unknown): Profile | null {
     if (c && !p.cars.some((row) => row.id === c.id)) p.cars.push(c)
   }
   if (!p.cars.length) return null
+  const fame = readFame(data.fame, p.cars)
+  if (fame) p.fame = fame
   const designs = readDesignBook(data.designs,p.cars)
   if (designs) p.designs = designs
   p.car = p.cars.find((c) => c.id === data.car)?.id ?? p.cars[0].id

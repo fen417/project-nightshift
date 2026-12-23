@@ -1,3 +1,4 @@
+import { fileChase } from '../fame'
 import { Phone } from './sms'
 import type { Pursuit } from '../../shared/police/pursuit'
 import { GPS, closest } from '../../shared/roadGraph'
@@ -33,6 +34,7 @@ export class Roam {
       }
     }
     if (!s.outcome) return
+    const report = fileChase(p, s.player.build.id, s.outcome)
     const { busted, level, credits, disabled } = s.outcome
     s.outcome = undefined
     this.lastHeat = 0
@@ -52,7 +54,8 @@ export class Roam {
       (busted ? 'Задержан · штраф ' : 'Погоня окончена · +') +
         Math.abs(amount) +
         ' CR · выведено ' +
-        disabled,
+        disabled + (report.gained ? ' · известность +' + report.gained : '') +
+        (report.credits ? ' · ' + report.calls.join(', ') + ' +' + report.credits + ' CR' : ''),
       5,
     )
     this.save()

@@ -1,4 +1,6 @@
 import type { Car } from '../../shared/physics'
+import { modelWaves, voices } from './engine'
+import { NightStreets, tunnelRoom } from './nightStreets'
 import { RainAudio } from './rain'
 import type { Weather } from '../../shared/weather'
 import { clamp, areaOf, ring, roads } from '../../shared/roads'
@@ -37,11 +39,14 @@ class PassBy {
   readonly engine: OscillatorNode
   private gain: GainNode
   private tire: GainNode
+  private color: BiquadFilterNode
+  private shape?: Car['spec']['shape']
   car?: Car
   constructor(studio: Mixer, destination: AudioNode) {
     this.source = spot(destination, 3.8, true)
     this.gain = gain(this.source)
-    this.engine = oscillator(filter(this.gain, 766), 'sawtooth', 70)
+    this.color = filter(this.gain, 766)
+    this.engine = oscillator(this.color, 'sine', 38)
     this.tire = studio.noise(this.source, 1350).volume
   }
   move(driver: Car, car: Car | undefined, t: number, wet: number) {
@@ -58,7 +63,18 @@ class PassBy {
     const scale = clamp((75 - p.distance) / 30)
     place(this.source, p.x, p.y, p.z, t, car === this.car ? 0.026 : 0.006)
     const rpm = car.rpm > 1000 ? car.rpm : Math.max(900, 760 + speed * 119)
-    smooth(this.engine.frequency, ((rpm * car.spec.cylinders) / 120) * doppler(driver, car), t, 0.036)
+    const model = car.spec.shape
+    if (this.shape !== model) {
+      this.shape = model
+      this.engine.setPeriodicWave(modelWaves(this.source.context, model)[0])
+    }
+    smooth(this.engine.frequency, (rpm / 120) * doppler(driver, car), t, 0.036)
+    smooth(
+      this.color.frequency,
+      ((0.36 + 0.31 * clamp(rpm / 6750)) * voices[model].cut) / (1 + p.distance * 0.009),
+      t,
+      0.09,
+    )
     smooth(this.gain.gain, scale * (0.047 + 0.116 * clamp(speed / 29)), t)
     smooth(this.tire.gain, scale * clamp(speed / 29) * (0.11 + wet * 0.18), t)
     this.car = car
@@ -74,6 +90,7 @@ export class CityAudio {
   readonly wiper: GainNode
   private outside: GainNode
   private glass: BiquadFilterNode
+  private surroundings: NightStreets
   private foghorn: PannerNode
   private crowd: PannerNode
   private siren: PannerNode
@@ -99,6 +116,7 @@ export class CityAudio {
     this.mixer = studio
     this.glass = filter(studio.buses.world, 13800)
     const out = (this.outside = gain(this.glass))
+    this.surroundings = new NightStreets(studio, out)
     this.wind = studio.noise(out, 412, 0.72).volume
     this.rainfall = new RainAudio(studio, out)
     this.rain = this.rainfall.street.volume
@@ -121,6 +139,7 @@ export class CityAudio {
     this.wiper = studio.noise(studio.buses.world, 475, 0.84).volume
   }
   reset() {
+    this.surroundings.reset()
     this.rainfall.reset()
     this.nextHorn = this.nextZone = this.nextClap = this.nextTrain = 0
     this.previousPhase = 1
@@ -218,9 +237,9 @@ export class CityAudio {
       t = mix.ctx.currentTime
     const speed = c.groundSpeed,
       wet = localWet(c.x, c.z, w.wet)
-    const enclosed = tunnelDepth(c.x, c.z),
-      rain = w.rain * (1 - shelter(c.x, c.z))
     const at = ring.nearest(c)
+    const enclosed = tunnelRoom(at.s, at.d, tunnelDepth(c.x, c.z)),
+      rain = w.rain * (1 - shelter(c.x, c.z))
     if (t >= this.nextZone) {
       this.nextZone = t + 0.24
       let best = at.d
@@ -235,7 +254,8 @@ export class CityAudio {
     }
     const industrial = this.area === 3 || (at.d < 18 && at.s > 1600 && at.s < 2100)
     const bridge = at.d < 11 && at.s >= 1640 && at.s < 1792
-    smooth(this.glass.frequency, cabin ? 1790 : 13800, t, 0.081)
+    smooth(this.glass.frequency, (cabin ? 1790 : 13800) * (1 - 0.63 * enclosed), t, 0.11)
+    this.surroundings.update(c, enclosed)
     smooth(this.outside.gain, cabin ? 0.58 : 1, t, 0.07)
     const gust = 0.75 + 0.19 * Math.sin(t * 1.17) + 0.13 * Math.sin(t * 2.57)
     smooth(

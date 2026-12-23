@@ -2,7 +2,12 @@ import { directions, probeLeft, probeSouth, probeSpan } from './surfaceBake'
 
 export const probeSampling = `
 uniform sampler2D probeTex;
+#ifdef LITE_STREET
+const float probeCells=0.,environmentTier=0.,weatherTier=0.;
+#else
 uniform float probeCells, environmentTier, weatherTier;
+#endif
+
 vec4 readIncident(sampler2D atlas, vec2 p, vec3 ray){
  if(probeCells<1.)return vec4(0.);
  float border=.501/probeCells;

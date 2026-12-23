@@ -27,6 +27,8 @@ import { roadSurfaceTag } from './roadSurface'
 import { registerCoast, registerQuayLot } from './scenery/coastalRemaster'
 import { registerCityDetail, trainTrimBody } from './scenery/urbanDetail'
 import { DetailStream, worldBudgets } from './detailStream'
+import { DistrictTileCache, districtLoader } from './detailPack'
+import { preciseMesh } from './preciseMesh'
 import { harbours } from './harbourWater'
 import { BlockShells } from './scenery/skylines'
 import { roadEdge } from './scenery/roadEdge'
@@ -88,49 +90,65 @@ export function buildCity(
   farMesh(far, 'skyline')
   type Mesh = ReturnType<Batch['mesh']>
   let reflectionChange: ((mesh: Mesh, add: boolean) => void) | undefined
-  const detail = new DetailStream((recipe, reach) => {
-    const solid = new Batch(),
-      glow = new Batch()
-    recipe.build(solid, glow)
-    const meshes: ReturnType<Batch['mesh']>[] = []
-    let bytes = 0,
-      triangles = 0
-    for (const [batch, material] of [
-      [solid, city],
-      [glow, lights],
-    ] as const) {
-      if (!batch.idx.length) continue
-      // Tag as landscape. Receives district atmosphere, not the old block facade fade.
-      // The material tag occupies seven bits. The next bits carry the real
-      // streamed radius so the fragment shader can feather the near-detail boundary.
-      const tag = 4096 + 128 * Math.round(reach)
-      for (let i = 3; i < batch.col.length; i += 4) batch.col[i] += tag
-      const mesh = visible(batch).mesh('detail/' + recipe.id, scene, material, 'precise')
-      mesh.freezeWorldMatrix()
-      meshes.push(mesh)
-      // Reflect solid city-scale forms, not decorative halo cards or Ultra microdetail.
-      mesh.metadata = { reflectionDetail: material === city && recipe.minTier <= 2 }
-      if (mesh.metadata.reflectionDetail) reflectionChange?.(mesh, true)
-      bytes +=
-        (batch.pos.length + batch.pos.length / 3 + batch.uv.length + batch.col.length) * 4 +
-        batch.idx.length * (batch.pos.length / 3 < 65536 ? 2 : 4)
-      triangles += batch.idx.length / 3
-    }
-    return {
-      bytes,
-      triangles,
-      show: (on) => {
-        for (const mesh of meshes) mesh.setEnabled(on)
-      },
-      dispose: () => {
-        for (const mesh of meshes) {
-          if (mesh.metadata?.reflectionDetail) reflectionChange?.(mesh, false)
-          mesh.dispose(false, false)
+  const tileCache = new DistrictTileCache(districtLoader())
+  const detail = new DetailStream(
+    (recipe, reach) => {
+      const packed = tileCache.get(recipe)
+      const batches = packed ? undefined : ([new Batch(), new Batch()] as const)
+      if (batches) recipe.build(...batches)
+      const meshes: ReturnType<Batch['mesh']>[] = []
+      let bytes = 0,
+        triangles = 0
+      for (const index of [0, 1] as const) {
+        const material = index ? lights : city
+        const raw = batches?.[index],
+          part = packed?.[index]
+        if (!part?.idx.length && !raw?.idx.length) continue
+        const tag = 4096 + 128 * Math.round(reach) + 32
+        let mesh: Mesh
+        if (part) {
+          mesh = preciseMesh(part, tag, 'detail/' + recipe.id, scene, material)
+          bytes +=
+            part.pos.byteLength +
+            part.norm.byteLength +
+            part.col.byteLength +
+            part.uv.byteLength +
+            part.idx.byteLength
+          triangles += part.idx.length / 3
+        } else {
+          for (let i = 3; i < raw!.col.length; i += 4) raw!.col[i] += tag
+          mesh = raw!.mesh('detail/' + recipe.id, scene, material, 'precise')
+          bytes +=
+            (raw!.pos.length + raw!.pos.length / 3 + raw!.uv.length + raw!.col.length) * 4 +
+            raw!.idx.length * (raw!.pos.length / 3 < 65536 ? 2 : 4)
+          triangles += raw!.idx.length / 3
         }
-      },
-    }
+        mesh.freezeWorldMatrix()
+        meshes.push(mesh)
+        // Reflect solid city-scale forms, not decorative halo cards or Ultra microdetail.
+        mesh.metadata = { reflectionDetail: material === city && recipe.minTier <= 2 }
+        if (mesh.metadata.reflectionDetail) reflectionChange?.(mesh, true)
+      }
+      return {
+        bytes,
+        triangles,
+        show: (on) => {
+          for (const mesh of meshes) mesh.setEnabled(on)
+        },
+        dispose: () => {
+          for (const mesh of meshes) {
+            if (mesh.metadata?.reflectionDetail) reflectionChange?.(mesh, false)
+            mesh.dispose(false, false)
+          }
+        },
+      }
+    },
+    (r) => tileCache.ready(r),
+  )
+  scene.onDisposeObservable.addOnce(() => {
+    detail.clear()
+    tileCache.clear()
   })
-  scene.onDisposeObservable.addOnce(() => detail.clear())
   const landscape: Landscape = { scene, city, lights, light, far: farMesh, detail: (r) => detail.register(r) }
   outerHills(landscape)
   const urbanLot = registerCityDetail(landscape)
@@ -349,6 +367,7 @@ export function buildCity(
     for (const m of trainSkin.slice().reverse()) m.dispose()
     trainSkin = []
   }
+  let lastGrade = 0
   const stream = (p: Pose, range: number, t: number, quality: number) => {
     wheelAtPier(p.x, p.z, t, quality)
     takeoff(p.x, p.z, t)
@@ -370,6 +389,8 @@ export function buildCity(
       })
     } else if ((quality < 2 || !trainNear) && trainSkin.length) releaseTrain()
     visibility.update(p.x, p.z, range)
+    if (!quality && lastGrade) tileCache.clear()
+    lastGrade = quality
     detail.update(p.x, p.z, quality)
   }
   return Object.assign(stream, {
@@ -379,11 +400,13 @@ export function buildCity(
     reset: () => {
       visibility.reset()
       detail.clear()
+      tileCache.clear()
       releaseTrain()
       wheelAtPier(Infinity, Infinity, 0, 0)
     },
     stats: () => ({
       ...detail.stats(),
+      ...tileCache.stats(),
       staticCandidates: visibility.candidates,
       staticVisible: visibility.activeCount,
       mainMeshCandidates: candidates.count,

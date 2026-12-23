@@ -22,10 +22,17 @@ export function roadVibration(x: number, z: number, speed: number, slip: number,
     (0.66 + 0.34 * unit(slip))
   )
 }
+import { drivePractical } from './driveFinish'
 export const projectorLibrary = `
 uniform vec4 beamPeerA, beamPeerB, mountPeerA, mountPeerB;
 uniform vec4 beamMount; // centre mounting height, pitch, nose distance, half-track
-uniform vec4 streetLook; // projected lights, material finish, weather breakup, light shafts
+#ifdef LITE_STREET
+const vec4 streetLook=vec4(0.);
+#else
+uniform vec4 streetLook;
+#endif
+ // projected lights, material finish, weather breakup, light shafts
+${drivePractical}
 // A pair of illuminated road receivers, not camera-facing light sprites. Aim with the
 // actual car, not the camera, so walls, hills and the reverse view have a stable cut-off.
 float projectLamp(vec4 pose,vec4 mount,vec3 point,vec3 normal){

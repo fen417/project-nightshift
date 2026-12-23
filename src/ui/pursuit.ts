@@ -12,7 +12,7 @@ export const chaseMarkup = () => `
   <div id="pursuit" hidden>
     <div class="pursuit-head"><strong id="phase"></strong><span id="unit-count"></span></div>
     <div class="heat-meter">${'<i></i>'.repeat(5)}</div>
-    <div id="police-task"></div>
+    <div id="police-task"></div><small id="dispatch-beat" hidden></small>
     <div class="evade-meter"><i id="pursuit-fill"></i></div>
   </div>
   <div id="checkpoint-alert" hidden></div>
@@ -163,6 +163,9 @@ export function updatePolice(s: Pursuit) {
       : s.unseen > 0
         ? 'До начала поиска · ' + remain + ' с'
         : 'Розыск ' + s.level + ' · оторвись от хвоста'
+  const beat = s.pressure.next
+  set('dispatch-beat', beat && beat.left <= 8 && !caught && !search && s.observed && p.groundSpeed*3.6 >= 50 && s.canBuildPressure
+    ? beat.label + ' · через ' + beat.left + ' с контакта' : '')
   set('police-task', task)
   find('pursuit-fill').style.transform = 'scaleX(' + clamp(progress) + ')'
   const meter = panel.querySelector('.heat-meter')!

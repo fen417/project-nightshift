@@ -1,0 +1,137 @@
+.fame-board {
+  width: min(59rem, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: clamp(0.8rem, 2vw, 1.65rem);
+  color: #e5f2ff;
+  background: linear-gradient(128deg, #0d2031f9, #080e1bf9);
+  border-block: 2px solid #50d3c1;
+  box-shadow: 0 0.6rem 3rem #0008;
+}
+.fame-board header,
+.fame-board ol button,
+.fame-own {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.fame-board header {
+  justify-content: space-between;
+  position: static;
+}
+.fame-board header button,
+.fame-cars button {
+  padding: 0.42rem 0.7rem;
+}
+.fame-board h2 {
+  font-size: clamp(1.4rem, 3vw, 2.1rem);
+  margin: 0.2rem 0 0.65rem;
+}
+.fame-board h3 {
+  margin: 0.7rem 0 0.4rem;
+}
+.fame-board small,
+.fame-board li span {
+  font: 700 0.72rem var(--mono);
+  color: #8fd8d5;
+}
+.fame-layout {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: 1fr 1.15fr;
+}
+.fame-board ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fame-board li {
+  margin: 0.18rem 0;
+}
+.fame-board ol button,
+.fame-own {
+  width: 100%;
+  text-align: left;
+  padding: 0.45rem 0.6rem;
+}
+.fame-board li strong {
+  margin-left: auto;
+}
+.fame-board [aria-pressed='true'] {
+  outline: 1px solid #53cabc;
+  background: #123c45;
+}
+.fame-own {
+  color: #ffcf78;
+  background: #423421;
+}
+.fame-board p {
+  margin: 0.4rem 0;
+  line-height: 1.4;
+}
+.fame-cars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.fame-challenge {
+  padding: 0.75rem;
+  margin: 0.7rem 0;
+  background: #142e3e;
+}
+.fame-challenge progress {
+  width: 100%;
+  accent-color: #6adac4;
+}
+.fame-rules {
+  font-size: 0.8rem;
+  color: #b2c6d8;
+}
+.fame-receipt {
+  margin: 0.5rem 0;
+  padding: 0.45rem 0.7rem;
+  border-left: 2px solid #75e0d4;
+  color: #aff6e7;
+  background: #122a35;
+}
+.fame-receipt span {
+  display: block;
+}
+#dispatch-beat {
+  display: block;
+  font: 650 0.7rem var(--mono);
+  color: #ffc281;
+}
+@media (max-width: 620px) {
+  .fame-layout {
+    grid-template-columns: 1fr;
+    gap: 0.3rem;
+  }
+  .fame-board {
+    max-height: 93dvh;
+  }
+  .fame-board header h2 {
+    font-size: 1.3rem;
+  }
+}
+
+.fame-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  color: #a7f3de;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fame-trigger svg {
+  width: 1em;
+  height: 1em;
+}
+.screen:has(.fame-board) {
+  display: grid;
+  place-items: center;
+  padding: 2dvh 2vw;
+}
+.fame-board {
+  box-sizing: border-box;
+}

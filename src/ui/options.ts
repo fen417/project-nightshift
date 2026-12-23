@@ -38,6 +38,7 @@ export function options() {
  </section>
  <section><h3>Звук</h3>${slider('music', 'Музыка')}${toggle('districtMusic', 'Темы районов вместо треков')}${slider('engine', 'Машины')}${slider('world', 'Окружение')}${slider('police', 'Рация полиции')}${toggle('radioText', 'Субтитры рации')}${slider('ui', 'Интерфейс')}<small>Голоса рации · ElevenLabs</small>
  <h3>Управление</h3>${select('mode', 'Физика', ['Arcade', 'Balanced', 'Simulation'])}
+ <p class="fine"><b>Arcade</b> — легче завернуть в городе. <b>Balanced</b> — компромисс. <b>Simulation</b> — больше контроля сцепления остаётся за вами. В одиночной поездке режим можно сменить прямо в паузе. В сетевой гонке у всех Balanced.</p>
  ${select('difficulty', 'Соперники', ['Новичок', 'Обычный', 'Эксперт'])}
  ${slider('sensitivity', 'Руль', 0.3, 1.4)}${slider('dead', 'Мёртвая зона', 0, 0.4, 0.01)}
  </section>

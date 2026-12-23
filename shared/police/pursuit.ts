@@ -5,6 +5,7 @@ import { laneCentre, stopLine } from '../traffic/paths'
 import { overlap } from '../traffic/spacing'
 import type { Traffic } from '../traffic'
 import { Unit, coverRadius, inPatrolField, lineOfSight, patrolSensor, policeUnit } from './unit'
+import { ContactPressure } from './contactPressure'
 import { divisions } from './fleet'
 import { heading, Search } from './search'
 import {
@@ -45,6 +46,7 @@ export type Dispatch =
 export type Phase = 'quiet' | 'pursuit' | 'search'
 export interface Outcome {
   busted: boolean
+  cleanPass?: boolean
   level: number
   disabled: number
   seconds: number
@@ -94,7 +96,11 @@ export class Pursuit {
   transmission = ''
   readonly signals: Dispatch[] = []
   private hold = false
+  readonly pressure = new ContactPressure()
+  private cleanPass = false
+  private approachedGap = false
   private crossed = false
+  get canBuildPressure() { return this.active && this.heat < this.heatCeiling && this.level < 5 }
   get street() {
     return this.road.ri
   }
@@ -229,6 +235,8 @@ export class Pursuit {
     this.dispatchAt = this.now + 2.8
   }
   private start(reason: string, witness?: Unit, call: Dispatch = 'identify') {
+    this.pressure.reset()
+    this.cleanPass = false
     this.started = this.now
     this.phase = 'pursuit'
     this.heat = Math.max(1, this.heat)
@@ -292,7 +300,7 @@ export class Pursuit {
       ? -(180 + level * 120)
       : Math.min(2450, 100 * level + Math.min(10, this.disabled) * 80 + Math.min(400, seconds * 2))
     this.emit(busted ? 'bust' : 'evade')
-    this.outcome = { busted, level, disabled: this.disabled, seconds, credits }
+    this.outcome = { busted, level, disabled: this.disabled, seconds, credits, ...(this.cleanPass ? { cleanPass: true } : {}) }
     this.phase = 'quiet'
     this.heat = this.speeding = this.unseen = this.searching = this.arrest = 0
     this.hiding = this.observed = false
@@ -446,6 +454,7 @@ export class Pursuit {
           ? { point: offset(point, sign * (-w + blocked * 0.5), -5.25), width: blocked }
           : undefined
       this.emit(spikes ? 'spikes' : 'block')
+      this.approachedGap = false
       this.crossed = false
       this.block = { ri, s: at, point, dir, gap, width: w, traps, spikes, at: this.now }
       this.say(spikes ? 'Впереди шипы' : 'Впереди заслон')
@@ -480,7 +489,13 @@ export class Pursuit {
       return
     }
     if (d > 22) return
-    if (!this.crossed && ahead(b.point, this.player) > 3) {
+    const along = ahead(b.point, this.player)
+    const inGap = Math.abs(sideOf(b.point, this.player) - b.gap) < 1.5 &&
+      Math.cos(this.player.yaw - b.point.yaw) > 0.65 && !this.player.flats && this.player.collision < 1.5
+    if (!this.crossed && along < 0) this.approachedGap = inGap && along > -20
+    if (this.approachedGap && !inGap) this.approachedGap = false
+    if (!this.crossed && along > 3) {
+      if (this.approachedGap && inGap) { this.cleanPass = true; this.say('Чистый проход · отметка после отрыва') }
       this.crossed = true
       this.emit('breach')
     }
@@ -672,6 +687,13 @@ export class Pursuit {
       this.unseen = this.searching = 0
       const before = this.level
       this.heat = Math.min(this.heatCeiling, this.heat + step * (1.53 + clamp((speed - this.limit) / 36, 0, 3.6)))
+      if (this.canBuildPressure) {
+        const beat = this.pressure.step(step, true, speed)
+        if (beat) {
+          this.heat = Math.min(this.heatCeiling, this.heat + beat.heat)
+          this.say(beat.label + ' · давление розыска +' + beat.heat, 3)
+        }
+      }
       if (before < this.level) this.escalate()
     } else {
       this.sight = undefined

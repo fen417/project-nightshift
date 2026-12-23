@@ -2,15 +2,29 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { coursesFixture } from '../scripts/season-courses'
+import { compatiblePhysics } from '../shared/network'
 import { stockTrace } from '../scripts/season-baseline'
 import { Career } from '../src/career'
 import { parseSave, exportSave } from '../src/profiles/codec'
 const file = (name: string) => readFileSync(new URL('fixtures/' + name + '.json', import.meta.url), 'utf8')
 const before = JSON.parse(file('season-net-0234'))
-test('season 0.24 leaves the 0.23.4 map, 32 existing race IDs and 10 online venues intact', () =>
-  assert.deepEqual(coursesFixture(), before.courses))
-test('two stock drivers and four network bots reproduce the 0.23.4 authoritative physical trace', async () =>
-  assert.deepEqual(await stockTrace(), before.net))
+test('current physics retains the exact 0.23.4 courses, 32 race IDs, record version and 10 online venues', () => {
+  const { networkVersion, ...courses } = coursesFixture()
+  const { networkVersion: previous, ...oldCourses } = before.courses
+  assert.equal(networkVersion, 9)
+  assert.equal(previous, 8)
+  assert.ok(compatiblePhysics(networkVersion))
+  for (const bad of [previous, undefined, null, '9']) assert.equal(compatiblePhysics(bad), false)
+  assert.deepEqual(courses, oldCourses)
+})
+test('two stock drivers and four network bots replay the same v9 authoritative trace twice', async () => {
+  const trace = await stockTrace()
+  assert.deepEqual(await stockTrace(), trace)
+  const reference = JSON.parse(file('season-net-0250'))
+  assert.deepEqual(trace, reference.net)
+  assert.deepEqual(reference.courses, coursesFixture())
+  assert.notDeepEqual(trace, before.net)
+})
 test('migrating a real-format 0.23.4 garage preserves progress, ownership, parts, wear and records after export/reload', () => {
   const src = file('career-0234-pilot'),
     old = JSON.parse(src).profile,
