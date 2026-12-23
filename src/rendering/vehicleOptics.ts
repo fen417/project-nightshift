@@ -160,9 +160,9 @@ const custom = {
   suv: ['vertical', 0.076, 0.025, 0.03],
   sport: ['cross', 0.075, 0.015, 0.19],
   gt: ['cross', 0.071, 0.017, 0.14],
-  yarix: ['blades', 0.058, 0.014, -0.04],
-  volf: ['vertical', 0.058, 0.02, 0.1],
-  verto: ['blades', 0.063, 0.017, 0.07],
+  yarix: ['vertical', 0.081, 0.006, 0.0],
+  volf: ['blades', 0.049, 0.014, 0.002],
+  verto: ['cross', 0.052, 0.009, 0.07],
 } as const
 function isShape(s: string): s is keyof typeof custom {
   return Object.prototype.hasOwnProperty.call(custom, s)
@@ -291,7 +291,7 @@ export function refineVehicleOptics(asset: VehicleAsset, shape: string): Vehicle
           sign === 1 ? depth : depth * 0.54,
           0.021,
           'black',
-          sign === 1 ? 'metal' : 'carbon',
+          sign === 1 && shape !== 'verto' ? 'metal' : 'carbon',
         )
   } else
     for (let y = 0.16; y < 0.87; y += pitch * 0.56)

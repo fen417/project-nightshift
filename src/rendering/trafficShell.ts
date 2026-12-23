@@ -1,4 +1,5 @@
 import { starterGlass, glassRing } from './starterGlazing'
+import { yarixLamp } from './yarixLamps'
 import bow from '../../shared/glazing.json'
 import bodyProfiles from '../../shared/bodyProfiles.json'
 import { dimensions, highRoof, models, stock, wheelRadius, type Build } from '../../shared/catalog'
@@ -82,7 +83,7 @@ export function trafficShell(b: Build, far = false) {
   }
   const lampY = {
     yarix: 0.79,
-    volf: 0.862,
+    volf: 0.94,
     verto: 0.851,
     hatch: 0.786,
     suv: 0.825,
@@ -94,7 +95,7 @@ export function trafficShell(b: Build, far = false) {
   }[shape]
   const headY = p.nose - (tall ? 0.107 : 0.092)
   const roofSteps = far ? 2 : 6,
-    windowSteps = far ? 1 : 3
+    windowSteps = shape === 'yarix' ? (far ? 4 : 8) : far ? 1 : 3
   for (const s of [-1, 1]) {
     let prev = rib(rear, s)
     for (let i = 1; i < rows.length; i++) {
@@ -138,7 +139,9 @@ export function trafficShell(b: Build, far = false) {
     // Split side windows exactly at the C-pillar. The two MPVs have a
     // quarter light behind the rear door or a small fixed pane up front.
     const limit = (v: number) =>
-      (mix(p.quarter_base, p.quarter_head, v) - mix(back, p.sail, v)) /
+      (mix(p.quarter_base, p.quarter_head, v) +
+        (shape === 'yarix' || shape === 'verto' ? p.fillet * ((1 - v) ** 8 + v ** 9) - 0.042 * Math.sin(Math.PI * v) : 0) -
+        mix(back, p.sail, v)) /
       (mix(p.screen, p.crown, v) - mix(back, p.sail, v))
     const base = (v: number) => window(s, limit(v), v)
     const post = (z: number, v: number) =>
@@ -192,7 +195,11 @@ export function trafficShell(b: Build, far = false) {
     for (let j = 1; j <= windowSteps; j++) {
       const v = (j - 1) / windowSteps,
         t = j / windowSteps
-      body.quad(window(s, 0, v), base(v), base(t), window(s, 0, t), paint, 1)
+      if (shape === 'yarix') {
+        const corner = (h: number) => post(mix(back, p.sail, h) + 0.12 * Math.sin(Math.PI * h) ** 2, h)
+        body.quad(corner(v), base(v), base(t), corner(t), paint, 1)
+        glass.quad(window(s, 0, v), corner(v), corner(t), window(s, 0, t), tint, 2)
+      } else body.quad(window(s, 0, v), base(v), base(t), window(s, 0, t), paint, 1)
       const aPost = (f: number) =>
         fit
           ? post(mix(p.screen, p.crown, f) - fit.post - 0.082 * (1 - f) ** 6 - 0.085 * f ** 8, f)
@@ -222,7 +229,12 @@ export function trafficShell(b: Build, far = false) {
             shape === 'yarix' ? paint : black,
             shape === 'yarix' ? 1 : 0,
           )
-        if (shape === 'suv' || shape === 'verto') body.beam(post(-1.19, v), post(-1.19, t), 0.037, paint, 1)
+        if (shape === 'volf') {
+          body.beam(post(-1.018 - 0.039 * v, v), post(-1.018 - 0.039 * t, t), 0.018, black)
+        }
+        if (shape === 'suv') body.beam(post(-1.19, v), post(-1.19, t), 0.037, paint, 1)
+        if (shape === 'verto')
+          body.beam(post(p.jamb + 0.112 * v, v), post(p.jamb + 0.112 * t, t), 0.047, black)
         if (fit?.quarter) {
           // Clip divider to the A-post: do not run a black line onto the roof.
           const z = (f: number) => mix(fit.quarter, p.crown - 0.062, f)
@@ -244,9 +256,28 @@ export function trafficShell(b: Build, far = false) {
         }
       }
     }
+    if (shape === 'volf') {
+      // The rub strips are an important side landmark, even at traffic distance.
+      const guard = (z: number, dy: number): Point => [
+        s * (width(z) + 0.005),
+        0.507 + 0.035 * clamp((0.74 - z) / 1.58) + dy,
+        z,
+      ]
+      for (const [a, b] of [
+        [-0.857, p.post - 0.045],
+        [p.post - 0.03, 0.797],
+      ])
+        body.quad(guard(a, -0.024), guard(b, -0.024), guard(b, 0.024), guard(a, 0.024), black)
+    }
     if (far) {
       const lamp = (z: number, x: number, y: number, w: number, h: number, color: number, k: number) =>
         body.quad([s * x, y, z], [s * (x + w), y, z], [s * (x + w), y + h, z], [s * x, y + h, z], color, k)
+      if (shape === 'volf') {
+        lamp(rear - 0.012, 0.445, 0.864, 0.156, 0.132, red, 4)
+        lamp(rear - 0.012, 0.654, 0.862, 0.201, 0.163, red, 4)
+        lamp(nose + 0.012, 0.511, headY + 0.007, 0.342, 0.117, ice, 3)
+        continue
+      }
       const stack = shape === 'verto' || shape === 'suv'
       lamp(
         rear - 0.012,
@@ -257,7 +288,8 @@ export function trafficShell(b: Build, far = false) {
         red,
         4,
       )
-      lamp(nose + 0.012, 0.394, headY - 0.059, 0.44, 0.128, ice, 3)
+      if (shape === 'yarix') yarixLamp(body, s, nose, p.nose, s < 0 ? 6 : 7)
+      else lamp(nose + 0.012, 0.394, headY - 0.059, 0.44, 0.128, ice, 3)
       continue
     }
     body.beam(window(s, 0, 0), window(s, 1, 0), 0.021, black)
@@ -355,7 +387,13 @@ export function trafficShell(b: Build, far = false) {
         body.quad(q(i, r), q(i + 1, r), q(i + 1, 0.53 * r), q(i, 0.53 * r), color, k)
     }
     const lz = rear - 0.029
-    if (shape === 'volf' || shape === 'gt') {
+    if (shape === 'volf') {
+      // Two separate leaves: the small white core moves with the tailgate.
+      unit(0.525, 0.93, rear - 0.009, 0.204, 0.158, 0x691b22)
+      unit(0.755, 0.944, rear - 0.01, 0.243, 0.182, 0x691b22)
+      ring(0.524, 0.93, lz, 0.067, red, 4)
+      ring(0.751, 0.944, lz, 0.086, red, 4)
+    } else if (shape === 'gt') {
       unit(0.651, lampY, rear - 0.009, 0.457, 0.196, 0x62101b)
       for (const x of [0.536, 0.742]) ring(x, lampY, lz, 0.086, red, 4)
     } else if (shape === 'hatch') {
@@ -369,8 +407,31 @@ export function trafficShell(b: Build, far = false) {
         for (const dy of [-0.058, 0.015, 0.085]) unit(0.732, lampY + dy, lz, 0.165, 0.032, red, 4)
       }
     } else if (shape === 'yarix') {
-      unit(0.702, lampY + 0.024, rear - 0.009, 0.324, 0.206, 0x791527)
-      unit(0.703, lampY, lz, 0.301, 0.088, red, 4)
+      const corner = (x: number, h: number, d: number): Point => [s * x, h, rear + d]
+      body.quad(
+        corner(0.548, 0.749, -0.012),
+        corner(0.864, 0.773, -0.012),
+        corner(0.859, 0.94, -0.012),
+        corner(0.562, 0.927, -0.012),
+        0xaf2633,
+        4,
+      )
+      body.quad(
+        corner(0.864, 0.773, -0.012),
+        corner(0.921, 0.844, 0.18),
+        corner(0.926, 0.929, 0.19),
+        corner(0.859, 0.94, -0.012),
+        0xa62c37,
+        4,
+      )
+      body.quad(
+        corner(0.563, 0.861, -0.023),
+        corner(0.856, 0.891, -0.023),
+        corner(0.854, 0.929, -0.023),
+        corner(0.572, 0.918, -0.023),
+        0xa8b9be,
+        8,
+      )
     } else if (shape === 'sedan') {
       unit(0.644, lampY, lz, 0.445, 0.035, red, 4)
       unit(0.695, lampY - 0.068, lz, 0.336, 0.036, red, 4)
@@ -391,11 +452,16 @@ export function trafficShell(b: Build, far = false) {
       if (shape !== 'fastback') unit(0.254, lampY - 0.051, lz, 0.507, 0.023, red, 4)
     }
     const stack = shape === 'verto' || shape === 'suv'
-    unit(stack ? 0.733 : 0.582, lampY + (stack ? -0.122 : 0.09), lz - 0.012, 0.103, 0.034, 0xeaffff, 5)
-    unit(0.79, lampY + (stack ? 0.125 : 0.089), lz - 0.012, 0.106, 0.044, 0xff7711, signal)
-    const inner = shape === 'verto' ? 0.569 : shape === 'yarix' ? 0.486 : 0.436
+    if (shape === 'volf') {
+      unit(0.524, 0.93, lz - 0.012, 0.045, 0.045, 0xeaffff, 5)
+      unit(0.751, 0.944, lz - 0.012, 0.05, 0.049, 0xff7711, signal)
+    } else {
+      unit(stack ? 0.733 : 0.582, lampY + (stack ? -0.122 : 0.09), lz - 0.012, 0.103, 0.034, 0xeaffff, 5)
+      unit(0.79, lampY + (stack ? 0.125 : 0.089), lz - 0.012, 0.106, 0.044, 0xff7711, signal)
+    }
+    const inner = shape === 'volf' ? 0.493 : shape === 'verto' ? 0.569 : shape === 'yarix' ? 0.486 : 0.436
     const lens = (x: number, y: number, d: number): Point => [s * x, headY + y, nose + d]
-    body.quad(
+    if (shape !== 'yarix') body.quad(
       lens(inner, -0.082, 0.016),
       lens(0.873, -0.081, 0.016),
       lens(0.836, tall ? 0.112 : 0.093, 0.022),
@@ -410,7 +476,11 @@ export function trafficShell(b: Build, far = false) {
         0.012,
         black,
       )
-    if (shape === 'hatch' || shape === 'volf' || shape === 'gt') {
+    if (shape === 'yarix') yarixLamp(body, s, nose, p.nose, signal)
+    else if (shape === 'volf') {
+      ring(0.761, headY + 0.058, nose + 0.03, 0.073, ice, 3)
+      ring(0.609, headY + 0.045, nose + 0.03, 0.052, ice, 3)
+    } else if (shape === 'hatch' || shape === 'gt') {
       ring(0.723, headY, nose + 0.031, shape === 'hatch' ? 0.124 : 0.082, ice, 3)
       if (shape !== 'hatch') ring(0.557, headY, nose + 0.031, 0.063, ice, 3)
     } else {
@@ -426,8 +496,9 @@ export function trafficShell(b: Build, far = false) {
         3,
       )
     }
-    unit(0.79, headY - 0.067, nose + 0.052, 0.115, 0.038, 0xff7711, signal)
     if (shape !== 'yarix') {
+      if (shape === 'volf') unit(0.553, headY + 0.006, nose + 0.049, 0.059, 0.04, 0xff7711, signal)
+      else unit(0.79, headY - 0.067, nose + 0.052, 0.115, 0.038, 0xff7711, signal)
       unit(0.683, p.clearance + 0.156, nose + 0.035, 0.283, 0.139, black)
       if (tall) ring(0.689, p.clearance + 0.155, nose + 0.065, 0.045, ice, 3)
     }
@@ -435,7 +506,7 @@ export function trafficShell(b: Build, far = false) {
       const y = headY + 0.016
       const slim = shape === 'yarix' || shape === 'sport' || shape === 'verto'
       const h = slim ? 0.061 : 0.102
-      const a = shape === 'verto' ? 0.462 : 0.39
+      const a = shape === 'volf' ? 0.503 : shape === 'verto' ? 0.462 : 0.39
       body.quad(
         [-a + 0.054, y - h, nose + 0.032],
         [a - 0.054, y - h, nose + 0.032],

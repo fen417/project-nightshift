@@ -82,21 +82,30 @@ def hardware(body):
                 m.tube('metal',[rail(u,.061-.034*(2*u-1)**4) for u in steps(.056,.925,16)],.023,8)
         if p.name in ('suv','hatch'):
             m.tube('amber',[body.sill(s,u,body.shoulder(u)-.048,.006) for u in steps(1.725,1.83,5)],.013,7)
-        if p.name in ('volf','hatch','suv','verto'):
-            key='paint' if p.name in ('verto','volf') else 'rubber'
-            h={'yarix':.474,'volf':.507,'verto':.407,'suv':.394,'hatch':.351}[p.name]
+        if p.name=='verto':
+            # Moulded turn-under below the two doors instead of bright side rubbing strips.
+            for a,b in [(-.863,body.post-.013),(body.post+.012,.787)]:
+                def lower(z,v):
+                    z0=abs(z+.035)
+                    y=.357+.014*(-z)+.094*ramp(.707,.894,z0)+.031*v
+                    return body.sill(s,z,y,.001+.013*(1-v*v)*(.85+.15*v))
+                m.patch('paint',steps(a,b,24),[-1,-.6,0,.65,1],lower)
+        elif p.name in ('volf','hatch','suv'):
+            key='rubber'
+            h={'volf':.507,'suv':.394,'hatch':.351}[p.name]
             for a,b in [(-.857,body.post-.045),(body.post-.03,.797)]:
                 def guard(z,v):
-                    y=h+.035*ramp(.74,-.84,z)+(.019 if p.compact else .028)*v
+                    y=h+.035*ramp(.74,-.84,z)+(.029 if p.name=='volf' else .019 if p.compact else .028)*v
                     return body.sill(s,z,y,.006+.019*(1-v*v))
                 m.patch(key,steps(a,b,23),[-1,-.7,0,.7,1],guard)
-                if p.name in ('volf','verto','suv'):
+                if p.name=='suv':
                     m.tube('metal',[guard(z,-.74) for z in steps(a,b,21)],.005,5)
         elif p.name=='yarix':
             m.tube('paint',[body.sill(s,z,.281-.029*z,.008) for z in steps(-.831,.794,19)],.014,6)
         elif p.name=='sedan':
             m.tube('metal',[body.sill(s,z,.292+.023*z,.01) for z in steps(-.852,.841,23)],.009,7)
-        if p.compact:
+        if p.compact and p.name!='volf':
+            # Launch Plus repeats in its mirror, unlike Yaris/Verso fenders.
             m.tube('turnL' if s<0 else 'turnR',[body.sill(s,u,body.shoulder(u)-.014,.012) for u in steps(.953,1.032,6)],.013,6)
         if s==(-1 if p.name in ('yarix','verto','gt','coupe','sport') else 1):
             r=.069 if p.exotic else .078

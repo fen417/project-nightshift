@@ -26,9 +26,9 @@ class Optics:
     def line(self,key,pts,d,r=.005,n=6):
         self.m.tube(key,[self.face(x,y,d) for x,y in pts],r,n)
 
-    def bowl(self,points,s,finish='opal',d=.012,edge='metal'):
+    def bowl(self,points,s,finish='opal',d=.012,edge='metal',samples=5):
         """Concentric domed lens carrier and a bevel, following the bumper wrap."""
-        curve=contour(points,5)
+        curve=contour(points,samples)
         a,b=(sum(x)/len(curve) for x in zip(*curve))
         def row(scale,h):
             return [self.face(s*(a+(x-a)*scale),b+(y-b)*scale,h) for x,y in curve]

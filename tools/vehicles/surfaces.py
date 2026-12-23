@@ -163,6 +163,12 @@ class Body:
         ridge=.56+.122*(z-1.)
         rib=exp(-((abs(u)-ridge)/.096)**2)-.78*exp(-((abs(u)-ridge+.13)/.145)**2)
         h=self.deck(z)+crown+rise+t*(.005 if p.compact else .013 if p.tall else .021)*rib
+        if p.name=='volf':
+            # Paired bonnet pressings fade before the wiper plenum and fascia.
+            # Unlike a uniformly inflated deck, this keeps both seams registered.
+            station=ramp(p.screen+.018,p.screen+.27,z)*ramp(END-.015,END-.25,z)
+            line=.62+.12*ramp(p.screen,END,z)
+            h+=station*(.011*exp(-((abs(u)-line)/.115)**2)-.007*exp(-((abs(u)-line+.105)/.088)**2))
         if p.name in ('coupe','gt','sport'):
             h+=.038*t*exp(-(u/.403)**4)
         if p.name=='fastback':
@@ -348,13 +354,14 @@ class Body:
 
     def cabin(self):
         p,m=self.p,self.m
+        if p.name=='yarix':
+            from yarix import rear_return
         m.patch('roof',steps(-1,1,20),steps(0,1,18),self.roof)
         sides=steps(0,1,28)
         height=steps(0,1,16)
         trim=steps(.012,.942,15)
         for s in [-1,1]:
             m.patch('stripe__accent',steps(.15,.245,4),steps(0,1,16),lambda x,u:self.roof(s*x/p.roof_width,u,.004))
-            m.patch('tint',sides,height,lambda u,v:self.window(s,u,v))
             # Specify the corners of the side lights in metres. The rear
             # quarter-light of the MPV extends behind the second door.
             foot,header,fillet=p.quarter_base,p.quarter_head,p.fillet
@@ -364,8 +371,16 @@ class Body:
                 return self.window(s,(z-a)/(b-a),v,d)
             def limit(v):
                 return mix(foot,header,v)+fillet*(1-v)**8+fillet*v**9-.042*sin(pi*v)
+            if p.name=='verto':
+                # Cut the aperture into the glass mesh itself. The substantial
+                # rear body panel and the interior jamb share this same contour.
+                m.patch('tint',sides,height,lambda u,v:rail(mix(limit(v),mix(p.screen,p.crown,v),u),v,0))
+            else:
+                m.patch('tint',sides,height,lambda u,v:self.window(s,u,v))
             def pillar(t,v):
                 a=mix(p.back,p.sail,v)
+                if p.name=='yarix':
+                    a+=rear_return(v)
                 return rail(mix(a,limit(v),t),v,.003+.012*sin(t*pi*.82))
             def post(t,v):
                 a=mix(p.screen,p.crown,v)
@@ -382,12 +397,16 @@ class Body:
                 if material=='paint':
                     for t in [-1,1]:
                         m.tube('black',[line(t,v) for v in trim],.011,5)
+            if p.name=='yarix':
+                m.tube('black',[rail(mix(p.back,p.sail,v)+rear_return(v),v,.010)
+                                for v in steps(.08,.962,31)],.008,6)
             if p.four:
-                divider(self.post,-.076,.067 if p.tall else .055,'paint' if p.name=='yarix' else 'black')
+                divider(self.post,-.028 if p.name=='yarix' else -.076,.060 if p.name=='yarix' else .067 if p.tall else .055,'paint' if p.name=='yarix' else 'black')
                 if p.name in ('verto','suv','hatch'):
                     divider(self.jamb,.112,.057 if p.name=='verto' else .044)
                 elif p.name in ('volf','yarix'):
-                    divider(-.919 if p.name=='yarix' else -1.011,.096,.019)
+                    # The Plus rear-door quarter division leans back at its head.
+                    divider(-.919,.096,.019) if p.name=='yarix' else divider(-1.018,-.039,.018)
                 if p.name in ('volf','verto'):
                     # Fixed leading pane shares the slant of the screen pillar.
                     a,b=0.,1.

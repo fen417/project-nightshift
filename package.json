@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.22.0",
+  "version": "0.22.1",
   "private": true,
   "type": "module",
   "imports": {
@@ -45,6 +45,7 @@
     "qa:career": "node scripts/qa-career.mjs",
     "qa:garage": "node scripts/qa-garage.mjs",
     "qa:fleet": "node scripts/qa-fleet.mjs",
+    "qa:starter-exterior": "node scripts/qa-starter-exterior.mjs",
     "qa:onboarding": "node scripts/qa-onboarding.mjs",
     "qa:profiles": "node scripts/qa-profiles.mjs",
     "verify:pages": "node scripts/verify-pages.mjs",
