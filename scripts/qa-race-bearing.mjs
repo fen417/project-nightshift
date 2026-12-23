@@ -1,5 +1,5 @@
 // Launch a real career race from the same menus a player uses. Stage the
-// vehicle just before gate 2 to get a reproducible gate crossing on any GPU.
+// vehicle just inside the expanded outside edge of gate 1 to get a reproducible gate crossing on any GPU.
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'vite'
@@ -53,15 +53,19 @@ try {
       s = g.session,
       r = s.run,
       c = s.player,
-      before = r.gates[1]
+      before = r.gates[0]
     const { idle } = await import('/shared/physics.ts')
     g.view.engine.stopRenderLoop()
     s.countdown = 0
     while (s.time < 1.5) s.tick(idle)
-    r.gate = 1
-    r.last = r.gates[0]
+    r.gate = 0
+    r.last = 0
     r.progress = before - 5
-    const pos = r.route.at(r.event.start + before - 3, 5.5)
+    const gate = r.checkpoint()
+    // Outside the old ±9.53m; inside the western recessed asphalt.
+    const lane = gate.left + 1.65
+    if (lane >= -11.5) throw Error('Regression fixture lost the wide asymmetrical road')
+    const pos = r.route.at(r.event.start + before - 3, lane)
     c.reset(pos)
     c.body.setLinvel({ x: 12 * Math.sin(pos.yaw), y: 0, z: 12 * Math.cos(pos.yaw) }, true)
     const a = []
@@ -76,14 +80,14 @@ try {
       a.push({ gate: r.gate, b, d, signal: document.querySelector('#signal').textContent })
       if (Math.abs(3 - d) < best) {
         best = Math.abs(3 - d)
-        if (r.gate === 2) {
+        if (r.gate === 1) {
           g.view.snap(c)
           g.view.render(0.016, s.cars, s.weather, r)
           break
         }
       }
     }
-    if (r.gate < 2) throw Error('The car did not physically pass the gate')
+    if (r.gate < 1) throw Error('The car did not physically pass the gate')
     g.view.snap(c)
     g.view.render(0.016, s.cars, s.weather, r)
     return a
@@ -91,7 +95,7 @@ try {
   const jump = Math.max(...sweep.slice(1).map((d, i) => Math.abs(d.b - sweep[i].b)))
   assert.ok(jump < 25)
   assert.ok(sweep.every((d) => d.signal !== 'РАЗВОРОТ'))
-  assert.equal(sweep.at(-1).gate, 2)
+  assert.equal(sweep.at(-1).gate, 1)
   console.log(
     'Live HUD, career race:',
     JSON.stringify({ samples: sweep.length, first: sweep[0], last: sweep.at(-1), maxJump: jump }),

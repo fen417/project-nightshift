@@ -3,7 +3,7 @@ import { waterDepth } from './weather'
 import { localWet } from './shelter'
 import type { HumanTurnSignal, TurnSide } from './vehicle/turnSignal'
 import { nitroRules, stepNitro } from './vehicle/nitro'
-import { advanceRack, rackYawDamping, streetCorner } from './vehicle/steeringRack'
+import { advanceRack, rackLimit, rackYawDamping, streetCorner, sweepingCorner } from './vehicle/steeringRack'
 import { Tire, ackermann } from './vehicle/tire'
 import { Transmission } from './vehicle/transmission'
 import { character } from './vehicle/character'
@@ -215,8 +215,19 @@ export class Car implements Pose {
     const [sx, sz] = dimensions[car.shape]
     const wheelbase = 2.68 * sz,
       offsetZ = (cfg.front - 0.5) * wheelbase
-    this.steering = advanceRack(this.steering, input.steer, speed, cfg.steering, step)
+    this.steering = advanceRack(this.steering, input.steer, this.speed, cfg.steering, step, assist)
     const corner = streetCorner(this.speed, input.steer, this.lateral, assist, input.hand)
+    const sweep =
+      this.speed > 22 && assist && !input.hand
+        ? sweepingCorner(
+            this.speed,
+            this.steering,
+            rackLimit(speed, cfg.steering),
+            this.lateral,
+            assist,
+            input.hand,
+          )
+        : 0
     let drivenSpeed = 0
     for (let i = 0; i < 4; i++) {
       const speed = (this.axleSpeeds[i] = this.tires[i].speed)
@@ -326,7 +337,7 @@ export class Car implements Pose {
         assist,
         cfg.inertia,
         setup.tires.slideLoss,
-        1 + corner * (front ? 0.65 : 0.56),
+        1 + corner * (front ? 0.65 : 0.56) + sweep * (front ? 1.22 : 0.92),
       )
       slip = Math.max(slip, tire.slip)
       const tx = tire.fy * c + tire.fx * s,
@@ -362,7 +373,10 @@ export class Car implements Pose {
       true,
     )
     b.setAngularDamping(
-      contact * rackYawDamping(speed, input.steer, this.lateral, assist, input.hand) * (1 - 0.42 * corner),
+      contact *
+        rackYawDamping(speed, input.steer, this.lateral, assist, input.hand) *
+        (1 - 0.42 * corner) *
+        (1 - 0.66 * sweep),
     )
     this.slip += (clamp(slip) - this.slip) * 0.12
   }

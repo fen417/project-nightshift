@@ -81,6 +81,7 @@ test('traps use only passed gates, limits cannot be revived after zero, no repea
   const trap = new Run(events[2])
   const tick = (r: Run, x: number, t = 0.01) =>
     r.tick({ ...r.route.at(r.event.start + x), speed: 20, lateral: 6 } as Car, t)
+  tick(trap, trap.next - 1)
   tick(trap, trap.next + 1)
   assert.equal(trap.score, 72)
   assert.equal(trap.traps.length, 1)

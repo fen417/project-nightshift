@@ -33,7 +33,7 @@ try {
     })
     await p.addInitScript(
       ({ test }) => {
-        const q = test === 'low' ? 0 : 3
+        const q = test === 'low' ? 0 : test === 'medium' ? 1 : 3
         const rec = {
           base: q,
           surfacePbr: false,
@@ -145,10 +145,10 @@ try {
       } else {
         await p.waitForFunction(
           (q) => qaOpt.draw > 10 && qaOpt.u['road.roadTier']?.[0] === q,
-          test === 'low' ? 0 : 3,
+          test === 'low' ? 0 : test === 'medium' ? 1 : 3,
         )
-        if (test === 'ultra') {
-          await p.waitForFunction(() => qaOpt.peak['car.probeCells']?.[0] === 192)
+        if (test === 'ultra' || test === 'medium') {
+          if (test === 'ultra') await p.waitForFunction(() => qaOpt.peak['car.probeCells']?.[0] === 192)
           await p.locator('#speed').waitFor()
           await p.locator('#game').focus()
           // A driver can be still in the asynchronous first spawn while shaders are already
@@ -188,10 +188,21 @@ try {
         assert.ok(data.peak['lens.nightOptics'][1] > 0.012)
         assert.ok(data.peak['lens.shutterTime']?.[0] > 0, 'No depth-reprojected exposure')
       }
+      if (test === 'medium') {
+        assert.ok(data.peak['lens.nightOptics']?.[1] > 0.012)
+        assert.equal(
+          data.peak['lens.shutterTime']?.[0] || 0,
+          0,
+          'named Medium uses radial colour taps, not depth reprojection',
+        )
+      }
       if (test === 'low') assert.ok(!data.bake?.skylineBytes)
       if (test !== 'garage') {
-        assert.deepEqual(data.u['road.streetLook'], test === 'ultra' ? [1, 1, 1, 1] : [0, 0, 0, 0])
-        assert.equal(data.u['lens.nightOptics'][0], Number(test === 'ultra'))
+        assert.deepEqual(
+          data.u['road.streetLook'],
+          test === 'ultra' ? [1, 1, 1, 1] : test === 'medium' ? [0, 1, 0, 0] : [0, 0, 0, 0],
+        )
+        assert.equal(data.u['lens.nightOptics'][0], Number(test === 'ultra' || test === 'medium'))
       }
       assert.deepEqual(errors, [])
     } catch (e) {

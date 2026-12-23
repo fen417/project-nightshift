@@ -1014,7 +1014,7 @@ export class View {
       settings.windscreen && !garage,
     )
     this.lens.update(dt, garage, tunnelDepth(c.x, c.z), c.impact, rear && !photo ? aspect : 0, onGlass,
-      liveDrive && dt>0 && idx===0 && !this.look && this.gfx.speedBlur && this.gfx.base >= 2 ? velocityShutter(c.groundSpeed,c.nitroLevel) : 0)
+      liveDrive && dt>0 && idx===0 && !this.look && this.gfx.speedBlur ? velocityShutter(c.groundSpeed,c.nitroLevel) : 0)
     this.strip(garage ? undefined : run)
     this.arrows.forEach((a, i) => {
       const road = run?.route ?? guide?.path

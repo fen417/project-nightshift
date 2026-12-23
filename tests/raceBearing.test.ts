@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { events, Run } from '../shared/race'
+import { events, Run, gateRadius } from '../shared/race'
 import { angle, offset, type Pose } from '../shared/roads'
 import { raceBearing } from '../src/ui/raceBearing'
 import type { Car } from '../shared/physics'
@@ -33,8 +33,15 @@ test('all race timing planes, both fork routes, both laps: only a required misse
       for (let i = 0; i < r.gates.length; i++) {
         setGate(r, i)
         const at = e.start + r.next,
-          edge = r.checkpoint().halfWidth
-        for (const lane of [0, -edge * 0.72, edge * 0.72]) {
+          gate = r.checkpoint()
+        // Keep the original, feasible wheel curves here. Offsetting a tight
+        // hairpin by more than its inner radius reverses a synthetic trace.
+        // Edge-to-edge physical lines are exercised separately with true sweeps.
+        for (const lane of [
+          0,
+          -Math.min(-gate.left, gateRadius) * 0.72,
+          Math.min(gate.right, gateRadius) * 0.72,
+        ]) {
           setGate(r, i)
           r.progress = r.next - 3
           const auth = r.route.at(at - 3, lane)
@@ -94,9 +101,9 @@ test('actual Run.tick timing, offset lane at the plane, reverse heading, and res
 test('miss outside the actual clear width, stale gate acknowledgement, then accepted finish', () => {
   const r = new Run(events[0], true),
     at = r.event.start + r.next,
-    edge = r.checkpoint().halfWidth
+    gate = r.checkpoint()
   for (const side of [-1, 1]) {
-    const lane = (edge + 2) * side
+    const lane = side < 0 ? gate.left - 2 : gate.right + 2
     const a = drive(r.route.at(at - 1, lane)),
       b = drive(r.route.at(at + 2, lane))
     r.tick(a, 0.01)

@@ -9,13 +9,27 @@ export function rackLimit(speed: number, geometry: number) {
     urban = 1 - t * t * (3 - 2 * t)
   return geometry * (0.56 / (1 + 0.0029 * v * v) + 0.025) * (1 + 0.16 * urban)
 }
-export function advanceRack(current: number, demand: number, speed: number, geometry: number, dt: number) {
+export function advanceRack(
+  current: number,
+  demand: number,
+  speed: number,
+  geometry: number,
+  dt: number,
+  assist = 0,
+) {
   const v = Math.abs(speed),
-    target = clamp(demand, -1, 1) * rackLimit(v, geometry)
+    limit = rackLimit(v, geometry),
+    target = clamp(demand, -1, 1) * limit
   const u = clamp((v - 8) / 36),
     blend = u * u * (3 - 2 * u)
-  const turn = 3.18 - 1.42 * blend,
+  const baseRate = 3.18 - 1.42 * blend,
     center = 4.45 - 1.66 * blend
+  // As high speed narrows wheel lock, a fixed angular rate used to throw the
+  // rack to its stop in ~40ms. Short keys should trim a line, not request max lateral force.
+  // Small analog changes still start on the next tick; release keeps its original centring rate.
+  const h = assist > 0 ? clamp((speed - 31) / 18) : 0
+  const rise = h * h * (3 - 2 * h) * (0.18 + 0.035 * assist)
+  const turn = rise ? limit / (limit / baseRate + rise) : baseRate
   if (target * current < 0) {
     // Cross neutral at return speed, then spend only the remaining time turning in.
     const neutral = Math.abs(current) / center
@@ -52,4 +66,21 @@ export function streetCorner(
   const turn = clamp((Math.abs(demand) - 0.23) / 0.49)
   const rolling = clamp((0.22 - Math.abs(lateral) / Math.max(8, velocity)) / 0.13)
   return band * (turn * turn * (3 - 2 * turn)) * rolling * Math.sqrt(assist)
+}
+
+/** Progressive high-speed, gripped cornering reserve. Fraction of the actual rack, not a
+ * path target: a held key can commit to a sweeper; a small correction stays quiet. */
+export function sweepingCorner(
+  v: number,
+  rack: number,
+  limit: number,
+  lateral: number,
+  assist: number,
+  hand: boolean,
+) {
+  if (!assist || hand || v <= 22) return 0
+  const f = clamp((v - 22) / 13),
+    a = clamp((Math.abs(rack) / Math.max(0.01, limit) - 0.105) / 0.68)
+  const rolling = clamp((0.19 - Math.abs(lateral) / v) / 0.115)
+  return f * f * (3 - 2 * f) * (a * (2 - a)) * rolling * Math.sqrt(assist)
 }

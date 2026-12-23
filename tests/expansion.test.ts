@@ -56,9 +56,9 @@ test('each timing line matches its posts across narrow or banked streets', () =>
       const p = r.checkpoint(distance)
       const transform = gateTransform(p)
       if (p.halfWidth < gateRadius) narrow++
-      assert.ok(p.halfWidth < roads[p.ri].halfWidth)
+      assert.ok(p.left < 0 && p.right > 0 && p.halfWidth === (p.right - p.left) * 0.5)
       for (const side of [-1, 1]) {
-        const q = offset(p, side * p.halfWidth)
+        const q = offset(p, side < 0 ? p.left : p.right)
         const base = Vector3.TransformCoordinates(new Vector3(side * gateRadius, 0, 0), transform)
         const top = Vector3.TransformCoordinates(new Vector3(side * gateRadius, 6, 0), transform)
         assert.ok(Math.hypot(q.x - base.x, q.z - base.z) < 0.001, event.title)

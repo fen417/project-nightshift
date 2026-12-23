@@ -1,3 +1,4 @@
+import { gateInside } from '../../shared/raceGates'
 import type { Run } from '../../shared/race'
 import { angle, clamp, offset, type Pose, type Road } from '../../shared/roads'
 
@@ -102,7 +103,7 @@ export function raceBearing(run: Run, car: Pose & { speed: number }, authority?:
     const was = along(authority)
     if (was <= 0 && was >= -32 && Math.cos(car.yaw - gate.yaw) > 0) {
       const cross = (side(authority) * beyond - side(car) * was) / (beyond - was)
-      pending = Math.abs(cross) <= gate.halfWidth
+      pending = gateInside(gate, cross)
     }
   }
   const recover = s >= line - 4 && beyond > 0.15 && !pending
@@ -127,7 +128,7 @@ export function raceBearing(run: Run, car: Pose & { speed: number }, authority?:
     target = !route.loop && look > route.length ? offset(aim, 0, look - route.length) : aim
     // Carry the current legal lateral offset with the heading chord, not
     // around the radius of a tight apex (inner lanes can intersect there).
-    const keep = clamp(lane, -gate.halfWidth + 0.45, gate.halfWidth - 0.45)
+    const keep = clamp(lane, gate.left + 0.45, gate.right - 0.45)
     target.x += keep * Math.cos(tangent.yaw)
     target.z -= keep * Math.sin(tangent.yaw)
   }

@@ -46,9 +46,9 @@ function sample(r: Run, metres: number, speed = 20, side = 0, dt = 0.01, lateral
 
 test('gates require a forward crossing between the uprights, in order', () => {
   const r = race(2, 150, 90)
-  sample(r, 74.9, 20, 9.7)
-  sample(r, 75.1, 20, 9.6)
-  sample(r, 75.3, 20, 9.4)
+  sample(r, 74.9, 20, 10.8)
+  sample(r, 75.1, 20, 10.7)
+  sample(r, 75.3, 20, 10.4)
   assert.equal(r.gate, 0, 'pulling in after passing the outside of a post')
   sample(r, 150)
   assert.equal(r.gate, 0, 'shortcut to a later gate')
@@ -83,6 +83,7 @@ test('radar scores accept an exact average and reject a genuinely slower pass', 
   )
   for (const difference of [0, 0.01]) {
     const r = new Run({ ...events[2], route, start: 0, length: 664 })
+    r.tick({ ...route.at(0), speed: 0, lateral: 0, impact: 0 } as Car, 0)
     for (const kmh of [92, 58, 83, 47, 63, 55, 91, 59, 109 - difference]) {
       r.tick({ ...route.at(r.next), speed: kmh / 3.6, lateral: 0, impact: 0 } as Car, 3)
     }
@@ -100,14 +101,15 @@ test('the finish order uses valid gates, then the crossing instant within a simu
   sample(late, 80.02)
   sample(early, 79.98)
   sample(early, 80.18)
-  sample(miss, 79.9, 20, 10)
-  sample(miss, 80.1, 20, 10)
+  sample(miss, 79.9, 20, 10.8)
+  sample(miss, 80.1, 20, 10.8)
   assert.equal(late.time, early.time)
   assert.ok(early.done && late.done && !miss.done)
   assert.ok(early.finishFraction < late.finishFraction)
   assert.deepEqual([miss, late, early].sort(standings), [early, late, miss])
   const validated = race(0, 150),
     skipped = race(0, 150)
+  sample(validated, 74.9)
   sample(validated, 75)
   sample(validated, 71, -20)
   sample(skipped, 82)
@@ -140,6 +142,7 @@ test('time trial and highway limits include the exact target, but no extra tick'
   ]) {
     for (const extra of [0, 0.01]) {
       const r = race(id, 230)
+      sample(r, 0, 0, 0, 0)
       for (let i = 0; i < r.gates.length; i++) sample(r, r.next, 30, 0, (limit + extra) / r.gates.length)
       assert.ok(r.done)
       assert.equal(r.failed, extra > 0)

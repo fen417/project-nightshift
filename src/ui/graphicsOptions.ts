@@ -27,7 +27,7 @@ const fields: [GraphicControl, string, string[] | null][] = [
   ['lightHaze', 'Объёмная дымка у фонарей', null],
   ['nightGrade', 'Цвет ночной плёнки', null],
   ['speedFov', 'Расширение угла обзора на скорости', null],
-  ['speedBlur', 'Размытие периферии на скорости (High/Ultra)', null],
+  ['speedBlur', 'Размытие периферии на скорости (камера сзади)', null],
   ['roadShake', 'Вибрация камеры от дороги и ударов', null],
   ['tyreSpray', 'Брызги от колёс', null],
   ['fxaa', 'Сглаживание FXAA', null],

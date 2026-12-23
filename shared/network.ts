@@ -2,10 +2,10 @@ import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
 import type { Pose } from './roads'
 // Course geometry/record IDs are unchanged for existing profiles.
-// Protocol 10 adds Lumen roads, junction collision and traffic choices. A v9 peer has a different world.
-// Existing courses, handling and records are unchanged; no new career or network race is required.
+// Protocol 11 shares the high-speed tyre response and full-width scoring gates across all authorities.
+// Existing centreline routes, course IDs and saved record keys are unchanged.
 export const courseVersion = 2
-export const networkVersion = 10
+export const networkVersion = 11
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
 export const loadTimeoutSeconds = 75

@@ -1,9 +1,17 @@
-import { closest } from './roadGraph'
+import {
+  bindCourse,
+  measureGate,
+  onCoursePavement,
+  gateInside,
+  timingStations,
+  type CourseGate,
+} from './raceGates'
+export type { CourseGate } from './raceGates'
 import type { StreetPattern } from './raceTraffic'
 import { Drag, strip, type Closure } from './drag'
 import { styles, aliases } from './challenges'
 import type { Car, Input } from './physics'
-import { angle, clamp, connections, mod, ring, width, roads, Road, type Pose } from './roads'
+import { angle, clamp, connections, mod, ring, roads, Road } from './roads'
 export const kinds = {
   sprint: 'Спринт',
   drag: 'Драг',
@@ -48,6 +56,7 @@ const end = (id: number) => roads[id].length
 function course(loop: boolean, ...segments: Segment[]) {
   const path: [number, number][] = []
   const corners: number[] = []
+  const arm: number[] = []
   for (const [id, from, to] of segments) {
     const n = Math.ceil(Math.abs(to - from) / 16)
     if (path.length) corners.push(path.length - 1)
@@ -55,6 +64,7 @@ function course(loop: boolean, ...segments: Segment[]) {
       if (i === 0 && path.length) continue
       const p = roads[id].at(from + ((to - from) * i) / n)
       path.push([p.x, p.z])
+      if (i > 0) arm.push(id)
     }
   }
   if (loop) {
@@ -67,7 +77,7 @@ function course(loop: boolean, ...segments: Segment[]) {
       c = path[(j + 1) % path.length]
     path[j] = [(a[0] + 2 * b[0] + c[0]) / 4, (a[1] + 2 * b[1] + c[1]) / 4]
   }
-  return new Road(path, loop, 8)
+  return bindCourse(new Road(path, loop, 8), arm, 8)
 }
 const route = (...parts: Segment[]) => course(false, ...parts)
 const circuit = (...parts: Segment[]) => course(true, ...parts)
@@ -649,12 +659,8 @@ export class Drift {
     return gain
   }
 }
+// Local authoring datum for the marker mesh only, never a gameplay limit.
 export const gateRadius = 9.53
-export interface CourseGate extends Pose {
-  at: number
-  ri: number
-  halfWidth: number
-}
 export class Run {
   private marker?: CourseGate
   drift?: Drift
@@ -702,9 +708,7 @@ export class Run {
   ) {
     if (event.kind === 'drift') this.drift = new Drift()
     if (event.kind === 'drag') this.drag = new Drag(event)
-    const laps = event.laps ?? 1
-    const n = laps * Math.ceil(event.length / (82 * laps))
-    this.gates = Array.from({ length: n }, (_, i) => (event.length * (i + 1)) / n)
+    this.gates = timingStations(event.length, event.laps)
     this.limit = event.target
   }
   get next() {
@@ -740,11 +744,7 @@ export class Run {
   // Narrow cut-throughs and full-width boulevards share one gate model.
   // The renderer and the timing line both use the clear width at this gate.
   checkpoint(at = this.next) {
-    if (this.marker?.at !== at) {
-      const p = this.route.at(this.event.start + at)
-      const { ri } = closest(p)
-      this.marker = { ...p, at, ri, halfWidth: Math.min(gateRadius, roads[ri].halfWidth - 0.48) }
-    }
+    if (this.marker?.at !== at) this.marker = measureGate(this.route, this.event.start, at)
     return this.marker
   }
   get respawn() {
@@ -762,7 +762,7 @@ export class Run {
   }
   // Test the swept centre of the car
   // against the line, including lateral motion while the car is sliding.
-  private crossing(car: Car) {
+  private crossing(car: Car, dt: number) {
     const gate = this.checkpoint()
     const sin = Math.sin(gate.yaw),
       cos = Math.cos(gate.yaw)
@@ -770,13 +770,17 @@ export class Run {
       z = car.z - gate.z
     const ahead = x * sin + z * cos
     if (ahead < -1e-7 || car.speed <= 0) return false
-    const dx = this.previousX === undefined ? 0 : car.x - this.previousX
-    const dz = this.previousX === undefined ? 0 : car.z - this.previousZ
+    if (this.previousX === undefined) return false
+    const dx = car.x - this.previousX
+    const dz = car.z - this.previousZ
     const travel = dx * sin + dz * cos
-    if (this.previousX !== undefined && (travel <= 0 || ahead - travel > 1e-7)) return false
-    const beyond = travel > 0 ? clamp(ahead / travel) : 0
+    const jump = Math.hypot(dx, dz)
+    // Reject a transverse side-street pass and a relocation across the
+    // map. A genuine speed run may cross the whole old 6m envelope in a tick.
+    if (travel <= jump * 0.22 || ahead - travel > 1e-7 || jump > Math.max(8, dt * 145 + 2)) return false
+    const beyond = clamp(ahead / travel)
     const side = (x - beyond * dx) * cos - (z - beyond * dz) * sin
-    if (Math.abs(side) > gate.halfWidth) return false
+    if (!gateInside(gate, side)) return false
     if (this.gate + 1 === this.gates.length) this.finishFraction = 1 - beyond
     return true
   }
@@ -810,10 +814,20 @@ export class Run {
         return
       }
     }
-    const heading = car.yaw - this.route.at(nearest.s).yaw
-    const forward = Math.cos(heading) * car.speed - Math.sin(heading) * car.lateral
-    if (nearest.d < width + 1) {
-      const crossed = Math.abs(local - this.next) < 6 && forward > 0 && this.crossing(car)
+    const along = (yaw: number) => Math.cos(car.yaw - yaw) * car.speed - Math.sin(car.yaw - yaw) * car.lateral
+    let forward = along(this.route.at(nearest.s).yaw)
+    // Check the swept plane before the progress envelope: an outside lane,
+    // a banked apex or a high-speed sample just past the post is still valid.
+    const window = Math.max(32, Math.min(75, dt * 145 + 2))
+    const nearGate = Math.abs(local - this.next) < window
+    // The opposite arm of a hairpin can be nearer to the outside wheels.
+    // At the line use its own timing direction, not that other arm.
+    const gateForward = nearGate ? along(this.checkpoint().yaw) : 0
+    const crossed = nearGate && gateForward > 0 && this.crossing(car, dt)
+    // Preserve the original radar/score measurement along the road beneath
+    // the car, except when nearest() has mistaken the opposing hairpin arm.
+    if (crossed && forward <= 0) forward = gateForward
+    if (crossed || onCoursePavement(this.route, nearest.s, car, nearest.d)) {
       this.progress = crossed ? this.next : clamp(local, this.last - 20, this.next - 0.001)
       // No points for oscillating or repeatedly driving the same stretch after a reset.
       if (this.drift) this.score += this.drift.tick(car, dt, this.progress - this.farthest, forward)

@@ -1,6 +1,7 @@
 // Temporary street-race closures. Work from junction arms and actual driven
 // centre-lines, not from the next checkpoint (which may be on another street).
 import { exits, lanePose, type Lane } from './roadGraph'
+import { measureGate, timingStations } from './raceGates'
 import { edge, facilityAt, yardAt } from './curbs'
 import { clamp, ground, junctions, mod, offset, ring, roads, type Pose } from './roads'
 import type { Event } from './race'
@@ -61,6 +62,27 @@ export function raceClosures(e: Event, includeFork = true): readonly RouteClosur
   if (old) return old
   const near = occupied(e, includeFork),
     out: RouteClosure[] = []
+  // A diagonal timing plane or service bay can reach farther than the
+  // nominal lane envelope. Keep barriers and their supports clear of both
+  // posts and every point in the opening, not just the routed centre line.
+  const stations = timingStations(e.length, e.laps)
+  const paths = [e.route ?? ring]
+  if (includeFork && e.fork) paths.push(e.fork.bypass)
+  const gates = paths.flatMap((route) =>
+    stations.map((s) => {
+      const g = measureGate(route, e.start, s)
+      return { ...g, sin: Math.sin(g.yaw), cos: Math.cos(g.yaw) }
+    }),
+  )
+  const nearTiming = (p: Pose) =>
+    gates.some((g) => {
+      const x = p.x - g.x,
+        z = p.z - g.z
+      if (Math.abs(x) + Math.abs(z) > 60) return false
+      const along = x * g.sin + z * g.cos,
+        side = x * g.cos - z * g.sin
+      return along * along + Math.max(0, g.left - side, side - g.right) ** 2 < 4.6 ** 2
+    })
   // Common intersections can be approached twice on a circuit or by different
   // valid branches: keep the union of ALL legal arms, not just the current turn.
   for (const [node, centre] of junctions.entries()) {
@@ -99,8 +121,10 @@ export function raceClosures(e: Event, includeFork = true): readonly RouteClosur
         // overhang and trace sampling tolerance. Never block an outside/apex line.
         let clear = true
         const count = Math.ceil((right - left) / 1.4)
-        for (let n = 0; n <= count && clear; n++)
-          if (near(offset(p, left + ((right - left) * n) / count), 15.5)) clear = false
+        for (let n = 0; n <= count && clear; n++) {
+          const bit = offset(p, left + ((right - left) * n) / count)
+          if (near(bit, 15.5) || nearTiming(bit)) clear = false
+        }
         if (!clear) continue
         const signs = headings.map((yaw) => Math.sin(yaw - p.yaw)),
           side =

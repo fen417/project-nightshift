@@ -2,6 +2,7 @@ import { Matrix } from '@babylonjs/core/Maths/math.vector'
 import type { Scene } from '@babylonjs/core/scene'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { distance, ground, roads, type Pose } from '../../shared/roads'
+import { gateMid } from '../../shared/raceGates'
 import { events, finale, type CourseGate, gateRadius } from '../../shared/race'
 import { starts } from '../world/venues'
 import { capturedColor, crewColors } from '../world/teams'
@@ -14,9 +15,10 @@ export function gateTransform(p: CourseGate) {
   const s = Math.sin(p.yaw),
     c = Math.cos(p.yaw)
   const scale = p.halfWidth / gateRadius
-  const foot = (side: number) => ground(p.x + side * c * p.halfWidth, p.z - side * s * p.halfWidth)
-  const left = foot(-1),
-    right = foot(1)
+  const foot = (side: number) => ground(p.x + side * c, p.z - side * s)
+  const left = foot(p.left),
+    right = foot(p.right),
+    mid = gateMid(p)
   return Matrix.FromValues(
     scale * c,
     (right - left) / (2 * gateRadius),
@@ -30,9 +32,9 @@ export function gateTransform(p: CourseGate) {
     0,
     c,
     0,
-    p.x,
+    mid.x,
     (left + right) * 0.5 + roadLayer(p.ri),
-    p.z,
+    mid.z,
     1,
   )
 }

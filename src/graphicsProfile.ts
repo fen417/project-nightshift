@@ -21,7 +21,7 @@ export function namedGraphics(t: number) {
     lightHaze: t >= 2,
     nightGrade: t >= 1,
     speedFov: true,
-    speedBlur: t >= 2,
+    speedBlur: t >= 1,
     roadShake: t >= 1,
     tyreSpray: true,
     ao: t >= 2,

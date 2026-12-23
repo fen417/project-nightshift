@@ -47,9 +47,9 @@ test('every authored primary and legal fork keeps its lanes, full timing gates, 
       }
       for (const s of run.gates) {
         const p = run.checkpoint(s)
-        for (let x = -p.halfWidth; x <= p.halfWidth + 0.5; x += 0.5)
+        for (let x = p.left; x <= p.right + 0.5; x += 0.5)
           for (const g of plan)
-            assert.ok(distance(offset(p, Math.min(x, p.halfWidth)), g) > 3.5, e.title + ': obstructed gate')
+            assert.ok(distance(offset(p, Math.min(x, p.right)), g) > 3.5, e.title + ': obstructed gate')
       }
     }
   }
