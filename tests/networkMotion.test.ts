@@ -248,34 +248,35 @@ test('replica snap retains vertical and yaw velocity; host-confirmed tow cuts ev
     h.dispose()
   }
 })
-test('does not start a mixed 0.22 simulation or mutate legacy course ids', () => {
-  let joined = false,
-    reason = ''
-  const l = new Link({
-    start() {
-      joined = true
-    },
-    grid() {},
-    finish() {},
-    disconnected(r) {
-      reason = r ?? ''
-    },
+for (const version of [4, 5, 6])
+  test('does not start a mixed older simulation, network version ' + version, () => {
+    let joined = false,
+      reason = ''
+    const l = new Link({
+      start() {
+        joined = true
+      },
+      grid() {},
+      finish() {},
+      disconnected(r) {
+        reason = r ?? ''
+      },
+    })
+    l.receive('r', 'a', {
+      type: 'start',
+      body: {
+        owner: 'a',
+        courseVersion: version,
+        event: 0,
+        racers: [
+          { id: 'a', model: 0, ready: true },
+          { id: 'b', model: 0, ready: true },
+        ],
+      },
+    })
+    assert.ok(!joined && l.closed && reason)
+    assert.equal(l.s, undefined)
   })
-  l.receive('r', 'a', {
-    type: 'start',
-    body: {
-      owner: 'a',
-      courseVersion: 4,
-      event: 0,
-      racers: [
-        { id: 'a', model: 0, ready: true },
-        { id: 'b', model: 0, ready: true },
-      ],
-    },
-  })
-  assert.ok(!joined && l.closed && reason)
-  assert.equal(l.s, undefined)
-})
 
 test('loading heartbeats, full frozen countdown and reconnect never strand playout at an evicted grid pose', async () => {
   await R.init()

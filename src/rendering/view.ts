@@ -1,3 +1,5 @@
+import type { Session } from '../../shared/session'
+import { routeClosureMesh } from './routeClosures'
 import { nextPaint, warmGrid, type WarmStage } from '../multiplayer/gridWarmup'
 import { ResponseView, responseFinish } from './pursuitView'
 import type { Pursuit } from '../../shared/police/pursuit'
@@ -55,6 +57,8 @@ export class View {
   scene: Scene
   camera: FreeCamera
   mirror: MirrorTexture
+  private course?: Pick<Session, 'routeClosures' | 'routeClosuresActive'>
+  private courseMesh?: ReturnType<typeof routeClosureMesh>
   private response?: ResponseView
   private localShadow?: LocalCarShadow
   private rear
@@ -486,7 +490,18 @@ export class View {
         this.motion[i].capture(c)
     }
   }
-  use(cars: Car[], garage = false, pursuit?: Pursuit, racers = cars.length) {
+  use(
+    cars: Car[],
+    garage = false,
+    pursuit?: Pursuit,
+    racers = cars.length,
+    course?: Pick<Session, 'routeClosures' | 'routeClosuresActive'>,
+  ) {
+    this.courseMesh?.dispose()
+    this.course = course
+    this.courseMesh = !garage && course?.routeClosuresActive
+      ? routeClosureMesh(course.routeClosures, this.scene, this.city)
+      : undefined
     this.followed = 0
     this.racers = Math.max(1, racers)
     this.motion = cars.map(() => new VehicleMotion())
@@ -728,6 +743,8 @@ export class View {
     alpha?: number,
     spectator?: number,
   ) {
+    // A replay shows the race just driven, not the live post-finish city.
+    this.courseMesh?.setEnabled(!garage && (!!replay || !!this.course?.routeClosuresActive))
     // Keep mesh and motion arrays in their permanent network seat order. Use
     // the same interpolated pose for the televised car and its chase camera.
     const anchor = spectator ?? 0, c = cars[anchor],

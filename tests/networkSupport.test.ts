@@ -58,10 +58,7 @@ for (const wallHit of [false, true])
       }
       const c = link.s!.player,
         [sx, sz] = dimensions[c.spec.shape]
-      let wall!: R.Collider
-      c.world.forEachCollider((q) => {
-        if (!q.parent()) wall = q
-      })
+      const wall = c.world.getCollider(0) // permanent city boundary, not a temporary race barrier
       const depth = () =>
         Math.max(
           0,

@@ -1,13 +1,15 @@
 import * as peerjs from 'peerjs'
 import type { Peer, DataConnection } from 'peerjs'
-import { maxRaceEntrants, venues, type Lobby } from '../../shared/network'
+import { maxRaceEntrants, networkVersion, venues, type Lobby } from '../../shared/network'
 import { models } from '../../shared/catalog'
 
 // A signalling server can resolve a known Peer ID even when the server
 // does not expose a list of clients. One open lobby holds this ID. The
 // game channel retains its own invite code if the directory changes hands.
 const indexId =
-  'fen417-nightshift-public-lobbies-v6' + (import.meta.env?.DEV && location.search === '?qa' ? '-qa' : '')
+  'fen417-nightshift-public-lobbies-v' +
+  networkVersion +
+  (import.meta.env?.DEV && location.search === '?qa' ? '-qa' : '')
 const label = 'liora-list-2'
 export const options = { secure: true, debug: 0, referrerPolicy: 'no-referrer' as const }
 export const roomPattern = /^[A-HJ-NP-Z2-9]{8}$/

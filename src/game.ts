@@ -180,7 +180,7 @@ export class Game {
     this.view.quality()
     this.view.resize()
     this.view.inspect(false)
-    this.view.use(s.cars, garage, s.pursuit, s.runs.length)
+    this.view.use(s.cars, garage, s.pursuit, s.runs.length, s)
     await this.view.prepare(s.cars, s.weather, s.run, garage, () => this.session === s)
     if (this.session !== s) return
     if (event && !garage && !s.hotRun) this.tape = new Tape(s)
@@ -229,7 +229,7 @@ export class Game {
     this.view.quality()
     this.view.resize()
     this.view.inspect(false)
-    this.view.use(s.cars)
+    this.view.use(s.cars, false, undefined, s.runs.length, s)
     return this.view.prepareGrid(s.cars, s.weather, s.run!, () => current() && this.session === s, stage)
   }
   driveOnline(s: Session, link: Link, lobby: Lobby) {

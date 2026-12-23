@@ -9,9 +9,13 @@ import { LatestSend } from '../shared/freshWire.ts'
 import { packFrame } from '../shared/raceWire.ts'
 await R.init()
 let f
-const h = new RaceHost(0, (n) => {
-    if (n.type === 'frame') f = n.body
-  }),
+const h = new RaceHost(
+    0,
+    (n) => {
+      if (n.type === 'frame') f = n.body
+    },
+    231,
+  ),
   ids = ['host', 'guest']
 for (const id of ids) h.join(id, 0)
 h.setBots('host', 4)

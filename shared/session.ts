@@ -1,3 +1,5 @@
+import { raceClosures, type RouteClosure } from './routeClosures'
+import { attachRouteClosures } from './routeClosurePhysics'
 import { HumanTurnSignal } from './vehicle/turnSignal'
 import { gridLane, strip } from './drag'
 import { Car, idle, step, worldForCity, type Assist, type Input } from './physics'
@@ -26,6 +28,22 @@ export class Session {
     return this.hotRun ? this.hotRun.resolved : !!this.run?.done
   }
   world = worldForCity()
+  private courseBarrier?: ReturnType<typeof attachRouteClosures>
+  routeClosures: readonly RouteClosure[] = []
+  get routeClosuresActive() {
+    return !!this.courseBarrier
+  }
+  private installCourse(event: Event, localForks: boolean) {
+    this.routeClosures = raceClosures(event, localForks)
+    this.courseBarrier = attachRouteClosures(this.world, this.routeClosures)
+    this.traffic?.setRouteClosures(this.routeClosures)
+  }
+  private openCourse() {
+    if (!this.courseBarrier) return
+    this.world.removeCollider(this.courseBarrier, false)
+    this.courseBarrier = undefined
+    this.traffic?.setRouteClosures([])
+  }
   traffic?: Traffic
   street?: RaceTraffic
   cars: Car[] = []
@@ -126,6 +144,7 @@ export class Session {
       )
       this.cars.push(...this.street.cars)
     }
+    this.installCourse(event, true)
     this.runs.forEach((r, i) => {
       if (r.drag) r.drag.lane = gridLane[i]
       r.position = staggerGrid && rivals ? [2, 1, 3, 4][i] : this.runs.length - i
@@ -162,6 +181,7 @@ export class Session {
       r.position = i + 1
       s.runs.push(r)
     })
+    s.installCourse(event, false)
     return s
   }
   reset(i = 0) {
@@ -249,6 +269,15 @@ export class Session {
     const order = [...this.runs].sort(standings)
     order.forEach((r, i) => (r.position = i + 1))
     this.hotRun?.advance(this.run, this.pursuit!, this.player, this.time)
+    // During a network or finish-field race, a classified driver can spectate
+    // remaining racers; do not open their junctions. The hot contract instead
+    // turns this very world into an open-city escape on the finish tick.
+    if (
+      this.hotRun?.postFinish ||
+      (!network && !this.options.finishField && this.run.done) ||
+      this.runs.every((r) => r.done)
+    )
+      this.openCourse()
     if (
       this.run.event.kind === 'knockout' &&
       this.eliminated < order.length - 1 &&

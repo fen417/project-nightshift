@@ -223,10 +223,14 @@ test('six physical seats are distinct everywhere; public frames and standings ac
 })
 test('two human input seats and four actual 100 Hz AI drivers race to finite classified results', () => {
   let podium: Result[] | undefined, state: Snapshot | undefined
-  const h = new RaceHost(0, (n: Notice) => {
-    if (n.type === 'end') podium = n.body
-    else if (n.type === 'frame') state = n.body
-  })
+  const h = new RaceHost(
+    0,
+    (n: Notice) => {
+      if (n.type === 'end') podium = n.body
+      else if (n.type === 'frame') state = n.body
+    },
+    232,
+  )
   try {
     h.join('a', 0)
     h.join('b', 0)

@@ -13,9 +13,13 @@ import type { DataConnection } from 'peerjs'
 await R.init()
 function session(n = 2) {
   let frame!: Snapshot
-  const h = new RaceHost(0, (m) => {
-    if (m.type === 'frame') frame = m.body
-  })
+  const h = new RaceHost(
+    0,
+    (m) => {
+      if (m.type === 'frame') frame = m.body
+    },
+    231,
+  )
   h.join('self', 7)
   h.join('remote', 8)
   h.setBots('self', n - 2)
@@ -48,7 +52,7 @@ test('full precision independent snapshot codec: six moving seats, loss/reorder,
     const bad = wire.slice(0)
     new DataView(bad).setFloat64(24, NaN, true)
     assert.equal(validFrame(unpackFrame(bad, ids)!, ids, 20), false)
-    assert.equal(networkVersion, 6)
+    assert.equal(networkVersion, 7)
     assert.equal(courseVersion, 2)
     console.log(
       'full six-seat measured wire bytes: JSON / F64',

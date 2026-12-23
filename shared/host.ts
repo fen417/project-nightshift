@@ -1,3 +1,4 @@
+import { BotGarage } from './botGarage'
 import type { Pulse } from './inputsWire'
 import { validTurnSide } from './vehicle/turnSignal'
 import { Session } from './session'
@@ -51,6 +52,7 @@ export class RaceHost {
   private loadTime = 0
   private loadedSeats = new Set<string>()
   readonly lobby: Lobby
+  private readonly garage: BotGarage
   game?: Session
   private controls = new Map<string, Command>()
   private lastReset = new Map<string, number>()
@@ -64,7 +66,9 @@ export class RaceHost {
   constructor(
     event: number,
     private emit: (notice: Notice) => void,
+    seed?: number,
   ) {
+    this.garage = new BotGarage(seed)
     this.lobby = {
       owner: '',
       courseVersion: networkVersion,
@@ -96,18 +100,18 @@ export class RaceHost {
     this.rosterChanged()
     return true
   }
-  private rosterChanged() {
-    for (const d of this.lobby.racers) d.ready = !!d.bot
+  private rosterChanged(count = this.lobby.racers.filter((d) => d.bot).length) {
+    const humans = this.lobby.racers.filter((d) => !d.bot)
+    for (const d of humans) d.ready = false
+    const picks = this.garage.picks(
+      humans.map((d) => d.model),
+      count,
+    )
+    this.lobby.racers = [
+      ...humans,
+      ...picks.map((model, i) => ({ id: botId(i + 1), model, bot: true, ready: true })),
+    ]
     this.emit({ type: 'grid', body: this.lobby })
-  }
-  private botModel(i: number) {
-    const stock = models[this.lobby.racers.find((d) => d.id === this.lobby.owner)?.model ?? 0]
-    const ratio = stock.hp / stock.kg
-    const nearby = models
-      .map((m, id) => ({ id, delta: Math.abs(m.hp / m.kg / ratio - 1) }))
-      .filter((m) => m.delta <= 0.23)
-      .sort((a, b) => a.delta - b.delta || a.id - b.id)
-    return nearby[i % nearby.length].id
   }
   changeModel(id: string, model: unknown) {
     const d = this.lobby.racers.find((s) => s.id === id && !s.bot)
@@ -122,8 +126,6 @@ export class RaceHost {
       return false
     if (d.model === model) return true
     d.model = model
-    if (id === this.lobby.owner)
-      this.lobby.racers.filter((b) => b.bot).forEach((b, i) => (b.model = this.botModel(i)))
     this.rosterChanged()
     return true
   }
@@ -156,14 +158,7 @@ export class RaceHost {
     )
       return false
     if (count === this.lobby.racers.length - humans.length) return true
-    const bots = Array.from({ length: count }, (_, i) => ({
-      id: botId(i + 1),
-      bot: true,
-      model: this.botModel(i),
-      ready: true,
-    }))
-    this.lobby.racers = [...humans, ...bots]
-    this.rosterChanged()
+    this.rosterChanged(count)
     return true
   }
   private presentHumans() {
@@ -275,7 +270,6 @@ export class RaceHost {
       if (id === this.lobby.owner) {
         this.lobby.owner = racers.find((d) => !d.bot)?.id ?? ''
         this.lobby.racers = this.lobby.owner ? racers : []
-        this.lobby.racers.filter((d) => d.bot).forEach((d, i) => (d.model = this.botModel(i)))
       }
       this.rosterChanged()
     } else if (!this.game.runs[i].done) {

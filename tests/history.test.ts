@@ -7,7 +7,7 @@ test('history starts with this build and covers every earlier package version on
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(patchNotes[0].version, version)
   const versions = patchNotes.map((entry) => entry.version)
-  const previous = Array.from({ length: 22 }, (_, i) => `0.${i + 1}.0`).concat('0.16.1', '0.18.1', '0.22.1', '0.22.2', '0.23.0')
+  const previous = Array.from({ length: 22 }, (_, i) => `0.${i + 1}.0`).concat('0.16.1', '0.18.1', '0.22.1', '0.22.2', '0.23.0', '0.23.1')
   for (const historical of previous) assert.ok(versions.includes(historical), historical)
   assert.equal(new Set(versions).size, versions.length)
   assert.deepEqual(

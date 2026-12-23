@@ -1,3 +1,4 @@
+import type { RouteClosure } from './routeClosures'
 import R from '#rapier'
 import { Car, rotation } from './physics'
 import { stock } from './catalog'
@@ -35,12 +36,11 @@ export function trafficIndicator(car: Car) {
   return indicators.get(car)?.indicator
 }
 
-function pickTurn(a: Driver, node: number) {
-  const choices = options(node, a.ri, a.dir)
+function pickTurn(a: Driver, choices: Crossing[]) {
   const other = choices.filter((q) => q.output.ri !== a.ri)
   const straight = choices.find((q) => q.output.ri === a.ri)
   if (straight && a.preference() < 0.63) return straight
-  return other[Math.floor(a.preference() * other.length)] ?? straight!
+  return other[Math.floor(a.preference() * other.length)] ?? straight
 }
 
 function startAt(ri: number, dir: number, initial: number) {
@@ -55,12 +55,30 @@ function startAt(ri: number, dir: number, initial: number) {
 
 export class Traffic {
   drivers: Driver[] = []
+  private closed?: readonly RouteClosure[]
+  setRouteClosures(plan: readonly RouteClosure[]) {
+    this.closed = plan.length ? plan : undefined
+    for (const a of this.drivers) {
+      a.next = undefined
+      a.approach = undefined
+    }
+  }
+  private choices(a: Driver, node: number) {
+    const paths = options(node, a.ri, a.dir)
+    return this.closed
+      ? paths.filter(
+          (p) => !this.closed!.some((g) => g.node === node && g.ri === p.output.ri && g.dir === p.output.dir),
+        )
+      : paths
+  }
   private parked = 0
   constructor(world: R.World, spawn?: Pose, light = false) {
     let i = 0
     for (let ri = 0; ri < roads.length; ri++) {
       const road = roads[ri]
-      const count = light ? Math.max(1, Math.round(road.length / 980)) : Math.max(2, Math.round(road.length / (ri < 14 ? 173 : 390)))
+      const count = light
+        ? Math.max(1, Math.round(road.length / 980))
+        : Math.max(2, Math.round(road.length / (ri < 14 ? 173 : 390)))
       for (let index = 0; index < count; index++, i++) {
         const dir = (index + ri) % 2 ? -1 : 1
         const s = startAt(ri, dir, (road.length * (index + 0.39)) / count)
@@ -163,8 +181,8 @@ export class Traffic {
   }
 
   private choose(a: Driver, node: number, player: Car) {
-    const path = a.next ?? pickTurn(a, node)
-    if (this.parked < 0.65 || distance(a.c, player) > 50) return path
+    const path = a.next ?? pickTurn(a, this.choices(a, node))
+    if (!path || this.parked < 0.65 || distance(a.c, player) > 50) return path
     // A vehicle at our rear bumper is not an obstacle to pulling away.
     const line = path.points[0],
       dx = player.x - line.x,
@@ -173,7 +191,7 @@ export class Traffic {
     // When a parked player blocks the desired exit, take another legal arm.
     const clear = (q: Crossing) => !q.points.some((p) => overlap(p, player, 0.42))
     if (clear(path)) return path
-    return options(node, a.ri, a.dir).find((other) => clear(other) && this.free(a, other))
+    return this.choices(a, node).find((other) => clear(other) && this.free(a, other))
   }
 
   private laneTarget(a: Driver, target: number, player: Car, dt: number) {
@@ -241,15 +259,15 @@ export class Traffic {
         const next = upcoming(a)
         if (next && next.ahead < 140) {
           const gap = (entrance = Math.max(0, next.ahead - stopLine))
-          a.next ??= pickTurn(a, next.node)
-          enter = green(next.node, t, next.primary)
-          if (gap < 32 && !a.pass) {
+          a.next ??= pickTurn(a, this.choices(a, next.node))
+          enter = !!a.next && green(next.node, t, next.primary)
+          if (a.next && gap < 32 && !a.pass) {
             const path = this.choose(a, next.node, player)
             if (path) a.next = path
             else enter = false
             a.indicator = a.next.signal
           }
-          const safe = a.next.speed
+          const safe = a.next?.speed ?? 0
           if (enter) {
             const left = (next.primary ? 9 : 17) - mod(t + 3 * next.node, 18)
             const eta = Math.max(
@@ -258,11 +276,25 @@ export class Traffic {
             )
             if (eta + 0.06 > left) enter = false
           }
-          if (enter && gap < 32) enter = this.free(a, a.next)
-          a.approach = enter && gap < 18 ? a.next : undefined
           target = Math.min(target, Math.sqrt(safe * safe + 8.1 * gap))
+          // The crossing spline starts before the stop line. A panel on
+          // this incoming arm can be closer to the node than that spline's
+          // start; do not commit to a kinematic crossing through the panel.
+          if (this.closed?.some((g) => g.node === next.node && g.ri === a.ri && g.dir === -a.dir))
+            enter = false
+          if (enter && a.next && gap < 32) enter = this.free(a, a.next)
+          a.approach = enter && gap < 18 ? a.next : undefined
           if (!enter) target = Math.min(target, stopSpeed(gap))
         }
+        // Kinematic civilians cannot be stopped by a Rapier wall. Those
+        // approaching from outside queue with their bumper clear; racers
+        // and dispatched dynamic units collide with the real wall normally.
+        if (this.closed)
+          for (const g of this.closed)
+            if (g.ri === a.ri) {
+              const gap = aheadOf(a, g.s)
+              if (gap >= 0 && gap < 80) target = Math.min(target, stopSpeed(gap - 3.8))
+            }
         target = this.laneTarget(a, target, player, dt)
       }
 

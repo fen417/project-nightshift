@@ -1,6 +1,7 @@
 import type { Spectator } from '../multiplayer/spectator'
 import { spectatorPanel, updateSpectator } from './spectator'
 import { DriveStats } from './driveStats'
+import { raceBearing } from './raceBearing'
 import type { Link } from '../client'
 import './nitro.css'
 import { nitroRules } from '../../shared/vehicle/nitro'
@@ -317,9 +318,9 @@ export class HUD {
     if (this.roam?.phone) updatePhone(this.roam.phone, session.time)
     if (r?.drag) shiftPanel(session)
     else if (r && e) {
-      const p = r.route.at(e.start + r.next),
-        a = angle(Math.atan2(p.x - c.x, p.z - c.z) - c.yaw)
-      if (!note && Math.abs(a) > 1.84) note = 'РАЗВОРОТ'
+      const authority = link?.latest?.states.find((p) => p.id === link.self)
+      const nav = raceBearing(r, c, authority)
+      if (nav && !note && Math.abs(nav.bearing) > 1.84) note = 'РАЗВОРОТ'
       if (settings.guide) {
         let velocity = 150,
           direction = 0,
@@ -406,8 +407,9 @@ export class HUD {
               : e.kind === 'knockout' && session.eliminated < 3
                 ? `ВЫБЫВАНИЕ · ${Math.max(0, Math.ceil(eliminationSeconds - (now - session.lastElimination)))} С`
                 : `ВОРОТА　${pad(r.gate)} / ${pad(r.gates.length)}`
-      this.el('nav').innerHTML =
-        `<div>${stat}</div><b><i style="transform:rotate(${a}rad)">↑</i> ${Math.round(Math.hypot(p.x - c.x, p.z - c.z))} М</b>`
+      this.el('nav').innerHTML = nav
+        ? `<div>${stat}</div><b><i style="transform:rotate(${nav.bearing}rad)">↑</i> ${nav.metres} М</b>`
+        : ''
     }
     const hot = session.hotRun
     if (hot) {
