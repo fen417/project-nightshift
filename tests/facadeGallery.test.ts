@@ -4,6 +4,7 @@ import { roads, ground } from '../shared/roads'
 import { roadCouldBeCloser } from '../shared/roadBounds'
 import { lumenParcels } from '../shared/lumenParcels'
 import { lumenBlocks } from '../shared/lumen'
+import { lumenStreetParcels, registerLumen } from '../src/rendering/scenery/lumenQuarter'
 import { Batch, type Point } from '../src/rendering/geometry'
 import { Front } from '../src/rendering/frontage'
 import { retailBays } from '../src/rendering/scenery/lumenRetailDesign'
@@ -154,13 +155,24 @@ test('showcase gallery additions stay outside every road and use no new batches 
 
 test('runtime/baked gallery recipes produce the same geometry and upload counts', () => {
   const rs: DetailRecipe[] = []
-  registerDistrictRetail({ detail: (r) => rs.push(r) }, parcels)
+  // Use the actual registration path (physical parcel reservations included),
+  // and require identical retail recipe IDs in the production bake, not just a
+  // subset that happens to survive the service passages.
+  registerLumen({ detail: (r) => { if(r.id.startsWith('lumen-retail-')) rs.push(r) } })
+  const physical: DetailRecipe[]=[]
+  registerDistrictRetail({ detail: (r)=>physical.push(r) }, lumenStreetParcels())
+  assert.deepEqual(rs.map(r=>r.id),physical.map(r=>r.id))
+  assert.equal(parcels.length-lumenStreetParcels().length,5)
   registerCoast({
     detail: (r) => {
       if (r.id.startsWith('mirage-')) rs.push(r)
     },
   })
   const baked = new Map(collectRecipes().map((r) => [r.id, r]))
+  assert.deepEqual(
+    rs.filter(r=>r.id.startsWith('lumen-retail-')).map(r=>r.id).sort(),
+    [...baked.keys()].filter(id=>id.startsWith('lumen-retail-')).sort(),
+  )
   // Compare all revised packs in bounded chunks, using the exact encoder
   // that production npm run build runs, not an alternate triangle estimator.
   for (let i = 0; i < rs.length; i += 24) {

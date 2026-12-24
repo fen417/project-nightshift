@@ -36,7 +36,16 @@ function cut(w: number, d: number, x: number, z: number, r: number): V[] {
     [l, t + rr],
   ]
 }
-function solid(a: Front, loop: V[], lo: number, hi: number | number[], color: number, tag = 1, top = roof) {
+function solid(
+  a: Front,
+  loop: V[],
+  lo: number,
+  hi: number | number[],
+  color: number,
+  tag = 1,
+  top = roof,
+  recessTrim?: number,
+) {
   const at = (i: number, upper: boolean) => {
     const [x, z] = loop[i]
     return a.at(x, upper ? (typeof hi === 'number' ? hi : hi[i]) : lo, z)
@@ -54,7 +63,9 @@ function solid(a: Front, loop: V[], lo: number, hi: number | number[], color: nu
       v1 = at(j, false),
       v2 = at(j, true),
       v3 = at(i, true)
-    a.b.quad(v0, v1, v2, v3, color, tag, w, v3[1] - v0[1], u, lo)
+    // Narrow return surfaces are stone/metal, never squashed window cells.
+    const bevel = recessTrim !== undefined && w < 0.86
+    a.b.quad(v0, v1, v2, v3, bevel ? recessTrim : color, bevel ? 15 : tag, w, v3[1] - v0[1], u, lo)
     // Sloped crown: vertical shader coordinates follow absolute roof height.
     a.b.uv[a.b.uv.length - 3] = v2[1] - a.y
     u += w
@@ -140,7 +151,28 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
   }
   const crown = p.style === 'lantern' || p.style === 'blade'
   const pl = crown ? 12.25 : p.style === 'court' ? 8.38 : p.style === 'loft' ? 6.57 : 8.8
-  shell(a, 0, d / 2, w - 0.28, d - 0.3, 5.1, pl, crown ? stone : brick, p.style === 'loft' ? 23 : 1)
+  // The street-facing mezzanine is carved into a rhythm of bays. Sloped
+  // jambs lead into the setback glazing. Its cross section changes in plan,
+  // so the car sees actual parallax and broad planes meeting at varied angles.
+  const podium = cut(w - 0.28, d - 0.3, 0, d / 2, 0.42)
+  const [left, right] = podium
+  const n = w > 31 ? 4 : w > 19 ? 3 : 2
+  const span = (right[0] - left[0]) / n
+  const inset = crown ? 0.58 : p.style === 'loft' ? 0.36 : 0.47
+  const panels: V[] = [left]
+  for (let i = 0; i < n; i++) {
+    const l = left[0] + i * span,
+      r = l + span
+    const edge = Math.min(0.24, span * 0.08)
+    panels.push(
+      [l + edge, left[1]],
+      [l + edge + 0.28, left[1] + inset],
+      [r - edge - 0.28, left[1] + inset],
+      [r - edge, left[1]],
+    )
+  }
+  panels.push(...podium.slice(1))
+  solid(a, panels, 5.1, pl, crown ? stone : brick, p.style === 'loft' ? 23 : 1, roof, stone)
   wall(a, 0, d / 2, w - 0.12, d - 0.08, pl - 0.31, pl + 0.015, stone)
   const z = d * 0.52,
     s = seed % 2 === 0 ? -1 : 1

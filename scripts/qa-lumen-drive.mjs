@@ -262,7 +262,7 @@ async function journey(tier) {
     note('spawn verified; selecting landmark from map')
     await page.keyboard.press('m')
     await page.waitForSelector('#street-map')
-    await page.getByRole('button', { name: 'Районы', exact: true }).click()
+    await page.getByRole('button', { name: 'Ориентиры', exact: true }).click()
     const pin = page.locator('button.spot[aria-label="Люмен · Биржевая площадь"]')
     await pin.waitFor()
     assert.equal(await pin.getAttribute('aria-pressed'), 'true')

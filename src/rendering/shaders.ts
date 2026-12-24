@@ -310,7 +310,7 @@ void main(){
  // The same signed station feeds the arrows, approach stripe and zebra.
  float along=abs(C.a)-100.-s;
  float ahead=abs(along);
- float openRoad=smoothstep(16.24,16.91,ahead);
+ float openRoad=max(familyIs(family,6.),smoothstep(16.24,16.91,ahead));
  float onRoad=1.-smoothstep(edge-.04,edge,x);
  float grade=C.g;
  bool refinedWet=streetLook.z>.5;
@@ -453,6 +453,9 @@ void main(){
    float approach=limits*incoming*max(stop,.85*forward)*smoothstep(.051,.259,x);
    white=max(white,max(zebra*onRoad,approach));
  }
+ // Back-of-house passages have no public-road paint or mapped lane ID.
+ white*=1.-familyIs(family,6.);
+ yellow*=1.-familyIs(family,6.);
  // Chip only the paint, never its authority/position. Keep silhouettes legible
  // ahead of the car, where antipixel stripe integration already handles distance.
  float wear=(.11+.16*grade)*smoothstep(.04,.29,chip+.33*mid)*openRoad;

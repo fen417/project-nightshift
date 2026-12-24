@@ -3,12 +3,15 @@ import { streetArchitecture } from './urbanArchitecture'
 import { stationWorks, viaductWorks, carriage } from './urbanTransit'
 import { meridian, siteDetail } from './meridian'
 import { cityLife } from './urbanLife'
-import { ground, roads, type Pose } from '../../../shared/roads'
+import { ground, offset, roads, type Pose } from '../../../shared/roads'
 import { Front } from '../frontage'
 import { Batch, pt, type Point } from '../geometry'
 import { Print } from '../prints'
 import type { Landscape } from './kit'
 import { clearance } from '../streetscape'
+import { urbanServiceDetail, sidewalkRailing } from './serviceStreets'
+import { sidewalkReserved } from '../../../shared/sidewalks'
+import { alleyClearance } from '../../../shared/serviceAlleys'
 
 const iron = 0x283a40,
   bronze = 0x896e48,
@@ -41,9 +44,51 @@ function gallery(a: Front, cx: number, w: number, variant: number, fine: boolean
   if (!fine) {
     // Real projecting display: open eye-line, opaque back, jamb returns and two distances of merchandise.
     a.panel(cx, 1.94, -0.175, w, 3.48, ink)
-    for (const end of [-1, 1]) a.box(cx + end * w * 0.5, 1.98, -0.86, 0.18, 3.66, 1.92, bronze)
+    a.panel(cx, 2.27, -0.183, w * 0.87, 2.25, isCafe ? 0x9a7150 : isBooks ? 0x909078 : 0x8f7867, 20)
+    // Taper the display cheek to the window line. The bright edge and darker
+    // return turn with the car instead of reading as a rectangular box.
+    for (const end of [-1, 1]) {
+      const outer = cx + end * w * 0.5,
+        inside = outer - end * 0.24
+      a.b.quad(
+        a.at(outer, 0.17, -0.13),
+        a.at(outer, 3.74, -0.13),
+        a.at(outer, 3.74, -1.34),
+        a.at(outer, 0.17, -1.34),
+        ink,
+        15,
+        1.21,
+        3.57,
+      )
+      a.b.quad(
+        a.at(outer, 0.17, -1.34),
+        a.at(outer, 3.74, -1.34),
+        a.at(inside, 3.74, -1.64),
+        a.at(inside, 0.17, -1.64),
+        stone,
+        15,
+        0.38,
+        3.57,
+      )
+      a.b.quad(
+        a.at(inside, 0.17, -1.64),
+        a.at(inside, 3.74, -1.64),
+        a.at(inside, 3.74, -0.14),
+        a.at(inside, 0.17, -0.14),
+        bronze,
+      )
+      a.panel(inside, 1.98, -1.647, 0.065, 3.5, bronze, 88)
+    }
     a.box(cx, 0.4, -0.86, w, 0.37, 1.6, wood)
-    a.box(cx, 3.58, -0.86, w, 0.23, 1.62, ink)
+    a.box(cx, 3.68, -0.82, w, 0.21, 1.42, ink)
+    a.b.quad(
+      a.at(cx - w / 2, 3.57, -1.48),
+      a.at(cx + w / 2, 3.57, -1.48),
+      a.at(cx + w / 2 - 0.16, 3.42, -1.27),
+      a.at(cx - w / 2 + 0.16, 3.42, -1.27),
+      bronze,
+    )
+    a.panel(cx, 3.53, -1.49, w - 0.36, 0.075, bronze, 88)
     a.box(cx, 3.447, -0.97, w * 0.69, 0.035, 0.22, ivory, 2)
     a.box(cx, 0.82, -1.48, w, 0.88, 0.24, ink)
     for (const end of [-1, 1]) a.box(cx + end * w * 0.23, 2.02, -1.57, 0.07, 3.04, 0.085, bronze)
@@ -540,6 +585,23 @@ export function registerCityDetail(l: District) {
             else {
               facade(front, lot, tier)
               cityLife(front, lot, tier)
+              urbanServiceDetail(front, lot, tier)
+              if (
+                tier === 1 &&
+                [0, 1, 2].includes(lot.road) &&
+                ['frontage', 'studio', 'loft'].includes(lot.kind)
+              ) {
+                const w = Math.min(7, lot.width * 0.36)
+                const x = lot.side * lot.width * 0.24
+                const z = -3.32
+                if (
+                  [-w / 2, 0, w / 2].every((dx) => {
+                    const p = offset(lot.p, x + dx, z)
+                    return clearance(p) > 1.3 && !sidewalkReserved(p, 0.4) && alleyClearance(p) > 1.5
+                  })
+                )
+                  sidewalkRailing(front, x, z, w)
+              }
             }
             lot.parcel?.conform(b, start)
           }

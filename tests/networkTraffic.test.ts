@@ -146,7 +146,7 @@ test('4 humans plus 2 bots share one civilian stream through fresh codec and ord
         colyseusAfter: getMessageBytes.raw(Protocol.ROOM_DATA, 'frame', frame!).length,
       }),
     )
-    assert.equal(networkVersion, 13)
+    assert.equal(networkVersion, 14)
     // Actual disabled kinematic slot is carried over the next authoritative stream.
     auth.street!.cars[0].body.setEnabled(false)
     now += 40

@@ -1,4 +1,5 @@
 import { registerApproachPockets } from './airIndustryApproach'
+import { serviceCabinet, serviceLamp } from './serviceStreets'
 import { launder, processDetail, valve } from './worksProcess'
 import type { Front } from '../frontage'
 import type { Batch } from '../geometry'
@@ -184,6 +185,21 @@ function loadingYard(b: Batch) {
     const x = 75 + j * 2.14
     a.box(x, 1.15, -6, 1.7, 1.17, 2.21, 0x746150, mat.fluted)
     for (const s of [-1, 1]) a.box(x + s * 0.61, 1.23, -6, 0.125, 1.31, 2.27, rail)
+  }
+  // Bolt a load-control cluster to the existing loading apron. The lip is
+  // deliberately offset from the transport truck and forklift route.
+  serviceCabinet(a, 88.4, 0.41, -9.05, 1.54, 1.68, 0x61675a)
+  a.box(88.4, 3.06, -8.85, 0.14, 5.19, 0.14, beamGrey)
+  serviceLamp(a, 88.4, 5.57, -9.18, 0xffcf91)
+  for (let i = 0; i < 5; i++) {
+    const x = 85.8 + i * 0.8
+    a.b.quad(
+      a.at(x, 0.399, -11.89),
+      a.at(x + 0.4, 0.399, -11.89),
+      a.at(x + 0.78, 0.399, -11.23),
+      a.at(x + 0.38, 0.399, -11.23),
+      safety,
+    )
   }
   // Compact warehouse forklift, forks point at the crated consignments.
   const f = base(b, -193 - 78, -1319 - 1, Math.PI, a.y + 0.055)

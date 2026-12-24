@@ -12,7 +12,8 @@ import { bodyDatum, LandingContacts } from './vehicle/landing'
 import { CityContactWorld } from './vehicle/contactWorld'
 import { pavementLift } from './vehicle/roadSkin'
 import { lumenBendArcs } from './lumen'
-import { curbs } from './curbs'
+import { sidewalkBoundary } from './sidewalks'
+import { alleyBoundaryCurbs } from './curbs'
 import { angle, clamp, ground, offset, type Pose } from './roads'
 import { dimensions, tune, wheelRadius, wheelSites, type Build, type Model } from './catalog'
 export const step = 1 / 100
@@ -38,7 +39,7 @@ export function worldForCity() {
   // One fixed trimesh keeps the number of broad-phase pairs independent of street length.
   const vertices: number[] = [],
     indices: number[] = []
-  for (const section of [...curbs, lumenBendArcs])
+  for (const section of [...sidewalkBoundary(), lumenBendArcs, alleyBoundaryCurbs])
     for (const { a, b } of section) {
       const start = vertices.length / 3
       const y = ground(a.x, a.z),

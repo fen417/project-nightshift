@@ -1,3 +1,5 @@
+import { alleyMouth } from '../../../shared/serviceAlleys'
+import { sidewalkOffset } from '../../../shared/sidewalks'
 import { Batch, pt, type Point } from '../geometry'
 import { Front } from '../frontage'
 import type { GroundLight } from '../groundLight'
@@ -5,6 +7,7 @@ import { clearance } from '../streetscape'
 import { cityLink, crossing, angle, ground, offset, roads } from '../../../shared/roads'
 import { brass, bulb, circle, night, rail, steel } from './kit'
 import { facilityAt, yardAt } from '../../../shared/curbs'
+import { sculptFir, sculptPalm } from './vergeVegetation'
 import { pineAllowed } from './uplands'
 
 const apricot = 0xffad52,
@@ -54,24 +57,31 @@ function fir(a: Front, h: number, t: number) {
     for (let j = 0; j < 7; j++) a.b.quad(edge(j), edge(j + 1), tip, tip, tint, 30)
   }
 }
-function alps(a: Front, ri: number, s: number, side: number) {
+export type VergeLods = { low: Batch, high: Batch }
+function alps(a: Front, ri: number, s: number, side: number, lod?: VergeLods) {
   if (ri === 19 && s > 122 && s < 390) return
   const r = roads[ri],
     seed = s + ri * 67 + side * 3
   const z = Math.cos(seed * 0.472)
   const bend = angle(r.at(s + 15).yaw - r.at(s - 15).yaw)
   const uphill = ground(a.p.x, a.p.z) > ground(r.at(s).x, r.at(s).z)
+  const conifer = (p: typeof a.p, h: number, seed: number) => {
+    // Retain the established silhouettes elsewhere in the mountain range.
+    if(lod && ri === 15 && s >= 432 && s <= 1900){
+      fir(new Front(lod.low,p),h,seed)
+      sculptFir(new Front(lod.high,p),h,seed)
+    } else fir(new Front(a.b,p),h,seed)
+  }
   if (ri === 15 || ri === 18 || ri === 19) {
     const tree = offset(a.p, side * (7.52 + 3.23 * z), z * 3.6)
     if (s % 12 === 0 && clearance(tree) > 3.31 && pineAllowed(tree))
-      fir(new Front(a.b, tree), 9 + 4 * Math.sin(seed * 0.1) + z * 3, seed)
+      conifer(tree, 9 + 4 * Math.sin(seed * 0.1) + z * 3, seed)
     if (!(s % 24)) {
       const p = offset(a.p, side * (26 + z * 8), 6)
       if (clearance(p) > 8 && pineAllowed(p)) {
-        const f = new Front(a.b, p)
-        fir(f, 12 + z * 6, seed + 32)
+        conifer(p, 12 + z * 6, seed + 32)
         const q = offset(p, side * 5.31, -7)
-        if (clearance(q) > 4.8 && pineAllowed(q)) fir(new Front(a.b, q), 15 - z * 6, seed + 45)
+        if (clearance(q) > 4.8 && pineAllowed(q)) conifer(q, 15 - z * 6, seed + 45)
       }
     }
   }
@@ -128,8 +138,11 @@ function lamp(a: Front, halo: Batch, light: GroundLight, side: number, ri: numbe
   light.lamps.add(offset(a.p, x), a.y + y - 0.31, coast ? 2.6 : 1.55, 0.28, chroma)
   light.spot(offset(a.p, x - side * 3.32), coast ? 13 : 17, 17.43, chroma, coast ? 0.87 : 0.74)
 }
-export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, s: number, side: number) {
+export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, s: number, side: number, lod?: VergeLods) {
   if (cityLink(ri)) return // Municipal streets use pavement and street lights, not highway barriers.
+  // Keep the builder itself mouth-safe, not only the city caller, so each
+  // individually reconstructed fixture has the same physical reservation.
+  if (alleyMouth(ri,s,side,3)) return
   const road = roads[ri]
   if (s < 34 || s > road.length - 34 || yardAt(ri, s, side, 37) || facilityAt(ri, s, side, 37)) return
   const coast = ri === 14 && s >= 856 && s <= 1808,
@@ -171,15 +184,18 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
         const f = new Front(b, tree)
         f.box(0, 0.443, 0, 2.51, 0.8, 3.5, 0xc8aba2)
         f.box(0, 0.87, 0, 2.22, 0.21, 3.27, 0x364c2a)
-        palm(f, s + side)
+        if(lod && coast){
+          palm(new Front(lod.low,tree),s+side)
+          sculptPalm(new Front(lod.high,tree),s+side)
+        } else palm(f,s+side)
         light.spot(tree, 6.6, 7.4, 0xffb734, 0.55)
       }
     }
-    if ((s % 24 === 0 && side < 0) || (s % 48 === 12 && side > 0)) lamp(a, halo, light, side, ri)
+    if ((s % 24 === 0 && side < 0) || (s % 48 === 12 && side > 0)) lamp(new Front(b,offset(p,side*sidewalkOffset(ri,s,side))), halo, light, side, ri)
     return
   }
   const works = ri === 17 || ri === 20 || ri === 21
-  if (ri !== 16 && ri !== 17 && ri !== 20) alps(a, ri, s, side)
+  if (ri !== 16 && ri !== 17 && ri !== 20) alps(a, ri, s, side, lod)
   const e = road.at(s + 4, side * (road.halfWidth + 1.16))
   const h = ground(e.x, e.z)
   const end = (x: number, y: number): Point => pt(e, h + y, x * side)

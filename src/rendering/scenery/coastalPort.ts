@@ -3,6 +3,7 @@ import { Front } from '../frontage'
 import type { Batch, Point } from '../geometry'
 import { base, bulb, circle, duct, lathe, rail, steel, type Landscape } from './kit'
 import { gantryEquipment, lifeboats, liftTruck } from './coastalLogistics'
+import { serviceCabinet, serviceLamp } from './serviceStreets'
 
 const oxide = 0xb06543,
   ivory = 0xd5c9ac,
@@ -278,6 +279,14 @@ export function registerQuayLot(
         const plot = new Front(b, p)
         handling(plot, i)
         const serial = i / 24 + ri + side
+        // Electrical reefer cabinet and service cable: mounted to the end of
+        // a stock container face, not a loose obstacle in the yard's lane.
+        if (serial % 3 === 0) {
+          const x = serial % 2 ? -9.35 : 9.35
+          serviceCabinet(plot, x, 0.052, -6.14, 0.72, 1.04, 0x61716b)
+          plot.b.beam(plot.at(x, 1.36, -5.95), plot.at(x, 2.7, -5.95), 0.076, basalt)
+          serviceLamp(plot, x, 2.65, -6.05, amber)
+        }
         if (serial % 4 === 1) liftTruck(plot, serial % 8 === 1)
       },
     })

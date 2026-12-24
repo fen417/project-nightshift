@@ -1,3 +1,4 @@
+import { alleyMouth } from '../../shared/serviceAlleys'
 import { crossing, ground, offset, random, roads } from '../../shared/roads'
 import { facilityAt, yardAt } from '../../shared/curbs'
 import { Front } from './frontage'
@@ -269,7 +270,7 @@ export function coastUse(a: Front, ri: number, i: number, side: number, seed: nu
 }
 
 export function streetDetail(b: Batch, light: GroundLight, ri: number, i: number) {
-  if (ri < 10) return
+  if (ri < 10 || alleyMouth(ri,i,undefined,3)) return
   const road = roads[ri]
   const p = road.at(i)
   if (crossing(p, 15) || [-1, 1].some((s) => yardAt(ri, i, s) || facilityAt(ri, i, s, 28))) return

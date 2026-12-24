@@ -2,6 +2,7 @@
 // centre-lines, not from the next checkpoint (which may be on another street).
 import { exits, lanePose, type Lane } from './roadGraph'
 import { measureGate, timingStations } from './raceGates'
+import { sidewalkOffset } from './sidewalks'
 import { edge, facilityAt, yardAt } from './curbs'
 import { clamp, ground, junctions, mod, offset, ring, roads, type Pose } from './roads'
 import type { Event } from './race'
@@ -113,8 +114,8 @@ export function raceClosures(e: Event, includeFork = true): readonly RouteClosur
         if ([-1, 1].some((side) => facilityAt(arm.ri, s, side, 27) || yardAt(arm.ri, s, side, 31))) continue
         // Wrong arms can lie close to the next junction. Do not gate an unrelated crossing.
         if (junctions.some((q, k) => k !== node && (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 14 ** 2)) break
-        const rawLeft = edge(arm.ri, s, -1) - 0.35,
-          rawRight = edge(arm.ri, s, 1) + 0.35
+        const rawLeft = edge(arm.ri, s, -1) - sidewalkOffset(arm.ri,s,-1) - 0.35,
+          rawRight = edge(arm.ri, s, 1) + sidewalkOffset(arm.ri,s,1) + 0.35
         const left = arm.dir > 0 ? rawLeft : -rawRight,
           right = arm.dir > 0 ? rawRight : -rawLeft
         // Conservative envelope: the widest *actual* race road plus hull

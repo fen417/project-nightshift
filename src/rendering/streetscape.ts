@@ -1,3 +1,4 @@
+import { alleyClearance, alleyHitsRect } from '../../shared/serviceAlleys'
 import { roadCouldBeCloser } from '../../shared/roadBounds'
 import { yardAt, facilityAt, facilityModel, facilities, edge } from '../../shared/curbs'
 import { areaOf, cityLink, offset, ground, random, roads, type Pose } from '../../shared/roads'
@@ -14,8 +15,8 @@ import { Batch, pt } from './geometry'
 const dark = 0x1c2532
 // Sample the actual asymmetric road width, including lay-bys. The generous
 // margins account for changes in curvature between nearby road samples.
-export function clearance(p: Pose) {
-  let d = Infinity
+export function publicRoadClearance(p: Pose, bound = Infinity) {
+  let d = bound
   for (let ri = 0; ri < roads.length; ri++) {
     const r = roads[ri]
     // The widest possible legacy lay-by in edge() is 8.5 m outside the road.
@@ -24,6 +25,11 @@ export function clearance(p: Pose) {
     d = Math.min(d, q.d - Math.abs(edge(ri, q.s, q.lane < 0 ? -1 : 1)))
   }
   return d
+}
+// The union is the physical road envelope plus the seven unmapped passages.
+// A signed alley bound also lets the existing road-envelope index prune early.
+export function clearance(p: Pose) {
+  return publicRoadClearance(p, alleyClearance(p))
 }
 
 function freight(a: Front, seed: number) {
@@ -119,6 +125,7 @@ function proposal(ri: number, i: number, side: number, q: Pose) {
   if (roads.some((r,i) => r !== road && roadCouldBeCloser(i,q,31) && r.nearest(q).d < 31)) return
   // A bent inside shoulder can intersect a footprint even if its centre is clear.
   if ([-11, 0, 11].some((x) => clearance(offset(q, x, -13.7)) < 1.4)) return
+  if (alleyHitsRect(offset(q, 0, -12.31), 28, 43, 3.2)) return
   const index = i / 12 + Number(side > 0)
   let seed = Math.imul(137 * ri + index + 3, 0x45d9f3b)
   seed = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b)

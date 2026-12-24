@@ -165,7 +165,19 @@ export const lumenSquare: Place = {
   ...square, point: roads[square.ri].at(square.s), kind: 'landmark', id: 0,
   label: 'Люмен · Биржевая площадь', detail: 'Юго-запад Лиоры · свободная поездка. Здесь сходятся торговые улицы нового квартала высоток.',
 }
-export const places = [...starts.slice(0, 32), ...depots, ...jobs, ...yards, ...breakers, lumenSquare, ...starts.slice(32)]
+// New landmarks are appended after every old place, keeping DOM/map/save IDs stable.
+export const cityLandmarks: Place[] = [
+  [0,24,'Лиора · Кинотеатр «Астра»','Ар-деко · киноплощадь и солнечная корона.'],
+  [2,120,'Северная линия','Меридиан · стеклянный свод транспортного терминала.'],
+  [6,96,'Медный ряд','Старый город · крытые торговые ряды и вечерние огни.'],
+  [35,515,'Люмен · Дом парусов','Южная дуга · концертная площадь и медные паруса.'],
+  [14,1407,'Мираж · Отель у пирса','Приморский бульвар · световая аркада и колесо обозрения.'],
+  [15,809,'Радиогора · Бельведер','Горная дорога · панорама обсерватории.'],
+].map(([ri,s,label,detail],i) => ({
+  ri: Number(ri), s: Number(s), label: String(label), detail: String(detail),
+  point: roads[Number(ri)].at(Number(s)), kind: 'landmark', id: i + 1
+}))
+export const places = [...starts.slice(0, 32), ...depots, ...jobs, ...yards, ...breakers, lumenSquare, ...starts.slice(32), ...cityLandmarks]
 export const pin = (p: Pose): Place => {
   const a = closest(p)
   return {
@@ -178,7 +190,7 @@ export const pin = (p: Pose): Place => {
   }
 }
 export const category: { [K in Category]: string } = {
-  landmark: 'Районы',
+  landmark: 'Ориентиры',
   race: 'Гонки',
   shop: 'Мастерские',
   station: 'АЗС',

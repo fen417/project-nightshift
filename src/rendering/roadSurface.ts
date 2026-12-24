@@ -10,6 +10,7 @@ export const enum PavementFamily {
   Upland,
   Airfield,
   Quarry,
+  Service,
 }
 
 // Ordering follows shared/roads.ts; many districts share streets, but each road has its own
@@ -140,7 +141,8 @@ vec3 aggregateColor(float family, float age){
   if(family<2.5) return mix(vec3(.058,.061,.067),vec3(.103,.082,.068),age);
   if(family<3.5) return mix(vec3(.065,.078,.075),vec3(.107,.107,.089),age);
   if(family<4.5) return vec3(.059,.071,.083);
-  return vec3(.109,.087,.070);
+  if(family<5.5) return vec3(.109,.087,.070);
+  return mix(vec3(.061,.061,.066),vec3(.092,.080,.071),age);
 }
 // Directional value-noise derivative: no derivative-of-a-derivative, no extra samples
 // per normal axis. Return unit-less slope, not displacement, bounded in screen space.

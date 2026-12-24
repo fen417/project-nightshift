@@ -11,6 +11,7 @@ import {
   lumenFirstRoad,
   lumenRoads,
 } from '../../../shared/lumen'
+import { alleyHitsRect, alleyLocal, serviceAlleys } from '../../../shared/serviceAlleys'
 import { ground, roadLayer, type Pose } from '../../../shared/roads'
 import { Batch, type Point } from '../geometry'
 export function lumenCorners(
@@ -26,7 +27,49 @@ export function lumenCorners(
     const y = ground(block.x0, block.z0) + lumenWalkY
     const rect = (x0: number, x1: number, z0: number, z1: number, finish: number) => {
       const u = (x: number, z: number): Point => [x, y, z]
-      g.quad(u(x0, z0), u(x1, z0), u(x1, z1), u(x0, z1), finish, 10, x1 - x0, -(z1 - z0), 0.2, -1)
+      if (!alleyHitsRect({ x: (x0+x1)/2, z:z0, yaw:0 },x1-x0,z1-z0,0)) {
+        g.quad(u(x0, z0), u(x1, z0), u(x1, z1), u(x0, z1), finish, 10, x1 - x0, -(z1 - z0), 0.2, -1)
+        return
+      }
+      // Subtract the actual service-lane opening from the sidewalk ring, so
+      // the graded asphalt ramp is visible instead of being buried in paving.
+      type P = { x: number; z:number }
+      let pieces: P[][] = [[{x:x0,z:z0},{x:x1,z:z0},{x:x1,z:z1},{x:x0,z:z1}]]
+      const half = (poly: P[], f: (p:P)=>number, sign:number) => {
+        const out: P[]=[]
+        for (let i=0;i<poly.length;i++) {
+          const a=poly[i],b=poly[(i+1)%poly.length],fa=f(a)*sign,fb=f(b)*sign
+          if (fa>=0) out.push(a)
+          if ((fa<0)!==(fb<0)) {
+            const t=fa/(fa-fb)
+            out.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t})
+          }
+        }
+        return out
+      }
+      for(const a of serviceAlleys) {
+        pieces = pieces.flatMap(poly => {
+          let rem=poly
+          const out:P[][]=[]
+          for(const f of [
+            (p:P)=>alleyLocal(a,p).side+a.width, (p:P)=>a.width-alleyLocal(a,p).side,
+            (p:P)=>alleyLocal(a,p).s, (p:P)=>a.length-alleyLocal(a,p).s,
+          ]) {
+            const ext=half(rem,f,-1)
+            if(ext.length>=3)out.push(ext)
+            rem=half(rem,f,1)
+            if(rem.length<3)break
+          }
+          return out
+        })
+      }
+      for(const poly of pieces) for(let j=1;j+1<poly.length;j++){
+        const a=poly[0],b=poly[j],c=poly[j+1]
+        if(Math.abs((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x))<1e-7)continue
+        g.quad(u(a.x,a.z),u(b.x,b.z),u(c.x,c.z),u(c.x,c.z),finish,10)
+        const start=g.uv.length-8
+        for(const [i,p] of [a,b,c,c].entries()){g.uv[start+2*i]=p.x-x0+.2;g.uv[start+2*i+1]=-1-(p.z-z0)}
+      }
     }
     const { x0, x1, z0, z1, edges } = block,
       d = lumenWalk - 0.19

@@ -2,10 +2,10 @@ import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
 import type { Pose } from './roads'
 // Course geometry/record IDs are unchanged for existing profiles.
-// Protocol 13 adds a separate authoritative civilian roster to race snapshots.
+// Protocol 14 requires the same physical sidewalk and unmarked service-alley collision world.
 // Existing centreline routes, course IDs and saved record keys are unchanged.
 export const courseVersion = 2
-export const networkVersion = 13
+export const networkVersion = 14
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
 export const maxCivilianCars = 4

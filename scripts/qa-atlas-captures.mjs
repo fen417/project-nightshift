@@ -83,7 +83,7 @@ try{
   await p.locator('#street-map').waitFor()
   await p.screenshot({path:join(out,'01-atlas.png')})
   try{
-    await p.getByRole('button',{name:'Районы',exact:true}).click({timeout:12000})
+    await p.getByRole('button',{name:'Ориентиры',exact:true}).click({timeout:12000})
     const landmark=p.locator('button.spot[aria-label="Люмен · Биржевая площадь"]')
     await landmark.click({timeout:12000})
     await p.locator('[data-scale="start"]').click({timeout:12000})

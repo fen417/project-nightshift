@@ -1,3 +1,4 @@
+import { astraGateway, northGallery } from './scenery/streetLandmarks'
 import { addressVista } from './scenery/addressVistas'
 import { lodge, mill, tankFarm } from './industrial'
 import { offset } from '../../shared/roads'
@@ -437,6 +438,7 @@ export function feature(
   switch (kind) {
     case 'cinema':
       ticketHall(a, w)
+      if (ri === 0 && station === 24 && side === left) astraGateway(a,w)
       break
     case 'hotel':
       hotel(a, w, h)
@@ -450,6 +452,7 @@ export function feature(
     case 'loft':
     case 'terminal':
       commercial(a, w, h, kind, side, style)
+      if (ri === 2 && station === 120 && side === 1 && kind === 'terminal') northGallery(a,w)
       break
     case 'chalet':
       lodge(a, w)

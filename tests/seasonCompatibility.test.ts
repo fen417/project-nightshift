@@ -11,10 +11,10 @@ const before = JSON.parse(file('season-net-0234'))
 test('expanded city retains the exact 0.23.4 courses, 32 legacy race IDs, record version and original 10 online venues', () => {
   const { networkVersion, ...courses } = coursesFixture()
   const { networkVersion: previous, ...oldCourses } = before.courses
-  assert.equal(networkVersion, 13)
+  assert.equal(networkVersion, 14)
   assert.equal(previous, 8)
   assert.ok(compatiblePhysics(networkVersion))
-  for (const bad of [previous, 9, 10, 11, 12, undefined, null, '12']) assert.equal(compatiblePhysics(bad), false)
+  for (const bad of [previous, 9, 10, 11, 12, 13, undefined, null, '12']) assert.equal(compatiblePhysics(bad), false)
   assert.deepEqual(
     { ...courses, roads: courses.roads.slice(0, 22), venues: courses.venues.slice(0, 10) },
     oldCourses,

@@ -116,9 +116,11 @@ export function galleryRoom(
   height: number,
   back: number,
   key: number,
+  use?: Bay['t']['use'],
 ) {
   const p = palettes[g]
-  a.panel(x, height * 0.5, back, w, height, p.wall)
+  const roomTone = use ? (g === 'exchange' ? 0xb2a084 : g === 'theatre' ? 0xb98e6c : 0xa8a58a) : p.wall
+  a.panel(x, height * 0.5, back, w, height, roomTone)
   const shadow = g === 'exchange' ? 0x465457 : g === 'theatre' ? 0x573a36 : 0x435a53
   for (const side of [-1, 1]) {
     const u = x + side * w * 0.48
@@ -138,6 +140,30 @@ export function galleryRoom(
     const u = x + w * ((j + 0.5) / n - 0.5),
       ww = w / n - 0.16
     const active = (key + j * 3) % 5 !== 0
+    // Tenant rear wall: amber wall wash, wood joinery and fully opaque dark
+    // alcoves. The front is OPEN, so these depths remain visible edge-on.
+    if (use) {
+      const cafe = ['coffee', 'trattoria', 'noodles', 'bakery'].includes(use)
+      const shopWood = cafe ? 0x775741 : g === 'terrace' ? 0x696c56 : 0x6a655a
+      const cap = height * (cafe ? 0.79 : 0.84)
+      a.panel(u, height * 0.52, back - 0.043, ww, height * 0.86, shopWood)
+      a.panel(
+        u,
+        height * 0.59,
+        back - 0.061,
+        ww - 0.13,
+        height * 0.43,
+        active ? roomTone : shadow,
+        active ? 20 : 0,
+      )
+      ledge(a, u, height * 0.33, back - 0.29, ww, 0.12, 0.28, shopWood)
+      a.panel(u, cap, back - 0.24, ww, 0.095, p.sill)
+      if (active) a.panel(u, cap - 0.065, back - 0.225, ww * 0.82, 0.052, p.lit, 2)
+      // Fine menus, shelves and merchandise already stream through the
+      // existing shopFittings recipe; don't duplicate them in Low.
+      if (cafe && j === 0) a.panel(u, height * 0.6, back - 0.075, ww * 0.34, 0.38, 0x54463c)
+      continue
+    }
     a.panel(u, height * 0.54, back - 0.07, ww, height * 0.64, shadow)
     a.panel(
       u,

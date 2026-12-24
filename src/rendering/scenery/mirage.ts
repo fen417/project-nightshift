@@ -1,3 +1,4 @@
+import { mirageCrown } from './streetLandmarks'
 import { Batch, type Point } from '../geometry'
 import { Print } from '../prints'
 import { gondolaFinish } from './pierGondola'
@@ -88,6 +89,7 @@ export function mirageHotel(a: Front, lot: (typeof resortLots)[number]) {
       a.box(j * 2.31, h, -0.16, 2.29, 0.46, 4.2, brass)
     }
     marquee(a, ink)
+    if (index === 8) mirageCrown(a,w,tall)
     plaque(a, 0, 10.46, -0.65, 13.88, 4.26, Print.Pier)
   } else {
     a.box(0, 6.15, -1.23, w - 5, 1.02, 2.9, 0x613d4c)

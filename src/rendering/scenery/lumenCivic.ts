@@ -1,5 +1,6 @@
 // Two open, purpose-built blocks break the street wall. Everything is batched by
 // block; their silhouette, glass lobby and garden arcade survive on Low.
+import { sailsBeacon } from './streetLandmarks'
 import { lumenBlocks } from '../../../shared/lumen'
 import { ground } from '../../../shared/roads'
 import { Batch } from '../geometry'
@@ -22,6 +23,7 @@ export function lumenCivic(ctx: Partial<Pick<Landscape, 'far'>>) {
     // Extent stops at the lot; exposed faces continue below ground / terrain.
     a.box(0, -0.65, 0, w, 1.29, d, row === 5 ? 0x927b6b : 0x566249, 10)
     if (row === 5) {
+      sailsBeacon(a)
       // House of Sails: low concert hall, fan-fold copper canopy, glass foyer,
       // backstage fly tower. A generous square to its south frames the lobby.
       a.box(0, 7.8, 5, 57, 15.6, 20, 0xa18261, 23)

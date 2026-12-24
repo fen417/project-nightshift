@@ -130,13 +130,13 @@ test('light bake keeps channels separate and caps overlapping pools', () => {
 test('new lamps, market spans, industrial pipe racks and bridge supports leave the carriageway clear', () => {
   const light = new GroundLight(),
     halos = new Batch()
-  const spans = new Map<number, number>()
+  const spans = new Map<number, number[]>()
   for (const [ri, road] of roads.entries()) {
     for (let i = 0; i < road.length; i += 4) {
       const b = new Batch()
       if (ri < 14) streetDetail(b, light, ri, i)
       else if (!crossing(road.at(i), 4)) for (const side of [-1, 1]) shoulder(b, halos, light, ri, i, side)
-      if (spanStreet(b, halos, light, ri, i)) spans.set(ri, 1 + (spans.get(ri) ?? 0))
+      if (spanStreet(b, halos, light, ri, i)) spans.set(ri, [...(spans.get(ri) ?? []),i])
       if (ri < 14 && !(ri === 0 && i >= tunnelStart && i <= tunnelEnd) && i % 32 === 0) {
         for (const side of [-1, 1]) streetLamp(b, halos, light, ri, i, side)
       }
@@ -150,8 +150,8 @@ test('new lamps, market spans, industrial pipe racks and bridge supports leave t
   assert.deepEqual(
     [...spans],
     [
-      [6, 6],
-      [8, 2],
+      [6, [36, 60, 80, 100, 120, 140]],
+      [8, [56, 176]],
     ],
   )
   assert.ok(halos.pos.length > 0)

@@ -1,9 +1,12 @@
 import { offset } from '../../../shared/roads'
+import { sidewalkReserved } from '../../../shared/sidewalks'
+import { alleyClearance } from '../../../shared/serviceAlleys'
 import { Front } from '../frontage'
 import { Batch, type Point } from '../geometry'
 import type { Landscape } from './kit'
 import { retailBays, signWriting, type Bay, type RetailParcel } from './lumenRetailDesign'
 import { cafeTable, shopFittings } from './lumenShopFittings'
+import { lumenServiceDetail, shelterEnd } from './serviceStreets'
 import {
   galleryStreet,
   galleryReveal,
@@ -14,6 +17,15 @@ import {
 } from './facadeGallery'
 
 type District = Pick<Landscape, 'detail'> & Partial<Pick<Landscape, 'far' | 'light'>>
+// Every occupied ground-floor bay has a real room, not just three showcase
+// streets. Commercial use selects the fallback material family.
+const displayStyle = (b: Bay) =>
+  galleryStreet(b.parcel) ??
+  (['coffee', 'trattoria', 'bakery', 'noodles'].includes(b.t.use)
+    ? 'theatre'
+    : ['florist', 'grocer'].includes(b.t.use)
+      ? 'terrace'
+      : 'exchange')
 const iron = 0x303d40,
   bronze = 0x9b8661,
   zinc = 0x828b89,
@@ -37,13 +49,12 @@ export function buildRetailBayShell(a: Front, b: Bay) {
   const w = b.w,
     { t } = b,
     doorX = w * 0.35,
-    gallery = b.service ? undefined : galleryStreet(b.parcel)
+    gallery = displayStyle(b)
   // Dark return walls and a recessed 2.1m shop floor separate foreground mullions,
   // merchandise and rear wall at driving speed. No coplanar pane hiding the objects.
   floor(a, w)
   a.panel(0, 2.22, 2.39, w, 4.44, t.ink)
-  if (gallery) galleryRoom(a, gallery, -w * 0.13, w * 0.69, 3.29, 2.25, b.key)
-  else if (!b.service) a.label(-w * 0.13, 1.61, 2.07, w * 0.7, 2.85, 36 + t.backdrop, 8, 0xb9aaa0)
+  if (!b.service) galleryRoom(a, gallery, -w * 0.13, w * 0.69, 3.29, 2.25, b.key, t.use)
   for (const side of [-1, 1]) {
     const x = (side * w) / 2
     a.b.quad(a.at(x, 0.02, 0.05), a.at(x, 0.02, 2.41), a.at(x, 4.44, 2.41), a.at(x, 4.44, 0.05), t.ink)
@@ -75,21 +86,13 @@ export function buildRetailBayShell(a: Front, b: Bay) {
     a.panel(nameX, 4.055, -0.012, sw, 0.6, t.paint)
     signWriting(a, t.word, nameX, 4.065, -0.019, cap, t.ink)
   } else signWriting(a, t.word, nameX, 4.06, -0.008, cap, t.paint)
-  if (gallery) galleryReveal(a, gallery, -w * 0.14, w * 0.68, 0.31, 2.99, 0.04, b.key)
-  else {
-    a.panel(-w * 0.14, 0.2, 0.045, w * 0.68, 0.36, t.ink)
-    a.panel(-w * 0.14, 3.28, 0.042, w * 0.68, 0.1, t.ink)
-  }
+  galleryReveal(a, gallery, -w * 0.14, w * 0.68, 0.31, 2.99, 0.04, b.key)
   a.panel(w * 0.205, 1.865, 0.035, 0.102, 3.71, t.ink)
   // Opaque ajar/recessed door, real side reveal and a contrasting kick plate, not another window.
   a.panel(doorX, 1.69, 0.62, w * 0.244, 3.34, 0x465451, 22)
   a.panel(doorX, 0.29, 0.582, w * 0.244, 0.54, t.ink)
   a.panel(doorX + 0.25, 1.22, 0.56, 0.073, 0.55, bronze)
-  if (gallery) recessedEntry(a, b, gallery)
-  else {
-    const m = b.key % 3 === 0 ? 2 : 1
-    for (let j = 1; j <= m; j++) a.panel(-w * 0.47 + (j / (m + 1)) * w * 0.65, 1.76, 0.03, 0.078, 3.02, t.ink)
-  }
+  recessedEntry(a, b, gallery)
 }
 function awning(a: Front, b: Bay) {
   const w = b.w * 0.61,
@@ -122,6 +125,7 @@ function streetside(a: Front, b: Bay, tier: 1 | 2 | 3) {
     (p.col * 5 + p.row * 3 + p.index * 2 + ['north', 'south', 'east', 'west'].indexOf(p.side) * 7) % 12
   const z = -4.2,
     x = -Math.min(2, b.w * 0.17)
+  if ([-1.5, 0, 2].some((dx) => !freeFurniture(a, x + dx, z, 0.6))) return
   if (pick === 2) {
     if (tier === 1) {
       for (const dx of [-0.98, 0.98]) a.box(x + dx, 0.26, z, 0.17, 0.49, 0.51, iron)
@@ -133,7 +137,7 @@ function streetside(a: Front, b: Bay, tier: 1 | 2 | 3) {
       a.box(x + 1.78, 0.48, z, 0.44, 0.87, 0.41, 0x4e625b)
       a.panel(x + 1.78, 0.73, z - 0.213, 0.3, 0.08, blackMetal)
     }
-  } else if (pick === 4 && tier === 2) {
+  } else if ((pick === 4 || pick === 9) && tier === 2) {
     // Low, masonry street planter with an irregular clipped evergreen silhouette.
     a.box(x, 0.3, z, 2.03, 0.58, 0.83, 0x686e65)
     a.box(x, 0.585, z, 2.08, 0.073, 0.9, 0x81857a)
@@ -144,7 +148,7 @@ function streetside(a: Front, b: Bay, tier: 1 | 2 | 3) {
       const ring = (i: number, rx: number, rz: number, y: number) =>
         a.at(xx + rx * Math.cos((i * Math.PI) / 3), y, z + rz * Math.sin((i * Math.PI) / 3))
       for (let i = 0; i < 6; i++) {
-        const c = [0x4c6157, 0x536a58, 0x5d715d][(i + j) % 3]
+        const c = [0x536848, 0x63784e, 0x77824e][(i + j) % 3]
         a.b.quad(
           ring(i, 0.27, 0.25, 0.64),
           ring(i + 1, 0.27, 0.25, 0.64),
@@ -185,7 +189,12 @@ function parasol(a: Front, x: number, z: number) {
     a.b.beam(a.at(x, 2.16, z), pt(i, r * 0.76, 2.32), 0.017, bronze)
   }
 }
+function freeFurniture(a: Front, x: number, z: number, pad: number) {
+  const p = offset(a.p, x, z)
+  return !sidewalkReserved(p, pad) && alleyClearance(p) > pad
+}
 function furniture(a: Front, b: Bay, j: 1 | 2 | 3) {
+  const shelter = b.shelter && [-2.6, 0, 2.7].every((x) => freeFurniture(a, x, -4.16, 0.78))
   const t = b.t,
     w = b.w
   streetside(a, b, j)
@@ -225,13 +234,14 @@ function furniture(a: Front, b: Bay, j: 1 | 2 | 3) {
         }
       }
     }
-    if (b.shelter) {
+    if (shelter) {
       // Street furniture stays on the kerb-side furnishing strip. The clear walk
       // between the shop edge and stop is ~2.6m. Short roof does not cover a traffic lane.
       const bx = 0,
         bz = -4.14
       for (const u of [-2.12, 2.12]) a.box(bx + u, 1.22, bz + 0.34, 0.091, 2.41, 0.098, zinc)
       a.box(bx, 2.46, bz, 4.62, 0.12, 1.27, iron)
+      shelterEnd(a, b.key)
       a.box(bx, 2.38, bz + 0.55, 3.13, 0.045, 0.08, 0xe1c89e, 2)
       a.box(bx - 0.39, 0.5, bz + 0.19, 2.81, 0.11, 0.42, wood)
       for (const u of [-1.33, 0.59]) a.box(bx + u, 0.25, bz + 0.19, 0.12, 0.46, 0.25, iron)
@@ -241,7 +251,7 @@ function furniture(a: Front, b: Bay, j: 1 | 2 | 3) {
   } else if (j === 2) {
     if (terrace && b.parcel.forecourt > 5 && b.slot === 0) parasol(a, -w * 0.11, -1.72)
     if (terrace) cafeTable(a, -w * 0.11, -1.72, wood, true)
-    if (b.shelter) {
+    if (shelter) {
       for (const u of [-1.26, 0.49]) {
         a.box(u, 1.33, -3.765, 1.61, 0.21, 0.04, 0x809494)
         a.box(u, 0.85, -3.765, 1.61, 0.063, 0.043, 0x718780)
@@ -292,8 +302,8 @@ function furniture(a: Front, b: Bay, j: 1 | 2 | 3) {
     }
   } else {
     if (terrace && b.parcel.forecourt > 5) cafeTable(a, w * 0.25, -2.62, wood, false)
-    if (b.shelter) for (const s of [-1, 1]) a.box(1.5 + s * 0.14, 1.43, -3.834, 0.014, 0.53, 0.015, 0x7e9374)
-    if ((b.shelter || b.service) && b.slot === 0) {
+    if (shelter) for (const s of [-1, 1]) a.box(1.5 + s * 0.14, 1.43, -3.834, 0.014, 0.53, 0.015, 0x7e9374)
+    if ((shelter || b.service) && b.slot === 0 && freeFurniture(a, w * 0.27, -4.16, 0.5)) {
       const xx = w * 0.27
       a.box(xx, 0.47, -4.16, 0.48, 0.86, 0.43, 0x4f635c)
       a.box(xx, 0.85, -4.16, 0.52, 0.14, 0.48, 0x43534f)
@@ -337,10 +347,16 @@ export function registerDistrictRetail(ctx: District, parcels: readonly RetailPa
       // the sidewalk. Orthogonal streaks follow the opening; no new analytic
       // emitter competes with traffic headlights. A dark threshold localizes spill.
       for (const b of bs) {
-        const gallery = galleryStreet(b.parcel)
-        if (!gallery || b.service || b.key % 4 === 0) continue
+        const gallery = displayStyle(b)
+        if (b.service || b.key % 4 === 0) continue
         const p = offset(b.front, -b.w * 0.14, -1.48)
-        ctx.light.spot(p, Math.min(5.9, b.w * 0.36), 3.65, galleryLight(gallery), 0.28)
+        ctx.light.spot(
+          p,
+          Math.min(5.9, b.w * 0.36),
+          3.65,
+          galleryLight(gallery),
+          galleryStreet(b.parcel) ? 0.28 : 0.16,
+        )
         ctx.light.spot(offset(p, 0, 1.78), Math.min(5.4, b.w * 0.35), 0.82, b.t.ink, 0.06, 0.13)
       }
       for (const b of lit) {
@@ -387,6 +403,7 @@ export function registerDistrictRetail(ctx: District, parcels: readonly RetailPa
             const a = pFront(b, slot)
             shopFittings(a, slot, tier)
             furniture(a, slot, tier)
+            lumenServiceDetail(a, slot, tier)
           }
         },
       })

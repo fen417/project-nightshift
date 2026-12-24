@@ -1,8 +1,10 @@
 import { edge, facilities } from '../../shared/curbs'
 import { ground, offset, random, roads, type Pose } from '../../shared/roads'
 import { Batch, pt } from './geometry'
+import { marketCrown } from './scenery/streetLandmarks'
 import { Print } from './prints'
 import { fascia, sign } from './cityAtlas'
+import { deepShop, shopPodium } from './scenery/architecturalOpenings'
 
 const ink = 0x192338,
   metal = 0x475777
@@ -62,7 +64,11 @@ export class Front {
 
 // A continuous recessed window includes a tinted pane, inner shop, frames, and
 // illuminated transom. Vary lit and closed premises independently of the upper floors.
-export function counter(a: Front, w: number, variant: number, light: number, closed: boolean) {
+export function counter(a: Front, w: number, variant: number, light: number, closed: boolean, deep = false) {
+  if (deep && !closed) {
+    deepShop(a, w, variant, light)
+    return
+  }
   const h = 3.36
   a.panel(0, 2.26, 0.16, w, 4.4, ink)
   if (closed) {
@@ -93,6 +99,7 @@ export function towerShell(
   shade: number,
   variant: number,
   glazed: boolean,
+  openGround = false,
 ) {
   const setback = variant % 3 === 1 ? 0.64 : variant % 3 === 2 ? 1.23 : 0
   const cut = Math.min(w * 0.17, 1.6 + (variant % 4) * 0.55)
@@ -127,7 +134,8 @@ export function towerShell(
   }
   const floor = glazed ? 3.62 : 3.3
   const mid = Math.floor((h * 0.78) / floor) * floor
-  a.box(0, 2, d * 0.5 + 0.34, w, 10, d, shade, 23)
+  if (openGround) shopPodium(a, w, d, -3, 7, shade, 23)
+  else a.box(0, 2, d * 0.5 + 0.34, w, 10, d, shade, 23)
   hull(w * 0.5, 0.34, d + 0.34, 6.99, setback ? mid : h, cut)
   if (setback) hull(w * 0.5 - setback, 0.34 + setback, d + 0.34 - setback, mid, h, cut * 0.72)
   for (const side of [-1, 1]) {
@@ -178,7 +186,7 @@ export function roofFamily(a: Front, w: number, h: number, d: number, ri: number
       point(k, true),
       point(j, true),
       j === 2 && market ? 0x907866 : top,
-      j === 2 && market ? 20 : 0,
+      j === 2 && market ? 22 : 0,
     )
   }
   a.b.quad(point(0, true), point(1, true), point(2, true), point(3, true), top)
@@ -216,8 +224,8 @@ export function frontage(
         : [0x604334, 0x715750, 0x844938, 0x514849]
   )[Math.floor(pick() * 4)]
   const tower = !home && !market && height >= 35
-  if (tower) towerShell(a, w, height, d, shade, index, false)
-  else a.box(0, height * 0.5 - 1.7, d * 0.5 + 0.31, w, height + 3.4, d, shade, home ? 13 : 1)
+  if (tower) towerShell(a, w, height, d, shade, index, false, true)
+  else shopPodium(a, w, d, -3.4, height, shade, home ? 13 : 1)
   a.box(0, height, d * 0.5 + 0.31, w + 0.47, 0.85, d + 0.48, 0x273043)
   roofFamily(a, w, height, d, ri, index)
   if (h > 54) {
@@ -248,7 +256,7 @@ export function frontage(
           width,
           timber ? 0.78 : 0.91,
           timber ? 0x846c58 : family === 1 ? 0x50737a : 0x394359,
-          family === 1 ? 20 : 12,
+          family === 1 ? 22 : 12,
         )
         a.panel(cx, 7.27 + k * 3.5, -1.2, width, timber ? 0.15 : 0.08, timber ? 0xb29774 : 0x858ba1)
       }
@@ -275,17 +283,23 @@ export function frontage(
       ? [0, 1, 4, 5, 7, 11, 13]
       : [0, 1, 2, 3, 4, 5, 7, 9, 13]
   const variant = area === 1 ? 2 + Math.floor(pick() * 4) * 4 : windows[Math.floor(pick() * windows.length)]
-  counter(new Front(b, offset(store, -x), a.y), bay, variant, light, home && pick() > 0.4)
+  counter(new Front(b, offset(store, -x), a.y), bay, variant, light, home && pick() > 0.4, true)
   counter(
     new Front(b, offset(store, x), a.y),
     bay,
     windows[(index + 1) % windows.length],
     light,
     pick() < (area === 1 ? 0.52 : market ? 0 : 0.22),
+    true,
   )
+  // Central pier remains separate from both shop openings and supports the
+  // existing canopy. A narrow stone return reads as architecture at curb level.
+  a.box(0, 2.31, 0.29, w * 0.01 + 0.47, 4.52, 0.66, 0x777265, 15)
+  a.box(0, 0.31, 0.09, w * 0.01 + 0.61, 0.32, 0.86, 0x565850, 15)
   a.box(0, 4.12, -0.35, w + 0.15, 0.42, 2.1, ink)
   a.panel(0, 4.09, -1.43, w, 0.083, light, 2)
   if (market) {
+    if (ri === 6 && index === 9) marketCrown(a, w)
     if (index % 3 === 0) a.blade(x, 5.97, -2.49, 1.78, 4.29, Print.Noodles)
     for (let j = 0; j < 14; j++) {
       const left = w * (j / 14 - 0.5),

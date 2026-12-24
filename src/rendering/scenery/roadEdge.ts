@@ -1,5 +1,6 @@
 import { isLumenRoad, lumenFirstRoad, lumenBlocks, lumenRoads, lumenWalk, lumenWalkY } from '../../../shared/lumen'
-import { cityLink, areaOf, crossing, ground, type Pose } from '../../../shared/roads'
+import { cityLink, areaOf, crossing, ground, roadLayer, offset, type Pose } from '../../../shared/roads'
+import { sidewalkOffset, sidewalkRamp } from '../../../shared/sidewalks'
 import { facilityAt, type curbs } from '../../../shared/curbs'
 import { pt, type Batch } from '../geometry'
 import { onBridge } from '../streetscape'
@@ -61,11 +62,17 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
   // Negative V selects the road-aligned tiles. Different U ranges encode
   // the kerb cap, bound pavers or crushed-stone edge without another material.
   const kerb = ri === 16 && start > 1580 && end < 3300 ? 0x8b8e98 : ri === 14 ? 0xc7ae99 : 0xa0abb7
+  const ra = sidewalkRamp(ri,start,side), rb = sidewalkRamp(ri,end,side)
+  const rampY = (p: Pose, ramp: ReturnType<typeof sidewalkRamp>) => {
+    const q = offset(p, ramp.x * side)
+    return (urban ? deck : .16)*(1-ramp.weight) + ramp.weight*(ground(q.x,q.z)-ground(p.x,p.z)+roadLayer(ri)+.01)
+  }
+  const ya = rampY(a,ra), yb = rampY(b,rb)
   geo.quad(
-    A(-0.05, -0.27),
-    A(-0.05, urban ? deck : 0.16),
-    B(-0.05, urban ? deck : 0.16),
-    B(-0.05, -0.27),
+    A(ra.x, -0.27),
+    A(ra.x, ya),
+    B(rb.x, yb),
+    B(rb.x, -0.27),
     kerb,
     10,
     0.43,
@@ -74,10 +81,10 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
     -1 - start,
   )
   geo.quad(
-    A(-0.05, urban ? deck : 0.16),
+    A(ra.x, ya),
     A(0.19, deck),
     B(0.19, deck),
-    B(-0.05, urban ? deck : 0.16),
+    B(rb.x, yb),
     kerb,
     10,
     0.24,
@@ -85,6 +92,18 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
     -1,
     -1 - start,
   )
+  const apron = sidewalkOffset(ri,start,side)
+  const apronEnd = sidewalkOffset(ri,end,side)
+  // A broken contrasting inlay reads as a lay-by edge at speed, even if the
+  // paving continues into an island. Painted marks sit above both deck meshes.
+  if (Math.min(apron,apronEnd) > .65 && start % 8 === 0)
+    geo.quad(A(apron-.16,deck+.012),A(apron-.06,deck+.012),
+      B(apronEnd-.06,deck+.012),B(apronEnd-.16,deck+.012),0xc6a06a)
+  if (apron > 1 && start % 8 === 0) {
+    // Reflective posts delineate the protected pedestrian strip outside the drivable apron.
+    geo.box(A(apron+.21, deck+.43), .17,.86,.17, 0x384653, 0, a.yaw)
+    geo.box(A(apron+.21, deck+.74), .18,.12,.18, 0xf2c783, 2, a.yaw)
+  }
   if (island) return
   if (hasWalk) {
     geo.quad(

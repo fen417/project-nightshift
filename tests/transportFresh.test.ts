@@ -52,7 +52,7 @@ test('full precision independent snapshot codec: six moving seats, loss/reorder,
     const bad = wire.slice(0)
     new DataView(bad).setFloat64(24, NaN, true)
     assert.equal(validFrame(unpackFrame(bad, ids)!, ids, 20), false)
-    assert.equal(networkVersion, 13)
+    assert.equal(networkVersion, 14)
     assert.equal(courseVersion, 2)
     console.log(
       'full six-seat measured wire bytes: JSON / F64',

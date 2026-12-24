@@ -1,3 +1,4 @@
+import { radioMarker } from './streetLandmarks'
 import { type Pose, ground, angle, areaOf, crossing, offset, random, roads } from '../../../shared/roads'
 import { facilityAt, yardAt } from '../../../shared/curbs'
 import { Batch, type Point } from '../geometry'
@@ -432,6 +433,7 @@ function lookout(b: Batch, s: Site) {
       ) + 0.2
   a.box(0, top - 0.11, 0, 11, 0.22, 4.06, 0x67625a, 12)
   hillDeck(a, top, s.ri === 19)
+  if(s.ri === 15 && s.seed === 809) radioMarker(a,top)
   for (const x of [-4.92, -2.48, 0, 2.48, 4.92]) {
     const q = offset(s.p, x, 1.86),
       lo = bed(q.x, q.z) - a.y - 0.22

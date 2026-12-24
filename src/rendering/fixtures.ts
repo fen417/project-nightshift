@@ -1,3 +1,4 @@
+import { sidewalkOffset } from '../../shared/sidewalks'
 import { isLumenRoad } from '../../shared/lumen'
 import { areaOf, crossing, offset, roads, type Pose } from '../../shared/roads'
 import { facilityAt } from '../../shared/curbs'
@@ -57,7 +58,7 @@ function globe(a: Front, x: number, y: number, z: number, r: number, color: numb
 
 export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number, i: number, side: number) {
   const r = roads[ri],
-    p = r.at(i, side * (r.halfWidth + 0.51))
+    p = r.at(i, side * (r.halfWidth + sidewalkOffset(ri,i,side) + 0.51))
   if (crossing(r.at(i), 4) || facilityAt(ri, i, side, 27) || clearance(p) < 0.28) return
   const a = new Front(b, p),
     district = areaOf(ri, i)
@@ -79,7 +80,7 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
     const avenue = r.halfWidth >= 10
     const h = avenue ? 8.2 : 5.5
     const x = avenue ? -side * 1.65 : -side * 0.32
-    const ink = avenue ? 0xf7e1c4 : 0xffbc79
+    const ink = avenue ? 0xd2e7fc : 0xe9ddcc
     a.box(0, 0.5, 0, 0.27, 0.99, 0.27, 0x404348)
     a.box(0, h * 0.5, 0, 0.129, h, 0.129, 0x545a60)
     a.box(0, 1.04, 0, 0.21, 0.09, 0.21, brass)
@@ -138,13 +139,13 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
     a.box(0, 0.78, 0, 0.321, 1.57, 0.314, steel)
     a.b.beam(a.at(0, 7.29, 0), a.at(-1.73 * side, 8.32, 0), 0.078, steel)
     a.box(-side * 1.51, 8.36, 0, 3.53, 0.223, 0.263, steel)
-    a.box(-side * 2.13, 8.21, 0, 2.13, 0.085, 0.291, ri === 10 ? 0xffcaa1 : 0xffaccd, 2)
+    a.box(-side * 2.13, 8.21, 0, 2.13, 0.085, 0.291, ri === 10 ? 0xffcaa1 : ri === 9 ? 0xe0cfff : i % 96 ? 0xffd9ad : 0xa2e4ef, 2)
     a.box(-side * 0.096, 5.67, 0, 0.052, 4.98, 0.101, ri === 10 ? 0xff8c5b : 0xf14e91, 2)
     lamp(
       -side * 2.13,
       8.2,
       0,
-      ri === 10 ? 0xff905b : ri === 9 ? 0xa570ed : i % 96 ? 0xec71a6 : 0x62c9de,
+      ri === 10 ? 0xff905b : ri === 9 ? 0xbca0ed : i % 96 ? 0xe9b98a : 0x8ad3e0,
       10.49,
       0.77,
     )
@@ -155,7 +156,10 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
 // elements are above truck height. Check both feet against other roads.
 export function spanStreet(b: Batch, halo: Batch, light: GroundLight, ri: number, i: number) {
   const market = ri === 6
-  if (market ? i < 40 || i > 140 || i % 20 !== 0 : ri !== 8 || (i !== 56 && i !== 176)) return false
+  // The original 40m bazaar gate has its eastern foot in the hidden Copper
+  // passage. Retreat four metres to a clear, still visible approach rather
+  // than deleting a landmark or leaving a post on the driving surface.
+  if (market ? i !== 36 && (i < 60 || i > 140 || i % 20 !== 0) : ri !== 8 || (i !== 56 && i !== 176)) return false
   const road = roads[ri],
     p = road.at(i),
     w = road.halfWidth + 1.17
@@ -171,7 +175,7 @@ export function spanStreet(b: Batch, halo: Batch, light: GroundLight, ri: number
     const wire = (u: number) => 8.01 + 1.39 * u * u
     for (let j = -6; j < 6; j++)
       a.b.beam(a.at((j * w) / 6, wire(j / 6), 0), a.at(((j + 1) * w) / 6, wire((j + 1) / 6), 0), 0.041, iron)
-    const gateway = i === 40 || i === 140
+    const gateway = i === 36 || i === 140
     if (gateway) {
       a.box(0, 7.04, 0, 6.78, 1.91, 0.35, 0x451721)
       a.box(0, 8.13, 0, 7.38, 0.28, 0.82, iron)

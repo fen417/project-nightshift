@@ -1,5 +1,6 @@
 import './cityMap.css'
 import { hotContract, hotStamp } from '../../shared/police/hotRun'
+import { isLumenRoad } from '../../shared/lumen'
 import { areaOf, roadNames, type Pose } from '../../shared/roads'
 import { districts, events, finale, type Kind, kinds } from '../../shared/race'
 import { closest, routeSegments } from '../../shared/roadGraph'
@@ -29,7 +30,7 @@ export const metres = (d: number) =>
     ? (d / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' км'
     : Math.max(0, Math.round(d)) + ' м'
 const area = (p: Place) => (p.kind === 'race' ? events[p.id].area : areaOf(p.ri, p.s))
-const zone = (p: Place) => (p.kind === 'landmark' || p.kind === 'race' && events[p.id].lumen) ? 'Люмен' : districts[area(p)].name
+const zone = (p: Place) => (p.kind === 'landmark' && isLumenRoad(p.ri) || p.kind === 'race' && events[p.id].lumen) ? 'Люмен' : districts[area(p)].name
 const symbols = {
   landmark: 'pin',
   race: 'flag',
@@ -86,7 +87,9 @@ function details(r: Roam, p: Place, mode?: Kind) {
         ? '<p>На скорости от 24 км/ч сбейте одну из полосатых опор. Завал выведет из строя экипажи под конструкцией.</p>'
         : '<p>Проезд расчищают после обрушения.</p>')
     )
-  if (p.kind === 'landmark') return head + '<p>Проложите маршрут и приезжайте своим ходом. Въезд со стороны Старого карьера или Коксохима. Захват территории не требуется.</p>'
+  if (p.kind === 'landmark') return head + '<p>Проложите маршрут и приезжайте своим ходом. ' +
+    (isLumenRoad(p.ri) ? 'Въезд в Люмен со стороны Старого карьера или Коксохима. ' : '') +
+    'Захват территории не требуется.</p>'
   if (p.kind === 'pin') return head + '<p>Нажмите на любую улицу, чтобы перенести отметку.</p>'
   return (
     head +

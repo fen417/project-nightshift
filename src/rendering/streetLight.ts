@@ -253,7 +253,8 @@ void main(){
  if(k>27.5 && k<28.5)c=base*(1.1+.9*smoothstep(.79,.97,cos(P.z*.05+time*4.2)));
  if(k>21.5 && k<22.5)c=curtain(base,n,d);
  if(k>22.5 && k<23.5)c=masonry(c,d);
- if(k<1.5 || k>8.5 && k<14.5 || k>21.5 && k<24.5){
+ bool structural=k>14.5 && k<15.5 && abs(n.y)<.24;
+ if(k<1.5 || k>8.5 && k<14.5 || k>21.5 && k<24.5 || structural){
    vec4 incident=irradiance(P);
    float fadeHeight=1.-smoothstep(2.,13.,abs(P.y-eye.y));
    c+=strobes()*(base*.31+.12)*(1.-smoothstep(4.,12.,P.y));
@@ -265,15 +266,37 @@ void main(){
    c*=1.-incident.a*.69*fadeHeight;
    // Sample the EXISTING local key shadow only on lit faces, not on active windows.
    // Offset the receiver to avoid streaks from its own near-coplanar wall caster.
-   if(streetLook.y>.5 && environmentTier>1.5 && shadowOrigin.w>.0 && d<34. && (k<.5 || k>10.5 && k<12.5 || k>22.5)){
+   if(streetLook.y>.5 && environmentTier>1.5 && shadowOrigin.w>.0 && d<34. && (k<.5 || k>10.5 && k<12.5 || k>22.5 || structural)){
      c*=1.-.34*roadCast(P+n*.13+vec3(0.,.11,0.))*(1.-smoothstep(23.,34.,d));
    }
    if(streetLook.x>.5 && d<34.)c+=fixtureBounce(P,n,incident)*(.11+base*.70)*(1.-smoothstep(23.,34.,d));
+   // Close architectural surfaces: two filtered mineral scales, anchored in
+   // world metres (no per-face dominant-axis switch or texture repetition).
+   // Vertical tag 15 marks authored structural concrete/plaster. Keep the
+   // generic opaque and brick response subtler, and entirely bypass on Low.
+   float wallRough=0.;
+   if(environmentTier>1.5 && d<48. && abs(n.y)<.24 && (k<.5 || k>22.5 && k<23.5 || structural)){
+     bool concrete=structural;
+     vec2 metric=vec2(P.x+.713*P.z,P.y+.17*P.z);
+     float pixel=max(length(dFdx(metric)),length(dFdy(metric)));
+     float fade=1.-smoothstep(21.,48.,d);
+     float grain=0.;
+     float mottling=noise(metric*vec2(.83,.31))-.5;
+     if(pixel<.06)grain=(noise(metric*13.7)-.5)*(1.-smoothstep(.013,.06,pixel));
+     float strength=concrete?1.:(k<.5?.45:.62);
+     float surface=(.22*mottling+.083*grain)*strength;
+     // Structural shell box UV.y is physical height above its lower edge.
+     // Contact-darken broad plinths, not glazing, signage or nearby props.
+     float foot=concrete?.15*(1.-smoothstep(.10,1.22,U.y)):0.;
+     float facet=concrete?.07*(.5+.5*dot(n,vec3(-.62,0.,-.78))):0.;
+     c*=1.+fade*(surface-foot-facet);
+     wallRough=fade*strength*(.035+.085*mottling+.027*grain);
+   }
    if(streetLook.y>.5 && environmentTier>.5 && d<130. && k<24.5){
      float metal=step(10.5,k)*(1.-step(11.5,k))*.4;
      float glass=step(.5,k)*(1.-step(1.5,k))+step(12.5,k)*(1.-step(13.5,k))+step(21.5,k)*(1.-step(22.5,k));
      float wet=climate.x*max(.11,abs(n.y));
-     float rough=clamp(.79-.48*metal-.55*glass-.28*wet,.19,.94);
+     float rough=clamp(.79-.48*metal-.55*glass-.28*wet+wallRough,.19,.94);
      // End-grain mortar and rain streaks catch the key differently to glass or sheet metal.
      // Resolve only above the pixel footprint; UV derivatives do not change the silhouette.
      if(k>22.5 && k<23.5 && environmentTier>1.5 && d<45.){

@@ -2,7 +2,9 @@
 // Return the top ribbon at a contact point, not the nearest road centre (which
 // may be a different height or a gated shoulder). Index once, not per racer.
 import { lumenCornerRoad } from '../lumen'
+import { sidewalkLift } from '../sidewalks'
 import { edge } from '../curbs'
+import { serviceAlleyLift } from '../serviceAlleys'
 import { clamp, roadLayer, roads } from '../roads'
 
 type Span = {
@@ -69,10 +71,12 @@ function build() {
   }
 }
 export function pavementLift(x: number, z: number) {
+  const walk = sidewalkLift(x,z)
+  if (walk !== undefined) return walk
   if (!ready) build()
   const candidates = cells.get(key(cell(x), cell(z)))
   const corner = lumenCornerRoad(x, z)
-  let top = corner < 0 ? 0 : roadLayer(corner)
+  let top = Math.max(serviceAlleyLift(x, z), corner < 0 ? 0 : roadLayer(corner))
   if (!candidates) return top
   for (const s of candidates) {
     if (s.layer <= top) continue

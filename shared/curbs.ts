@@ -1,5 +1,6 @@
 import { clamp, crossing, offset, roads, type Pose } from './roads'
 import { openEdge } from './roadGraph'
+import { alleyLocal, clipAlley, serviceAlleys, type ServiceAlley } from './serviceAlleys'
 
 export const facilities = [
   { ri: 0, s: 72, side: -1, name: 'Неон', shop: false },
@@ -60,6 +61,9 @@ interface Curb {
   start: number
   end: number
 }
+// Collect the literal openings in the existing curb chords. Joining each
+// matching side of the two mouths creates a closed, watertight union boundary.
+const ends = new Map<ServiceAlley, [Pose[], Pose[]]>()
 function makeCurbs(ri: number) {
   const road = roads[ri]
   const out: Curb[] = []
@@ -78,13 +82,48 @@ function makeCurbs(ri: number) {
       b = road.at(t, edge(ri, t, side))
     // Skip singular triangles on the inside of very tight bends.
     if (Math.hypot(a.x - b.x, a.z - b.z) < 0.03) return
-    out.push({ a, b, side, start: s, end: t })
+    const alley = serviceAlleys.find((l) => l.mouths.some((m) => m.ri === ri && Math.abs(m.s - mid) < 38) && clipAlley(l, a, b))
+    if (!alley) { out.push({ a, b, side, start: s, end: t }); return }
+    const [lo, hi] = clipAlley(alley, a, b)!
+    const at = (u: number): Pose => ({
+      x: a.x + u * (b.x - a.x), z: a.z + u * (b.z - a.z),
+      yaw: road.at(s + u * (t - s)).yaw,
+    })
+    const first = at(lo), last = at(hi)
+    const mouth = alley.mouths[0].ri === ri ? 0 : 1
+    if (!ends.has(alley)) ends.set(alley, [[], []])
+    const points = ends.get(alley)![mouth]
+    for (const p of [first, last])
+      if (Math.abs(Math.abs(alleyLocal(alley, p).side) - alley.width) < 1e-6 &&
+          !points.some((q) => Math.hypot(p.x-q.x,p.z-q.z) < 1e-6)) points.push(p)
+    if (lo > 1e-8) out.push({ a, b: first, side, start: s, end: s + lo * (t-s) })
+    if (hi < 1 - 1e-8) out.push({ a: last, b, side, start: s + hi * (t-s), end: t })
   }
   for (const side of [-1, 1])
     for (let s = 0; s < road.length; s += 4) add(s, Math.min(road.length, s + 4), side)
   return out
 }
 export const curbs = roads.map((_, i) => makeCurbs(i))
+export const alleyWalls = serviceAlleys.map((alley) => {
+  const mouths = ends.get(alley)
+  if (!mouths || mouths.some((m) => m.length !== 2))
+    throw new Error('Service alley needs two exact curb intersections at each mouth: ' + alley.id)
+  const [start, end] = mouths.map((m) => [...m].sort((a, b) => alleyLocal(alley, a).side - alleyLocal(alley, b).side))
+  return [-1, 1].map((side, i) => {
+    const a = start[i], b = end[i], first = alleyLocal(alley, a).s, last = alleyLocal(alley, b).s
+    // 4 m spans follow the height field as in public curbs.
+    const n = Math.ceil((last-first)/4)
+    const at = (j: number): Pose => j === 0 ? a : j === n ? b : ({
+      x: a.x + (b.x-a.x)*j/n, z: a.z + (b.z-a.z)*j/n, yaw: alley.origin.yaw,
+    })
+    return { alley, side, a, b, start: first, end: last,
+      segments: Array.from({ length: n }, (_, j) => ({
+        a: at(j), b: at(j+1), side, start: first+(last-first)*j/n, end: first+(last-first)*(j+1)/n,
+      })),
+    }
+  })
+})
+export const alleyBoundaryCurbs = alleyWalls.flatMap((pair) => pair.flatMap((wall) => wall.segments))
 export const facilityModel = (ri: number, s: number, side: number) => {
   const p = offset(roads[ri].at(s), side * (roads[ri].halfWidth + 20))
   p.yaw += (side * Math.PI) / 2

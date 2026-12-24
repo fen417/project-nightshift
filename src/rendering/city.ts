@@ -22,7 +22,9 @@ import { overpass, spanStreet, streetLamp } from './fixtures'
 import { dressing, parking } from './pavement'
 import { axis, landmarks, trainBody, trainPose, viaduct } from './landmarks'
 import { Batch, pt, type Point } from './geometry'
+import { sidewalkAccessAt } from '../../shared/sidewalks'
 import { curbs, facilityAt, yardAt } from '../../shared/curbs'
+import { alleyMouth } from '../../shared/serviceAlleys'
 import { cityLink, crossing, areaOf, ground, offset, roads, type Pose } from '../../shared/roads'
 
 import { walkRoadRibbon } from './roadRibbon'
@@ -36,6 +38,7 @@ import { harbours } from './harbourWater'
 import { BlockShells } from './scenery/skylines'
 import { roadEdge } from './scenery/roadEdge'
 import { horizon as outerHills } from './scenery/horizon'
+import { registerServiceAlleys } from './scenery/serviceAlleys'
 import { registerLumen } from './scenery/lumenQuarter'
 import { forestLine } from './scenery/treeLine'
 import { StaticVisibility } from './spatialVisibility'
@@ -57,6 +60,9 @@ export function buildCity(
   const dome = horizon.mesh('sky', scene, sky)
   dome.infiniteDistance = true
   const near: ReturnType<Batch['mesh']>[] = []
+  // Paired small verge chunks: one visual LOD is enabled at a time.
+  const plants = new Map<Mesh, { high: Mesh; visible: boolean }>()
+  let plantHigh = false
   const distant = new Map<ReturnType<Batch['mesh']>, number>()
   const farMesh = (b: Batch, name: string, glow = false, reach = 660) => {
     const m = visible(b).mesh(name, scene, glow ? lights : city, 'static')
@@ -157,6 +163,7 @@ export function buildCity(
   outerHills(landscape)
   const urbanLot = registerCityDetail(landscape)
   registerLumen(landscape)
+  registerServiceAlleys(landscape, asphalt, (m) => near.push(m))
   registerCoast(landscape)
   const wheelAtPier = mirage(landscape)
   observatory(landscape)
@@ -196,6 +203,7 @@ export function buildCity(
     for (let chunk = 0; chunk < road.length; chunk += 128) {
       const geo = new Batch(),
         bloom = new Batch()
+      const vegetation = ri === 14 || ri === 15 ? { low: new Batch(), high: new Batch() } : undefined
       if (ri === 2) viaduct(geo, chunk, light)
       if (ri === 5 && chunk === 512) parking(geo, light)
       for (const signal of signals)
@@ -221,11 +229,11 @@ export function buildCity(
           tint = tints[area]
         const atJunction = crossing(p, 4)
         spanStreet(geo, bloom, light, ri, i)
-        if (ri < 14) streetDetail(geo, light, ri, i)
+        if (ri < 14 && !alleyMouth(ri, i, undefined, 3)) streetDetail(geo, light, ri, i)
         for (const side of [-1, 1]) {
-          const safe = !atJunction && !yardAt(ri, i, side) && !facilityAt(ri, i, side, 27)
-          if (safe && ri >= 14 && !isLumenRoad(ri)) shoulder(geo, bloom, light, ri, i, side)
-          if (safe && ri < 14 && i % 16 === 0) dressing(geo, ri, i, side, light)
+          const safe = !alleyMouth(ri, i, side, 3) && !atJunction && !yardAt(ri, i, side) && !facilityAt(ri, i, side, 27)
+          if (safe && ri >= 14 && !isLumenRoad(ri)) shoulder(geo, bloom, light, ri, i, side, vegetation)
+          if (safe && ri < 14 && i % 16 === 0 && !sidewalkAccessAt(ri,i,side,5)) dressing(geo, ri, i, side, light)
           const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
           if (((ri < 14 && i % 32 === 0) || ((isLumenRoad(ri) || cityLink(ri)) && (i + (side > 0 ? 24 : 0)) % 64 === 0)) && !tunnel && !yardAt(ri, i, side))
             streetLamp(geo, bloom, light, ri, i, side)
@@ -254,7 +262,7 @@ export function buildCity(
                       ? 0xf89835
                       : ri === 10
                         ? 0xff9158
-                        : 0xb35089
+                        : 0xe5ac78
               light.lamps.add({ ...front, yaw: p.yaw + Math.PI / 2 }, base(front) + 5.14, 9, 0.46, color)
               light.spot(front, 10.2, 19.3, color, 0.63)
               light.spot(offset(p, side * (width + 6.6)), 4, 18.7, 0, 0, 0.98)
@@ -327,6 +335,12 @@ export function buildCity(
           overpass(geo, p, i, area, tint)
         }
       }
+      if (vegetation?.low.idx.length && vegetation.high.idx.length) {
+        const low = vegetation.low.mesh('verge foliage', scene, city, 'static')
+        const high = vegetation.high.mesh('verge foliage · feathered', scene, city, 'static')
+        near.push(low)
+        plants.set(low, {high,visible:false})
+      }
       if (geo.idx.length) near.push(geo.mesh('block', scene, city, 'static'))
       if (bloom.idx.length) near.push(bloom.mesh('halos', scene, lights, 'static'))
     }
@@ -342,14 +356,23 @@ export function buildCity(
     m.freezeWorldMatrix()
     const box = m.getBoundingInfo().boundingBox
     candidates.register(m)
+    const plant = plants.get(m)
+    const hiBox = plant?.high.getBoundingInfo().boundingBox ?? box
+    if(plant){ plant.high.freezeWorldMatrix(); candidates.register(plant.high) }
     visibility.add({
-      x0: box.minimumWorld.x,
-      z0: box.minimumWorld.z,
-      x1: box.maximumWorld.x,
-      z1: box.maximumWorld.z,
+      x0: Math.min(box.minimumWorld.x, hiBox.minimumWorld.x),
+      z0: Math.min(box.minimumWorld.z, hiBox.minimumWorld.z),
+      x1: Math.max(box.maximumWorld.x, hiBox.maximumWorld.x),
+      z1: Math.max(box.maximumWorld.z, hiBox.maximumWorld.z),
       reach: distant.get(m),
       pad: m.material === asphalt ? 65 : 12,
-      enable: (on) => candidates.visible(m, on),
+      enable: (on) => {
+        if(plant){
+          plant.visible=on
+          candidates.visible(plant.high, on && plantHigh)
+          candidates.visible(m, on && !plantHigh)
+        } else candidates.visible(m,on)
+      },
     })
   }
   let trainSkin: Array<ReturnType<Batch['mesh']> | ReturnType<typeof train.createInstance>> = []
@@ -378,6 +401,13 @@ export function buildCity(
         m.parent = cars[i]
       })
     } else if ((quality < 2 || !trainNear) && trainSkin.length) releaseTrain()
+    if(plantHigh !== (quality >= 2)){
+      plantHigh=quality>=2
+      for(const [low, plant] of plants) if(plant.visible){
+        candidates.visible(low,!plantHigh)
+        candidates.visible(plant.high,plantHigh)
+      }
+    }
     visibility.update(p.x, p.z, range)
     if (!quality && lastGrade) tileCache.clear()
     lastGrade = quality
