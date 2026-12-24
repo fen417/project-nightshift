@@ -1,9 +1,87 @@
 import { models, type Build } from './catalog'
+export type NeonPreset = { name: string; color: string; secondary?: string; mode?: 'pulse' | 'cycle' }
+
+// Append-only IDs; the original ice, rose and lime remain exactly where saved profiles expect them.
+export const neonPresets: readonly NeonPreset[] = [
+  { name: 'Нет', color: '#000000' },
+  { name: 'Лёд', color: '#00c9ff' },
+  { name: 'Роза', color: '#ff0a75' },
+  { name: 'Лайм', color: '#6eff08' },
+  { name: 'Ультрафиолет', color: '#9a42ff' },
+  { name: 'Лазурит', color: '#365dff' },
+  { name: 'Огонь', color: '#ff451a' },
+  { name: 'Янтарь', color: '#ffb72c' },
+  { name: 'Белый лёд', color: '#d9f4ff' },
+  { name: 'Мята', color: '#21ffba' },
+  { name: 'Малиновый', color: '#db25e4' },
+  { name: 'Алый', color: '#ff2339' },
+  { name: 'Золото', color: '#ffe46a' },
+  { name: 'Дымчатый', color: '#8b9ed6' },
+  { name: 'Пульс · лиловый', color: '#a34eff', mode: 'pulse' },
+  { name: 'Пульс · бирюза', color: '#00e6ca', mode: 'pulse' },
+  { name: 'Перелив · закат', color: '#ff7829', secondary: '#f124bc', mode: 'cycle' },
+  { name: 'Перелив · полярный', color: '#16ebc5', secondary: '#8e53ff', mode: 'cycle' },
+  { name: 'Перелив · кибер', color: '#46a0ff', secondary: '#fef060', mode: 'cycle' },
+]
+
+const rgb = (s: string): [number, number, number] => {
+  const n = Number.parseInt(s.slice(1), 16)
+  return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+}
+const neonColors = neonPresets.map(
+  ({ color, secondary }) => [rgb(color), secondary ? rgb(secondary) : undefined] as const,
+)
+
+/** Smooth fades only; no strobes. Static profiles retain stable light in all graphic tiers. */
+export function neonLight(id: number, seconds: number, out: { x: number; y: number; z: number }) {
+  const preset = neonPresets[id] ?? neonPresets[0]
+  const [a, b] = neonColors[id] ?? neonColors[0]
+  const phase = Number.isFinite(seconds) ? seconds : 0
+  const fade = preset.mode === 'pulse' ? 0.73 + 0.27 * Math.cos((phase * Math.PI) / 2.8) : 1
+  const blend = preset.mode === 'cycle' ? 0.5 - 0.5 * Math.cos((phase * Math.PI) / 4.0) : 0
+  out.x = fade * (a[0] + ((b?.[0] ?? a[0]) - a[0]) * blend)
+  out.y = fade * (a[1] + ((b?.[1] ?? a[1]) - a[1]) * blend)
+  out.z = fade * (a[2] + ((b?.[2] ?? a[2]) - a[2]) * blend)
+  return out
+}
+
 export const options = {
   finish: ['Покрытие', 'Металлик', 'Сатин', 'Глянец'],
-  vinyl: ['Винил', 'Нет', 'Контраст', 'Свет', 'Ралли'],
-  sticker: ['Наклейка', 'Нет', 'Мастерская', 'Лиора 07', 'Закат'],
-  neon: ['Неон', 'Нет', 'Лёд', 'Роза', 'Лайм'],
+  vinyl: [
+    'Винил',
+    'Нет',
+    'Контраст',
+    'Свет',
+    'Ралли',
+    'Спринт',
+    'Разлом',
+    'Шахматы',
+    'Кибер',
+    'Пламя',
+    'Северное сияние',
+    'Туринг',
+    'Орбита',
+  ],
+  sticker: [
+    'Наклейка',
+    'Нет',
+    'Мастерская',
+    'Лиора 07',
+    'Закат',
+    'After Hours',
+    'Redline',
+    'Liora Drift',
+    'Neon Crew',
+    'Midnight Circuit',
+    'Night Run',
+    'Harbour Works',
+    'Ghost Run',
+    'Touge Club',
+    'Boost Lab',
+    'Vega Racing',
+    'Nocturne',
+  ],
+  neon: ['Неон', ...neonPresets.map((preset) => preset.name)],
   tint: ['Тонировка', 'Лёгкая', 'Средняя', 'Тёмная'],
   roof: ['Крыша', 'Кузов', 'Акцент'],
   hood: ['Капот', 'Базовый', 'Контраст', 'Жабры'],

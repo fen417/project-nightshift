@@ -61,6 +61,7 @@ try {
   await click('tab.parts')
   await q.click('[data-act=garage]')
   await q.click('[data-act="tab.parts"]')
+  await q.click('[data-act="partgroup.chassis"]')
   await q.click('[data-act="upgrade.brakes"]')
   await p.waitForFunction(() => document.querySelector('#alert')?.textContent.includes('другой вкладке'))
   await click('upgrade.engine')

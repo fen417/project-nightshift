@@ -1,12 +1,13 @@
 // Smoke the actual built archive using a local SDK fixture. No remote hosts,
 // soundtrack loads, advertisement requests, player accounts or public deployment.
 import { createServer } from 'node:http'
-import { createReadStream, statSync } from 'node:fs'
+import { createReadStream, statSync, readFileSync } from 'node:fs'
 import { resolve, sep, extname } from 'node:path'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 
 const root = resolve(process.argv[2] || 'dist')
+const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -89,7 +90,7 @@ globalThis.YaGames = { init: async () => ({
     ready: __SDK.ready,
     ads: __SDK.ads,
   }))
-  assert.deepEqual(first, { state: 'ready', lang: 'ru', version: '0.29.0', ready: 1, ads: 0 })
+  assert.deepEqual(first, { state: 'ready', lang: 'ru', version, ready: 1, ads: 0 })
   await page.evaluate(() => __SDK.h.game_api_pause())
   assert.equal(await page.locator('#ui').evaluate((e) => e.inert), true)
   await page.evaluate(() => __SDK.h.game_api_resume())

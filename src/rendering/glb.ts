@@ -4,7 +4,7 @@ interface Group {
   name: string
   positions: Float32Array
   normals: Float32Array
-  indices: Uint16Array
+  indices: Uint16Array | Uint32Array
 }
 export type VehicleAsset = Group[]
 interface Header {

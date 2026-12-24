@@ -38,6 +38,7 @@ async function gameplay() {
     key = (k) => p.keyboard.press(k)
   await go('garage')
   await go('tab.style')
+  await go('stylegroup.designs')
   await p.fill('#registration', 'liёра731')
   assert.equal(await p.inputValue('#registration'), 'LIЁРА731')
   await go('apply')

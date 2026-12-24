@@ -296,6 +296,7 @@ void main(){
  }
  if(streetLook.x>.5) c+=(dippedBeam(P,n)+.69*peerBeams(P,n))*(.18+.62*base)*vec3(.88,.94,1.);
  else c+=head(local(driver,P))*vec3(.81,.87,.95)*clamp(1.-abs(P.y-eye.y)*.16,0.,1.);
- gl_FragColor=vec4(mist(c,d)+shaftLight((P-eye)/max(.001,d),d),1.);
+ vec3 viewRay=(P-eye)/max(.001,d);
+ gl_FragColor=vec4(mist(c,d)+shaftLight(viewRay,d)+airBeams(viewRay,d),1.);
 }
 `

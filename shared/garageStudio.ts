@@ -2,9 +2,29 @@ import { plateText, stock, tune, type Build, type VinylLayer, type Upgrade } fro
 import { appearance, features, prices, variants, type Feature } from './customization'
 import { automaticShiftSeconds } from './vehicle/transmission'
 import { splitTorque } from './vehicle/chassis'
+import { vinylMotifs } from './vinylShapes'
 
-export const coatings = ['#f0f2e6', '#22d9d5', '#ff612e', '#b6ee43', '#ab86ff', '#242536', '#ff5297']
-export const marks = ['Лента', 'Шеврон', 'Три штриха', 'Молния']
+export const coatings = [
+  '#f0f2e6',
+  '#22d9d5',
+  '#ff612e',
+  '#b6ee43',
+  '#ab86ff',
+  '#242536',
+  '#ff5297',
+  '#f1b24e',
+  '#f74043',
+  '#426fff',
+  '#79c7ff',
+  '#41f698',
+  '#bfc6d3',
+  '#8042c4',
+  '#fff27a',
+  '#22a388',
+]
+export const marks = vinylMotifs.map((motif) => motif.name)
+export const markShapes = vinylMotifs.map((motif) => motif.polygons)
+export const MAX_VINYL_LAYERS = 6
 export const aeroKits = [
   { name: 'Без пакета', price: 0, reward: '', hint: '' },
   { name: 'Клубный', price: 650, reward: '', hint: 'Двухсекционный передний сплиттер' },
@@ -21,14 +41,14 @@ const color = (v: unknown, fallback: string) =>
 export const newLayer = (index: number): VinylLayer => ({
   motif: index % marks.length,
   color: coatings[index % coatings.length],
-  slide: [-1, 1, 0][index % 3],
-  rise: (index % 3) - 1,
+  slide: [-1, 1, 0, -3, 3, 0][index % MAX_VINYL_LAYERS],
+  rise: [-1, 0, 1, 1, -1, 0][index % MAX_VINYL_LAYERS],
   size: 1,
   angle: 0,
 })
 export function readLayers(v: unknown): VinylLayer[] {
   if (!Array.isArray(v)) return []
-  return v.slice(0, 3).flatMap((row) =>
+  return v.slice(0, MAX_VINYL_LAYERS).flatMap((row) =>
     !obj(row)
       ? []
       : [

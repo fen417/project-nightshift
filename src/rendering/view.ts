@@ -47,6 +47,7 @@ import { RearView } from './rearView'
 import { Workshop } from './workshop'
 import { Vector2 } from '@babylonjs/core/Maths/math.vector'
 import { dimensions } from '../../shared/catalog'
+import { neonLight } from '../../shared/customization'
 import type { Car } from '../../shared/physics'
 import { green } from '../../shared/traffic'
 import type { Guidance } from '../../shared/roadGraph'
@@ -115,12 +116,7 @@ export class View {
   private driverPose = new Vector4()
   private unlit = Vector4.Zero()
   private shadows = new Array<number>(32).fill(0)
-  private neon = [
-    Vector3.Zero(),
-    new Vector3(0, 0.79, 1),
-    new Vector3(1, 0.04, 0.46),
-    new Vector3(0.43, 1, 0.03),
-  ]
+  private neon = Vector3.Zero()
   private groundLight
   private cover
   private bakedLight: GroundLight
@@ -433,6 +429,7 @@ export class View {
       ['side', 'vinyl', 'sticker', 'skirts', 'body', 'height', 'compound', 'rims', 'tint'].includes(key)
     )
       this.focus = [-1.53, 1.08, 7.78]
+    else if (key === 'neon') this.focus = [-1.65, 0.48, 6.45]
     else if (key === 'plate') this.focus = [-0.05, 0.91, 4.13]
     else if (['rear', 'wing'].includes(key)) this.focus = [-0.73, 1.54, 7.31]
   }
@@ -1004,7 +1001,8 @@ export class View {
     }
     this.trails.draw(t)
     this.road.setArray4('cars', shadows)
-    const trim = this.neon[c.build.neon]
+    neonLight(c.build.neon, t, this.neon)
+    const trim = this.neon
     this.road.setVector3('trim', trim)
     if (garage && this.workshop) {
       this.workshop.setNight(this.night)

@@ -510,6 +510,7 @@ void main(){
    film=(.006+.017*fres+runoff*(.401+.298*fres)+pool*.351)*(1.-.45*(white+yellow));
  }
  vec3 mir=vec3(0.);
+ float captureEdge=1.;
  if(mirrors>.5){
    vec2 ripples=vec2(macro-.5,mid+.47*(low-.5));
    float rain=climate.y*(1.-roof.x),drops=0.;
@@ -529,14 +530,34 @@ void main(){
      float wave=(1.-smoothstep(.015,.031+pixel*1.5,abs(err)))*sin(err*76.)*(1.-phase);
      uv+=delta/max(radius,.024)*wave*pool*rain*(1.-smoothstep(.021,.087,pixel))*vec2(.0017,.0031);
    }
-   vec2 blur=vec2(refinedWet?.0021:.0011,refinedWet?.015:.0105)*rough*
+   vec2 blur=vec2(refinedWet?.0015:.0011,refinedWet?.024:.0105)*rough*
        (1.-smoothstep(25.,130.,d));
    mir=texture2D(reflection,clamp(uv,.002,.998)).rgb;
    if(roadTier>1.5 && (!refinedWet || rough>.22)){
-     mir=mir*.48+.26*(texture2D(reflection,clamp(uv+blur,.002,.998)).rgb+
-                       texture2D(reflection,clamp(uv-blur,.002,.998)).rgb);
-     if(roadTier>2.5 && (!refinedWet || rough>.35)) mir=mir*.82+.09*(texture2D(reflection,clamp(uv+2.3*blur,.002,.998)).rgb+
+     vec3 a=texture2D(reflection,clamp(uv+blur,.002,.998)).rgb;
+     vec3 b=texture2D(reflection,clamp(uv-blur,.002,.998)).rgb;
+     if(refinedWet) {
+       // Rough tarmac stretches coloured light towards the viewer rather
+       // than blurring the whole planar capture uniformly. Average energy,
+       // not display colours: thin signs remain luminous in their streaks.
+       mir=sqrt(mir*mir*.44+(a*a+b*b)*.28);
+       if(roadTier>2.5 && rough>.35){
+         vec2 wide=vec2(blur.x*2.9,blur.y*2.1);
+         a=texture2D(reflection,clamp(uv+wide,.002,.998)).rgb;
+         b=texture2D(reflection,clamp(uv-wide,.002,.998)).rgb;
+         mir=sqrt(mir*mir*.80+(a*a+b*b)*.10);
+       }
+     }else{
+       mir=mir*.48+.26*(a+b);
+       if(roadTier>2.5)mir=mir*.82+.09*(texture2D(reflection,clamp(uv+2.3*blur,.002,.998)).rgb+
                                       texture2D(reflection,clamp(uv-2.3*blur,.002,.998)).rgb);
+     }
+   }
+   if(refinedWet){
+     vec2 margin=min(uv,1.-uv)-blur*(roadTier>2.5?2.1:1.);
+     // Never stretch a clamped edge texel into a wet stripe. The local light
+     // field seamlessly takes over beyond the reliable capture.
+     captureEdge=smoothstep(.002,.046,min(margin.x,margin.y));
    }
  }
  vec3 reflected=reflect(-toward,rnWet);
@@ -544,7 +565,7 @@ void main(){
  c+=indirect.a*aggregate*.159;
  // Off-plane rays and rays leaving the image keep the local light field.
  float reliability=smoothstep(.0,.065,min(min(screen.x,screen.y),min(1.-screen.x,1.-screen.y)));
- reliability*=1.-smoothstep(39.,112.,d);
+ reliability*=captureEdge*(1.-smoothstep(39.,112.,d));
  vec3 fallback=airGlow*.54+indirect.rgb*(.46+.41*fres)+poolLight.rgb*.21;
  mir=mix(fallback,mir,reliability*step(.5,mirrors));
  if(!refinedWet)c+=mir*(mir*film+mix(.003,.119,runoff))*(1.-.24*repair-.38*drain);
@@ -555,15 +576,15 @@ void main(){
    float nearLight=(1.-smoothstep(17.,32.,d))*(.46+.54*(1.-reliability*step(.5,mirrors)));
    if(roadTier>1.5 && wet>.04 && d<32.){
      if(lightBars[0].w>.0)
-       mir+=min(paintLights(P,rnWet,reflected,vec3(0.),rough),vec3(1.5))*.73*nearLight;
+       mir+=min(paintLights(P,rnWet,reflected,vec3(0.),rough),vec3(1.7))*.95*nearLight;
      if(streetLook.x>.5 && coverage>.06){
        float glow=roadHeadlight(driver,beamMount,P,reflected,rough)+
           roadHeadlight(beamPeerA,mountPeerA,P,reflected,rough)+
           roadHeadlight(beamPeerB,mountPeerB,P,reflected,rough);
-       mir+=vec3(.80,.91,1.)*min(1.4,glow)*nearLight;
+       mir+=vec3(.80,.91,1.)*min(1.6,glow)*nearLight*1.16;
      }
      if(areaPractical.w>.5 && runoff>.045)
-       mir+=localTailMirrors(P,reflected,rough)*nearLight*.80;
+       mir+=localTailMirrors(P,reflected,rough)*nearLight*.96;
    }
    // Existing source colours are display referred. Approximate linear energy
    // with squares; never multiply the source colour by itself *after* adding
@@ -599,7 +620,13 @@ void main(){
     (mountPeerB.w>0. && distance(cars[i].xy,beamPeerB.xy)<.15));
  c+=vec3(1.,.014,.008)*strip*exp(-abs(t.y+2.32)*.65)*wet*(.15+variation*.52)*
     (emitter ? 1.-.83*(1.-smoothstep(17.,32.,d)) : 1.);
- if(i==0)c+=trim*exp(-sq((abs(t.x)-.98)*3.4)-sq(t.y*.7));
+ if(i==0){
+ #ifndef LITE_STREET
+ if(refinedWet&&roadTier>1.5)c+=roadNeon(t,beamMount,trim,wet,runoff);
+ else
+ #endif
+ c+=trim*exp(-sq((abs(t.x)-.98)*3.4)-sq(t.y*.7));
+ }
  else if(streetLook.x<.5 || (distance(cars[i].xy,beamPeerA.xy)>.15 && distance(cars[i].xy,beamPeerB.xy)>.15)) c+=vec3(.14,.22,.3)*head(t);
  }
  c+=strobes()*(.29+wet*.48)*(1.04+grit);
@@ -613,7 +640,7 @@ void main(){
    if(refinedWet && runoff>.12)wetTag=mix(.917,.77,smoothstep(.12,.68,runoff));
    else if(streetLook.z<.5 && wet>.24)wetTag=mix(.91,.77,smoothstep(.24,.92,wet));
  }
- gl_FragColor=vec4(mist(c,d)+shaftLight(-toward,d)*(1.-roof.x),wetTag);
+ gl_FragColor=vec4(mist(c,d)+(shaftLight(-toward,d)+airBeams(-toward,d))*(1.-roof.x),wetTag);
 }`
 export const vehicle =
   lib +
@@ -647,7 +674,8 @@ uniform sampler2D livery;
 uniform float plateSlot;
 vec3 registration(vec2 uv){
   vec2 origin=vec2(.5*mod(plateSlot,2.),.5-.125*floor(plateSlot*.5));
-  return texture2D(livery,origin+.5*clamp(uv,vec2(.003,.753),vec2(.997,.997))).rgb;
+  vec2 st=origin+.5*clamp(uv,vec2(.003,.753),vec2(.997,.997));
+  return texture2D(livery,vec2(st.x,.5+.5*st.y)).rgb;
 }
 varying vec3 localPoint,sheetNormal;
 uniform vec4 signals;
@@ -929,7 +957,17 @@ void main(){
     c=c*(.61+nl*.55)*(.982+.083*leather)+vec3(.081,.102,.139)*fres+min(env,vec3(.7))*(.025+.042*pow(nh,17.));
     if(localPoint.y<.74&&localPoint.z>.1)c*=.49+.51*smoothstep(.394,.74,localPoint.y);
  }else if(C.a>21.5){
-    vec2 uv=vec2(.5+sign(localPoint.x)*localPoint.z/.814,1.-.25*sticker+.25*(localPoint.y-.66)/.291);
+    vec2 decal=vec2(.5+sign(localPoint.x)*localPoint.z/.814,(localPoint.y-.369)/.291);
+    vec2 uv;
+    if(sticker<3.5){
+      uv=vec2(decal.x,.5+.5*(.75-.25*sticker+.25*decal.y));
+    } else {
+      // Bottom half of the 1024x2048 shared atlas; each 512x160 cell
+      // has a transparent six-pixel inset and a clamped sampling domain.
+      float tile=clamp(floor(sticker+.5)-4.,0.,11.);
+      vec2 origin=vec2(.5*mod(tile,2.),.5-(1.+floor(tile*.5))*.078125);
+      uv=origin+vec2(.5,.078125)*clamp(decal,vec2(.004,.012),vec2(.996,.988));
+    }
     vec4 mark=texture2D(livery,uv);
     if(mark.a<.47)discard;
     c=mark.rgb*(.61+.21*nl)+env*.088;

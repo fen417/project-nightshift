@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { stock, models, parts, type Upgrade } from '../shared/catalog'
-import { aeroKits, compareParts, installCost, newLayer } from '../shared/garageStudio'
+import { aeroKits, compareParts, installCost, newLayer, MAX_VINYL_LAYERS } from '../shared/garageStudio'
 import { Career } from '../src/career'
 import { decodeProfile, parseSave, exportSave } from '../src/profiles/codec'
 import { saveKey, Vault } from '../src/profiles/vault'
@@ -42,7 +42,7 @@ test('legacy stock + modified appearance migrate untouched; design books bounded
   assert.equal(c.cars.length, 1)
   assert.equal(c.designs?.[2], undefined)
   assert.equal(c.designs?.[0]?.length, 3)
-  assert.equal(c.designs?.[0]?.[0]?.layers?.length, 3)
+  assert.equal(c.designs?.[0]?.[0]?.layers?.length, MAX_VINYL_LAYERS)
   assert.equal(c.designs?.[0]?.[0]?.layers?.[0].slide, 0)
   assert.equal(c.designs?.[0]?.[1], null)
   assert.equal(c.designs?.[0]?.[0]?.paint, stock(0).paint)
@@ -87,7 +87,7 @@ test('drafts, affordability, sorting, three independent look slots; no accidenta
   g2.act('designslot', '1')
   g2.act('loaddesign', '')
   assert.equal(g2.price, 180)
-  g2.act('addlayer', '')
+  for (let i=2;i<MAX_VINYL_LAYERS;i++) assert.ok(g2.act('addlayer', ''))
   assert.equal(g2.act('addlayer', ''), false)
   c.p.cars.push(stock(8))
   c.p.car = 8

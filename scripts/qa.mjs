@@ -137,7 +137,8 @@ try {
   } else {
     await click(p, 'garage')
     await click(p, 'tab.style')
-    await click(p, 'style.neon')
+    await click(p, 'stylegroup.lights')
+    await click(p, 'pick.neon:1')
     await click(p, 'apply')
     await click(p, 'tab.parts')
     await click(p, 'upgrade.engine')

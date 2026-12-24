@@ -5,53 +5,8 @@ import { Batch, RGB, type Point } from './geometry'
 
 type Part = VehicleAsset[number] & { kind: number; color: number }
 type XY = [number, number]
-const stamp: XY[][][] = [
-  [
-    [
-      [-1, -0.29],
-      [0.7, -0.29],
-      [1, 0.29],
-      [-0.72, 0.29],
-    ],
-  ],
-  [
-    [
-      [-1, -0.76],
-      [-0.14, -0.76],
-      [0.54, 0],
-      [-0.32, 0],
-    ],
-    [
-      [-0.32, 0],
-      [0.54, 0],
-      [-0.14, 0.76],
-      [-1, 0.76],
-    ],
-  ],
-  Array.from({ length: 3 }, (_, i) => {
-    const x = -0.95 + i * 0.62
-    return [
-      [x, -0.9],
-      [x + 0.3, -0.9],
-      [x + 0.65, 0.9],
-      [x + 0.35, 0.9],
-    ] as XY[]
-  }),
-  [
-    [
-      [-1, -0.12],
-      [-0.17, 0.78],
-      [0.07, 0.22],
-      [-0.12, -0.2],
-    ],
-    [
-      [-0.12, -0.2],
-      [0.07, 0.22],
-      [0.98, 0.49],
-      [0.18, -0.66],
-    ],
-  ],
-]
+import { vinylMotifs } from '../../shared/vinylShapes'
+const stamp = vinylMotifs.map((motif) => motif.polygons)
 interface Sample {
   u: number
   v: number
@@ -148,7 +103,7 @@ function film(asset: VehicleAsset, b: Build, l: VinylLayer, index: number): Part
           c: n[j + 2],
         }
       })
-      for (const patch of stamp[l.motif]) {
+      for (const patch of stamp[l.motif] ?? stamp[0]) {
         const slice = clip(tri, patch)
         if (slice.length < 3) continue
         const begin = pos.length / 3
@@ -168,7 +123,7 @@ function film(asset: VehicleAsset, b: Build, l: VinylLayer, index: number): Part
     color: RGB(l.color),
     positions: Float32Array.from(pos),
     normals: Float32Array.from(norm),
-    indices: Uint16Array.from(ix),
+    indices: pos.length / 3 > 65535 ? Uint32Array.from(ix) : Uint16Array.from(ix),
   }
 }
 export function kitTrim(b: Build): Part[] {
@@ -359,9 +314,28 @@ export function kitTrim(b: Build): Part[] {
   }
   return parts
 }
+// Preset liveries are separate from editable cut-vinyl layers. They are
+// projected with the same body-conforming pipeline and sit beneath the user's work.
+export function presetFilms(b: Build): VinylLayer[] {
+  const l = (motif: number, color: string, slide: number, rise: number, size = 3, angle = 0): VinylLayer =>
+    ({ motif, color, slide, rise, size, angle })
+  const a = b.accent
+  switch (b.vinyl) {
+    case 4: return [l(4, a, 0, 0), l(4, '#e8eaf0', 0, -1, 2)]
+    case 5: return [l(6, a, 1, 0), l(3, '#ccd6e8', -3, 0, 2, 1)]
+    case 6: return [l(5, '#e2e7ee', 0, 0), l(1, a, -4, 0, 1)]
+    case 7: return [l(7, a, 0, 0), l(7, '#35f2db', 0, 1, 2)]
+    case 8: return [l(8, '#ff582e', 1, 0), l(8, a, -2, 0, 2)]
+    case 9: return [l(9, '#37dacd', 0, 0), l(9, '#ad70ff', -2, 1, 3)]
+    case 10: return [l(4, a, 0, -1), l(2, '#f6cb58', 2, 1, 1), l(2, '#f6cb58', -3, 1, 1)]
+    case 11: return [l(13, '#dbe5f0', -1, 0), l(11, a, 3, 0, 1)]
+    default: return []
+  }
+}
 export function studioParts(asset: VehicleAsset, b: Build): Part[] {
+  const preset = presetFilms(b)
   return [
     ...kitTrim(b),
-    ...(b.layers ?? []).map((l, i) => film(asset, b, l, i)).filter((p) => p.indices.length),
+    ...[...preset, ...(b.layers ?? [])].map((l, i) => film(asset, b, l, i)).filter((p) => p.indices.length),
   ]
 }

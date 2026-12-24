@@ -191,9 +191,20 @@ function highlightInterior() {
 }
 function showGarage(reset = false) {
   const old = ui.querySelector('.shop-body')?.scrollTop || 0
+  const focused =
+    document.activeElement instanceof HTMLButtonElement && ui.contains(document.activeElement)
+      ? document.activeElement.dataset.act
+      : undefined
   ui.innerHTML = garage.panel(!!street.exit)
   const body = ui.querySelector('.shop-body')
   if (body && !reset) body.scrollTop = old
+  // All buttons are regenerated after preview changes. Restore focus to the
+  // same control so keyboard activation and Tab navigation keep their place.
+  if (focused) {
+    const button = Array.from(ui.querySelectorAll<HTMLButtonElement>('button[data-act]'))
+      .find((candidate) => candidate.dataset.act === focused && !candidate.disabled)
+    button?.focus({ preventScroll: true })
+  }
   game!.view.inspect(garage.inspect)
   game!.view.night = garage.night
   game!.preview(garage.preview)
@@ -231,7 +242,7 @@ ui.oninput = (e) => {
       input.setSelectionRange(cursor, cursor)
     }
     ui.querySelector('#plate-count')!.textContent = String(value.length)
-    ui.querySelectorAll('.shop .compare,.shop .purchase').forEach((el) => el.remove())
+    ui.querySelector('.shop .purchase')?.remove()
     ui.querySelector('.shop')!.insertAdjacentHTML('beforeend', garage.bar())
     game!.preview(garage.draft)
     return
@@ -239,6 +250,8 @@ ui.oninput = (e) => {
   if (input.dataset.color) {
     garage.comparing = false
     garage.draft[input.dataset.color as 'paint' | 'accent'] = input.value
+    ui.querySelector('.shop .purchase')?.remove()
+    ui.querySelector('.shop')?.insertAdjacentHTML('beforeend', garage.bar())
     const draft = garage.draft
     requestAnimationFrame(() => {
       if (page === 'garage' && garage.draft === draft) game!.preview(draft)
@@ -753,13 +766,20 @@ function action(act: string, manual = false) {
       if (['apply', 'repair', 'upgrade', 'savedesign', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
       if (code === 'savedesign' && !vault.problem) toast('Проект внешности записан')
       if (code === 'aero') game!.view.inspectAngle(+arg === 5 ? 'rear' : +arg === 3 || +arg === 4 ? 'side' : 'front')
-      if (['addlayer','layeredit','layer'].includes(code)) game!.view.inspectAngle('side')
-      if (code === 'style') game!.view.inspectAngle(arg)
+      if (['addlayer','layeredit','layer','layermotif','layercolor'].includes(code)) game!.view.inspectAngle('side')
+      if (code === 'style' || code === 'pick') {
+        const key = arg.split(':')[0]
+        game!.view.inspectAngle(key === 'neon' ? 'side' : key)
+      }
+      if (code === 'stylegroup') {
+        if (['graphics', 'wheels', 'lights'].includes(arg)) game!.view.inspectAngle('side')
+        if (arg === 'lights') garage.night = true
+      }
       if (code === 'stockplate') game!.view.inspectAngle('plate')
       if (code === 'kit') game!.view.inspectAngle('front')
       if (code === 'apply' && !vault.problem) toast('Детали установлены')
       if (code === 'buy') toast('Активная машина — ' + models[career.p.car].name)
-      showGarage(code === 'tab' || code === 'browse' || code === 'model')
+      showGarage(['tab', 'stylegroup', 'stylesection', 'partgroup', 'browse', 'model'].includes(code))
     } else toast('Не хватает кредитов')
     return
   }

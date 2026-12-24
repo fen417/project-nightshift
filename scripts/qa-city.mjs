@@ -105,6 +105,7 @@ try {
   await press('e')
   await click('workshop')
   await click('tab.parts')
+  await click('partgroup.chassis')
   await click('upgrade.brakes')
   await click('street')
   await page.waitForSelector('.hud')

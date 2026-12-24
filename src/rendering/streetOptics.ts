@@ -23,6 +23,7 @@ export function roadVibration(x: number, z: number, speed: number, slip: number,
   )
 }
 import { drivePractical } from './driveFinish'
+import { headlightHaze } from './headlightHaze'
 export const projectorLibrary = `
 uniform vec4 beamPeerA, beamPeerB, mountPeerA, mountPeerB;
 uniform vec4 beamMount; // centre mounting height, pitch, nose distance, half-track
@@ -43,12 +44,17 @@ float projectLamp(vec4 pose,vec4 mount,vec3 point,vec3 normal){
  float angleX=dx/max(.7,z);
  float elevation=(point.y-mount.x)/max(.7,z)-mount.y;
  float cutoff=mix(-.014,.010,smoothstep(-.04,.14,p.x/max(z,1.)));
- float down=1.-smoothstep(cutoff-.032,cutoff+.014,elevation);
- float horizontal=.76*exp(-17.*angleX*angleX)+.24*exp(-4.9*angleX*angleX);
- float throwPower=1./(1.+.0019*z*z);
- vec3 toHead=vec3(pose.x-point.x,mount.x-point.y,pose.y-point.z);
+ // Tight dipped-beam cutoff with a small optical penumbra. A central hot
+ // band projects into the lane rather than illuminating the entire block.
+ float cut=1.-smoothstep(cutoff-.019,cutoff+.010,elevation);
+ float penumbra=1.-smoothstep(cutoff-.018,cutoff+.047,elevation);
+ float down=.90*cut+.10*penumbra;
+ float horizontal=.62*exp(-25.*angleX*angleX)+.30*exp(-8.1*angleX*angleX)+.08*exp(-2.8*angleX*angleX);
+ float throwPower=(1.-smoothstep(54.,74.,z))/(1.+.00153*z*z);
+ vec2 lampPosition=pose.xy+pose.zw*mount.z+vec2(pose.w,-pose.z)*mount.w*sign(p.x);
+ vec3 toHead=vec3(lampPosition.x-point.x,mount.x-point.y,lampPosition.y-point.z);
  float angle=max(0.,dot(normal,normalize(toHead+vec3(.00001))));
- return horizontal*down*throwPower*smoothstep(.05,1.6,z)*(.36+.90*sqrt(angle));
+ return horizontal*down*throwPower*smoothstep(.05,1.9,z)*(.36+.94*sqrt(angle))*1.15;
 }
 float peerBeams(vec3 point,vec3 normal){
  float light=0.;
@@ -57,6 +63,7 @@ float peerBeams(vec3 point,vec3 normal){
  return min(1.4,light);
 }
 float dippedBeam(vec3 point,vec3 normal){return projectLamp(driver,beamMount,point,normal);}
+${headlightHaze}
 
 `
 export const fixtureLibrary = `

@@ -71,7 +71,7 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
     'front' + b.front,
     'rear' + b.rear,
     'skirts' + b.skirts,
-    b.vinyl === 3 ? 'stripe' : b.vinyl ? 'vinyl' : '',
+    b.vinyl === 3 ? 'stripe' : b.vinyl === 1 || b.vinyl === 2 ? 'vinyl' : '',
   ])
   const shape = models[b.id].shape
   let high = grade >= 2
@@ -84,7 +84,7 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
       const kind = option === 'vinyl' && b.vinyl === 2 ? 3 : mode
       return [{ ...g, kind, color }]
     })
-    if (!windows && (b.aero || b.layers?.length)) parts.push(...studioParts(partsSource,b))
+    if (!windows && (b.aero || b.layers?.length || b.vinyl >= 4)) parts.push(...studioParts(partsSource,b))
     const count = parts.reduce((n, p) => n + p.positions.length / 3, 0)
     const positions = new Float32Array(3 * count),
       uvs = new Float32Array(2 * count),

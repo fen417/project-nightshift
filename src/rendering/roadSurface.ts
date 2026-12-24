@@ -59,11 +59,11 @@ vec4 wetPavement(float wet,float basin,float depth,float gutter,float ruts,float
   pool=mix(pool,max(waterEdge,wet*retained),smoothstep(.09,.84,pixel));
   pool*=1.-.74*drain;
   pool*=1.-.25*paint;
-  float coverage=wet*clamp(.20+.12*low+.06*gutter-.055*rubber-.07*repair,0.,1.);
+  float coverage=wet*clamp(.20+.095*wet+.12*low+.06*gutter-.055*rubber-.07*repair,0.,1.);
   coverage=sat(max(pool,coverage+.72*pool+.078*wet*ruts));
   coverage*=1.-.68*drain;
   coverage*=1.-.28*paint;
-  float rough=clamp(mix(roughDry,.155,pool)* (1.-.24*coverage)+.10*paint-.10*lid,.115,.95);
+  float rough=clamp(mix(roughDry,.145,pool)*(1.-.32*coverage)+.10*paint-.10*lid,.115,.95);
   // A porous damp film still darkens and reflects locally, but only coherent
   // water is eligible for the additional screen-space ray march.
   float runoff=sat(coverage*(.36+.64*coverage)*(1.-.66*rough)*(1.-.30*paint));
@@ -76,8 +76,22 @@ vec4 wetPavement(float wet,float basin,float depth,float gutter,float ruts,float
 // and the old planar capture from turning the whole road into a second sky.
 vec2 wetFresnel(float nv,float coverage,float pool,float rough){
   float a=1.-sat(nv), fres=.020+.980*(a*a*a*a*a);
-  float weight=sat(.01+.025*fres+coverage*(.035+(.29+.40*pool)*fres)+.105*pool);
-  return vec2(fres,min(.76,weight*(1.-.30*rough)));
+  float weight=sat(.01+.025*fres+coverage*(.047+(.38+.42*pool)*fres)+.13*pool);
+  return vec2(fres,min(.79,weight*(1.-.25*rough)));
+}
+
+// A neon tube emits laterally, not from a bright point at the wheel. Two
+// finite side strips spill over the sill, with a wider, reflected coloured
+// trace on a coherent wet film. The existing contact shadow still occludes
+// the area beneath the chassis. No light outside a few metres of the car.
+vec3 roadNeon(vec2 p,vec4 mount,vec3 trim,float wet,float runoff){
+  float side=mount.w*1.31, extent=mount.z;
+  float x=abs(p.x)-side;
+  float end=max(0.,abs(p.y)-.69*extent);
+  float tube=exp(-sq(x*1.85)-sq(end*1.8));
+  float halo=exp(-sq(x*.82)-sq(end*.92));
+  float fringe=exp(-sq(x*1.14)-sq(end*.58));
+  return trim*((.58+.14*wet)*tube+(.15+.07*wet)*halo+.34*runoff*fringe);
 }
 
 // Finite pair of actual front lamps. This is view-dependent local glint, not
@@ -87,7 +101,7 @@ float roadHeadlight(vec4 pose,vec4 mount,vec3 p,vec3 ray,float rough){
   if(mount.w<=0. || mount.x<=p.y)return 0.;
   vec2 q=local(pose,p);
   float ahead=q.y-mount.z;
-  if(ahead<.25 || ahead>28. || abs(q.x)>9.)return 0.;
+  if(ahead<.25 || ahead>34. || abs(q.x)>11.)return 0.;
   vec2 heading=pose.zw, side=vec2(heading.y,-heading.x);
   vec2 toNose=pose.xy+heading*mount.z-p.xz;
   vec3 midpoint=vec3(toNose.x,mount.x-p.y,toNose.y);
@@ -107,7 +121,7 @@ float roadHeadlight(vec4 pose,vec4 mount,vec3 p,vec3 ray,float rough){
     float lobe=sq(span)/max(.0001,sq(span)+dot(err,err));
     glint+=sq(lobe)/(1.+.030*dot(delta,delta));
   }
-  return glint*down*spread*smoothstep(.25,1.4,ahead)*(1.-smoothstep(21.,28.,ahead));
+  return glint*down*spread*smoothstep(.25,1.4,ahead)*(1.-smoothstep(26.,34.,ahead));
 }
 `
 

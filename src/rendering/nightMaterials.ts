@@ -24,25 +24,41 @@ vec4 incidentProbe(vec2 p, vec3 ray){
 }
 `
 export const probeLibrary = probeSampling + `
-// Single-scattering approximation for the short, down-facing light columns.
-// Integrate a Gaussian along the visible eye segment, clipped by its actual endpoint.
+// Single scattering in a down-facing fixture column. Clip the ray to
+// its visible height and opaque surface, then find the closest segment of
+// the horizontal light footprint. The cone gets broader beneath the lamp.
 vec3 shaftLight(vec3 dir,float distanceToSurface){
- if(streetLook.w<.5 || airTier<1.5||lightBars[0].w<.01)return vec3(0.);
+#ifdef LITE_STREET
+ return vec3(0.);
+#else
+ if(streetLook.w<.5 || airTier<1.5 || lightBars[0].w<.01)return vec3(0.);
  vec3 sum=vec3(0.);
- float moisture=.16+climate.z*1.4+climate.y*.72;
+ float moisture=.12+climate.z*1.3+climate.y*.75;
  for(int j=0;j<12;j+=3){
    if(j>3 && airTier<2.5)break;
    vec4 bar=lightBars[j], lamp=lightBars[j+2];
-   vec3 v=bar.xyz-eye;
-   float t=clamp(dot(v,dir),0.,distanceToSurface);
-   vec3 delta=v-dir*t;
-   float h=delta.y, radius=1.09+.32*clamp(h,0.,8.);
-   float crossSection=dot(delta.xz,delta.xz)/(radius*radius);
-   float cut=smoothstep(-.7,.55,h)*(1.-smoothstep(4.,9.,h))*smoothstep(0.,2.,t);
-   float integral=exp(-1.6*crossSection)*cut*smoothstep(-1.6,2.4,distanceToSurface-dot(v,dir));
-   sum+=lamp.rgb*lamp.w*integral;
+   float bottom=bar.y-7.,top=bar.y+.18;
+   float start=0.,end=min(distanceToSurface,100.);
+   if(abs(dir.y)>.001){
+     float a=(bottom-eye.y)/dir.y,b=(top-eye.y)/dir.y;
+     start=max(start,min(a,b));end=min(end,max(a,b));
+   }else if(eye.y<bottom || eye.y>top)continue;
+   if(end<=start)continue;
+   vec2 delta=bar.xz-eye.xz;
+   float radial=max(.0001,dot(dir.xz,dir.xz));
+   float closest=dot(delta,dir.xz)/radial;
+   float t=clamp(closest,start,end);
+   vec2 radialOffset=delta-dir.xz*t;
+   float h=bar.y-(eye.y+dir.y*t);
+   float radius=.72+.30*clamp(h,0.,7.)+.07*min(7.,bar.w);
+   float path=(end-start)*sqrt(radial);
+   float bounds=smoothstep(.0,.35,h)*(1.-smoothstep(4.9,7.,h));
+   float optical=exp(-1.4*dot(radialOffset,radialOffset)/(radius*radius))*
+      (1.-exp(-path/max(.7,2.*radius)))*bounds;
+   sum+=lamp.rgb*lamp.w*optical;
  }
- return sum*(.082*moisture);
+ return min(vec3(.16),sum*(.14*moisture)*(1.-.52*covered));
+#endif
 }
 `
 
