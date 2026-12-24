@@ -4,6 +4,7 @@ import { carShadowSample } from './localCarShadow'
 import { pavementLibrary, wetPavementLibrary } from './roadSurface'
 import { cityLifeVertex } from './scenery/urbanLifeMotion'
 import { vehicleFinish } from './vehicleFinish'
+import { policeLiveryLibrary } from './policeLivery'
 import { boothLight } from './boothLight'
 import { bayLight } from './nightBay'
 import { streetReflections } from './streetLights'
@@ -623,6 +624,7 @@ export const vehicle =
   probeSampling +
   projectorLibrary +
   vehicleFinish +
+  policeLiveryLibrary +
   `
 uniform float indoor,sticker,tint,finish;
 uniform sampler2D horizonTex;
@@ -819,23 +821,7 @@ void main(){
  vec2 arch=vec2(abs(localPoint.z)-1.34,localPoint.y-.323);
  float lip=smoothstep(.82,.943,abs(localPoint.x))*exp(-sq((length(arch)-.396)*12.));
  c*=1.-.17*lip;
- if(unitPaint.a>.5 && abs(localPoint.x)>.823){
-   float z=localPoint.z*sign(localPoint.x);
-   float y=localPoint.y-.626;
-   float dy=y-smoothstep(.73,1.7,abs(z))*.13;
-   float band=(1.-smoothstep(.088,.106,abs(dy)))*(1.-smoothstep(1.82,1.92,abs(z)));
-   float check=mod(floor(z*8.)+step(.0,dy),2.);
-   vec3 ink=mix(unitPaint.rgb,vec3(.93,.97,1.),.72*check*smoothstep(.55,.64,abs(z)));
-   c=mix(c,ink*(.55+.34*nl)+env*.16,band);
-   if(abs(z)<.43&&abs(y)<.187){
-     float shield=abs(z*1.26)+max(0.,-y*.93);
-     if(shield<.26 && y<.169){
-       vec3 badge=shield>.227||y>.141?vec3(1.,.86,.44):vec3(.045,.138,.29);
-       if(abs(y+abs(z)*.73-.074)<.024||abs(y+abs(z)*.73)<.023)badge=vec3(.9,.95,1.);
-       c=badge*(.84+.28*nl)+env*.13;
-     }
-   }
- }
+ if(unitPaint.a>.5)c=policeLivery(c,localPoint,normalize(sheetNormal),unitPaint,nl,env,d);
  c+=C.rgb*vec3(.033,.041,.062)*pow(sat(n.y),3.)*(1.-sat(finish-.5));
  }else if(C.a<2.5){
    if(finishHQ)c=vfGlazing(C.rgb,env,facing,nl,nh,wet);

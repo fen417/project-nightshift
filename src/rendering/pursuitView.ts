@@ -1,6 +1,7 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import type { Scene } from '@babylonjs/core/scene'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import { clamp, distance, ground, offset, random, type Pose } from '../../shared/roads'
@@ -25,6 +26,8 @@ export class ResponseView {
   private group?: TransformNode
   private traps: Array<() => void> = []
   private bursts
+  // Clones share GPU geometry per division; siren visibility is independent.
+  private readonly fleetKits = new Map<number, { shell: Mesh; lenses: Mesh[] }>()
   constructor(
     private scene: Scene,
     private city: ShaderMaterial,
@@ -43,14 +46,23 @@ export class ResponseView {
     this.bursts = this.fragments()
   }
   private cruiser(u: Unit, view: CarView) {
-    const { metal, red, blue, ruby, ice } = policeKit(u)
-    const kit = metal.mesh('unit equipment', this.scene, this.city)
-    kit.parent = view.frame
-    const lenses = [red, blue, ruby, ice].map((a, i) => {
-      const mesh = a.mesh('lightbar', this.scene, i > 1 ? this.glow : this.city)
-      mesh.parent = view.frame
-      return mesh
-    })
+    let shared = this.fleetKits.get(u.tier)
+    let lenses: Mesh[]
+    if (!shared) {
+      const { metal, red, blue, ruby, ice } = policeKit(u)
+      const shell = metal.mesh('unit equipment', this.scene, this.city, 'static')
+      shell.parent = view.frame
+      lenses = [red, blue, ruby, ice].map((a, i) => {
+        const mesh = a.mesh('lightbar', this.scene, i > 1 ? this.glow : this.city, 'static')
+        mesh.parent = view.frame
+        return mesh
+      })
+      shared = { shell, lenses }
+      this.fleetKits.set(u.tier, shared)
+    } else {
+      shared.shell.clone('unit equipment', view.frame, true)
+      lenses = shared.lenses.map((mesh) => mesh.clone('lightbar', view.frame, true))
+    }
     const plume = new Batch()
     for (let i = 0; i < 3; i++) {
       const y = 0.27 + i * 0.55,
@@ -247,5 +259,5 @@ export class ResponseView {
 export function responseFinish(c: Car) {
   const u = policeUnit(c)
   const col = u ? RGB(u.spec.stripe) : 0
-  return new Vector4((col >> 16) / 255, ((col >> 8) & 255) / 255, (col & 255) / 255, u ? 1 : 0)
+  return new Vector4((col >> 16) / 255, ((col >> 8) & 255) / 255, (col & 255) / 255, u ? u.tier + 1 : 0)
 }

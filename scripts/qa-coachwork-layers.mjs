@@ -280,7 +280,8 @@ try {
   for (const [name, scene] of Object.entries(rig.current.scenes)) {
     assert.equal(scene.err, 0, name)
     if (name.startsWith('high') || name.startsWith('ultra')) {
-      assert.notEqual(scene.png, rig.old.scenes[name].png, name + ' not visibly changed')
+      if (process.env.NS_EXPECT_IDENTICAL === '1') assert.equal(scene.png, rig.old.scenes[name].png, name + ' civilian material changed')
+      else assert.notEqual(scene.png, rig.old.scenes[name].png, name + ' not visibly changed')
       assert.deepEqual(scene.colors[3].rgb, scene.colors[4].rgb, 'paint coating leaked into glass')
       assert.deepEqual(scene.colors[6].rgb, scene.colors[7].rgb, 'paint coating leaked into carbon')
       assert.ok(scene.colors[0].rgb[0] > scene.colors[0].rgb[2] * 1.25, 'red metallic lost pigment')

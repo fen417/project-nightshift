@@ -4,6 +4,7 @@ import { nextPaint, warmGrid, type WarmStage } from '../multiplayer/gridWarmup'
 import { ResponseView, responseFinish } from './pursuitView'
 import type { Pursuit } from '../../shared/police/pursuit'
 import { policeUnit } from '../../shared/police/unit'
+import { detailBudget, policeVisualBuild, trafficDetailScore } from './policeAppearance'
 import { Effect } from '@babylonjs/core/Materials/effect'
 import { TyreTrails } from './tyreTrails'
 import { Rain } from './rain'
@@ -582,7 +583,7 @@ export class View {
       display?.setTexture('groundLight', this.groundLight).setTexture('probeTex', this.atlas).setTexture('carShadow',this.atlas)
       return new CarView(
         this.scene,
-        c.build,
+        policeVisualBuild(c.build, policeUnit(c)?.tier),
         this.material(vehicle),
         this.city,
         !i,
@@ -598,6 +599,7 @@ export class View {
         i < this.racers ? this.material(vehicle, true) : undefined,
         display,
         i === 0 && !garage,
+        policeUnit(c)?.tier,
       )
     })
     for (const car of this.vehicles) for (const m of [car.mat, car.pane]) if(m) this.surfaceMaps.coat(m)
@@ -616,7 +618,7 @@ export class View {
           m.setFloat('plateSlot', unit ? 1 + (unit.id % 2) : i && pursuit ? 3 : Math.min(3, i))
           m.setVector4('unitPaint', responseFinish(cars[i]))
           m.setFloat('sticker', cars[i].build.sticker)
-          m.setFloat('tint', cars[i].build.tint)
+          m.setFloat('tint', policeVisualBuild(cars[i].build,unit?.tier).tint)
           m.setTexture('livery', this.markings)
           m.setArray4('lightBars', this.lamps.data)
           m.setTexture('groundLight', this.groundLight)
@@ -745,46 +747,41 @@ export class View {
   private trafficDetail(cars: Car[], grade: number) {
     // Limit live GPU buffers to the nearest road users. Decoded GLBs are
     // shared, and an outgoing car cannot attach a late load to a new scene.
-    const limit = grade === 3 ? 4 : grade === 2 ? 2 : 0
-    let pick = 0,
-      range = 37
+    const limit = detailBudget(grade)
+    let pick = -1, best = Infinity
+    const score=(i:number,d:number)=>{
+      const u=policeUnit(cars[i]);return trafficDetailScore(d,!!u,!!u?.siren,grade)
+    }
     for (const i of this.closeTraffic) {
-      if (
-        grade >= 2 &&
-        cars[i].body.isEnabled() &&
-        distance(cars[0], cars[i]) < 47 &&
-        this.closeTraffic.size <= limit
-      )
-        continue
+      const d=distance(cars[0],cars[i])
+      if (limit && cars[i].body.isEnabled() && Number.isFinite(score(i,d)) &&
+          d < (grade===1?41:47) && this.closeTraffic.size <= limit) continue
       this.vehicles[i].releaseDetail()
       this.closeTraffic.delete(i)
     }
     if (!limit) return
+    const range=grade===1?31:37
     for (let i = this.racers; i < cars.length; i++) {
       const b = cars[i]
       if (b.build.service || !b.body.isEnabled() || this.closeTraffic.has(i)) continue
       const d = distance(cars[0], b)
-      if (d < range) {
-        pick = i
-        range = d
-      }
+      if(d>=range)continue
+      const value=score(i,d)
+      if(value<best){pick=i;best=value}
     }
-    if (!pick) return
+    if (pick<0) return
     if (this.closeTraffic.size >= limit) {
-      let release = 0
+      let release=-1, worst=best+5 // hysteresis keeps detail attached during close chases
       for (const i of this.closeTraffic) {
-        const d = distance(cars[0], cars[i])
-        if (d > range + 4) {
-          release = i
-          range = d
-        }
+        const value=score(i,distance(cars[0],cars[i]))
+        if(value>worst){release=i;worst=value}
       }
-      if (!release) return
+      if(release<0)return
       this.vehicles[release].releaseDetail()
       this.closeTraffic.delete(release)
     }
     this.closeTraffic.add(pick)
-    this.vehicles[pick].requestDetail(cars[pick].build, (body, glass) => {
+    this.vehicles[pick].requestDetail(policeVisualBuild(cars[pick].build,policeUnit(cars[pick])?.tier), (body, glass) => {
       for (const set of [this.frontSet, this.rearSet]) {
         for (const mesh of [body, glass]) {
           set.include(mesh)

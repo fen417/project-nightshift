@@ -1,8 +1,6 @@
 import type { Rubble, Structure, Block } from '../../shared/police/sites'
-import type { Unit } from '../../shared/police/unit'
-import profiles from '../../shared/bodyProfiles.json'
 import { ground } from '../../shared/roads'
-import { Batch, RGB, type Point } from './geometry'
+import { Batch, type Point } from './geometry'
 import { sign } from './cityAtlas'
 const iron = 0x394359,
   chrome = 0xb8c6ce,
@@ -11,60 +9,7 @@ const iron = 0x394359,
 const seam = 0xff4a20,
   aqua = 0x54efc5
 
-export function policeKit(unit: Unit) {
-  const metal = new Batch(),
-    red = new Batch(),
-    blue = new Batch(),
-    ruby = new Batch(),
-    ice = new Batch()
-  const p = profiles[unit.car.spec.shape],
-    h = p.height + 0.123,
-    nose = p.front_end,
-    span = unit.tier === 2 ? 0.688 : 0.574
-  metal.box([0, h - 0.052, -0.17], span * 2, 0.049, 0.255, ink)
-  metal.box([0, h + 0.075, -0.17], span * 2, 0.02, 0.24, iron)
-  metal.box([0, h, -0.17], 0.24, 0.117, 0.224, chrome)
-  for (const s of [-1, 1]) {
-    const c = s < 0 ? 0x2055ff : 0xff1235
-    const lit = s < 0 ? blue : red,
-      flare = s < 0 ? ice : ruby
-    metal.box([s * 0.419, h - 0.1, -0.17], 0.081, 0.164, 0.218, ink)
-    metal.box([s * (span * 0.5 + 0.06), h, -0.17], span - 0.12, 0.107, 0.221, c)
-    for (let i = 0; i < 4; i++) {
-      const x = s * (0.154 + ((span - 0.178) * i) / 3)
-      lit.box([x, h, -0.17], 0.078, 0.122, 0.236, c, 2)
-      for (const d of [-1, 1])
-        lit.box([x, h, -0.17 + d * 0.119], 0.053, 0.068, 0.01, d > 0 ? 0xc9f4ff : 0xffddf6, 2)
-    }
-    const x = s * span * 0.74
-    for (const z of [-0.29, -0.045]) {
-      flare.quad(
-        [x - 1.72, h - 0.94, z],
-        [x + 1.72, h - 0.94, z],
-        [x + 1.72, h + 0.94, z],
-        [x - 1.72, h + 0.94, z],
-        c,
-        4,
-      )
-    }
-    flare.quad([x, h - 0.91, -1.6], [x, h - 0.91, 1.35], [x, h + 0.91, 1.35], [x, h + 0.91, -1.6], c, 4)
-    const offsetY = unit.tier === 2 ? 0.08 : 0
-    const beam = nose + (unit.tier === 2 ? 0.131 : 0.094)
-    metal.box([s * 0.43, 0.534 + offsetY, beam], 0.074, 0.495, 0.139, ink)
-    metal.box([s * 0.43, 0.525 + offsetY, nose + 0.022], 0.081, 0.096, 0.235, iron)
-    metal.box([s * 0.415, 0.664 + offsetY, beam + 0.073], 0.164, 0.046, 0.031, RGB(unit.spec.stripe))
-    lit.box([s * 0.415, 0.664 + offsetY, beam + 0.099], 0.165, 0.051, 0.025, c, 2)
-    lit.box([s * 0.327, 0.633 + offsetY, -p.rear_end - 0.006], 0.146, 0.043, 0.052, c, 2)
-    if (unit.tier === 2) {
-      metal.beam([s * 0.44, 0.65, beam], [s * 0.89, 0.63, beam - 0.08], 0.068, ink)
-      metal.beam([s * 0.89, 0.63, beam - 0.08], [s * 0.91, 0.42, beam - 0.12], 0.068, ink)
-    }
-  }
-  for (const y of [0.38, 0.56])
-    metal.box([0, y + (unit.tier === 2 ? 0.08 : 0), nose + 0.09], 1.11, 0.056, 0.063, iron)
-  metal.beam([0.325, h - 0.183, -0.44], [0.326, h + 0.403, -0.589], 0.019, ink)
-  return { metal, red, blue, ruby, ice }
-}
+export { policeKit } from './policeCoachwork'
 
 export function support(q: Structure, side: number) {
   const b = new Batch()

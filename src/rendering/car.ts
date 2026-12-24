@@ -22,6 +22,7 @@ import { dimensions, models, wheelRadius, type Build } from '../../shared/catalo
 import { clamp } from '../../shared/roads'
 import { trafficShell } from './trafficShell'
 import { loadAsset, buildExterior } from './modelLibrary'
+import { equipment } from './policeAppearance'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 const black = 0x080c15,
   metal = 0x566173
@@ -29,9 +30,10 @@ const black = 0x080c15,
 function level(batch: Batch, lod: number) {
   for (let i = 3; i < batch.col.length; i += 4) batch.col[i] += lod * 32
 }
-function wheel(b: Build, side: number) {
+function wheel(b: Build, side: number, policeTier?: number) {
+  const spec = policeTier === undefined ? undefined : equipment(policeTier)
   const m = new Batch(),
-    rim = [0xb2b6c7, 0xffb465, 0x3b4053][b.rims]
+    rim = spec?.rim ?? [0xb2b6c7, 0xffb465, 0x3b4053][b.rims]
   const v = (x: number, r: number, a: number): Point => [side * x, r * Math.sin(a), r * Math.cos(a)]
   const tire = tireWidth(b)
   const ring = (r: number, h: number, t: number, k: number, c: number, mode: number) => {
@@ -49,7 +51,7 @@ function wheel(b: Build, side: number) {
   ring(0.25, 0.079, 0, 0.079, 0x2a3038, 0)
   ring(0.19, 0.09, 0, 0.09, 0x4d535a, 0.25)
   ring(0.067, tire + 0.024, 0, tire + 0.024, metal, 8)
-  const count = [
+  const count = spec?.spokes ?? [
     ({ yarix: 12, volf: 5, verto: 10 } as Record<string, number>)[models[b.id].shape] ?? 6,
     9,
     5,
@@ -66,6 +68,17 @@ function wheel(b: Build, side: number) {
         b.rims === 0 ? 8 : 1,
       )
     }
+  if(spec){
+    // Machined hub cap and lug nuts for service vehicles (geometry only).
+    const hub=tire+.028
+    ring(.091,hub,.073,hub+.014,0x4b5461,8)
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*2/5
+      const q=v(hub+.012,.052,a)
+      m.box(q,.032,.018,.018,0x9da9b6,8)
+    }
+    if(policeTier===2)ring(.237,tire+.026,.224,tire+.029,0x798695,8)
+  }
   return m
 }
 export class CarView {
@@ -78,11 +91,16 @@ export class CarView {
   glass
   private exterior?: ReturnType<typeof buildExterior>
   shadowBody() {
-    return this.exterior?.body.isEnabled() ? this.exterior.body : this.body
+    return this.exterior?.body.isEnabled() && (this.policeTier===undefined||this.policeExteriorReady) ? this.exterior.body : this.body
   }
   private detailRequest = 0
   detailState: 'waiting' | 'ready' | 'proxy' = 'proxy'
   private requested = false
+  // A decoded GLB is not necessarily draw-ready: KHR_parallel_shader_compile
+  // may still be finishing its mesh effect. Never hide the police proxy until
+  // both material variants can actually be drawn.
+  private policeExteriorReady = false
+  private exteriorGrade = -1
   private fade = new Vector4()
   private surfaceHistory = new DriveFinish()
   private residue = new Vector4()
@@ -108,6 +126,7 @@ export class CarView {
     public pane?: ShaderMaterial,
     display?: ShaderMaterial,
     driving = false,
+    private readonly policeTier?: number,
   ) {
     this.root = new TransformNode('car', scene)
     this.frame = new TransformNode('sprung mass', scene)
@@ -169,7 +188,7 @@ export class CarView {
     this.wheels = hero
       ? []
       : wheelSites.map(([x, z]) => {
-          const tire = wheel(b, Math.sign(x)).mesh('rim', scene, mat)
+          const tire = wheel(b, Math.sign(x), policeTier).mesh('rim', scene, mat)
           tire.parent = axles
           const radius = wheelRadius(models[b.id].shape)
           tire.position.set(x * w, radius, z * l)
@@ -216,6 +235,8 @@ export class CarView {
     if (this.requested) return
     this.requested = true
     this.detailState = 'waiting'
+    this.policeExteriorReady = false
+    this.exteriorGrade = -1
     const ticket = ++this.detailRequest
     const style = structuredClone(b)
     loadAsset(b.id)
@@ -238,6 +259,8 @@ export class CarView {
   releaseDetail() {
     this.requested = false
     this.detailState = 'proxy'
+    this.policeExteriorReady = false
+    this.exteriorGrade = -1
     this.detailRequest++
     if (!this.exterior) return
     this.exterior.body.dispose()
@@ -294,16 +317,30 @@ export class CarView {
     const detailed = d < 69
     this.detail.setEnabled(detailed)
     this.low.setEnabled(d > 57)
-    const near = this.exterior ? clamp((35 - d) / 8) : 0
     this.exterior?.setGrade(grade)
+    if(this.policeTier!==undefined && this.exterior && d<35){
+      if(this.exteriorGrade!==grade){this.exteriorGrade=grade;this.policeExteriorReady=false}
+      if(!this.policeExteriorReady){
+        // Newly-created dynamic meshes enter CityMeshCandidates on an async
+        // Babylon event. Warm them *enabled with zero GLB coverage* so their
+        // registration and effect compile complete before we fade the proxy.
+        const h=this.exterior
+        h.body.setEnabled(true);h.glass.setEnabled(!interior)
+        const candidates=this.root.getScene().getActiveMeshCandidates()
+        const present=(mesh:Mesh)=>{const i=candidates.data.indexOf(mesh);return i>=0&&i<candidates.length}
+        this.policeExteriorReady=present(h.body)&&(interior||present(h.glass))&&h.body.isReady(true)&&(interior||h.glass.isReady(true))
+      }
+    }
+    const warming=this.policeTier!==undefined && !!this.exterior && d<35 && !this.policeExteriorReady
+    const near = this.exterior && (this.policeTier===undefined||this.policeExteriorReady) ? clamp((35 - d) / 8) : 0
     this.fade.set(near, clamp((d - 57) / 12) * coverage, grade, 0)
     this.mat.setVector4('detailBlend', this.fade)
     this.pane?.setVector4('detailBlend', this.fade)
     this.glass.setEnabled(near < 1 && !interior)
     this.body.setEnabled(near < 1)
     if (this.exterior) {
-      this.exterior.body.setEnabled(near > 0)
-      this.exterior.glass.setEnabled(near > 0 && !interior)
+      this.exterior.body.setEnabled(near > 0 || warming)
+      this.exterior.glass.setEnabled((near > 0 || warming) && !interior)
     }
     this.plate.setEnabled(near < 0.5 && d < 63)
     this.rolling?.update(c, detailed, grade, pose)
