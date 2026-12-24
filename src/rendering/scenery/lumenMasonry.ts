@@ -1,5 +1,6 @@
 import type { Front } from '../frontage'
 import type { LumenParcel } from '../../../shared/lumenParcels'
+import { articulatedWall } from './facadeVolumes'
 
 // Additive close-range work: it never replaces, or floats in front of, a
 // missing coarse silhouette. Metre-scaled opaque surfaces share streetLight.
@@ -138,7 +139,18 @@ export function lumenFacadeDetail(a: Front, p: LumenParcel, t: 1 | 2 | 3) {
   if (t === 1) {
     // Deep entry overhang is the floor slab. Break its junction with the old
     // masonry and articulate an upper-storey rhythm without filling shop bays.
-    a.box(0, 4.795, 0.19, w - 0.28, 0.14, 0.32, toned)
+    // The main cornice follows the shaped podium wall; use a shallow stone
+    // bevel rather than an outsized shelf obscuring the mezzanine openings.
+    a.b.quad(
+      a.at(-w * 0.48, 4.74, 0.095),
+      a.at(w * 0.48, 4.74, 0.095),
+      a.at(w * 0.48, 4.89, 0.24),
+      a.at(-w * 0.48, 4.89, 0.24),
+      toned,
+      15,
+      w * 0.96,
+      0.21,
+    )
     for (const k of [-1, 1]) {
       pier(a, k * (w * 0.5 - 0.65), 0.024, 5.13, lintel - 0.25, 0.44, 0.49, col)
     }
@@ -205,14 +217,58 @@ export function lumenFacadeDetail(a: Front, p: LumenParcel, t: 1 | 2 | 3) {
     return
   }
   if (t === 2) {
+    // Another true layer of faceted bays at High, in front of the actual
+    // primary shell and behind existing balcony railings. Keep Low at its
+    // single resident recessed floor; this two-storey wall shares the
+    // existing streamed batch, with no additional recipe or draw.
+    const frame = (
+      cx: number,
+      width: number,
+      face: number,
+      low: number,
+      high: number,
+      shade: number,
+      family: number,
+    ) => {
+      const front = Math.max(0.025, face - 0.47)
+      if (high - low < 2.6 || face - front < 0.35) return
+      articulatedWall(
+        a,
+        [cx - width / 2, front],
+        [cx + width / 2, front],
+        low,
+        Math.min(high, low + 6.95),
+        shade,
+        15,
+        family,
+        2,
+      )
+    }
+    if (style === 'exchange') {
+      // Central fanlight and outer pilasters already occupy the lower bay.
+      frame(0, w * 0.62, z - (d * 0.85) / 2, lintel + 2.9, h - 2.7, col, 0)
+    } else if (style === 'terrace') {
+      frame(s * w * 0.19, w * 0.31, z - (d * 0.89) / 2, lintel + 0.22, h * 0.57 - 0.3, col, 1)
+    } else if (style === 'weave') {
+      frame(-s * w * 0.145, w * 0.35, z + d * 0.075 - (d * 0.64) / 2, lintel + 0.22, h * 0.86 - 0.3, col, 3)
+    } else if (style === 'court') {
+      // The two oriels already provide two projecting floors; extend only
+      // above their top so the facade is not a pile of overlapping boxes.
+      for (const k of [-1, 1])
+        frame(k * w * 0.364, w * 0.15, d * 0.48 - (d * 0.77) / 2, lintel + 7, h - 1.9, col, 2)
+    } else if (style === 'loft') {
+      frame(0, w * 0.36, z - (d * 0.86) / 2, lintel + 0.25, h - 2.6, col, 2)
+    } else if (style === 'lantern') {
+      frame(0, w * 0.61, z - (d * 0.76) / 2, lintel + 1.3, h * 0.68 - 0.4, col, 1)
+    } else if (style === 'blade') {
+      frame(-s * w * 0.102, w * 0.43, z + d * 0.017 - (d * 0.78) / 2, lintel + 1.3, h * 0.59 - 0.45, col, 1)
+    }
     // The visible mezzanine has paired bay lights at usable architectural
     // heights. Limited to the driver-facing wall; rear windows remain shaded.
     for (const u of [-0.26, 0.26]) {
       const size = Math.min(w * 0.25, 7.4)
-      if (!crown && style !== 'court' && style !== 'loft') {
-        oriel(a, u * w, 5.49, 0.425, size, 2.52, 0.352, toned)
-      } else if (crown) {
-        oriel(a, u * w, 5.62, 0.47, size, 5.73, 0.393, toned)
+      if (style === 'court' || style === 'loft') {
+        oriel(a, u * w, 5.49, 0.425, size, Math.min(1.02, lintel - 5.6), 0.352, toned)
       }
     }
     if (style === 'terrace' || style === 'weave') {

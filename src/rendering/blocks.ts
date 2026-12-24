@@ -290,7 +290,7 @@ function commercial(
   if (tower) towerShell(a, w, high, 24, shell, style + 1, true)
   else a.box(0, high * 0.5 - 0.95, 12.38, w, high + 1.9, 24, shell, recording ? 22 : 23)
   a.box(0, 6.07, 0.08, w, 2.76, 0.78, ink)
-  a.box(0, high, 12.13, w + 0.08, 0.62, 24.58, steel)
+  if (!tower) a.box(0, high, 12.13, w + 0.08, 0.62, 24.58, steel)
   for (const s of [-1, 1]) {
     if (!recording) sideWall(a, w, high, s, style, true)
     const window = recording ? (s > 0 ? 7 : 3) : [2, 0, 6, 5][style]
@@ -366,15 +366,41 @@ function arches(a: Front, w: number, h: number, botanic: boolean, side: number, 
     [40, 36],
   ][style]
   const high = botanic ? 10.38 : Math.min(h, 21)
-  a.box(0, high * 0.5 - 1.5, 11.5, w, high + 3, 22, botanic ? 0x263837 : brick, botanic ? 22 : 23)
-  if (!botanic) for (const s of [-1, 1]) sideWall(a, w, high, s, style, false)
+  // Actual 1.4-metre recess along the masonry arcade. The rear volume
+  // closes the rooms; the public elevation is modelled as separate wall
+  // fields and jambs instead of painting rectangular shops on a solid box.
+  if(botanic) a.box(0, high * 0.5 - 1.5, 11.5, w, high + 3, 22, 0x263837, 22)
+  else {
+    a.box(0, high * .5 - 1.5, 12.07, w, high + 3, 20.86, brick, 23)
+    for(const s of [-1,1]){
+      a.box(s*(w*.5-.13),high*.5-.15,.86,.26,high+.3,1.72,brick,23)
+      sideWall(a, w, high, s, style, false)
+    }
+    a.box(0,-1.33,.8,w,3.2,1.6,brick,23)
+  }
   for (const y of [6.47, high]) a.box(0, y, 11.2, w + 0.47, 0.44, 23.8, stone)
   const bay = w / 5
   for (let i = -2; i <= 2; i++) {
     const x = i * bay,
-      r = bay * 0.44
-    a.label(x, 2.09, 0.24, 2 * r, 3.88, botanic ? 47 : windows[Math.abs(i) % 2], 8)
-    a.panel(x, 4.89, 0.24, 2 * r, 1.7, 0x35546c, 22)
+      r = botanic?bay*.44:Math.min(bay*.44,2.04)
+    const paneZ=botanic?.24:1.46
+    a.label(x, 2.09, paneZ, 2 * r, 3.88, botanic ? 47 : windows[Math.abs(i) % 2], 8)
+    a.panel(x, 4.89, paneZ, 2 * r, 1.7, 0x35546c, 22)
+    const face=(lo:number,hi:number,from:number,to:number,z=.01,col=brick,k=23)=>{
+      if(hi<=lo || to<=from)return
+      a.b.quad(a.at(from,lo,z),a.at(to,lo,z),a.at(to,hi,z),a.at(from,hi,z),col,k,to-from,hi-lo,from,lo)
+    }
+    if(!botanic){
+      // Street-facing broad stone pier, and the shaded opening behind it.
+      const jamb=0x6f655b
+      face(.31,6.27,x-bay*.5,x-r)
+      face(.31,6.27,x+r,x+bay*.5)
+      for(const side of [-1,1]){
+        const p=x+side*r
+        a.b.quad(a.at(p,.31,.01),a.at(p,.31,1.46),a.at(p,4.09,1.46),a.at(p,4.09,.01),jamb,15,1.45,3.78)
+      }
+      a.b.quad(a.at(x-r,.31,.01),a.at(x+r,.31,.01),a.at(x+r,.31,1.46),a.at(x-r,.31,1.46),stone,15,2*r,1.45)
+    }
     a.box(x - r, 2.15, -0.153, 0.365, 4.31, 0.76, stone)
     a.box(x - r, 3.93, -0.17, 0.66, 0.26, 0.97, 0xc4ab84)
     a.box(x - r, 0.45, -0.17, 0.67, 0.77, 0.91, stone)
@@ -389,14 +415,39 @@ function arches(a: Front, w: number, h: number, botanic: boolean, side: number, 
         j % 2 ? 0xc3a989 : 0xe4c695,
       )
       a.b.quad(arc(j, r), arc(j + 1, r), arc(j + 1, r - 0.059), arc(j, r - 0.059), botanic ? teal : ivory, 2)
+      if(!botanic){
+        const p=(n:number,z:number)=>a.at(x+r*Math.cos(Math.PI*n/8),4.09+r*Math.sin(Math.PI*n/8),z)
+        const px=(n:number)=>x+r*Math.cos(Math.PI*n/8)
+        // Curved soffit intersects the real wall opening. The remaining
+        // spandrel follows the arch profile instead of blocking the glazing.
+        a.b.quad(p(j,-.571),p(j+1,-.571),p(j+1,1.46),p(j,1.46),0x72685e,15,2.031,r*Math.PI/8)
+        const outer=(n:number,z:number)=>a.at(x+(r+.316)*Math.cos(Math.PI*n/8),4.09+(r+.316)*Math.sin(Math.PI*n/8),z)
+        a.b.quad(outer(j,-.571),outer(j+1,-.571),outer(j+1,.01),outer(j,.01),stone,15,.581,(r+.316)*Math.PI/8)
+        a.b.quad(p(j+1,.01),p(j,.01),a.at(px(j),6.27,.01),a.at(px(j+1),6.27,.01),brick,23,Math.abs(px(j+1)-px(j)),2.18)
+      }
     }
     if (!botanic) {
-      for (let y = 8.86; y < high - 1; y += 3.91) {
-        a.panel(x, y, 0.35, 1.82, 2.53, ink)
-        a.panel(x, y, 0.28, 1.6, 2.43, 0x2c3e52, 22)
-        a.panel(x, y, 0.18, 0.072, 2.43, copper)
-        a.box(x, y - 1.284, 0.18, 2.27, 0.171, 0.98, stone)
+      let panelBottom=6.27
+      for (let y = 8.86; y+1.27 < high-.07; y += 3.91) {
+        const bottom=y-1.27,top=y+1.27,edgeL=x-.91,edgeR=x+.91
+        face(panelBottom,bottom,x-bay*.5,x+bay*.5)
+        face(bottom,top,x-bay*.5,edgeL)
+        face(bottom,top,edgeR,x+bay*.5)
+        const reveal=0x81776b
+        a.b.quad(a.at(edgeL,bottom,.01),a.at(edgeL,bottom,1.28),a.at(edgeL,top,1.28),a.at(edgeL,top,.01),reveal,15)
+        a.b.quad(a.at(edgeR,bottom,1.28),a.at(edgeR,bottom,.01),a.at(edgeR,top,.01),a.at(edgeR,top,1.28),reveal,15)
+        a.b.quad(a.at(edgeL,bottom,.01),a.at(edgeR,bottom,.01),a.at(edgeR,bottom,1.28),a.at(edgeL,bottom,1.28),stone,15)
+        a.b.quad(a.at(edgeL,top,1.28),a.at(edgeR,top,1.28),a.at(edgeR,top,.01),a.at(edgeL,top,.01),reveal,15)
+        a.panel(x, y, 1.25, 1.82, 2.53, ink)
+        a.panel(x, y, 1.20, 1.6, 2.43, 0x2c3e52, 22)
+        a.panel(x, y, 1.13, 0.072, 2.43, copper)
+        a.box(x, bottom, 0.29, 2.27, 0.171, 0.98, stone)
+        // Shallow segmental head set into the upper masonry wall, plus
+        // raised stone lintel; shadowed room is a metre behind this edge.
+        a.box(x,top+.11,.13,2.21,.19,.42,stone,15)
+        panelBottom=top
       }
+      face(panelBottom,high,x-bay*.5,x+bay*.5)
     } else {
       const top = (x: number, z: number, y: number) => a.at(x, y, z)
       for (const end of [-1, 1]) {

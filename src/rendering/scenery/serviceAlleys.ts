@@ -69,7 +69,7 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
   const geo = new Batch(), glow = new Batch(), pick = random(a.id.length * 148 + a.origin.x * 7 | 0)
   const iron = a.style === 'industry' || a.style === 'dock'
   const modern = a.style === 'lumen'
-  const masonry = modern ? 0x53575e : iron ? 0x474b48 : 0x79584a
+  const masonry = modern ? 0x777572 : iron ? 0x474b48 : 0x79584a
   const foundation = modern ? 0x4c545a : 0x4a4140
   const trim = modern ? 0x6c8793 : iron ? 0x88755a : 0x956b51
   const lampColor = modern ? 0xc9daff : 0xffbb77
@@ -110,11 +110,13 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
       const recessed = i%3 === 1
       const setback = recessed ? 2.6 : 1.5
       const h = modern ? 8.7 + 1.5*(i%2) : iron ? 6.3 + 1.2*(i%2) : 7.8 + (i%2)
-      const ink = i%2 ? masonry : modern ? 0x4c5963 : iron ? 0x55514b : 0x69493f
+      const ink = i%2 ? masonry : modern ? 0x615d55 : iron ? 0x55514b : 0x69493f
       // Inset masonry core, facade skins and roof coping are separate
       // volumes. The glass, shutter tracks and doors sit inside real reveals.
       const back=setback+3.8, shellSpan=pitch-.08
       const shellTag=modern?15:iron?11:23
+      const windowBottom=modern?h-4.12:h-2.91, windowTop=modern?h-.91:h-1.23
+      const windowHeight=windowTop-windowBottom, windowY=(windowBottom+windowTop)/2
       box(s,side,setback+1.9,h/2-.13,3.26,h-.28,pitch-.56,ink,shellTag)
       box(s,side,setback+1.9,.06,3.79,.38,shellSpan,foundation)
       box(s,side,setback+1.9,h-.17,3.73,.22,pitch-.13,trim)
@@ -129,7 +131,7 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
           for(let j=0;j<count;j++){
             const x=outer?(j-1)*pitch*.34:(j-.5)*pitch*.47
             const w=pitch*(outer?.25:.31)
-            holes.push([x-w*.5,x+w*.5,h-2.91,h-1.23])
+            holes.push([x-w*.5,x+w*.5,windowBottom,windowTop])
           }
         }
         facadeSkin(geo,(x,y,inset)=>at(s+x,side,d+sign*inset,y),shellSpan,h,holes,ink,foundation,(side===1)===outer,shellTag)
@@ -140,18 +142,42 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
         const terminal=end===-1?i===0:i===count-1
         const holes:Opening[]=terminal?[
           [-1.37,.01,.38,2.82],[.30,1.37,1.52,2.62],
-          [-1.52,-.20,h-2.93,h-1.17],[.20,1.52,h-2.93,h-1.17]
+          [-1.52,-.20,windowBottom,windowTop],[.20,1.52,windowBottom,windowTop]
         ]:[]
         facadeSkin(geo,(x,y,inset)=>at(face-end*inset,side,depth+x,y),3.8,h,holes,ink,foundation,side!==end,shellTag)
       }
-      // A slender raised coping, two offset rooftop housings and rainwater
-      // stack break the former flat cuboid silhouette without extra draw calls.
-      box(s,side,setback+.13,h+.06,.19,.23,pitch-.08,trim)
-      box(s,side,back-.13,h+.06,.19,.23,pitch-.08,trim)
-      if(i%2===0){
-        box(s+pitch*.18,side,setback+2.56,h+.37,1.31,.72,1.74,metal)
-        box(s+pitch*.18,side,setback+2.56,h+.79,1.43,.13,1.85,trim)
-      }else if(iron)box(s,side,setback+2.41,h+.21,1.12,.36,pitch*.66,trim)
+      // Proper roof volumes, not a flat box with another box plopped on top.
+      // Roof profile is extruded within the published shell footprint. Each
+      // use has its own recognisable silhouette: metal sawtooth workshop,
+      // pitched slate service house, or a modern stepped clerestory.
+      const roofSpan=pitch-.10, rise=modern?1.28:iron?1.42:1.74
+      const profile: [number,number][] = modern
+        ? [[setback+.10,h-.06],[setback+.56,h+.30],[setback+1.04,h+.30],
+           [setback+1.47,h+rise],[back-.9,h+rise],[back-.1,h-.06]]
+        : iron
+          ? [[setback+.10,h-.06],[setback+2.57,h+rise],[setback+2.85,h+.10],[back-.10,h-.06]]
+          : [[setback+.10,h-.06],[setback+1.90,h+rise],[back-.10,h-.06]]
+      const roofTone=modern?0x555e60:iron?0x777568:0x505755
+      const rpoint=(j:number,end:number)=>at(s+end*roofSpan/2,side,profile[j][0],profile[j][1])
+      const roofQuad=(p:Point,q:Point,r:Point,t:Point,c:number,k=0,w=1,l=1)=>{
+        if(side===1)geo.quad(t,r,q,p,c,k,w,l);else geo.quad(p,q,r,t,c,k,w,l)
+      }
+      for(let n=0;n<profile.length-1;n++){
+        const width=Math.hypot(profile[n+1][0]-profile[n][0],profile[n+1][1]-profile[n][1])
+        roofQuad(rpoint(n,-1),rpoint(n+1,-1),rpoint(n+1,1),rpoint(n,1),
+          roofTone,0,width,roofSpan)
+      }
+      for(const end of [-1,1])for(let n=0;n<profile.length-1;n++){
+        const lowA=at(s+end*roofSpan/2,side,profile[n][0],h-.07),
+          lowB=at(s+end*roofSpan/2,side,profile[n+1][0],h-.07)
+        const highA=rpoint(n,end), highB=rpoint(n+1,end)
+        if((side===1)===(end===1))geo.quad(lowA,lowB,highB,highA,ink,shellTag)
+        else geo.quad(lowB,lowA,highA,highB,ink,shellTag)
+      }
+      // Standing seams read as metal at low viewing angles; no needless
+      // rooftop props. On modern/industrial roofs a real eave ties wall and roof.
+      box(s,side,setback+.12,h-.08,.21,.22,roofSpan,trim)
+      box(s,side,back-.12,h-.08,.21,.22,roofSpan,trim)
       box(s, side, setback-.06, .75, .12, 1.5, pitch-.04, foundation)
       box(s, side, setback-.09, h-.13, .22, .27, pitch-.04, trim)
       // Outer street-facing elevation is a proper building as well, not a
@@ -164,12 +190,12 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
       box(s,side,back+.032,3.55,.075,.16,pitch-.1,sill)
       for (const f of [-.34,0,.34]) {
         const z=s+f*pitch
-        box(z,side,back-.14,h-2.1,.08,1.62,pitch*.25,panel)
-        box(z,side,back-.09,h-2.11,.035,1.27,pitch*.208,glass,13)
-        box(z,side,back-.015,h-2.12,.07,1.29,.066,sill)
-        box(z,side,back+.117,h-2.92,.14,.14,pitch*.26,sill)
+        box(z,side,back-.14,windowY,.08,windowHeight-.06,pitch*.25,panel)
+        box(z,side,back-.09,windowY,.035,windowHeight-.31,pitch*.208,glass,modern?22:13)
+        box(z,side,back-.015,windowY,.07,windowHeight-.30,.066,sill)
+        box(z,side,back+.117,windowBottom,.14,.14,pitch*.26,sill)
         if(!iron && (i+Math.round(f*3))%2===0)
-          box(z,side,back-.065,h-2.62,.022,.29,pitch*.12,modern?0x9dc9e4:0xcfac7e,2)
+          box(z,side,back-.065,windowBottom+.32,.022,.29,pitch*.12,modern?0x9dc9e4:0xcfac7e,2)
       }
       for (const f of [-.475,.475]) box(s+f*pitch,side,back+.055,h*.5,.14,h-.18,.13,trim)
       if (iron) {
@@ -179,7 +205,7 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
         }
       } else {
         // Three broad masonry courses below the upper windows.
-        for(let j=0;j<3;j++)box(s,side,back+.035,1.58+j*.53,.04,.04,pitch-.11,foundation)
+        box(s,side,back+.035,2.63,.07,.07,pitch-.11,foundation)
       }
       if(i===0 || i===count-1 || recessed){
         // A narrow street-facing maintenance entrance rather than a fake
@@ -202,13 +228,14 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
         cap(0,.67,3.79,1.34,.095,foundation)
         cap(0,h-.25,3.78,.35,.14,trim)
         cap(0,3.54,3.77,.18,.11,sill)
-        for(const x of [-1.72,1.72])cap(x,h*.5,.18,h-.18,.13,trim)
+        for(const x of [-1.64,1.64])cap(x,h*.5,modern?.32:.18,h-.18,modern?.24:.13,trim)
         // A pair of inset-looking high panes and a louvered ventilation bay.
         for(const x of [-.86,.86]){
-          cap(x,h-2.05,1.32,1.77,.09,panel,0,-.14)
-          cap(x,h-2.05,1.08,1.49,.045,glass,13,-.08)
-          cap(x,h-2.05,.07,1.52,.065,sill,0,-.015)
-          cap(x,h-2.94,1.39,.16,.19,sill,0,.12)
+          cap(x,windowY,1.32,windowHeight-.04,.09,panel,0,-.14)
+          cap(x,windowY,1.08,windowHeight-.24,.045,glass,modern?22:13,-.08)
+          cap(x,windowY,.07,windowHeight-.23,.065,sill,0,-.015)
+          cap(x,windowBottom,1.39,.16,.19,sill,0,.12)
+          if(modern)cap(x,windowY-.18,1.10,.075,.055,sill,0,-.025)
         }
         cap(-.68,1.62,1.32,2.42,.12,panel,0,-.15)
         cap(-.68,1.64,1.13,2.2,.06,dark,0,-.08)
@@ -233,14 +260,14 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
         for (let j=1; j<7; j++) box(s, side, setback-.045, 1.32+j*.54, .035, .038, pitch-.16, foundation)
         for (let j=0; j<2; j++) {
           const z = s+(j-.5)*pitch*.47
-          box(z,side,setback+.14,h-2.05,.095,1.6,pitch*.31,0x222d39)
-          box(z,side,setback-.11,h-2.88,.23,.1,pitch*.34,trim)
-          box(z,side,setback-.12,h-2.02,.12,1.56,.078,trim)
-          if ((i+j)%2===0) box(z,side,setback+.07,h-2.55,.06,.28,pitch*.24,modern?0x536a83:0xa47349,2)
+          box(z,side,setback+.14,windowY,.095,windowHeight-.04,pitch*.31,modern?0x294557:0x222d39,modern?22:0)
+          box(z,side,setback-.11,windowBottom,.23,.1,pitch*.34,trim)
+          box(z,side,setback-.12,windowY,.12,windowHeight-.05,.078,trim)
+          if ((i+j)%2===0) box(z,side,setback+.07,windowBottom+.30,.06,.28,pitch*.24,modern?0x536a83:0xa47349,2)
         }
       } else {
-        for (let j=0;j<Math.ceil(pitch/.48);j++)
-          box(lo+i*pitch+j*.47,side,setback-.07,h/2+.65,.12,h-1.5,.055,trim)
+        for (let j=1;j<Math.ceil(pitch/.98);j++)
+          box(lo+i*pitch+j*.96,side,setback-.07,h/2+.65,.12,h-1.5,.075,trim)
       }
       if (recessed || i === 0) {
         const shutter = Math.min(pitch*.72,4.5)

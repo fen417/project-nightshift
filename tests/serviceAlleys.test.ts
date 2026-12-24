@@ -95,6 +95,23 @@ test('all service facades retreat behind the public road and keep visible entran
   console.log('Service facade budget',triangles,'triangles,',lamps,'emitters')
   assert.ok(triangles<80000 && lamps<80)
 })
+test('each service architect family has real sloping roof planes and static facade material tags', () => {
+  const light = { lamps:{ add(){} }, spot(){} } as unknown as GroundLight
+  for(const pair of alleyWalls){
+    const a=pair[0].alley
+    let slopes=0
+    buildServiceAlleyScenery(a,pair,{light,far(batch,name){
+      if(name!==`service/${a.id}`)return
+      assert.ok(batch.col.every((v,i)=>i%4!==3||![18,19,20,21,56].includes(v)))
+      for(let i=0;i<batch.pos.length;i+=12){
+        const [nx,ny,nz]=batch.norm.slice(i,i+3)
+        const h=batch.pos[i+1]-ground(batch.pos[i],batch.pos[i+2])
+        if(h>5.8 && ny>.20 && ny<.99 && Math.hypot(nx,nz)>.1) slopes++
+      }
+    }})
+    assert.ok(slopes>=8,a.id+' has no developed roof silhouette')
+  }
+})
 test('each of fourteen service walls meets both public curbs at exact shared vertices', () => {
   for (const pair of alleyWalls) for (const wall of pair) {
     for (const [i, p] of [wall.a, wall.b].entries()) {

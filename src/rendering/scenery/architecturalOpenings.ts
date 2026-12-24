@@ -1,4 +1,5 @@
 import type { Front } from '../frontage'
+import { articulatedWall } from './facadeVolumes'
 
 // Visible architecture, not a decal laid over a cube. The lintel and the
 // recessed returns use separate faces and preserve a clear central eye-line.
@@ -135,7 +136,37 @@ export function shopPodium(
     back = 2.46,
     end = d + 0.31
   a.box(0, (top + sill) / 2, (end + 0.31) / 2, w, top - sill, d, color, tag)
-  a.box(0, (sill + bottom) / 2, (end + back) / 2, w, sill - bottom, end - back, color, tag)
+  // Side elevations are actual walls with a shallow recessed return shop at
+  // the street-end. The old stock box left an enormous blank side wall at
+  // every corner. No surface crosses the previous footprint.
+  const l = -w / 2,
+    r = w / 2,
+    nearEnd = Math.min(end - 1, back + 7.4)
+  const pt = (x: number, y: number, z: number) => a.at(x, y, z)
+  for (const zz of [back, end])
+    a.b.quad(
+      pt(l, bottom, zz),
+      pt(r, bottom, zz),
+      pt(r, sill, zz),
+      pt(l, sill, zz),
+      color,
+      tag,
+      w,
+      sill - bottom,
+    )
+  a.b.quad(pt(l, sill, back), pt(r, sill, back), pt(r, sill, end), pt(l, sill, end), color)
+  a.b.quad(pt(l, bottom, back), pt(r, bottom, back), pt(r, bottom, end), pt(l, bottom, end), color)
+  for (const sign of [-1, 1]) {
+    const x = (sign * w) / 2
+    // Outward orientation is consistent with the parent mass's polygon.
+    const A: [number, number] = [x, sign > 0 ? back : nearEnd],
+      B: [number, number] = [x, sign > 0 ? nearEnd : back]
+    const C: [number, number] = [x, sign > 0 ? nearEnd : end],
+      D: [number, number] = [x, sign > 0 ? end : nearEnd]
+    articulatedWall(a, A, B, bottom, 0.23, color, 23, 0, 0)
+    articulatedWall(a, A, B, 0.23, sill, color, tag, sign > 0 ? 0 : 2, 1)
+    articulatedWall(a, C, D, bottom, sill, color, 23, 0, 0)
+  }
   for (const s of [-1, 1])
     a.box(
       s * (w / 2 - 0.24),

@@ -31,7 +31,7 @@ test('Liora podium is geometrically hollow below the lintel instead of painted w
   assert.ok(firstHit(b, 1, 5) < 0.35)
   deepShop(a, 8, 3, 0xffb565)
   for (const u of [-2.1, 0.4, 1.2]) assert.ok(firstHit(b, u, 2.05) > 1.8, 'clear sight line ' + u)
-  assert.ok(b.idx.length / 3 < 180)
+  assert.ok(b.idx.length / 3 < 260, 'both new side-return shop fronts remain bounded')
 })
 test('all Lumen occupied bay shells remove oversized atlas posters and maintain real room depth', () => {
   let count = 0

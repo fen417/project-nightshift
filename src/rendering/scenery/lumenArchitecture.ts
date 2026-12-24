@@ -8,6 +8,7 @@ import { Batch } from '../geometry'
 import type { Landscape } from './kit'
 import { lumenFacadeDetail } from './lumenMasonry'
 import { galleryStreet } from './facadeGallery'
+import { articulatedWall, roofTriangles } from './facadeVolumes'
 
 type V = [number, number]
 const metal = 0x40515d,
@@ -25,16 +26,37 @@ function cut(w: number, d: number, x: number, z: number, r: number): V[] {
     h = x + w / 2,
     b = z + d / 2,
     rr = Math.min(w * 0.17, d * 0.19, r)
-  return [
+  if (r < 0.95)
+    return [
+      [l + rr, t],
+      [h - rr, t],
+      [h, t + rr],
+      [h, b - rr],
+      [h - rr, b],
+      [l + rr, b],
+      [l, b - rr],
+      [l, t + rr],
+    ]
+  // Curved corner in plan rather than a beveled rectangular cube. Three
+  // broad, actual glass chords give the reflected facade a changing normal.
+  const loop: V[] = [
     [l + rr, t],
     [h - rr, t],
-    [h, t + rr],
-    [h, b - rr],
-    [h - rr, b],
-    [l + rr, b],
-    [l, b - rr],
-    [l, t + rr],
   ]
+  const arc = (cx: number, cz: number, angle: number, last = true) => {
+    for (let j = 1; j <= (last ? 3 : 2); j++) {
+      const q = angle + (j * Math.PI) / 6
+      loop.push([cx + rr * Math.cos(q), cz + rr * Math.sin(q)])
+    }
+  }
+  arc(h - rr, t + rr, -Math.PI / 2)
+  loop.push([h, b - rr])
+  arc(h - rr, b - rr, 0)
+  loop.push([l + rr, b])
+  arc(l + rr, b - rr, Math.PI / 2)
+  loop.push([l, t + rr])
+  arc(l + rr, t + rr, Math.PI, false)
+  return loop
 }
 function solid(
   a: Front,
@@ -65,23 +87,43 @@ function solid(
       v3 = at(i, true)
     // Narrow return surfaces are stone/metal, never squashed window cells.
     const bevel = recessTrim !== undefined && w < 0.86
-    a.b.quad(v0, v1, v2, v3, bevel ? recessTrim : color, bevel ? 15 : tag, w, v3[1] - v0[1], u, lo)
+    const faceFront = loop[j][0] > loop[i][0] && Math.abs(loop[j][1] - loop[i][1]) < 0.18
+    // The resident front glazing has physical sills and deep reveals. This
+    // replaces the old wall in the driver-visible floors; no duplicate sheet
+    // remains under it. Upper façades retain the shader window rhythm.
+    const visibleFloors =
+      recessTrim !== undefined &&
+      lo < 15 &&
+      (tag === 1 || tag === 13 || tag === 22) &&
+      w >= 2.4 &&
+      faceFront &&
+      !bevel
+    if (visibleFloors && typeof hi === 'number') {
+      articulatedWall(a, loop[i], loop[j], lo, hi, color, tag, (address + i) & 3, 1)
+    } else a.b.quad(v0, v1, v2, v3, bevel ? recessTrim : color, bevel ? 15 : tag, w, v3[1] - v0[1], u, lo)
     // Sloped crown: vertical shader coordinates follow absolute roof height.
-    a.b.uv[a.b.uv.length - 3] = v2[1] - a.y
+    if (!(visibleFloors && typeof hi === 'number')) a.b.uv[a.b.uv.length - 3] = v2[1] - a.y
     u += w
   }
-  const center = loop.reduce((p, [x, z]) => [p[0] + x / loop.length, p[1] + z / loop.length] as V, [
-    0, 0,
-  ] as V)
-  const ch = typeof hi === 'number' ? hi : hi.reduce((a, b) => a + b) / hi.length
-  for (let i = 0; i < loop.length; i += 2)
-    a.b.quad(
-      a.at(center[0], ch, center[1]),
-      at(i, true),
-      at((i + 1) % loop.length, true),
-      at((i + 2) % loop.length, true),
-      top,
-    )
+  if (recessTrim !== undefined) {
+    for (const [i, j, k] of roofTriangles(loop)) {
+      a.b.quad(at(i, true), at(j, true), at(k, true), at(k, true), top)
+      a.b.idx.splice(-3)
+    }
+  } else {
+    const center = loop.reduce((p, [x, z]) => [p[0] + x / loop.length, p[1] + z / loop.length] as V, [
+      0, 0,
+    ] as V)
+    const ch = typeof hi === 'number' ? hi : hi.reduce((a, b) => a + b) / hi.length
+    for (let i = 0; i < loop.length; i += 2)
+      a.b.quad(
+        a.at(center[0], ch, center[1]),
+        at(i, true),
+        at((i + 1) % loop.length, true),
+        at((i + 2) % loop.length, true),
+        top,
+      )
+  }
 }
 function shell(
   a: Front,
@@ -173,7 +215,7 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
   }
   panels.push(...podium.slice(1))
   solid(a, panels, 5.1, pl, crown ? stone : brick, p.style === 'loft' ? 23 : 1, roof, stone)
-  wall(a, 0, d / 2, w - 0.12, d - 0.08, pl - 0.31, pl + 0.015, stone)
+  shell(a, 0, d / 2, w - 0.14, d - 0.1, pl - 0.22, pl + 0.015, stone, 15, 0.45)
   const z = d * 0.52,
     s = seed % 2 === 0 ? -1 : 1
   if (p.row === 4 && p.col === 3 && p.side === 'north' && p.index === 0) {
@@ -274,7 +316,7 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
         const x = s * w * 0.054 * i,
           zz = z + d * 0.053 * i
         shell(a, x, zz, w * ws[i], d * ds[i], low, tops[i], brick, 13, 1.0)
-        shell(a, x, zz, w * ws[i] + 0.38, d * ds[i] + 0.38, tops[i] - 0.28, tops[i] + 0.32, stone, 0, 1.06)
+        shell(a, x, zz, w * ws[i] + 0.19, d * ds[i] + 0.19, tops[i] - 0.16, tops[i] + 0.18, stone, 0, 1.06)
         low = tops[i] + 0.18
       }
       break
@@ -314,7 +356,7 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
     case 'exchange': {
       // A limestone-jacketed commercial palazzo and real copper clerestory.
       shell(a, 0, z, w * 0.94, d * 0.85, pl, h - 2.18, stone, 1, 0.65)
-      wall(a, 0, z, w * 0.96, d * 0.89, h - 2.42, h - 1.83, stone)
+      shell(a, 0, z, w * 0.95, d * 0.87, h - 2.4, h - 1.83, stone, 15, 0.65)
       const edge = cut(w * 0.66, d * 0.57, 0, z, 0.89),
         inside = cut(w * 0.49, d * 0.36, 0, z, 0.66)
       for (let j = 0; j < edge.length; j++) {

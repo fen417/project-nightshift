@@ -5,6 +5,8 @@ import { marketCrown } from './scenery/streetLandmarks'
 import { Print } from './prints'
 import { fascia, sign } from './cityAtlas'
 import { deepShop, shopPodium } from './scenery/architecturalOpenings'
+import { streetMassing } from './scenery/facadeVolumes'
+import { marketFacadeModel, marketAwning } from './scenery/marketFacadeModel'
 
 const ink = 0x192338,
   metal = 0x475777
@@ -101,49 +103,8 @@ export function towerShell(
   glazed: boolean,
   openGround = false,
 ) {
-  const setback = variant % 3 === 1 ? 0.64 : variant % 3 === 2 ? 1.23 : 0
-  const cut = Math.min(w * 0.17, 1.6 + (variant % 4) * 0.55)
-  const hull = (x: number, z: number, back: number, lo: number, hi: number, bevel: number) => {
-    const section = [
-      [-x + bevel, z],
-      [x - bevel, z],
-      [x, z + bevel],
-      [x, back],
-      [-x, back],
-      [-x, z + bevel],
-    ]
-    const point = (i: number, y: number) => a.at(section[i][0], y, section[i][1])
-    for (let k = 0; k < 6; k++) {
-      const next = (k + 1) % 6
-      const width = Math.hypot(section[k][0] - section[next][0], section[k][1] - section[next][1])
-      a.b.quad(
-        point(k, lo),
-        point(next, lo),
-        point(next, hi),
-        point(k, hi),
-        shade,
-        glazed ? 22 : 1,
-        width,
-        hi - lo,
-        0,
-        lo,
-      )
-    }
-    a.b.quad(point(0, hi), point(1, hi), point(2, hi), point(5, hi), ink)
-    a.b.quad(point(5, hi), point(2, hi), point(3, hi), point(4, hi), ink)
-  }
-  const floor = glazed ? 3.62 : 3.3
-  const mid = Math.floor((h * 0.78) / floor) * floor
-  if (openGround) shopPodium(a, w, d, -3, 7, shade, 23)
-  else a.box(0, 2, d * 0.5 + 0.34, w, 10, d, shade, 23)
-  hull(w * 0.5, 0.34, d + 0.34, 6.99, setback ? mid : h, cut)
-  if (setback) hull(w * 0.5 - setback, 0.34 + setback, d + 0.34 - setback, mid, h, cut * 0.72)
-  for (const side of [-1, 1]) {
-    const x = side * (w * 0.5 - cut)
-    const stem = setback ? mid : h
-    a.box(x, (stem + 6.6) * 0.5, 0.29, 0.44, stem - 6.36, 0.81, variant % 2 ? 0x91877c : 0x476277)
-    a.panel(x, (stem + 6.9) * 0.5, -0.13, 0.094, stem - 7.18, variant % 2 ? 0xb8804f : 0x438ba5, 2)
-  }
+  shopPodium(a, w, d, -3, 7, shade, 23)
+  streetMassing(a, w, d, 6.99, h + (openGround ? 0.425 : 0.31), shade, variant, glazed)
 }
 
 // Replace the generic rooftop plant box, rather than layering a new mesh on
@@ -225,8 +186,13 @@ export function frontage(
   )[Math.floor(pick() * 4)]
   const tower = !home && !market && height >= 35
   if (tower) towerShell(a, w, height, d, shade, index, false, true)
-  else shopPodium(a, w, d, -3.4, height, shade, home ? 13 : 1)
-  a.box(0, height, d * 0.5 + 0.31, w + 0.47, 0.85, d + 0.48, 0x273043)
+  else if (market) {
+    shopPodium(a, w, d, -3.4, 4.9, shade, 23)
+    marketFacadeModel(a, w, height, d, shade, index, ri)
+  } else {
+    shopPodium(a, w, d, -3.4, 6.85, shade, home ? 23 : 15)
+    streetMassing(a, w, d, 6.84, height + 0.425, shade, index + ri * 7, !home, home)
+  }
   roofFamily(a, w, height, d, ri, index)
   if (h > 54) {
     a.box(w * 0.19, h + 5, d * 0.5, 0.32, 10, 0.32, metal)
@@ -234,9 +200,9 @@ export function frontage(
     a.box(0, h + 0.75, d * 0.5 + 0.31, w * 0.51, 0.17, d * 0.48, col, 2)
   }
   for (const s of [-1, 1]) {
-    a.box(s * (w * 0.5 - 0.29), tower ? 3.48 : height * 0.5, 0.38, 0.62, tower ? 7.06 : height, 0.87, shade)
-    if (!home && pick() > 0.52 && !tower)
-      a.panel(s * (w * 0.5 - 0.29), height * 0.53, -0.09, 0.106, height * 0.84, col, 2)
+    a.box(s * (w * 0.5 - 0.29), 3.48, 0.38, 0.62, 7.06, 0.87, shade)
+    // Consume the previous decoration seed to preserve all shop identities.
+    if (!home) pick()
   }
   if (home) {
     for (let k = 0; k < Math.min(5, Math.floor((h - 6) / 3.5)); k++)
@@ -248,7 +214,7 @@ export function frontage(
         const width = w * (family === 0 ? 0.3 : family === 1 ? (k % 2 ? 0.19 : 0.31) : 0.245)
         const cx = w * (0.28 + (family === 1 && k % 2 ? 0.065 : 0)) * s
         const timber = family === 0
-        a.box(cx, 6.3 + k * 3.5, -0.33, width, 0.31, 1.62, timber ? 0x7f705d : 0x485067)
+        a.box(cx, 6.3 + k * 3.5, 0.06, width, 0.31, 2.4, timber ? 0x7f705d : 0x485067)
         a.panel(
           cx,
           6.83 + k * 3.5,
@@ -301,19 +267,7 @@ export function frontage(
   if (market) {
     if (ri === 6 && index === 9) marketCrown(a, w)
     if (index % 3 === 0) a.blade(x, 5.97, -2.49, 1.78, 4.29, Print.Noodles)
-    for (let j = 0; j < 14; j++) {
-      const left = w * (j / 14 - 0.5),
-        right = left + w / 14
-      const color = j % 2 === 0 ? [0xd95a43, 0x327377, 0x9f3554, 0xd88728][index % 4] : 0xf5e6c9
-      b.quad(
-        a.at(left, 3.04, -3.24),
-        a.at(right, 3.04, -3.24),
-        a.at(right, 4.13, -1.38),
-        a.at(left, 4.13, -1.38),
-        color,
-      )
-      a.panel((left + right) * 0.5, 2.92, -3.24, w / 14, 0.25, color)
-    }
+    marketAwning(a, w, index)
     // Each bay is either a produce stall or a small food counter.
     for (const s of [-1, 1]) {
       const centre = x * s,
