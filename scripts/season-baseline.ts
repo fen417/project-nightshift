@@ -26,7 +26,7 @@ export async function stockTrace() {
       host.advance(0.04)
       if ([0, 124, 249, 424].includes(frame))
         result.push(
-          s.cars.map((c, i) =>
+          s.cars.slice(0,s.runs.length).map((c, i) =>
             [host.lobby.racers[i].model, c.x, c.z, c.yaw, c.speed, s.runs[i].gate].map(
               (x) => Math.round(x * 1e4) / 1e4,
             ),

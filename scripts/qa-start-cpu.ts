@@ -52,7 +52,7 @@ function run() {
         // Untimed parity check of six actual trajectories, scoring and contacts, not just final positions.
         hash.update(
           JSON.stringify(
-            s.cars.map((c, i) => [
+            s.cars.slice(0,s.runs.length).map((c, i) => [
               c.x,
               c.y,
               c.z,

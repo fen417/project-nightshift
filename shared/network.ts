@@ -2,12 +2,13 @@ import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
 import type { Pose } from './roads'
 // Course geometry/record IDs are unchanged for existing profiles.
-// Protocol 12 requires the expanded road graph and the new race roster on all authorities.
+// Protocol 13 adds a separate authoritative civilian roster to race snapshots.
 // Existing centreline routes, course IDs and saved record keys are unchanged.
 export const courseVersion = 2
-export const networkVersion = 12
+export const networkVersion = 13
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
+export const maxCivilianCars = 4
 export const loadTimeoutSeconds = 75
 export const botId = (slot: number) => 'ai-seat-' + slot
 export const isBotId = (id: string) => id.startsWith('ai-seat-')
@@ -57,11 +58,23 @@ export interface State extends Pose {
   time: number
   sent: number
 }
+// Fixed-slot non-entrant traffic. Model is redundantly checked against the
+// deterministic grid roster; only the host advances these kinematic bodies.
+export interface CivilianState extends Pose {
+  model: number
+  y: number
+  speed: number
+  vx: number
+  vz: number
+  brake: boolean
+  enabled: boolean
+}
 export interface Snapshot {
   seq?: number // Host frame counter; gaps can be coalescing, reordering, or loss.
   clock: number
   countdown: number
   states: State[]
+  traffic?: CivilianState[]
   loading?: boolean
   loaded?: number
   required?: number

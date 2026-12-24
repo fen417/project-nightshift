@@ -12,6 +12,7 @@ import { effectiveGraphics } from '../graphicsProfile'
 import { settings } from '../settings'
 import { screenSurface } from './screenSurface'
 import { hdrAvailable, sceneSamples } from './renderBudget'
+import { damping, nightFilm, shutterValid, streetExposure } from './cinematic'
 
 const start = `
 precision highp float;
@@ -24,9 +25,16 @@ uniform vec2 pixel;
 Effect.ShadersStore['lioraExtractFragmentShader'] =
   start +
   `
+uniform float streetHalo;
 vec3 hot(vec2 d){
  vec3 c=clamp(texture2D(textureSampler,vUV+d*pixel).rgb,0.,4.);
- return c*c*smoothstep(.38,.92,max(c.r,max(c.g,c.b)));
+ float peak=max(c.r,max(c.g,c.b));
+ // Shoulder the halo towards the lamp itself; pavement and shop fronts
+ // should not glow as broad sheets just because their midtones are visible.
+ float share=mix(smoothstep(.38,.92,peak),smoothstep(.49,1.03,peak),streetHalo);
+ vec3 energy=c*c;
+ float mean=dot(energy,vec3(.2126,.7152,.0722));
+ return mix(energy,vec3(mean),streetHalo*.07*smoothstep(.9,2.,peak))*share;
 }
 void main(){
  vec3 q=hot(vec2(-1.,-1.))+hot(vec2(1.,1.))+hot(vec2(1.,-1.))+hot(vec2(-1.,1.));
@@ -50,6 +58,7 @@ Effect.ShadersStore['lioraLensFragmentShader'] =
   `
 uniform vec4 optics;
 uniform vec2 nightOptics; // colour grade and normalized shutter travel
+uniform vec2 filmAir; // outdoor film enabled, local warmth
 #ifdef STREET_DEPTH
 uniform mat4 priorFromEye;
 uniform float shutterTime;
@@ -63,6 +72,7 @@ uniform sampler2D street;
 ` +
   rearGlass +
   screenSurface +
+  nightFilm +
   `
 #ifdef PHOTO
 uniform vec4 corrections,stock,focus;
@@ -137,31 +147,47 @@ void main(){
  c=streetDepthEffects(src);
  #endif
  #ifndef PHOTO
- // Short exposure away from the optical centre, using only the existing opaque colour.
- // Guard hood/car and focal area. DOM instruments, mirror and photo are composited later.
+ // Expose only the periphery. The vehicle occupies the optical centre
+ // even during a drift; cockpit, rear-view, replay and photo bypass this.
  if(nightOptics.y>.002){
-   vec2 radial=vUV-vec2(.5,.52);
-   float edge=smoothstep(.23,.62,length(radial*vec2(1.12,.83)));
-   float safe=max(smoothstep(.23,.43,abs(radial.x)),(1.-smoothstep(.13,.40,abs(radial.y)))*.27);
-   float shutter=edge*safe*nightOptics.y;
+   vec2 radial=vUV-vec2(.5,.53);
+   float side=smoothstep(.24,.43,abs(radial.x));
+   float upper=smoothstep(.27,.48,radial.y);
+   float edge=max(side,upper*.55)*smoothstep(.23,.61,length(radial*vec2(1.05,.93)));
+   float shutter=edge*nightOptics.y;
    if(shutter>.008){
-     vec2 reach=radial*min(pixel.y*13.,.015)*shutter;
+     // Re-use two colour taps in every preset. A resolution-independent
+     // radius gives the same shutter angle on native and scaled displays.
+     vec2 reach=radial*min(25.*pixel.y,.024)*shutter;
      #ifdef STREET_DEPTH
-     // Reproject the actual opaque receiver from this eye into the previous eye.
-     // Preserves turning/parallax; never blur the player car or a foreground obstruction.
+     float depth=0.;
+     bool aligned=false;
      if(shutterTime>0. && streetDepth.z>.5){
-       float depth=streetZ(vUV);
+       depth=streetZ(vUV);
        vec4 prior=priorFromEye*vec4(streetPoint(vUV,depth),1.);
        if(prior.w>.1){
          vec2 motion=(vUV-(prior.xy/prior.w*.5+.5))/pixel;
          motion*=shutterTime;
-         reach=pixel*motion*min(1.,12./max(.01,length(motion)))*shutter*smoothstep(5.,11.,depth);
+         float maxTravel=min(24.,.022/pixel.y);
+         reach=pixel*motion*min(1.,maxTravel/max(.01,length(motion)))*shutter*smoothstep(8.,15.,depth);
+         aligned=true;
        }
      }
      #endif
-     vec3 a=texture2D(ORIGINAL,clamp(vUV-reach*.51,pixel,1.-pixel)).rgb;
-     vec3 b=texture2D(ORIGINAL,clamp(vUV+reach*.49,pixel,1.-pixel)).rgb;
-     c=max(vec3(0.),c+.23*(a+b-2.*src.rgb));
+     // The shutter is one-sided in time, anchored at the current image.
+     vec2 uvA=clamp(vUV-reach*.39,pixel,1.-pixel);
+     vec2 uvB=clamp(vUV-reach*.92,pixel,1.-pixel);
+     vec3 a=texture2D(ORIGINAL,uvA).rgb;
+     vec3 b=texture2D(ORIGINAL,uvB).rgb;
+     float wa=.29, wb=.18;
+     #ifdef STREET_DEPTH
+     // Reject taps that cross the silhouette of a near obstruction.
+     if(aligned){
+       wa*=1.-smoothstep(.18,.42,abs(streetZ(uvA)-depth)/max(4.,depth));
+       wb*=1.-smoothstep(.18,.42,abs(streetZ(uvB)-depth)/max(4.,depth));
+     }
+     #endif
+     c=max(vec3(0.),c+wa*(a-src.rgb)+wb*(b-src.rgb));
    }
  }
  #endif
@@ -178,6 +204,9 @@ void main(){
  #ifdef PHOTO
  c=compress(develop(c,edge)*optics.y);
  #else
+ if(nightOptics.x>.5 && filmAir.x>.5){
+   c=streetFilm(c,filmAir.y,edge,optics.y);
+ }else{
  if(nightOptics.x>.5){
    // A restrained split tone in display space. Near-black stays neutral, warm bulbs
    // and saturated signals retain hue; don't recolour the UI or the photo developer.
@@ -188,6 +217,7 @@ void main(){
    c=max(vec3(0.),c+neutral*(vec3(-.004,.001,.009)*lo+vec3(.011,.003,-.006)*hi));
  }
  c=compress(c*optics.y*(1.125-.73*edge));
+ }
  #endif
  c.r+=optics.z*edge*.76;
  if(rearRatio>.1)c=rearGlass(vUV,c);
@@ -210,6 +240,8 @@ export class Lens {
   private inverseView = Matrix.Identity()
   private priorFromEye = Matrix.Identity()
   private gain = 1
+  private gainReady = false
+  private warmth = 0
   private halo = 0
   private impact = 0
   private rearRatio = 0
@@ -312,12 +344,15 @@ export class Lens {
     // The player can select bloom independently of world detail.
     const ratio = 0.25
     if (bloom) {
-      const city = pass('Scene', 'lioraExtract', 1, ['pixel'])
-      city.onApply = (e) => e.setFloat2('pixel', 1 / city.width, 1 / city.height)
+      const city = pass('Scene', 'lioraExtract', 1, ['pixel', 'streetHalo'])
+      city.onApply = (e) => {
+        e.setFloat2('pixel', 1 / city.width, 1 / city.height)
+        e.setFloat('streetHalo', Number(this.film && this.streetEnabled && !this.photo))
+      }
       const h = pass('Halo X', 'lioraBlur', ratio, ['pixel'])
       const v = pass('Halo Y', 'lioraBlur', ratio, ['pixel'])
-      h.onApply = (e) => e.setFloat2('pixel', 1.18 / h.width, 0)
-      v.onApply = (e) => e.setFloat2('pixel', 0, 0.95 / v.height)
+      h.onApply = (e) => e.setFloat2('pixel', (this.film && this.streetEnabled && !this.photo ? 1.30 : 1.18) / h.width, 0)
+      v.onApply = (e) => e.setFloat2('pixel', 0, (this.film && this.streetEnabled && !this.photo ? 1.14 : .95) / v.height)
     }
     const lens = pass(
       'Lens',
@@ -326,6 +361,7 @@ export class Lens {
       [
         'optics',
         'nightOptics',
+        'filmAir',
         'pixel',
         'rearRatio',
         ...(this.screenDepth
@@ -352,6 +388,7 @@ export class Lens {
     if ((photo || this.screenDepth) && this.engine.webGLVersion >= 2) {
       first.onSizeChangedObservable.add(() => {
         const target = first.inputTexture
+        this.shutterHistory = false
         if (!target.depthStencilTexture)
           target.createDepthStencilTexture(0, false, false, 1, Constants.TEXTUREFORMAT_DEPTH24, 'Photo depth')
       })
@@ -376,12 +413,12 @@ export class Lens {
         e.setFloat3('groundUp', view[4], view[5], view[6])
         // No extra camera, velocity buffer, depth pass or history colour target.
         let exposure = 0
-        if (!photo && this.shutter > 0.002 && depth && this.streetEnabled) {
+        if (!photo && this.shutter > 0.002 && depth && this.streetEnabled && shutterValid(this.frameSeconds)) {
           if (this.shutterHistory) {
             this.camera.getViewMatrix().invertToRef(this.inverseView)
             this.inverseView.multiplyToRef(this.previousVP, this.priorFromEye)
             e.setMatrix('priorFromEye', this.priorFromEye)
-            exposure = Math.min(0.7, 0.009 / Math.max(0.001, this.frameSeconds))
+            exposure = Math.min(1, 0.0115 / Math.max(0.001, this.frameSeconds))
           }
           this.camera.getViewMatrix().multiplyToRef(this.camera.getProjectionMatrix(), this.previousVP)
           this.shutterHistory = true
@@ -389,6 +426,7 @@ export class Lens {
         e.setFloat('shutterTime', exposure)
       }
       e.setFloat2('nightOptics', Number(this.film), this.shutter)
+      e.setFloat2('filmAir', Number(this.streetEnabled), this.warmth)
       const grade = photo?.grade
       e.setFloat4('optics', this.halo * (grade?.bloom ?? 1), this.gain, photo ? 0 : this.impact, +this.glass)
       if (photo && grade) {
@@ -423,20 +461,31 @@ export class Lens {
     rearRatio: number,
     glass: boolean,
     shutter = 0,
+    fog = 0,
+    warmth = 0,
   ) {
-    this.shutter = shutter
+    this.shutter = shutterValid(dt) ? shutter : 0
     this.frameSeconds = dt
     this.streetEnabled = !garage
-    this.gain += ((garage ? 1.04 : 1.04 + 0.11 * tunnel) - this.gain) * (1 - Math.exp(-dt * 2.3))
-    this.halo = (garage ? 0.059 : 0.084) * (this.hdr ? 1 : 1.25)
+    this.warmth = warmth
+    const film = !garage && this.film && !this.photo
+    const goal = film ? streetExposure(tunnel, fog, warmth) : garage ? 1.04 : 1.04 + .11*tunnel
+    if (!this.gainReady) this.gain = goal
+    else this.gain += (goal-this.gain)*damping(goal>this.gain?1.6:2.8,dt)
+    this.gainReady = true
+    this.halo = film ? (this.hdr ? .116 : .143) : (garage ? .059 : .084) * (this.hdr ? 1 : 1.25)
     this.impact = impact
     this.rearRatio = rearRatio
     this.glass = glass
   }
+  cut() {
+    this.shutterHistory = false
+    this.gainReady = false
+  }
   dispose() {
     for (const p of this.passes) p.dispose(this.camera)
     this.passes = []
-    this.shutterHistory = false
+    this.cut()
     this.grade = -1
   }
 }

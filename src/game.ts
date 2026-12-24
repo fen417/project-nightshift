@@ -192,7 +192,7 @@ export class Game {
       this.state = 'garage'
       return
     }
-    this.roam?.update(s.player, 0)
+    this.roam?.update(s.player, 0, false, s.distance)
     this.hud = new HUD(this.ui, s, event ? profile?.sections[event.crown && event.area === 3 ? finale : events.indexOf(event)] : undefined, this.roam)
     this.state = 'driving'
     if (!this.muted) this.sound()
@@ -416,7 +416,7 @@ export class Game {
         this.profile.distance = this.initialDistance + s.distance
         this.profile.topSpeed = Math.max(this.profile.topSpeed, Math.round(s.peak))
       }
-      this.roam?.update(s.player, s.time)
+      this.roam?.update(s.player, s.time, false, s.distance)
       if (
         this.roam?.phone?.tick(s.time, !s.pursuit?.active && !s.pursuit?.cut && !this.roam.delivery) &&
         !this.muted

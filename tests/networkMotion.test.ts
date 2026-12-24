@@ -115,7 +115,7 @@ test('two predicted seats reproduce a single authoritative offset rear-end under
     ids.forEach((id) => h.loaded(id))
     const auth = h.game!
     auth.countdown = 0
-    auth.cars.forEach((c, i) => {
+    auth.cars.slice(0,auth.runs.length).forEach((c, i) => {
       c.reset(ring.at(i ? 34 : 19, i ? 0.48 : 0))
       const v = i ? 1 : 20
       c.body.setLinvel({ x: Math.sin(c.yaw) * v, y: 0, z: Math.cos(c.yaw) * v }, true)
@@ -131,7 +131,7 @@ test('two predicted seats reproduce a single authoritative offset rear-end under
       late = [0, 0],
       hist = clients.map(() => ({ x: 0, z: 0 }))
     for (let tick = 0; tick < 480; tick++, ms += 10) {
-      const inputs = auth.cars.map((v) => ({
+      const inputs = auth.cars.slice(0,auth.runs.length).map((v) => ({
         ...idle,
         brake: tick > 170 && v.speed > 0.45 ? 1 : 0,
         hand: tick > 170,
@@ -195,7 +195,7 @@ test('two predicted seats reproduce a single authoritative offset rear-end under
     )
     assert.ok(earlyOverlap < 0.85, 'predicted driver passed deeply through the target')
     assert.ok(
-      auth.cars.every((v) => v.groundSpeed < 0.5),
+      auth.cars.slice(0,auth.runs.length).every((v) => v.groundSpeed < 0.5),
       'test must actually stop, not engage reverse',
     )
     assert.ok(
@@ -221,7 +221,7 @@ test('replica snap retains vertical and yaw velocity; host-confirmed tow cuts ev
     for (const id of ['a', 'b']) h.loaded(id)
     const s = l.s!,
       c = s.player
-    const states = s.cars.map((v, i) => ({
+    const states = s.cars.slice(0,s.runs.length).map((v, i) => ({
       ...blank(0),
       id: i ? 'b' : 'a',
       x: v.x,
@@ -231,15 +231,15 @@ test('replica snap retains vertical and yaw velocity; host-confirmed tow cuts ev
       yawRate: 0.8,
       vy: -3.5,
     }))
-    l.receive('r', 'a', { type: 'frame', body: { clock: 1, countdown: 0, states } })
+    l.receive('r', 'a', { type: 'frame', body: { clock: 1, countdown: 0, states, traffic:s.street?.snapshot() } })
     assert.ok(Math.abs(c.body.linvel().y + 3.5) < 1e-5)
     assert.ok(Math.abs(c.body.angvel().y - 0.8) < 1e-5)
     const serial = c.resetSerial
     const moved = states.map((v) => ({ ...v, x: v.x + 0.75, tow: 13 }))
-    l.receive('r', 'a', { type: 'frame', body: { clock: 1.04, countdown: 0, states: moved } })
+    l.receive('r', 'a', { type: 'frame', body: { clock: 1.04, countdown: 0, states: moved, traffic:s.street?.snapshot() } })
     assert.equal(c.resetSerial, serial + 1)
     assert.ok(Math.abs(c.x - moved[0].x) < 1e-5)
-    l.receive('r', 'a', { type: 'frame', body: { clock: 1, countdown: 0, states } })
+    l.receive('r', 'a', { type: 'frame', body: { clock: 1, countdown: 0, states, traffic:s.street?.snapshot() } })
     assert.equal(c.resetSerial, serial + 1)
     assert.ok(Math.abs(c.x - moved[0].x) < 1e-5)
   } finally {
@@ -248,7 +248,7 @@ test('replica snap retains vertical and yaw velocity; host-confirmed tow cuts ev
     h.dispose()
   }
 })
-for (const version of [4, 5, 6, 7, 8])
+for (const version of [4, 5, 6, 7, 8, 12])
   test('does not start a mixed older simulation, network version ' + version, () => {
     let joined = false,
       reason = ''
@@ -298,6 +298,7 @@ test('loading heartbeats, full frozen countdown and reconnect never strand playo
         type: 'frame',
         body: {
           clock: t,
+          traffic: l.s!.street?.snapshot(),
           countdown,
           loading,
           ...(loading ? { loaded: 1, required: 2 } : {}),

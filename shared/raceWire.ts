@@ -1,7 +1,7 @@
 // One self-contained frame, no dependency on its predecessor. Use ONLY with the
 // authoritative, frozen start roster. No string dictionaries survive a race.
 // Floats stay binary64 (including RTT echo); integer packing refuses overflow.
-import { maxRaceEntrants, type Snapshot, type State } from './network'
+import { maxRaceEntrants, maxCivilianCars, type CivilianState, type Snapshot, type State } from './network'
 
 const fields = [
   'x',
@@ -24,9 +24,15 @@ const fields = [
 ] as const
 const header = 24,
   stride = fields.length * 8 + 10
+// Civilian slots don't carry race gates, RTT echo, nitro or prize. 58 bytes
+// per car, self-contained on every fresh packet, no separate reliable queue.
+const civilFields = ['x','y','z','yaw','speed','vx','vz'] as const
+const civilStride = civilFields.length * 8 + 2
 const magic = 0x4e36
 const uint = (n: number | undefined, max: number) => Number.isInteger(n) && n! >= 0 && n! <= max
 export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | undefined {
+  const traffic = f.traffic ?? []
+  if (!Array.isArray(traffic) || traffic.length > maxCivilianCars) return
   if (
     f.loading ||
     !uint(f.seq, 0xffffffff) ||
@@ -37,9 +43,10 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
     !Number.isFinite(f.countdown)
   )
     return
-  const view = new DataView(new ArrayBuffer(header + ids.length * stride))
+  const view = new DataView(new ArrayBuffer(header + ids.length * stride + traffic.length * civilStride))
   view.setUint16(0, magic)
   view.setUint8(2, ids.length)
+  view.setUint8(3, traffic.length)
   view.setUint32(4, f.seq!, true)
   view.setFloat64(8, f.clock, true)
   view.setFloat64(16, f.countdown, true)
@@ -67,6 +74,17 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
     view.setUint8(p + 7, d.pos)
     view.setUint8(p + 8, (d.done ? 1 : 0) | (d.failed ? 2 : 0) | (d.brake ? 4 : 0) | ((d.turnLamp! + 1) << 3))
   }
+  for (const [i,c] of traffic.entries()) {
+    if (!c || !uint(c.model,255) || typeof c.brake !== 'boolean' || typeof c.enabled !== 'boolean') return
+    let p = header + ids.length * stride + i * civilStride
+    for (const key of civilFields) {
+      if (!Number.isFinite(c[key])) return
+      view.setFloat64(p,c[key],true)
+      p += 8
+    }
+    view.setUint8(p,c.model)
+    view.setUint8(p+1,(c.brake?1:0)|(c.enabled?2:0))
+  }
   return view.buffer as ArrayBuffer
 }
 export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | undefined {
@@ -74,11 +92,13 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     !(data instanceof ArrayBuffer) ||
     ids.length < 1 ||
     ids.length > maxRaceEntrants ||
-    data.byteLength !== header + ids.length * stride
+    data.byteLength < header + ids.length * stride
   )
     return
   const v = new DataView(data)
-  if (v.getUint16(0) !== magic || v.getUint8(2) !== ids.length || v.getUint8(3)) return
+  const count = v.getUint8(3)
+  if (v.getUint16(0) !== magic || v.getUint8(2) !== ids.length ||
+      count > maxCivilianCars || data.byteLength !== header + ids.length * stride + count * civilStride) return
   const states: State[] = []
   for (let i = 0; i < ids.length; i++) {
     let p = header + i * stride
@@ -99,7 +119,23 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     d.turnLamp = ((bits >> 3) - 1) as -1 | 0 | 1
     states.push(d)
   }
+  const traffic: CivilianState[] = []
+  for(let i=0;i<count;i++) {
+    let p = header + ids.length * stride + i*civilStride
+    const c = {} as CivilianState
+    for(const key of civilFields) {
+      c[key] = v.getFloat64(p,true)
+      p += 8
+    }
+    c.model=v.getUint8(p)
+    const bits=v.getUint8(p+1)
+    if(bits>3) return
+    c.brake=!!(bits&1)
+    c.enabled=!!(bits&2)
+    traffic.push(c)
+  }
   return {
+    ...(traffic.length ? {traffic}:{}),
     seq: v.getUint32(4, true),
     clock: v.getFloat64(8, true),
     countdown: v.getFloat64(16, true),

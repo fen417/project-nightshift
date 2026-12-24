@@ -5,7 +5,6 @@ import type { Point } from '../geometry'
 import { brass, circle, duct, lathe, night } from './kit'
 
 const bronze = 0xa88160,
-  jade = 0x427173,
   pearl = 0xe0c3a8,
   metal = 88
 const podium = 10.76
@@ -83,7 +82,7 @@ export function resortShell(a: Front, lot: Lot, wall: number, trim: number) {
       const band = (y: number, h: number, out: number, c: number, k = 0) =>
         a.b.quad(v(j, y, out), v(j + 1, y, out), v(j + 1, y + h, out), v(j, y + h, out), c, k)
       band(height - 0.12, 0.45, 0.34, pearl)
-      band(height - 0.2, 0.104, 0.35, trim, 2)
+      band(height - 0.2, 0.104, 0.35, trim, main ? 2 : metal)
       a.b.quad(v(j, height + 0.33, 0.34), v(j + 1, height + 0.33, 0.34), w, u, bronze)
       a.b.quad(
         v(j, height - 0.2, 0.35),
@@ -107,7 +106,7 @@ export function resortShell(a: Front, lot: Lot, wall: number, trim: number) {
 // A three-surface slab and open bronze rails. The base wall sits two
 // metres behind the guard. No coplanar panels share the glazing surface.
 export function balconies(a: Front, lot: Lot) {
-  const c = lot.id % 2 ? jade : 0xa5695e
+  const c = [0x56746c, 0x957561, 0x596c72][lot.id % 3]
   for (const side of [-1, 1]) {
     const at = corner(a, lot, side)
     const end = lot.segments + 2
@@ -122,7 +121,7 @@ export function balconies(a: Front, lot: Lot) {
         a.b.quad(v(j, -0.16), v(j + 1, -0.16), v(j + 1, 0.14), v(j, 0.14), pearl)
         a.b.quad(v(j, 0.14), v(j + 1, 0.14), v(j + 1, 0.64), v(j, 0.64), c)
         a.b.quad(v(j, 1.06), v(j + 1, 1.06), v(j + 1, 1.15), v(j, 1.15), brass, metal)
-        if (floor === 0 || (lot.main && floor % 3 === 0))
+        if ((floor === 0 && j % 3 !== 2) || (lot.main && floor % 3 === 0 && j === 0))
           a.b.quad(
             v(j, -0.12, reach + 0.02),
             v(j + 1, -0.12, reach + 0.02),
@@ -156,14 +155,15 @@ export function veranda(a: Front, lot: Lot) {
   for (const side of [-1, 1]) {
     const x = side * (lot.width * 0.5 - 7.71)
     const top = lot.id % 3 === 0 ? 3.66 : 3.29
-    const ink = lot.id % 2 ? 0x315b5b : 0x762f48
+    const ink = [0x765755, 0x506861, 0x756b53][lot.id % 3]
     const counter = lot.id % 3 === 2 && side > 0
     const at = (u: number, y: number, z: number) => a.at(x + u, y, z)
     a.box(x, 0.144, -1.61, 6.56, 0.16, 2.89, 0x785650, 12)
-    for (let j = 0; j < 13; j++) {
-      const left = -3.25 + j * 0.5,
-        right = left + 0.5
-      const c = j % 2 ? pearl : ink
+    const n = lot.id % 3 === 0 ? 9 : lot.id % 3 === 1 ? 3 : 5
+    for (let j = 0; j < n; j++) {
+      const left = -3.25 + j * (6.5 / n),
+        right = left + 6.5 / n
+      const c = lot.id % 3 === 1 ? (j === 1 ? 0x7c8b79 : ink) : j % 2 ? pearl : ink
       a.b.quad(
         at(left, top + 1.14, -0.22),
         at(right, top + 1.14, -0.22),

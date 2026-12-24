@@ -6,18 +6,18 @@ import { clamp } from '../../shared/roads'
 // Light scattered above the roofs, and diffuse fill on unlit materials.
 // West of the old market a lower, coral sky opens out over the water.
 const sources = [
-  [0.154, 0.074, 0.159, 0.72, 0.46, 0.643],
-  [0.199, 0.126, 0.082, 0.82, 0.603, 0.42],
-  [0.044, 0.133, 0.128, 0.43, 0.699, 0.57],
-  [0.11, 0.133, 0.148, 0.56, 0.633, 0.61],
-  [0.225, 0.091, 0.127, 0.833, 0.54, 0.459],
-  [0.178, 0.089, 0.047, 0.76, 0.49, 0.32],
-  [0.061, 0.117, 0.204, 0.42, 0.54, 0.75],
-  [0.234, 0.078, 0.143, 0.91, 0.57, 0.66],
-  [0.046, 0.128, 0.127, 0.43, 0.69, 0.62],
-  [0.128, 0.106, 0.204, 0.64, 0.63, 0.79],
-  [0.274, 0.088, 0.036, 0.88, 0.48, 0.31],
-  [0.109, 0.126, 0.193, 0.61, 0.665, 0.805], // Lumen: cool glass above the warm practical shop lamps
+  [0.116, 0.103, 0.142, 0.70, 0.61, 0.73],
+  [0.142, 0.123, 0.103, 0.80, 0.69, 0.54],
+  [0.064, 0.122, 0.133, 0.49, 0.70, 0.67],
+  [0.103, 0.125, 0.153, 0.60, 0.68, 0.76],
+  [0.156, 0.107, 0.107, 0.83, 0.62, 0.55],
+  [0.148, 0.102, 0.067, 0.79, 0.61, 0.43],
+  [0.061, 0.117, 0.204, 0.42, 0.54, 0.75], // existing inspection bay
+  [0.151, 0.117, 0.096, 0.83, 0.68, 0.51], // Mirage: harbour sodium/halogen
+  [0.061, 0.116, 0.129, 0.49, 0.69, 0.66],
+  [0.109, 0.120, 0.175, 0.62, 0.68, 0.79],
+  [0.167, 0.108, 0.067, 0.85, 0.61, 0.44], // Foundry: industrial warmth
+  [0.075, 0.110, 0.162, 0.57, 0.68, 0.82], // Lumen: cool glass and white LEDs
 ]
 const sample = (x: number, z: number) => {
   if (inLumen(x,z,20)) return sources[11]
@@ -49,6 +49,7 @@ function cell(a: number, b: number) {
 export class Atmosphere {
   haze = new Vector3()
   fill = new Vector3()
+  warmth = 0
   update(x: number, z: number, garage: boolean) {
     const a = Math.floor(x / 42),
       b = Math.floor(z / 42)
@@ -66,5 +67,6 @@ export class Atmosphere {
       garage ? sources[6][i] : (A[i] + (B[i] - A[i]) * dx) * (1 - dz) + (C[i] + (D[i] - C[i]) * dx) * dz
     this.haze.set(channel(0), channel(1), channel(2))
     this.fill.set(channel(3), channel(4), channel(5))
+    this.warmth = garage ? 0 : clamp((this.fill.x - this.fill.z) * 2.6, -1, 1)
   }
 }

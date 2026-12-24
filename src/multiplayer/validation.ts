@@ -4,6 +4,7 @@ import { models, plateText } from '../../shared/catalog'
 import {
   isBotId,
   maxRaceEntrants,
+  maxCivilianCars,
   networkVersion,
   venues,
   type Lobby,
@@ -35,9 +36,20 @@ export const validLobby = (l: Lobby, self: string) =>
   unique(l.racers) &&
   l.racers.some((d) => d.id === l.owner && !d.bot) &&
   l.racers.some((d) => d.id === self && !d.bot)
-export function validFrame(f: Snapshot, order: string[], gates: number) {
+export function validFrame(f: Snapshot, order: string[], gates: number, trafficModels?: readonly number[]) {
+  // For Link the expected model roster is supplied and mandatory. The generic
+  // public decoder can also validate independently of a loaded game world.
+  const traffic = f?.traffic
+  const civil = traffic === undefined ? !trafficModels?.length :
+    Array.isArray(traffic) && traffic.length <= maxCivilianCars &&
+    (!trafficModels || traffic.length === trafficModels.length) &&
+    traffic.every((d,i)=>d && Number.isInteger(d.model) && !!models[d.model] &&
+      (!trafficModels || d.model === trafficModels[i]) &&
+      [d.x,d.y,d.z,d.yaw,d.speed,d.vx,d.vz].every(ok) &&
+      d.speed >= 0 && d.speed <= 36 && typeof d.brake === 'boolean' && typeof d.enabled === 'boolean')
+
   return (
-    !!f &&
+    !!f && civil &&
     (f.seq === undefined || (Number.isSafeInteger(f.seq) && f.seq >= 0)) &&
     ok(f.clock) &&
     ok(f.countdown) &&

@@ -73,6 +73,7 @@ export class Link {
     return this.mode === 'direct'
   }
   private readonly timeline = new RaceTimeline()
+  private trafficModels: number[] = []
   private replica?: Session
   private applied = new Map<string, State>()
   private rttReady = false
@@ -163,6 +164,9 @@ export class Link {
       const i = this.order.indexOf(self)
       const s = (this.s = Session.grid(l.event, l.racers))
       rotateSeat(s.cars, i)
+      // Civilian models are fixed slots, independent of self-seat rotation.
+      this.trafficModels = s.street?.cars.map((c)=>c.build.id) ?? []
+      this.replicas(s)
       rotateSeat(s.runs, i)
       rotateSeat(this.order, i)
       this.received = this.now()
@@ -176,7 +180,7 @@ export class Link {
       this.callbacks.start(s)
     } else if (notice.type === 'frame') {
       const f = notice.body
-      if (!this.s || !validFrame(f, this.order, this.s.run!.gates.length) || f.clock < this.s.time) return
+      if (!this.s || !validFrame(f, this.order, this.s.run!.gates.length, this.trafficModels) || f.clock < this.s.time) return
       const now = this.now()
       if (f.loading) {
         if (!this.loading) return // late heartbeat after an already running race
@@ -361,7 +365,7 @@ export class Link {
     if (this.latest.countdown) return // the playout clock runs; the grid stays still
     const f = this.latest,
       player = s.player
-    for (let i = 1; i < s.cars.length; i++) {
+    for (let i = 1; i < this.order.length; i++) {
       const c = s.cars[i],
         id = this.order[i],
         latest = f.states.find((p) => p.id === id)!
@@ -396,6 +400,22 @@ export class Link {
       const rate =
         latest.yawRate ?? angle(latest.yaw - a.yaw) / Math.max(0.01, stamp(f) - stamp(this.previous ?? f))
       c.freeRoll(c.speed * step, clamp((rate * 2.68) / Math.max(3, Math.abs(c.speed)), -0.55, 0.55))
+    }
+    for (const [i,d] of (f.traffic ?? []).entries()) {
+      const c=s.cars[this.order.length+i]
+      const near=clamp((20-Math.hypot(d.x-player.x,d.z-player.z))/12)
+      const pose=this.timeline.sampleTraffic(i,near)
+      const yawBefore=c.yaw
+      Object.assign(c,pose)
+      const pos={x:c.x,y:c.y+0.59,z:c.z}, rot=rotation(c.yaw)
+      c.body.setEnabled(d.enabled)
+      c.body.setTranslation(pos,true)
+      c.body.setRotation(rot,true)
+      c.body.setNextKinematicTranslation(pos)
+      c.body.setNextKinematicRotation(rot)
+      c.speed=d.speed
+      c.braking=d.brake
+      if(d.enabled) c.freeRoll(c.speed*step,clamp(angle(c.yaw-yawBefore)*2.68/Math.max(0.01,c.speed*step),-0.55,0.55))
     }
     if (racing) {
       const startX = player.x,

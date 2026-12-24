@@ -16,8 +16,9 @@ test('network snaps and remote cars retain lateral velocity during a drift, incl
   const link = new Link({ start() {}, grid() {}, finish() {}, disconnected() {} })
   link.s = s
   link.order = order
+  Object.assign(link,{trafficModels:s.street?.cars.map(c=>c.build.id)??[]})
   try {
-    const states: State[] = s.cars.map((c, i) => ({
+    const states: State[] = s.cars.slice(0,s.runs.length).map((c, i) => ({
       id: order[i],
       x: c.x,
       y: c.y,
@@ -41,7 +42,7 @@ test('network snaps and remote cars retain lateral velocity during a drift, incl
       sent: 0,
     }))
     const receive = (clock: number) =>
-      link.receive('room', 'self', { type: 'frame', body: { clock, countdown: 0, states: [...states] } })
+      link.receive('room', 'self', { type: 'frame', body: { clock, countdown: 0, states: [...states], traffic:s.street?.snapshot() } })
     receive(10)
     assert.equal(s.player.nitroCharge, 0.43)
     assert.equal(s.player.nitroLevel, 0.7)

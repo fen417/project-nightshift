@@ -135,3 +135,105 @@
 .fame-board {
   box-sizing: border-box;
 }
+
+/* Red is current exposure; amber records are historical points, not CR. */
+.police-compact, .police-dossier {
+  --police: #ffc37d;
+  border-left: 2px solid var(--police);
+  background: linear-gradient(120deg, #30252cee, #101e30ee);
+  padding: 0.6rem 0.75rem;
+  margin-block: 0.62rem;
+  min-width: 0;
+}
+.police-compact[data-tier='0'], .police-dossier[data-tier='0'] {
+  --police: #7fe3cd;
+}
+.police-compact[data-tier='3'], .police-compact[data-tier='4'], .police-compact[data-tier='5'],
+.police-dossier[data-tier='3'], .police-dossier[data-tier='4'], .police-dossier[data-tier='5'] {
+  --police: #ff7386;
+}
+.police-compact {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 0.36rem 0.85rem;
+  color: #eef3fc;
+}
+.police-compact div {
+  display: grid;
+  gap: 0.18rem;
+  align-content: start;
+}
+.police-compact small, .police-dossier small {
+  font: 650 0.67rem var(--mono);
+  color: #b4c5d9;
+}
+.police-compact strong, .police-dossier header strong {
+  font: 800 0.85rem var(--mono);
+  color: var(--police);
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  white-space: nowrap;
+}
+.police-compact p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.72rem;
+  text-transform: none;
+  line-height: 1.35;
+  color: #c0ccdc;
+}
+.police-compact b {
+  color: #f4d399;
+  font: 750 0.84rem var(--mono);
+}
+.dossier-heat {
+  display: inline-flex;
+  gap: 2px;
+  transform: skewX(-17deg);
+  vertical-align: middle;
+}
+.dossier-heat i {
+  width: 0.48rem;
+  height: 0.35rem;
+  background: #435266;
+}
+.dossier-heat i.on { background: var(--police); }
+.fame-layout > .police-dossier { grid-column: 1 / -1; margin-top: 0; }
+.police-dossier header {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.police-dossier header h3 { margin: 0.3rem 0; color: var(--police); }
+.police-data {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  margin-top: 0.52rem;
+}
+.police-data > div {
+  display: grid;
+  align-content: center;
+  gap: 0.22rem;
+  padding: 0.5rem;
+  background: #0b1825d4;
+}
+.police-data strong { font: 750 1.1rem var(--mono); }
+.police-data > div:first-child strong { color: #f4d399; }
+.police-milestone-head { display: flex; justify-content: space-between; align-items: baseline; }
+.police-milestone-head b { color: #b5d0d8; font-family: var(--mono); }
+.police-milestone {
+  border-top: 1px solid #45617866;
+  padding: 0.63rem 0;
+}
+.police-milestone strong { display: block; color: #eaf5ff; font-size: 0.9rem; }
+.police-milestone p { font-size: 0.79rem; }
+.police-milestone progress { width: 100%; height: 0.4rem; accent-color: #efa85e; }
+.police-milestone.claimed progress { accent-color: #79d9bc; }
+.police-reward { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; flex-wrap: wrap; font-size: 0.73rem; }
+.police-reward b { color: #e8c387; }
+.police-milestone.claimed .police-reward b { color: #88ddc2; }
+.police-reward svg { width: 0.92rem; vertical-align: middle; margin-right: 0.25rem; }
+.police-switch-note { color: #ffc298; font-size: 0.8rem; }
+.police-exposure { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem; align-items: center; }
+.police-exposure progress { width: 100%; height: 0.42rem; accent-color: var(--police); }

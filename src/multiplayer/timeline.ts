@@ -132,6 +132,23 @@ export class RaceTimeline {
       this.cursor + dt * fade * clamp(1 + (goal - this.cursor - dt) * 5, 0.8, 1.25),
     )
   }
+  // Same adaptive playout clock as racers. Civilian bodies never predict
+  // independent routes, and no extrapolation past the shared 65 ms horizon.
+  sampleTraffic(slot: number, proximity = 0) {
+    const frames=this.frames
+    const time=mix(this.cursor,this.contactClock+contactDelay,proximity)
+    let i=0
+    while(i+1<frames.length && stamp(frames[i+1])<=time) i++
+    const f=frames[i], g=frames[i+1], a=f.traffic![slot]
+    if (!g) {
+      const t=a.enabled ? clamp(time-stamp(f),0,extrapolation):0
+      return {x:a.x+a.vx*t,y:a.y,z:a.z+a.vz*t,yaw:a.yaw}
+    }
+    const b=g.traffic![slot], span=stamp(g)-stamp(f)
+    const t=a.enabled && b.enabled && span<=0.25 && Math.hypot(a.x-b.x,a.z-b.z)<7
+      ? clamp((time-stamp(f))/span) : 0
+    return {x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),yaw:a.yaw+angle(b.yaw-a.yaw)*t}
+  }
   // Near cars use a shorter playout delay, approaching actual contact time.
   // Distance-dependent lookahead is continuous; do not restart the history at impact.
   sample(id: string, proximity = 0) {

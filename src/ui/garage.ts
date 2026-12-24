@@ -14,6 +14,8 @@ import {
 import { hasCrewReward } from '../careerKings'
 import { type Career, cost, repair } from '../career'
 import { icon, money, pad } from './icons'
+import { policeCompact } from './policeDossier'
+import { canSwitchPoliceCar, wantedVehicle } from '../policeCareer'
 
 const palette = [
   '#d7e5ef',
@@ -100,7 +102,9 @@ export class Garage {
   private collection(b: Build) {
     const m = tune(b),
       p = this.c.p,
-      owned = this.c.owned(b.id)
+      owned = this.c.owned(b.id),
+      switchBlocked = !canSwitchPoliceCar(p, b.id),
+      wanted = wantedVehicle(p)
     const wear = b.wear
       .map((v, i) =>
         v > 0.01 ? ['Спереди', 'Сзади', 'Слева', 'Справа'][i] + ' ' + Math.round(v * 100) + '%' : '',
@@ -108,6 +112,7 @@ export class Garage {
       .filter(Boolean)
     return `<div class="switch"><button aria-label="Предыдущая машина" data-act="browse.-1">${icon('back')}</button><span>${pad(b.id + 1)} / ${pad(models.length)}</span><button aria-label="Следующая машина" data-act="browse.1">${icon('go')}</button></div>
     <div class="garage-choices" aria-label="Городская серия">${models.map((car, id) => (['yarix', 'volf', 'verto'].includes(car.shape) ? `<button class="${id === b.id ? 'chosen' : ''}" data-act="model.${id}">${car.name}</button>` : '')).join('')}</div>
+    ${policeCompact(p, b.id, true)}
     <p class="fine factory-note"><b>В заводском исполнении.</b> ${characterNotes[m.shape]}</p>
     ${summary(b)}
     <div class="line">Двигатель <b>${m.cylinders} цил.</b></div>
@@ -115,7 +120,7 @@ export class Garage {
     ${
       p.car === b.id
         ? `<h3>${icon('check')} Активная машина</h3>${wear.length ? `<p class="damage-summary">${wear.join(' · ')}</p>` : ''}<button class="ghost wide-btn" data-act="repair" ${repair(b) ? '' : 'disabled'}>Ремонт　${money(repair(b))}</button>`
-        : `<button class="primary wide-btn" data-act="buy" ${p.rep < m.rep || (!owned && p.credits < m.price) ? 'disabled' : ''}>${owned ? 'Выбрать' : p.rep < m.rep ? 'Нужно ' + m.rep + ' RP' : 'Купить　' + money(m.price)}</button>${!owned && p.rep >= m.rep && p.credits < m.price ? `<p>Не хватает ${money(m.price - p.credits)}</p>` : ''}`
+        : `<button class="primary wide-btn" data-act="buy" ${switchBlocked || p.rep < m.rep || (!owned && p.credits < m.price) ? 'disabled' : ''}>${switchBlocked ? 'Смена машины недоступна' : owned ? 'Выбрать' : p.rep < m.rep ? 'Нужно ' + m.rep + ' RP' : 'Купить　' + money(m.price)}</button>${switchBlocked && wanted !== undefined ? '<p class="police-switch-note">Сначала завершите активную погоню на ' + models[wanted].name + '.</p>' : ''}${!switchBlocked && !owned && p.rep >= m.rep && p.credits < m.price ? `<p>Не хватает ${money(m.price - p.credits)}</p>` : ''}`
     }`
   }
   private studio(b: Build) {

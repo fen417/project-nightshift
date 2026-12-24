@@ -27,6 +27,90 @@ export function roadSurfaceTag(road: number, drainEligible: boolean) {
   )
 }
 
+/** Render-only wet layer. Keep the broad, authoritative waterDepth harmonics in
+ * shared/weather.ts. Subpixel widening, wheel depressions, drainage and aggregate
+ * change the optical film, never the geometry, grip or spray. Inputs are in metres.
+ *
+ * The returned vec4 is (standing water, film coverage, perceptual roughness, SSR
+ * eligibility). All channels are bounded; no texture, capture or frame history. */
+export const wetPavementLibrary = `
+float wheelRuts(float x,float width,float multi,float wear,float footprint){
+  // Paired depressions around the same lane centre as AI. In a wider road the
+  // outer lane gets its own pair, not a single four-metre-wide dark stripe.
+  float wander=.15*(wear-.5);
+  float rutDist=abs(abs(x-width*.323-wander)-.76);
+  rutDist=mix(rutDist,min(rutDist,abs(abs(x-(width-1.14)*.737-wander)-.76)),multi);
+  float radius=.23+.42*footprint;
+  return exp(-sq(rutDist/radius))*.23/radius;
+}
+
+vec4 wetPavement(float wet,float basin,float depth,float gutter,float ruts,float plumbing,
+                  float rubber,float repair,float drain,float lid,float paint,
+                  float roughDry,float pixel,float low){
+  // Camber collects only a thin, broken bonus film near the drain and in wheel
+  // depressions. A real basin remains the principal source of standing water.
+  // The derivative widens the water line at distance, rather than flashing a
+  // different mirror mask at every texel. The centre of a deep basin stays put.
+  float lip=.095*smoothstep(.09,.84,pixel);
+  float retained=max(.40*gutter*plumbing*smoothstep(.41,.68,basin),
+                     .28*ruts*smoothstep(.46,.75,basin));
+  float pool=max(depth,wet*retained);
+  float waterEdge=wet*smoothstep(.73-lip,.87+lip,basin+.13*wet)*step(.08,wet);
+  pool=mix(pool,max(waterEdge,wet*retained),smoothstep(.09,.84,pixel));
+  pool*=1.-.74*drain;
+  pool*=1.-.25*paint;
+  float coverage=wet*clamp(.20+.12*low+.06*gutter-.055*rubber-.07*repair,0.,1.);
+  coverage=sat(max(pool,coverage+.72*pool+.078*wet*ruts));
+  coverage*=1.-.68*drain;
+  coverage*=1.-.28*paint;
+  float rough=clamp(mix(roughDry,.155,pool)* (1.-.24*coverage)+.10*paint-.10*lid,.115,.95);
+  // A porous damp film still darkens and reflects locally, but only coherent
+  // water is eligible for the additional screen-space ray march.
+  float runoff=sat(coverage*(.36+.64*coverage)*(1.-.66*rough)*(1.-.30*paint));
+  return vec4(pool,coverage,rough,runoff);
+}
+
+// Water is a clear dielectric, not a metal. The Fresnel term (F0~.02) is
+// evaluated against a geometric/micro normal; a broad rough film has far less
+// coherent reflection than standing water. A bounded lobe also prevents SSR
+// and the old planar capture from turning the whole road into a second sky.
+vec2 wetFresnel(float nv,float coverage,float pool,float rough){
+  float a=1.-sat(nv), fres=.020+.980*(a*a*a*a*a);
+  float weight=sat(.01+.025*fres+coverage*(.035+(.29+.40*pool)*fres)+.105*pool);
+  return vec2(fres,min(.76,weight*(1.-.30*rough)));
+}
+
+// Finite pair of actual front lamps. This is view-dependent local glint, not
+// a projected red/white decal or another planar render. Ignore rearward rays,
+// light below the receiver, and distant footprints before the two-lamp loop.
+float roadHeadlight(vec4 pose,vec4 mount,vec3 p,vec3 ray,float rough){
+  if(mount.w<=0. || mount.x<=p.y)return 0.;
+  vec2 q=local(pose,p);
+  float ahead=q.y-mount.z;
+  if(ahead<.25 || ahead>28. || abs(q.x)>9.)return 0.;
+  vec2 heading=pose.zw, side=vec2(heading.y,-heading.x);
+  vec2 toNose=pose.xy+heading*mount.z-p.xz;
+  vec3 midpoint=vec3(toNose.x,mount.x-p.y,toNose.y);
+  vec3 separation=vec3(side.x,0.,side.y)*mount.w;
+  float elevation=(p.y-mount.x)/max(.7,ahead)-mount.y;
+  float cutoff=mix(-.014,.010,smoothstep(-.04,.14,q.x/max(ahead,1.)));
+  float down=1.-smoothstep(cutoff-.032,cutoff+.014,elevation);
+  float spread=1.-smoothstep(.075,.56,abs(abs(q.x)-mount.w)/max(.7,ahead));
+  if(down*spread<=.001)return 0.;
+  float glint=0.;
+  for(int i=0;i<2;i++){
+    vec3 delta=midpoint+(i==0?separation:-separation);
+    float along=dot(ray,delta);
+    if(along<=.08)continue;
+    vec3 err=delta-along*ray;
+    float span=.096+along*(.016+.115*rough);
+    float lobe=sq(span)/max(.0001,sq(span)+dot(err,err));
+    glint+=sq(lobe)/(1.+.030*dot(delta,delta));
+  }
+  return glint*down*spread*smoothstep(.25,1.4,ahead)*(1.-smoothstep(21.,28.,ahead));
+}
+`
+
 // Coarse material response is present on every preset. All detail is metric, evaluated in
 // the road shader, not floated decals. No texture upload or material draw per district.
 export const pavementLibrary = `

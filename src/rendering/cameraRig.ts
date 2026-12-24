@@ -9,6 +9,7 @@ import type { Car } from '../../shared/physics'
 import { angle, clamp, ground, offset } from '../../shared/roads'
 import { velocityAperture, roadVibration } from './streetOptics'
 import { settings } from '../settings'
+import { chaseIntent, damping } from './cinematic'
 
 export const cameraNames = ['Погоня', 'Салон', 'Капот', 'Бампер']
 export interface Orbit {
@@ -75,10 +76,15 @@ export class CameraRig {
   private aim = new Vector3()
   private lean = 0
   private forward = 0
+  private chaseTravel = 0
+  private chaseLift = 0
+  private chaseGaze = 10
   snap(car: Car) {
     this.heading = car.yaw
     this.height = car.y
     this.speedFov = this.forward = this.lean = 0
+    this.chaseTravel = this.chaseLift = 0
+    this.chaseGaze = 10
   }
   // Compose the final physics pose. Try the kerb-free side first and avoid
   // putting the camera in another finisher, even on a four-wide drag strip.
@@ -158,7 +164,7 @@ export class CameraRig {
     cam.rotation.z = 0
     cam.fov = fov
   }
-  position(cam: FreeCamera, c: Car, index: number, back: boolean, dt: number, time: number, orbit: Orbit, pose: VehiclePose = c, dynamicFov = true, vibration = true) {
+  position(cam: FreeCamera, c: Car, index: number, back: boolean, dt: number, time: number, orbit: Orbit, pose: VehiclePose = c, dynamicFov = true, vibration = true, live = dynamicFov) {
     const aspect = innerWidth / innerHeight
     if (index === 4) {
       const p = offset({ x: pose.x, z: pose.z, yaw: orbit.orbit }, 0, -orbit.zoom)
@@ -178,7 +184,16 @@ export class CameraRig {
       [width, length] = dimensions[shape]
     const [eyeHeight, seatForward, panelHeight] = cameraHeights[shape]
     const k = 1 - Math.exp(-dt * 9)
-    this.heading += angle(pose.yaw - this.heading) * (1 - Math.exp(-dt * settings.follow))
+    const drivingChase = chase && live && !back
+    const filmChase = drivingChase && dynamicFov
+    const intent = chaseIntent(filmChase ? velocity : 0, c.accel, c.nitroLevel)
+    const error = angle(pose.yaw - this.heading)
+    const track = error * (1 - damping(settings.follow * (filmChase ? intent.follow : 1), dt))
+    this.heading = pose.yaw - (filmChase ? clamp(track, -intent.yawLag, intent.yawLag) : track)
+    const ease = damping(4.8, dt)
+    this.chaseTravel += ((filmChase ? intent.travel : 0) - this.chaseTravel) * ease
+    this.chaseLift += ((filmChase ? intent.height : 0) - this.chaseLift) * ease
+    this.chaseGaze += ((filmChase ? intent.gaze : 10) - this.chaseGaze) * ease
     this.height += (pose.y - this.height) * (1 - Math.exp(-dt * 16))
     this.speedFov += (velocityAperture(velocity, c.nitroLevel, c.accel, index === 1) - this.speedFov) * (1 - Math.exp(-dt * 5))
     this.lean += (clamp(pose.roll * 0.62, -0.047, 0.047) - this.lean) * k
@@ -191,7 +206,7 @@ export class CameraRig {
     const z = retreat
       ? 2.62 * length
       : chase
-        ? -6.67 - settings.offset - (aspect < 0.9 ? 1.3 : 0) - this.forward * 5
+        ? -6.67 - settings.offset - (aspect < 0.9 ? 1.3 : 0) - (filmChase ? this.chaseTravel : this.forward * 5)
         : index === 1
           ? (seatForward + settings.seatDepth - this.forward * 0.44) * length
           : index === 2
@@ -201,7 +216,7 @@ export class CameraRig {
     const high = retreat
       ? 1.32
       : chase
-        ? 2.71 + settings.offset * 0.21 + settings.chaseHeight
+        ? 2.71 + settings.offset * 0.21 + settings.chaseHeight + (drivingChase ? -.23 : 0) + (filmChase ? this.chaseLift : 0)
         : index === 1
           ? eyeHeight + settings.seatHeight - c.build.height * 0.027 + this.forward * 0.36
           : index === 2
@@ -211,10 +226,10 @@ export class CameraRig {
     const anglePitch = chase ? 0 : (-pose.pitch * z + pose.roll * x) * (back ? -0.4 : 0.74)
     const y = chase ? this.height : pose.y
     cam.position.set(pos.x, y + high + anglePitch + shake, pos.z)
-    const gaze = chase ? 10 : retreat ? 18 : index === 1 ? 13 : index === 2 ? 20 : 26
+    const gaze = chase ? (filmChase ? this.chaseGaze : 10) : retreat ? 18 : index === 1 ? 13 : index === 2 ? 20 : 26
     const look = offset(anchor, x, gaze)
     const target = chase
-      ? 0.84 + ground(look.x, look.z) - ground(pose.x, pose.z)
+      ? 0.84 + (drivingChase ? -.12 : 0) + (filmChase ? (this.chaseGaze - 10) * .025 : 0) + ground(look.x, look.z) - ground(pose.x, pose.z)
       : retreat
         ? 0.82 + ground(look.x, look.z) - ground(pose.x, pose.z)
         : (index === 1 ? high - 1.54 : index === 2 ? 0.49 : 1.16) - pose.pitch * 9

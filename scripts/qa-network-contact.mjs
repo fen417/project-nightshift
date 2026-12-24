@@ -90,7 +90,7 @@ try {
             if (this.game && !placed) {
               placed = true
               this.game.countdown = 0
-              this.game.cars.forEach((c, i) => {
+              this.game.cars.slice(0,this.game.runs.length).forEach((c, i) => {
                 c.reset(ring.at(i ? 34 : 19, i ? 0.48 : 0))
                 const v = i ? 1 : 20
                 c.body.setLinvel({ x: Math.sin(c.yaw) * v, y: 0, z: Math.cos(c.yaw) * v }, true)

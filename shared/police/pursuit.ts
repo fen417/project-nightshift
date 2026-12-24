@@ -76,6 +76,9 @@ export class Pursuit {
   lastFall?: Collapse
   phase: Phase = 'quiet'
   heat = 0
+  // Dormant, per-build reputation supplied only by local free roam.
+  // Never contributes to the quiet offence accumulator or restarts a pursuit.
+  personalHeat = 0
   limit = 60
   observed = false
   arrest = 0
@@ -319,9 +322,13 @@ export class Pursuit {
     const before = this.level
     this.heat = Math.min(this.heatCeiling, this.heat + points)
     if (!before) {
-      if (witness || this.heat >= 66)
+      if (witness || this.heat >= 66) {
+        // A car must first meet the original evidence gate. Familiar plates can
+        // increase response, but never spawn a level 4/5 pursuit on first notice.
+        const notoriety = Number.isFinite(this.personalHeat) ? clamp(this.personalHeat, 0, 499) : 0
+        this.heat = Math.max(this.heat, Math.min(this.heatCeiling, 249, this.heat + notoriety))
         this.start(witness ? reason : 'Вызов по рации · ' + reason, witness, call)
-      else this.say(reason + ' · есть свидетели', 2.3)
+      } else this.say(reason + ' · есть свидетели', 2.3)
     } else {
       if (this.phase === 'search' && points >= 18) {
         this.phase = 'pursuit'

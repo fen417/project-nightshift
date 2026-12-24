@@ -5,12 +5,15 @@ import { clamp, distance, type Pose } from '../../shared/roads'
 import { structures } from '../../shared/police/sites'
 import { patrolSensor, coverRadius } from '../../shared/police/unit'
 import type { Pursuit } from '../../shared/police/pursuit'
+import type { PoliceRecord } from '../policeCareer'
+import { policeHUDLabel } from './policeDossier'
 import type { View } from '../rendering/view'
 
 export const chaseMarkup = () => `
   <div class="road-limit"><em id="limit"></em><span id="watch"></span></div>
   <div id="pursuit" hidden>
     <div class="pursuit-head"><strong id="phase"></strong><span id="unit-count"></span></div>
+    <small id="police-record" hidden></small>
     <div class="heat-meter">${'<i></i>'.repeat(5)}</div>
     <div id="police-task"></div><small id="dispatch-beat" hidden></small>
     <div class="evade-meter"><i id="pursuit-fill"></i></div>
@@ -104,7 +107,7 @@ export function locateUnit(s: Pursuit, view: View) {
     tag.style.setProperty('--armor', String(clamp(u.health)))
   }
 }
-export function updatePolice(s: Pursuit) {
+export function updatePolice(s: Pursuit, record?: PoliceRecord) {
   const panel = find('pursuit'),
     hud = panel.parentElement!,
     p = s.player
@@ -112,7 +115,10 @@ export function updatePolice(s: Pursuit) {
   hud.classList.toggle('wanted', s.active)
   const limit = set('limit', String(s.limit))
   limit.classList.toggle('over', p.groundSpeed * 3.6 > s.limit + 12)
-  set('watch', !s.active ? (s.observed ? 'Патруль' : s.heat > 0 ? 'Жалобы' : '') : '')
+  const saved = record && (record.heat || record.bounty) ? policeHUDLabel(record) : ''
+  const watch = s.observed ? 'Патруль' : s.heat > 0 ? 'Жалобы' : ''
+  set('watch', !s.active ? [watch, saved].filter(Boolean).join(' · ') : '')
+  set('police-record', saved)
   const warning = s.warning
   const sign = warning
     ? (warning.spikes ? 'Шипы' : 'Заслон') +

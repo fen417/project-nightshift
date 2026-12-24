@@ -125,9 +125,11 @@ try {
     return {
       renderer: e.getGlInfo().renderer,
       size: [e.getRenderWidth(), e.getRenderHeight()],
-      cars: window.nightTest.session.cars.length,
+      cars: window.nightTest.session.runs.length,
+      civilians: window.nightTest.session.street?.cars.length ?? 0,
+      sceneBodies: window.nightTest.session.cars.length,
       samples: r.length,
-      models:window.nightTest.session.cars.map(c=>c.build.id),
+      models:window.nightTest.session.cars.slice(0,window.nightTest.session.runs.length).map(c=>c.build.id),
       materials:v.scene.materials.length,
       linkedPrograms:Object.keys(e._compiledEffects??{}).length,
       clockSec: r.at(-1)?.clock,

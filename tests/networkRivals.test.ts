@@ -51,12 +51,12 @@ function field(id: number, authoritative: boolean) {
   }))
   const s = Session.grid(id, drivers, authoritative)
   try {
-    const old = authoritative ? [] : s.cars.slice(2).map((c, i) => new Rival(c, s.runs[i + 2], i % 3, 1))
+    const old = authoritative ? [] : s.cars.slice(2,s.runs.length).map((c, i) => new Rival(c, s.runs[i + 2], i % 3, 1))
     assert.ok(s.cars.every((c) => Object.values(c.build.mods).every((v) => v === 0)))
     const inputs = drivers.map(() => idle)
     const bots = s.runs.slice(2)
     for (let n = 0; n < 220 / step && !bots.every((r) => r.done); n++) {
-      for (let i = 0; i < s.cars.length; i++) {
+      for (let i = 0; i < s.runs.length; i++) {
         const r = s.runs[i]
         inputs[i] =
           r.done || s.countdown > 0

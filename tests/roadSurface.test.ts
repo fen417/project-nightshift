@@ -51,6 +51,9 @@ test(
         ? { executablePath: process.env.CHROME_PATH }
         : { channel: process.env.CHANNEL || 'chrome' }),
       headless: true,
+      args: process.env.NS_SOFTWARE_GL === '1' ?
+        ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--mute-audio'] :
+        ['--mute-audio'],
     })
     try {
       const page = await browser.newPage()

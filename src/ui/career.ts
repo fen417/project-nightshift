@@ -6,6 +6,7 @@ import { events, finale, goal, kinds, districts, rivalCount, type Kind } from '.
 import { models } from '../../shared/catalog'
 import type { Career } from '../career'
 import { clock, icon, money, pad } from './icons'
+import { policeCompact } from './policeDossier'
 
 import { crewColors, capturedColor } from '../world/teams'
 export { crewColors, capturedColor }
@@ -110,6 +111,7 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
   </section>
   <div class="claim-line ${!open ? 'closed' : ''}">${!open ? icon('lock') : taken ? icon('check') : icon('flag')}<span>${hint}</span></div>
   ${e.lumen ? '' : `<section class="king-card"><small>ЛИЧНЫЙ ВЫЗОВ · ${styles[e.area].style}</small><strong>${d.rival} / ${kings[e.area].title}</strong><p>${kings[e.area].story}</p><small>${models[d.car].name} · Наградной обвес «${kings[e.area].reward}»</small>${e.area===2 ? '<p>Два спуска: преследуй Иду, затем защищай набранные очки. Ближе к лидеру — больше очков за метр. Отставание свыше 115 м на 4 с — потеря контакта; обгони на 25 м и удержи 4 с, чтобы взять оставшиеся очки спуска. При равных очках ты сохраняешь запас.</p>' : ''}</section>`}
+  ${policeCompact(c.p, c.p.car)}
   <nav class="stage-choices" style="--choices:${options.length}" aria-label="${mode ? kinds[mode] : 'Гонки района'}">${badges}</nav>
   <div class="event-name"><h3>${kinds[e.kind]}　/　${Math.round(e.length)} м ${win ? '　✓' : ''}</h3><h2>${e.title}</h2><small class="course-location">${e.laps === 2 ? '2 круга · ' : ''}${e.lumen ? 'Люмен' : raceArea[id] ?? d.name}</small></div>
   <p class="assignment">${goal(e)}</p>

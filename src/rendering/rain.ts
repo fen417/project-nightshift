@@ -3,7 +3,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { Constants } from '@babylonjs/core/Engines/constants'
 import type { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
-import { Vector4, type Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { Vector4, Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { Scene } from '@babylonjs/core/scene'
 import { random } from '../../shared/roads'
 import type { Car } from '../../shared/physics'
@@ -20,7 +20,7 @@ precision highp float;
 attribute vec3 position;
 attribute vec2 uv;
 uniform mat4 viewProjection;
-uniform vec3 eye;
+uniform vec3 eye,rainSky;
 uniform vec4 flow,viewport,driver;
 uniform vec4 climate;
 varying vec2 U;
@@ -83,7 +83,7 @@ void main(){
  float l=length(line);
  vec2 normal=vec2(-line.y,line.x)/max(.0001,l);
  vec4 clip=mix(start,end,uv.y);
- float width=clamp(viewport.y/1080.,.87,1.61)*(.98+seed*.78)*mix(1.,.85,farBand);
+ float width=clamp(viewport.y/1080.,.87,1.61)*(.81+seed*.71)*mix(1.,.85,farBand);
  clip.xy+=normal*(uv.x*2.-1.)*width*viewport.zw*clip.w;
  gl_Position=clip;
  float h=p.y-climate.x;
@@ -91,12 +91,14 @@ void main(){
  head*=1.-smoothstep(.27,.61+.061*max(0.,along),abs(h-.64));
  float tail=smoothstep(1.7,2.32,-along)*(1.-smoothstep(2.43,6.,-along))*
             (1.-smoothstep(.1,.69,abs(abs(side)-.78)))*(1.-smoothstep(.18,.58,abs(h-.83)));
- vec3 sky=vec3(.345,.412,.507)*(.95+.25*climate.z);
+ vec3 sky=(vec3(.267,.325,.392)+rainSky*.39)*(.91+.25*climate.z);
  vec3 lamps=irradiance(p).rgb;
+ lamps*=.96/(1.+.21*max(lamps.r,max(lamps.g,lamps.b)));
  float exposure=(.28+.72*flow.y)*(.18+.24*seed);
  // Preserve readability in chase view by allowing only the local light
  // sources to punch through long, fast-moving streaks.
- light=(sky+lamps*.87+vec3(.61,.79,1.)*head+vec3(.43,.046,.018)*tail)*fade*exposure;
+ light=(sky+lamps+vec3(.61,.79,1.)*head+vec3(.43,.046,.018)*tail)*fade*exposure/
+       (1.+radius*(.006+.018*climate.z));
 }`
 export const fallingRainFragment = `
 precision highp float;
@@ -117,6 +119,7 @@ export class Rain {
   private driver = new Vector4()
   private viewport = new Vector4()
   private climate = new Vector4()
+  private sky = new Vector3(.1,.12,.15)
   surfaces(roof: RawTexture, light: RawTexture) {
     this.field.surfaces(roof, light)
     this.material.setTexture('groundLight', light).setTexture('overhangs', roof)
@@ -163,7 +166,7 @@ export class Rain {
       { vertexSource: fallingRainVertex, fragmentSource: fallingRainFragment },
       {
         attributes: ['position', 'uv'],
-        uniforms: ['viewProjection', 'eye', 'driver', 'flow', 'viewport', 'climate'],
+        uniforms: ['viewProjection', 'eye', 'driver', 'flow', 'viewport', 'climate', 'rainSky'],
         samplers: ['overhangs', 'groundLight'],
         needAlphaBlending: true,
       },
@@ -184,8 +187,9 @@ export class Rain {
     wet = rain,
     fog = 0,
     outdoor = true,
+    ambient = this.sky,
   ) {
-    this.field.update(eye, time, rain, wet, fog, quality, outdoor, c)
+    this.field.update(eye, time, rain, wet, fog, quality, outdoor, c, ambient)
     const falling = outdoor && rain > 0.018
     const count = rainBudget[quality]
     if (this.allocated > count && !falling) {
@@ -201,6 +205,7 @@ export class Rain {
     const sn = Math.sin(c.yaw),
       cs = Math.cos(c.yaw)
     this.material.setVector3('eye', eye)
+    this.material.setVector3('rainSky', ambient)
     this.material.setVector4(
       'flow',
       this.flow.set(time, rain, sn * c.speed + cs * c.lateral, cs * c.speed - sn * c.lateral),

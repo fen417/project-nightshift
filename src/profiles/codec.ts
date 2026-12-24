@@ -1,3 +1,4 @@
+import { readPoliceBook, policeMilestoneLedger, type PoliceBook } from '../policeCareer'
 import { readFame, type FameBook } from '../fame'
 import { readCrowns, type CrownStamp } from "../careerKings"
 import { plateText, models, parts, stock, type Build, type Upgrade, type Wear } from '../../shared/catalog'
@@ -15,7 +16,7 @@ import { courseVersion } from '../../shared/network'
 export type Difficulty = 0 | 1 | 2
 export const isDifficulty = (v: unknown): v is Difficulty => v === 0 || v === 1 || v === 2
 export const fresh = () => ({
-  ...({} as { careerPending?: true; difficulty?: Difficulty; designs?: DesignBook; fame?: FameBook }),
+  ...({} as { careerPending?: true; difficulty?: Difficulty; designs?: DesignBook; fame?: FameBook; police?: PoliceBook; policeMilestones?: string[]; wantedCar?: number }),
   credits: 6500,
   rep: 0,
   car: 0,
@@ -124,6 +125,10 @@ export function decodeProfile(data: unknown): Profile | null {
     if (c && !p.cars.some((row) => row.id === c.id)) p.cars.push(c)
   }
   if (!p.cars.length) return null
+  const police = readPoliceBook(data.police, p.cars)
+  if (police) p.police = police
+  const milestones = policeMilestoneLedger(data.policeMilestones, police)
+  if (milestones) p.policeMilestones = milestones
   const fame = readFame(data.fame, p.cars)
   if (fame) p.fame = fame
   const designs = readDesignBook(data.designs,p.cars)
@@ -151,6 +156,12 @@ export function decodeProfile(data: unknown): Profile | null {
     }
   }
   p.wanted = integer(data.wanted, 0, 499)
+  // New active saves retain their actual car. Old wanted-only imports
+  // resume on their selected car without adding keys until real play.
+  if (p.wanted && p.cars.some((c) => c.id === data.wantedCar)) {
+    p.wantedCar = data.wantedCar as number
+    p.car = p.wantedCar
+  }
   p.escapes = integer(data.escapes)
   p.arrests = integer(data.arrests)
   p.takedowns = integer(data.takedowns)

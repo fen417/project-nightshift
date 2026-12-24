@@ -11,6 +11,7 @@ import { nitroRules } from '../../shared/vehicle/nitro'
 import { dragPanel, dragKeys, shiftPanel } from './drag'
 import { phoneHUD, updatePhone } from './messages'
 import { chaseMarkup, drawPatrol, locateUnit, updatePolice } from './pursuit'
+import { policeRecord } from '../policeCareer'
 import { policeUnit } from '../../shared/police/unit'
 import { eliminationSeconds, districts, type Run } from '../../shared/race'
 import type { Roam } from '../world/roam'
@@ -28,7 +29,7 @@ import { clock, icon, pad } from './icons'
 import type { View } from '../rendering/view'
 import { drawStreets } from './mapStreets'
 let districtsOnRadar: Path2D[] | undefined
-export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: Roam, cars?: Car[], hotSession?: Session) {
+export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: Roam, cars?: Car[], hotSession?: Session, raceCount?: number) {
   const gps = hotSession?.hotRun?.gps.guide ?? roam?.gps.guide
   const start = gps?.progress ?? (run?.event.start ?? 0) + (run?.progress ?? 0)
   const len = gps?.remaining ?? (run?.event.length ?? 0) - (run?.progress ?? 0)
@@ -129,11 +130,11 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
       g.lineWidth = 1.6
       g.stroke()
     }
-  cars?.slice(1).forEach((p) => {
+  cars?.slice(1).forEach((p, i) => {
     if (policeUnit(p) || !p.body.isEnabled()) return
     g.beginPath()
     g.arc(p.x, p.z, 5, 0, 7)
-    g.fillStyle = run && p.body.isKinematic() ? '#b9c5d8' : '#ff7747'
+    g.fillStyle = run && (raceCount === undefined ? p.body.isKinematic() : i + 1 >= raceCount) ? '#b9c5d8' : '#ff7747'
     g.fill()
   })
   if (hotSession?.hotRun?.postFinish) for (const yard of hideouts) {
@@ -326,7 +327,7 @@ export class HUD {
           : `ВРЕМЯ<b>${clock(now)}</b>`
     let note = count ? String(count) : r && now < 0.9 ? 'СТАРТ' : ''
     if (this.roam) this.street(session, this.roam)
-    if (session.pursuit) updatePolice(session.pursuit)
+    if (session.pursuit) updatePolice(session.pursuit, this.roam && policeRecord(this.roam.career.p, c.build.id))
     if (this.roam?.phone) updatePhone(this.roam.phone, session.time)
     if (r?.drag) shiftPanel(session)
     else if (r && e) {
@@ -484,7 +485,7 @@ export class HUD {
       'КУЗОВ　' + (100 - Math.round(c.build.wear.reduce((a, b) => a + b) * 25)) + '%'
     if (v) this.stats.update(wall, settings.stats, v, link)
     if (now - this.prev > 0.045 || !now) {
-      drawMap(this.map, session.player, r, this.roam, session.cars, session.hotRun ? session : undefined)
+      drawMap(this.map, session.player, r, this.roam, session.cars, session.hotRun ? session : undefined, session.runs.length)
       this.prev = now
     }
   }

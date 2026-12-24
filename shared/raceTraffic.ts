@@ -1,4 +1,5 @@
 import R from '#rapier'
+import type { CivilianState } from './network'
 import { stock } from './catalog'
 import { Car, rotation, step } from './physics'
 import { angle, clamp, distance, ground, mod, random, type Road } from './roads'
@@ -34,13 +35,25 @@ export class RaceTraffic {
     length: number,
     seed: number,
     pattern: StreetPattern = 'highway',
+    online?: { lane: number; grid: readonly Car[] },
   ) {
     const rand = random(seed + 6443)
-    this.vehicles = patterns[pattern].map((slot) => {
+    this.vehicles = patterns[pattern].flatMap((slot) => {
       const dir = slot.dir
-      const lane = dir * (4.6 + rand() * 0.65)
-      const s = start + length * slot.at + 35 * rand()
-      const pose = route.at(s, lane)
+      const lane = dir * (online?.lane ?? (4.6 + rand() * 0.65))
+      const span = online ? Math.min(length, route.length, 2500) : length
+      let s = start + span * slot.at + 35 * rand()
+      let pose = route.at(s, lane)
+      if (online) {
+        // No civilian parked on or immediately beyond a start (including a
+        // folded route that loops back spatially). Same frozen grid, same slots.
+        for (let i = 0; i < 12 && online.grid.some((c) => distance(c, pose) < 120); i++) {
+          s += 65
+          pose = route.at(s, lane)
+        }
+        if (online.grid.some((c) => distance(c, pose) < 120) || (!route.loop && s >= route.length - 20))
+          return []
+      }
       if (dir < 0) pose.yaw = angle(pose.yaw + Math.PI)
       const build = stock(slot.cars[Math.floor(rand() * slot.cars.length)])
       if (slot.service) build.service = slot.service
@@ -48,11 +61,18 @@ export class RaceTraffic {
       c.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true)
       const cruise = slot.pace * (0.9 + 0.2 * rand())
       c.speed = cruise
-      return { c, dir, s, lane, cruise, target: cruise }
+      return [{ c, dir, s, lane, cruise, target: cruise }]
     })
   }
   get cars() {
     return this.vehicles.map((a) => a.c)
+  }
+  snapshot(): CivilianState[] {
+    return this.vehicles.map(({ c }) => {
+      const enabled = c.body.isEnabled(), v = c.body.linvel()
+      return { model: c.build.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, speed: c.speed,
+        vx: enabled ? v.x : 0, vz: enabled ? v.z : 0, brake: c.braking, enabled }
+    })
   }
   tick(cars: Car[] = []) {
     const plan = this.frame++ % 10 === 0
@@ -96,4 +116,18 @@ export class RaceTraffic {
       c.body.setNextKinematicRotation(rotation(c.yaw))
     }
   }
+}
+
+// All existing public venues have a measured safe lane except the narrow
+// Lumen theatre circuit, and non-public/drag courses are never opted in.
+export const publicTrafficPattern = (event: number): { pattern: StreetPattern; lane: number } | undefined => {
+  if ([0, 4, 9, 20, 21, 26].includes(event)) return { pattern: 'highway', lane: 4.6 }
+  if (event === 12) return { pattern: 'highway', lane: 4.1 }
+  // Mirage's outer freight lanes avoid head-on encounters among the six-car
+  // grid at the waterfront bends. The road edge remains at least 1.78 m away
+  // on the 2 m lane-envelope sampling pass.
+  if (event === 17) return { pattern: 'freight', lane: 6.3 }
+  if (event === 23) return { pattern: 'airport', lane: 4.6 }
+  if (event === 31) return { pattern: 'highway', lane: 4.1 }
+  if (event === 32) return { pattern: 'highway', lane: 3.6 }
 }

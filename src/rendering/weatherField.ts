@@ -3,7 +3,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import type { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
 import type { Scene } from '@babylonjs/core/scene'
-import { Vector4, type Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { Vector4, Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { areaOf, crossing, ground, offset, random, roads } from '../../shared/roads'
 import { edge, facilityAt, yardAt } from '../../shared/curbs'
 import { shelter } from '../../shared/shelter'
@@ -206,7 +206,7 @@ attribute vec3 position;
 attribute vec4 color;
 attribute vec2 uv;
 uniform mat4 viewProjection,view;
-uniform vec3 eye;
+uniform vec3 eye,rainSky;
 uniform vec4 weather, driver;
 varying vec2 st;
 varying vec4 ink;
@@ -250,7 +250,7 @@ void main(){
    ext=vec2(12.+5.*seed,1.35+2.6*color.z);
    strength=(.035+.145*fog+.052*wet)*(1.-smoothstep(110.,205.,distance(p,eye)));
    strength*=smoothstep(6.,19.,distance(p,eye));
-   tone=mix(vec3(.33,.425,.49),vec3(.44,.39,.35),1.-smoothstep(-830.,-490.,p.z));
+   tone=vec3(.22,.25,.28)+rainSky*.95;
    eddy.y=t*.032+phase;
  }else if(k<2.5){
    float orbit=t*(1.75+seed*1.6)+phase*41.;
@@ -342,6 +342,7 @@ interface ParticleSpan {
 export class LocalWeather {
   private values = new Vector4()
   private driver = new Vector4()
+  private sky = new Vector3(.1,.12,.15)
   private field?: Mesh
   private shader?: ShaderMaterial
   private grid?: FootprintGrid<ParticleSpan>
@@ -415,7 +416,7 @@ export class LocalWeather {
       { vertexSource: fieldVertex, fragmentSource: fieldFragment },
       {
         attributes: ['position', 'color', 'uv'],
-        uniforms: ['view', 'viewProjection', 'eye', 'weather', 'driver'],
+        uniforms: ['view', 'viewProjection', 'eye', 'weather', 'driver', 'rainSky'],
         samplers: ['overhangs', 'groundLight'],
         needAlphaBlending: true,
       },
@@ -463,6 +464,7 @@ export class LocalWeather {
     q: number,
     outdoor: boolean,
     car?: { x: number; z: number; speed: number },
+    ambient = this.sky,
   ) {
     if (this.field && q !== this.tier) this.drop()
     if (q === 0) {
@@ -477,6 +479,7 @@ export class LocalWeather {
     this.field!.setEnabled(active)
     if (!active) return
     this.shader!.setVector3('eye', eye)
+    this.shader!.setVector3('rainSky', ambient)
     this.shader!.setVector4('weather', this.values.set(t, wet, fog, rain))
     this.shader!.setVector4(
       'driver',

@@ -3,6 +3,7 @@ import { Print } from '../prints'
 import { gondolaFinish } from './pierGondola'
 import { Front } from '../frontage'
 import { resortLots, resortShell } from './coastalResort'
+import { galleryReveal, galleryRoom } from './facadeGallery'
 import { landing, seaWall } from './coastalPromenade'
 import { base, brass, bulb, circle, duct, night, plaque, steel, visible, type Landscape } from './kit'
 
@@ -11,7 +12,8 @@ const rose = 0xff476d,
   aqua = 0x58e3e0,
   sand = 0xe3bf9a,
   pale = 0xffd8a4
-const colors = [rose, aqua, peach, 0xf478c0]
+const colors = [0xe38277, 0x87b6b4, 0xe5ae76, 0xc698a9]
+const hotelLights = [0xffcf9b, 0xe4dcc5, 0xffd7a5, 0xf4ccb0]
 
 function marquee(a: Front, ink: number) {
   for (let i = -12; i < 12; i++) {
@@ -21,42 +23,61 @@ function marquee(a: Front, ink: number) {
     face(5.5, 2.55, 0x8b4347)
     a.b.quad(p(i, 5.5), p(i + 1, 5.5), a.at(i + 1, 5.5, 0.16), a.at(i, 5.5, 0.16), sand)
     a.b.quad(p(i, 8.05), p(i + 1, 8.05), a.at(i + 1, 8.05, 0.16), a.at(i, 8.05, 0.16), brass)
-    for (let j = 0; j < 5; j++) {
-      const y = 5.61 + j * 0.52
-      a.b.beam(p(i, y, 0.087), p(i + 1, y, 0.087), 0.106, j === 0 ? pale : ink, 2)
-    }
+    // Realistic enamel fascia: keep one illuminated edge, with separate
+    // bronze ribs across a broad dark face, instead of five neon tubes.
+    for (const [y, k, c] of [
+      [5.61, 2, pale],
+      [6.64, 0, ink],
+      [7.72, 0, brass],
+    ])
+      a.b.beam(p(i, y, 0.087), p(i + 1, y, 0.087), 0.106, c, k)
     if (!(i % 2)) a.box(i, 5.39, -1.62, 0.19, 0.08, 0.19, pale, 2)
   }
   for (const s of [-1, 1]) a.box(12 * s, 6.76, -1, 0.22, 2.55, 2.3, sand)
 }
-function hotel(a: Front, lot: (typeof resortLots)[number]) {
+export function mirageHotel(a: Front, lot: (typeof resortLots)[number]) {
   const { id: index, width: w, height: tall, main } = lot
   const ink = colors[index % 4],
     color = [0xcea386, 0xe7cbb4, 0xebbd94, 0xd5b7ab][index % 4]
   const half = w / 2
   resortShell(a, lot, color, ink)
-  a.box(0, 5.24, 3.8, w, 11.04, 7.6, color)
+  // Back wall and upper fascia stay exactly inside the old podium.
+  // Remove the solid blocking mass from the two occupied shop recesses.
+  a.box(0, 5.24, 5.0, w, 11.04, 5.2, color)
+  a.box(0, 8.3, 1.2, w, 4.92, 2.4, color)
+  a.box(0, 2.92, 1.2, (main ? 5.8 : 4.52) * 2, 5.84, 2.4, color)
   for (const side of [-1, 1]) {
     const x = side * (half - 2)
     a.box(x, 5.24, 0, 3.87, 10.48, 2, color)
     a.box(x, 10.54, 0, 4.25, 0.29, 2.36, ink, 2)
     a.box(x, 5.45, -1.05, 0.22, 9.82, 0.1, peach, 2)
-    for (const y of [8.2, 8.82, 9.44]) a.panel(side * (half * 0.5 + 2), y, -0.08, half - 7, 0.16, ink, 2)
+    for (const y of [8.2, 8.82, 9.44])
+      a.panel(side * (half * 0.5 + 2), y, -0.08, half - 7, 0.16, ink, y === 8.82 ? 2 : 0)
     a.box(half * 0.71 * side, tall + 1, 11, w * 0.25, 2.05, 15, 0x645961)
   }
   for (const side of [-1, 1]) {
     const inner = main ? 5.81 : 4.52
     const pane = half - inner - 4
     const x = side * (inner + pane * 0.5)
-    a.label(x, 2.31, -0.12, pane, 4.3, [48, 42, 40, 46, 38][(index + (side > 0 ? 2 : 0)) % 5], 8)
-    a.panel(x, 4.91, -0.12, pane, 0.81, index % 3 === 1 ? 0x75655f : 0xc0844e, 20)
-    a.panel(x, 4.47, -0.15, pane, 0.18, night)
-    const count = Math.ceil(pane / 2.8)
-    for (let j = 0; j <= count; j++) {
-      const u = side * (inner + (j * pane) / count)
-      a.box(u, 2.73, -0.18, 0.14, 5.4, 0.21, j % 2 ? night : brass, 88)
+    galleryRoom(a, 'mirage', x, pane, 4.7, 2.28, index * 13 + side + 2)
+    galleryReveal(a, 'mirage', x, pane, 0.22, 4.48, 0.035, index * 11 + side + 2)
+    a.panel(x, 4.96, 0.04, pane, 0.43, 0x8d7967)
+    // Furnishing silhouette inside the existing entrance; alternating
+    // turquoise lounge benches, raised corner tables, and reception desks.
+    for (let j = 0; j < Math.max(1, Math.min(3, Math.round(pane / 4))); j++) {
+      const n = Math.max(1, Math.min(3, Math.round(pane / 4))),
+        u = x + pane * ((j + 0.5) / n - 0.5)
+      if ((index + side + 4) % 3 === 0) {
+        a.box(u, 0.61, 1.53, (pane / n) * 0.75, 1.2, 0.56, 0x927255)
+        a.box(u, 1.26, 1.44, (pane / n) * 0.79, 0.12, 0.72, 0xb8a187)
+      } else {
+        a.box(u, 0.31, 1.42, (pane / n) * 0.65, 0.58, 0.8, index % 2 ? 0x687c70 : 0x8b6155)
+        a.box(u, 0.84, 1.73, (pane / n) * 0.65, 0.5, 0.18, 0x715f51)
+        a.box(u, 0.61, 0.78, 0.72, 0.1, 0.59, 0xa38b70)
+        a.box(u, 0.3, 0.78, 0.076, 0.57, 0.076, steel)
+      }
     }
-    a.panel(x, 5.39, -0.19, pane, 0.095, peach, 2)
+    a.panel(x, 5.39, -0.12, pane, 0.095, hotelLights[index % 4], 2)
   }
   if (!main) a.panel(0, 2.62, -0.14, 9.04, 5.16, 0xb58161, 20)
   if (main) {
@@ -80,23 +101,33 @@ function hotel(a: Front, lot: (typeof resortLots)[number]) {
     }
   }
 }
-function boulevard({ far, light }: Landscape) {
+export function mirageBoulevard({ far, light }: Pick<Landscape, 'far' | 'light'>) {
   for (const lot of resortLots) {
     const { id: i, z, width: w, levels } = lot
     const color = colors[i % 4],
       b = new Batch()
     const a = base(b, -1100, z, Math.PI / 2)
     seaWall(b, i)
-    hotel(a, lot)
+    mirageHotel(a, lot)
     for (const side of [-1, 1]) {
       a.box(side * w * 0.31, 0.198, -4.5, 7.72, 0.42, 1.42, 0xcdac94)
       a.box(side * w * 0.31, 0.62, -4.5, 7.43, 0.54, 1.24, 0x334530)
     }
     a.box(0, -0.505, -5.17, 60, 1.16, 10.5, 0xae9188, 10)
     const p = { x: -1116, z, yaw: 0 }
-    light.spot(p, 20, 39, color, 1.08)
-    light.lamps.add({ ...p, x: -1104 }, 6.82, 26, 0.46, color)
-    light.lamps.add({ ...p, x: -1101 }, 3.71, 32, 0.53, peach)
+    // Narrow warm pools centred under the readable interior, plus a
+    // weaker diffuse sign wash. The older broad saturated neon field is gone.
+    const warm = hotelLights[i % 4]
+    light.spot(p, 20, 39, color, 0.28)
+    for (const side of [-1, 1]) {
+      const u = side * w * 0.29
+      const q = a.at(u, 0, -2.45)
+      light.spot({ x: q[0], z: q[2], yaw: a.p.yaw }, w * 0.23, 6.1, warm, 0.55)
+      const d = a.at(u, 0, -0.55)
+      light.spot({ x: d[0], z: d[2], yaw: a.p.yaw }, w * 0.21, 0.86, 0x716454, 0.08, 0.18)
+    }
+    light.lamps.add({ ...p, x: -1104 }, 6.82, 26, 0.34, color)
+    light.lamps.add({ ...p, x: -1101 }, 3.71, 32, 0.46, warm)
     a.box(0, levels * 1.89 - 3, 68, 41, levels * 3.78 + 6, 33, 0xc28c87, 13)
     for (let l = 0; l < levels; l++)
       a.box(0, (l + 1) * 3.78, 68, 44, 0.54, 36, l % 4 ? color : 0xe7caa2, l % 4 ? 0 : 2)
@@ -208,6 +239,6 @@ function pier(ctx: Landscape) {
   }
 }
 export function mirage(ctx: Landscape) {
-  boulevard(ctx)
+  mirageBoulevard(ctx)
   return pier(ctx)
 }

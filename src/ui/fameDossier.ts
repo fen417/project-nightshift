@@ -5,6 +5,7 @@ import { models } from '../../shared/catalog'
 import { claimed, dossierRank, dossiers, points, type FameResult } from '../fame'
 import type { Profile } from '../profiles/codec'
 import { icon, money, pad } from './icons'
+import { policeDossier } from './policeDossier'
 
 const tiers = ['Неизвестная', 'На слуху', 'В эфире', 'Звезда улиц', 'Легенда Лиоры']
 export function fameReceipt(r?: FameResult) {
@@ -38,5 +39,7 @@ export function fameDossier(p: Profile, car = p.car, rival = 0) {
       <progress aria-label="Прогресс испытания" value="${n}" max="${d.target}"></progress><p>${n} / ${d.target} на этой машине　·　${paid ? 'Премия уже получена' : money(d.prize) + ' один раз на профиль'}</p></div>
       <p class="fame-territory"><b>Дуэль за район · ${districts[rival].name}</b><br>${career.controls(rival) ? 'Район захвачен' : career.needsRival(rival) ? 'Вызов открыт: встреча отмечена на карте.' : (career.areaOpen(rival) ? '' : 'Сначала захвати предыдущий район. ') + qualifierTally(career.qualifying(rival))}. Личное испытание и известность машины не заменяют победы в районе.</p>
       <p class="fame-rules">Победа без возврата на трассу даёт отметку; бонусная цель добавляет ещё одну. Городской отрыв и безопасный финиш «Адреналина» тоже приносят очки. Каждая отметка учитывается один раз на машину. Известность не меняет RP, рекорды и владение районами.</p>
-    </article></div></section>`
+    </article>
+    ${policeDossier(p, car)}
+    </div></section>`
 }

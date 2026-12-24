@@ -3,7 +3,7 @@ import R from '#rapier'
 import { isLumenRoad } from './lumen'
 import { Car, rotation } from './physics'
 import { stock } from './catalog'
-import { angle, cityLink, clamp, distance, ground, mod, random, roads, type Pose, type Road } from './roads'
+import { angle, cityLink, clamp, distance, ground, mod, random, roadRoles, roads, type Pose, type Road } from './roads'
 import { upcoming, lanePose, signalized, stops } from './roadGraph'
 import { laneCentre, options, stopLine, type Crossing, type Indication } from './traffic/paths'
 import { aheadOf, laneAt, overlap, planDetour, stepLane, stopSpeed, type Detour } from './traffic/spacing'
@@ -55,6 +55,17 @@ function startAt(ri: number, dir: number, initial: number) {
   throw new Error('No traffic spawn outside junction on street ' + ri)
 }
 
+// A denser municipal grid and a lighter outer circuit, with a similar total
+// simulation population. Do not change light-mode pursuit's allocation.
+function roamCount(ri: number) {
+  const length = roads[ri].length,
+    role = roadRoles[ri]
+  if (isLumenRoad(ri)) return Math.max(1, Math.round(length / 300))
+  if (cityLink(ri)) return Math.max(1, Math.round(length / 335))
+  if (ri >= 14) return Math.max(1, Math.round(length / (role === 'avenue' ? 450 : 640)))
+  return role === 'country' ? Math.max(1, Math.round(length / 285)) : Math.max(2, Math.round(length / 173))
+}
+
 export class Traffic {
   drivers: Driver[] = []
   private closed?: readonly RouteClosure[]
@@ -78,11 +89,7 @@ export class Traffic {
     let i = 0
     for (let ri = 0; ri < roads.length; ri++) {
       const road = roads[ri]
-      const count = light
-        ? Math.max(1, Math.round(road.length / 980))
-        : isLumenRoad(ri) || cityLink(ri)
-          ? Math.max(1, Math.round(road.length / 780)) // One inhabitant per grid street, not two per short block.
-          : Math.max(2, Math.round(road.length / (ri < 14 ? 173 : 390)))
+      const count = light ? Math.max(1, Math.round(road.length / 980)) : roamCount(ri)
       for (let index = 0; index < count; index++, i++) {
         const dir = (index + ri) % 2 ? -1 : 1
         const s = startAt(ri, dir, (road.length * (index + 0.39)) / count)

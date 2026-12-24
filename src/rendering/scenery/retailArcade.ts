@@ -4,6 +4,14 @@ import { Batch, type Point } from '../geometry'
 import type { Landscape } from './kit'
 import { retailBays, signWriting, type Bay, type RetailParcel } from './lumenRetailDesign'
 import { cafeTable, shopFittings } from './lumenShopFittings'
+import {
+  galleryStreet,
+  galleryReveal,
+  galleryRoom,
+  recessedEntry,
+  galleryCanopy,
+  galleryLight,
+} from './facadeGallery'
 
 type District = Pick<Landscape, 'detail'> & Partial<Pick<Landscape, 'far' | 'light'>>
 const iron = 0x303d40,
@@ -17,33 +25,35 @@ function floor(a: Front, w: number) {
   a.b.quad(
     a.at(-w / 2, hh, -0.1),
     a.at(w / 2, hh, -0.1),
-    a.at(w / 2, hh, 2.09),
-    a.at(-w / 2, hh, 2.09),
+    a.at(w / 2, hh, 2.42),
+    a.at(-w / 2, hh, 2.42),
     0x666964,
     10,
     w,
     2.2,
   )
 }
-function shell(a: Front, b: Bay) {
+export function buildRetailBayShell(a: Front, b: Bay) {
   const w = b.w,
     { t } = b,
-    doorX = w * 0.35
+    doorX = w * 0.35,
+    gallery = b.service ? undefined : galleryStreet(b.parcel)
   // Dark return walls and a recessed 2.1m shop floor separate foreground mullions,
   // merchandise and rear wall at driving speed. No coplanar pane hiding the objects.
   floor(a, w)
-  a.panel(0, 2.22, 2.1, w, 4.44, t.ink)
-  if (!b.service) a.label(-w * 0.13, 1.61, 2.07, w * 0.7, 2.85, 36 + t.backdrop, 8, 0xb9aaa0)
+  a.panel(0, 2.22, 2.39, w, 4.44, t.ink)
+  if (gallery) galleryRoom(a, gallery, -w * 0.13, w * 0.69, 3.29, 2.25, b.key)
+  else if (!b.service) a.label(-w * 0.13, 1.61, 2.07, w * 0.7, 2.85, 36 + t.backdrop, 8, 0xb9aaa0)
   for (const side of [-1, 1]) {
     const x = (side * w) / 2
-    a.b.quad(a.at(x, 0.02, 0.05), a.at(x, 0.02, 2.11), a.at(x, 4.44, 2.11), a.at(x, 4.44, 0.05), t.ink)
+    a.b.quad(a.at(x, 0.02, 0.05), a.at(x, 0.02, 2.41), a.at(x, 4.44, 2.41), a.at(x, 4.44, 0.05), t.ink)
     a.panel(x - side * 0.095, 1.91, 0.07, 0.19, 3.8, t.ink)
   }
   a.b.quad(
     a.at(-w * 0.5, 3.68, 0.035),
     a.at(w * 0.5, 3.68, 0.035),
-    a.at(w * 0.5, 4.23, 2.11),
-    a.at(-w * 0.5, 4.23, 2.11),
+    a.at(w * 0.5, 4.23, 2.4),
+    a.at(-w * 0.5, 4.23, 2.4),
     0x615c50,
   )
   a.panel(0, 4.055, 0.028, w, 0.81, b.service ? 0x58605a : t.ink)
@@ -65,15 +75,21 @@ function shell(a: Front, b: Bay) {
     a.panel(nameX, 4.055, -0.012, sw, 0.6, t.paint)
     signWriting(a, t.word, nameX, 4.065, -0.019, cap, t.ink)
   } else signWriting(a, t.word, nameX, 4.06, -0.008, cap, t.paint)
-  a.panel(-w * 0.14, 0.2, 0.045, w * 0.68, 0.36, t.ink)
-  a.panel(-w * 0.14, 3.28, 0.042, w * 0.68, 0.1, t.ink)
+  if (gallery) galleryReveal(a, gallery, -w * 0.14, w * 0.68, 0.31, 2.99, 0.04, b.key)
+  else {
+    a.panel(-w * 0.14, 0.2, 0.045, w * 0.68, 0.36, t.ink)
+    a.panel(-w * 0.14, 3.28, 0.042, w * 0.68, 0.1, t.ink)
+  }
   a.panel(w * 0.205, 1.865, 0.035, 0.102, 3.71, t.ink)
   // Opaque ajar/recessed door, real side reveal and a contrasting kick plate, not another window.
   a.panel(doorX, 1.69, 0.62, w * 0.244, 3.34, 0x465451, 22)
   a.panel(doorX, 0.29, 0.582, w * 0.244, 0.54, t.ink)
   a.panel(doorX + 0.25, 1.22, 0.56, 0.073, 0.55, bronze)
-  const m = b.key % 3 === 0 ? 2 : 1
-  for (let j = 1; j <= m; j++) a.panel(-w * 0.47 + (j / (m + 1)) * w * 0.65, 1.76, 0.03, 0.078, 3.02, t.ink)
+  if (gallery) recessedEntry(a, b, gallery)
+  else {
+    const m = b.key % 3 === 0 ? 2 : 1
+    for (let j = 1; j <= m; j++) a.panel(-w * 0.47 + (j / (m + 1)) * w * 0.65, 1.76, 0.03, 0.078, 3.02, t.ink)
+  }
 }
 function awning(a: Front, b: Bay) {
   const w = b.w * 0.61,
@@ -177,7 +193,9 @@ function furniture(a: Front, b: Bay, j: 1 | 2 | 3) {
   const hostStation = terrace && t.use === 'trattoria'
   if (j === 1) {
     if (!b.service) {
-      if (['coffee', 'bakery', 'trattoria', 'florist'].includes(t.use)) awning(a, b)
+      const gallery = galleryStreet(b.parcel)
+      if (gallery && gallery !== 'theatre') galleryCanopy(a, b, gallery)
+      else if (['coffee', 'bakery', 'trattoria', 'florist'].includes(t.use)) awning(a, b)
       else {
         const s = w * 0.59,
           x = -w * 0.13
@@ -314,24 +332,39 @@ export function registerDistrictRetail(ctx: District, parcels: readonly RetailPa
         .filter((b) => b.parcel.forecourt >= 2 && b.parcel.index !== hero.parcel.index && b.slot === 0)
         .slice(0, 2),
     ])
-    if (ctx.light)
+    if (ctx.light) {
+      // Occupied windows get small diffuse pools on the property side of
+      // the sidewalk. Orthogonal streaks follow the opening; no new analytic
+      // emitter competes with traffic headlights. A dark threshold localizes spill.
+      for (const b of bs) {
+        const gallery = galleryStreet(b.parcel)
+        if (!gallery || b.service || b.key % 4 === 0) continue
+        const p = offset(b.front, -b.w * 0.14, -1.48)
+        ctx.light.spot(p, Math.min(5.9, b.w * 0.36), 3.65, galleryLight(gallery), 0.28)
+        ctx.light.spot(offset(p, 0, 1.78), Math.min(5.4, b.w * 0.35), 0.82, b.t.ink, 0.06, 0.13)
+      }
       for (const b of lit) {
-        const p = offset(b.front, -b.w * 0.13, -0.21),
+        const adapted = !!galleryStreet(b.parcel) && !b.service
+        const p = offset(b.front, -b.w * 0.13, adapted ? -0.39 : -0.21),
           length = Math.min(4.0, b.w * 0.44)
         ctx.light.spot(offset(p, 0, -1.35), length * 1.15, 5.9, b.t.lamp, 0.15)
-        ctx.light.lamps.add(p, b.parcel.baseY + 3.51, length, 0.14, b.t.lamp)
+        ctx.light.lamps.add(p, b.parcel.baseY + (adapted ? 3.31 : 3.51), length, 0.14, b.t.lamp)
       }
+    }
     if (ctx.far) {
       const base = new Batch()
       for (const b of bs) {
         const a = pFront(base, b)
-        shell(a, b)
+        buildRetailBayShell(a, b)
         if (lit.has(b)) {
           // A physical strip on all presets exactly matches the reflection bar.
           const cx = -b.w * 0.13,
             w = Math.min(4.0, b.w * 0.44)
-          a.box(cx, 3.56, -0.08, w + 0.24, 0.12, 0.44, iron)
-          a.box(cx, 3.509, -0.21, w, 0.046, 0.14, b.t.lamp, 2)
+          const adapted = !!galleryStreet(b.parcel) && !b.service,
+            y = adapted ? 3.31 : 3.51,
+            z = adapted ? -0.39 : -0.21
+          a.box(cx, y + 0.05, z + 0.13, w + 0.24, 0.12, 0.44, iron)
+          a.box(cx, y - 0.001, z, w, 0.046, 0.14, b.t.lamp, 2)
         }
       }
       if (base.idx.length) ctx.far(base, 'Люмен · витрины · ' + id, false, 300)

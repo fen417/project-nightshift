@@ -1,3 +1,4 @@
+import { canSwitchPoliceCar } from './policeCareer'
 import { type Build, models, stock, type Upgrade } from '../shared/catalog'
 import { kings, crownEvents } from '../shared/streetKings'
 import { challenges } from '../shared/challenges'
@@ -79,7 +80,7 @@ export class Career {
   }
   select(id: number) {
     const m = models[id]
-    if (!m || m.rep > this.p.rep) return false
+    if (!m || m.rep > this.p.rep || !canSwitchPoliceCar(this.p, id)) return false
     if (this.owned(id)) {
       this.p.car = id
       return true

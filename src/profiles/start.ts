@@ -1,3 +1,4 @@
+import { wantedVehicle } from '../policeCareer'
 import { models, stock } from '../../shared/catalog'
 import { fresh, isDifficulty, safeName, type Profile } from './codec'
 
@@ -18,6 +19,9 @@ export function hasGuestGarage(p: Profile) {
     p.credits !== starterFunds ||
     p.rep !== 0 ||
     p.races !== 0 ||
+    p.wanted > 0 ||
+    !!p.police ||
+    !!p.policeMilestones ||
     p.wins.length > 0 ||
     p.jobs.length > 0 ||
     p.cars.length !== 1 ||
@@ -28,6 +32,8 @@ export function hasGuestGarage(p: Profile) {
   )
 }
 export function startChoices(guest?: Profile): readonly number[] {
+  const owner = guest && wantedVehicle(guest)
+  if (owner !== undefined && guest?.cars.some((c) => c.id === owner)) return [owner]
   return guest && hasGuestGarage(guest) ? guest.cars.map((c) => c.id) : starterCars
 }
 export function registerDriver(

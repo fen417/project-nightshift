@@ -77,7 +77,7 @@ test('physical opponents pass a stationary car on either racing line instead of 
     }
 })
 
-test('civilian highway traffic stays out of race scoring and out of peer grids', async () => {
+test('civilian highway traffic stays out of scoring; non-public venues are not network grids', async () => {
   await R.init()
   for (const id of [6, 28]) {
     const s = new Session(stock(), 'Balanced', 0, events[id])
@@ -203,7 +203,8 @@ test('seeded airport and service traffic: distinct roles, both directions, brake
     try {
       assert.equal(a.runs.length, 4)
       assert.equal(a.street!.cars.length, 3)
-      assert.equal(remote.street, undefined)
+      assert.equal(remote.street!.cars.length, 3)
+      assert.equal(remote.runs.length, 1)
       const identify = (s: Session) =>
         s.street!.cars.map((c) => [c.build.id, c.build.service, c.x, c.z, c.yaw, c.speed])
       assert.deepEqual(identify(a), identify(b))

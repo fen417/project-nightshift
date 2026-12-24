@@ -9,7 +9,7 @@ import { beginnerCompactSlot, Rival, skills } from './rivals'
 import { stock, plateText, type Build } from './catalog'
 import { eliminationSeconds, Run, events, districts, rivalCount, standings, type Event } from './race'
 import { colors, type Driver } from './network'
-import { RaceTraffic } from './raceTraffic'
+import { RaceTraffic, publicTrafficPattern } from './raceTraffic'
 import { Traffic } from './traffic'
 import { Weather } from './weather'
 import { Pursuit } from './police/pursuit'
@@ -188,6 +188,14 @@ export class Session {
       r.position = i + 1
       s.runs.push(r)
     })
+    const ambient = publicTrafficPattern(id)
+    if (ambient) {
+      // Start roster and all body models are deterministic before the first
+      // loading acknowledgement. Only RaceHost ticks them in live online play.
+      s.street = new RaceTraffic(s.world, event.route ?? ring, event.start,
+        event.length, 0, ambient.pattern, { lane: ambient.lane, grid: s.cars })
+      s.cars.push(...s.street.cars)
+    }
     s.installCourse(event, false)
     return s
   }

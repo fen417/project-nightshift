@@ -1,7 +1,7 @@
 import { stopLine } from '../../shared/traffic/paths'
 import { roofLibrary } from './roofMap'
 import { carShadowSample } from './localCarShadow'
-import { pavementLibrary } from './roadSurface'
+import { pavementLibrary, wetPavementLibrary } from './roadSurface'
 import { cityLifeVertex } from './scenery/urbanLifeMotion'
 import { vehicleFinish } from './vehicleFinish'
 import { boothLight } from './boothLight'
@@ -135,29 +135,42 @@ float noise(vec2 p){
  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);
 }
+// Height-dependent extinction. Use a cheap analytic integral of an
+// exponential density along the view ray; one spatial modulation on High,
+// two additional fixed world-space taps only on Ultra. No fullscreen fog pass.
+// The colour buffers are display-referred, so compute the mixture in a
+// gamma-2 energy approximation before returning to the working curve.
 vec3 mist(vec3 base,float d){
- vec3 haze=mix(airGlow,airGlow*.83+fillLight*.26,climate.z);
- float optical=max(0.,d-16.)*(.0033+climate.z*.012);
- if(airTier>0.5 && d>16.){
-   // Integrate a shallow moving layer in the valley. At high elevations
-   // the observer can look across the bank as well as down into it.
+ float humidity=max(climate.y*.45,climate.z);
+ vec3 haze=mix(airGlow,airGlow*.91+fillLight*.15,humidity);
+ float path=max(0.,d-10.);
+ float optical=path*(.00205+.0087*climate.z+.0014*climate.y);
+ if(airTier>.5 && path>0.){
    vec3 ray=P-eye;
-   vec3 mid=eye+.52*ray;
+   vec3 mid=eye+ray*.5;
    float valley=smoothstep(520.,860.,mid.z)*(1.-smoothstep(870.,1190.,mid.x));
-   float floorY=6.+valley*29.;
-   float a=exp(-max(0.,eye.y-floorY)*.057);
-   float b=exp(-max(0.,P.y-floorY)*.057);
-   float m=exp(-max(0.,mid.y-floorY)*.057);
-   float layer=(a+4.*m+b)*.166667;
+   float floorY=5.+valley*27.;
+   float low=min(eye.y,P.y)-floorY,high=max(eye.y,P.y)-floorY;
+   float a=max(0.,low)*.052, b=max(0.,high)*.052;
+   float rise=b-a;
+   float layer=exp(-a)*(rise<.04 ? 1.-.5*rise : (1.-exp(-rise))/rise);
+   // The part below the reference layer is homogeneous rather than
+   // artificially becoming denser the farther below the floor it lies.
+   float below=clamp(-low/max(.001,high-low),0.,1.);
+   layer=mix(layer,1.,below);
    float gust=noise(mid.xz*.009+vec2(.012,-.005)*time);
    if(airTier>2.5)gust=.56*gust+.22*noise((eye.xz+.27*ray.xz)*.018-time*.008)
                                 +.22*noise((eye.xz+.76*ray.xz)*.014+time*.01);
-   float density=layer*smoothstep(.26,.89,gust)*(.0016+.0038*valley+.007*climate.z);
-   optical+=density*min(340.,d-16.);
-   haze+=vec3(.046,.062,.077)*valley*layer*gust;
+   float density=layer*(.56+.44*gust)*(.0019+.0028*valley+.0061*humidity);
+   optical+=density*path;
+   haze+=vec3(.024,.034,.044)*valley*layer*gust;
  }
- optical*=1.-.76*covered*(1.-smoothstep(23.,115.,d));
- return mix(base,haze,1.-exp(-optical));
+ // Covered sections suppress local aerosol without hard-clipping the haze
+ // visible outside. Clear, close objects remain untouched.
+ optical*=1.-.80*covered*(1.-smoothstep(24.,120.,d));
+ float transmission=exp(-optical);
+ base=max(base,vec3(0.));
+ return sqrt(base*base*transmission+haze*haze*(1.-transmission));
 }
 vec2 local(vec4 pose,vec3 p){
  vec2 delta=p.xz-pose.xy;
@@ -190,8 +203,8 @@ void main(){
  float disc=1.-smoothstep(.0227,.0247,moon);
  float aureole=.29*exp(-moon*10.)+.37*exp(-moon*37.);
  float glow=pow(max(0.,dot(d,normalize(vec3(-.71,.091,.53)))),5.);
- vec3 horizon=airGlow*1.35+vec3(.19,.065,.024)*glow;
- vec3 c=mix(vec3(.008,.017,.061),horizon,rim);
+ vec3 horizon=airGlow*1.19+vec3(.103,.068,.037)*glow;
+ vec3 c=mix(vec3(.012,.019,.037),horizon,rim);
  // Use one continuous projection across the zenith. Each star has a
  // footprint, with no bright streaks at the sides of the screen.
  vec2 uv=d.xz/(1.+elevation);
@@ -211,10 +224,10 @@ void main(){
  float depth=smoothstep(.417,.795,vapor+climate.w*.38);
  float thin=sq(1.-abs(depth*2.-1.));
  float halo=exp(-moon*5.9)*(1.-climate.w*.86);
- vec3 overcast=mix(vec3(.015,.023,.048)+airGlow*.28,airGlow*1.09,rim);
+ vec3 overcast=mix(vec3(.018,.025,.039)+airGlow*.21,airGlow*1.06,rim);
  overcast+=vec3(.079,.041,.012)*rim*glow;
  overcast+=vec3(.44,.66,.96)*(halo*(.47+.32*thin)+thin*.038);
- overcast+=fillLight*.166*(1.-vapor)*climate.w;
+ overcast+=fillLight*.124*(1.-vapor)*climate.w;
  c=mix(c,overcast,depth);
  // Thin high cirrus crosses the lower cloud deck on a different wind, with a
  // narrow silver rim near the moon. Omitted entirely on the entry preset.
@@ -236,7 +249,7 @@ void main(){
    float cloudLight=noise(s*vec2(1.4,3.7)+vec2(2.,.01*time));
    c+=airGlow*cloudLight*rim*.29*depth;
  }
- gl_FragColor=vec4(mix(c,airGlow*.83+fillLight*.26,climate.z*(.28+.72*rim)),1.);
+ gl_FragColor=vec4(mix(c,airGlow*.91+fillLight*.15,climate.z*(.24+.76*rim)),1.);
 }
 `
 export const city = lib + projectorLibrary + carShadowSample + lightLibrary + streetReflections + fixtureLibrary + probeLibrary + surfaceLighting + streetLight
@@ -246,6 +259,7 @@ export const asphalt =
   roofLibrary +
   lightLibrary +
   pavementLibrary +
+  wetPavementLibrary +
   carShadowSample +
   streetReflections +
   probeLibrary +
@@ -298,6 +312,7 @@ void main(){
  float openRoad=smoothstep(16.24,16.91,ahead);
  float onRoad=1.-smoothstep(edge-.04,edge,x);
  float grade=C.g;
+ bool refinedWet=streetLook.z>.5;
  // Continuous world-space mottling across junctions. Subpixel aggregate
  // tends to its mean, never to a different random value every frame.
  float stone=1.-smoothstep(.012,.065,pixel);
@@ -307,7 +322,7 @@ void main(){
  float macro=noise(mineral*.045), low=noise(P.xz*vec2(.33,.23)+macro*.61);
  float patches=noise(U*vec2(.34,.059)+vec2(grade*7.,macro));
  float mid=0.,chip=0.,fine=0.;
- vec2 slope=vec2(0.);
+ vec2 slope=vec2(0.),worldSlope=vec2(0.);
  if(roadTier>.5 && pixel<.48)
    mid=(noise(mineral*vec2(1.97,2.51))-.5)*(1.-smoothstep(.064,.48,pixel));
  if(roadTier>1.5 && pixel<.19){
@@ -317,6 +332,7 @@ void main(){
    vec3 aggregate=aggregateRelief(mineral*(6.9+1.6*rural)+vec2(1.7,8.9));
    chip=aggregate.x*weight;
    vec2 n=(toAx*aggregate.y+toAz*aggregate.z)*weight;
+   worldSlope=n;
    slope=vec2(dot(n,dx/max(length(dx),.00001)),dot(n,dy/max(length(dy),.00001)));
    if(roadTier>2.5 && pixel<.065) fine=(noise(P.xz*vec2(23.3,18.7))-.5)*stone;
  }
@@ -328,12 +344,18 @@ void main(){
    gravel=(mix(large,small,.58)-vec4(.502))*(1.-smoothstep(.035,.33,pixel));
    vec2 detailN=vec2(dot(gravel.xy,dx/max(length(dx),.00001)),dot(gravel.xy,dy/max(length(dy),.00001)));
    slope=slope*.53+detailN*1.8;
+   if(refinedWet)worldSlope=worldSlope*.53+gravel.xy*1.8;
  }
  float grit=(macro-.5)*.21+(low-.5)*.17+mid*.091+chip*(.079+.074*rural)+fine*.026+gravel.a*.13;
  float path=abs(x-(edge+1.14)*.323);
  path=mix(path,min(path,abs(x-edge*.737)),multi);
  float rubber=exp(-sq((path-.771+(patches-.5)*.21)*3.11))*openRoad*(.58+.37*patches);
  float gutter=smoothstep(edge+.14,edge+.93,x)*openRoad;
+ float ruts=0.;
+ if(refinedWet){
+   ruts=wheelRuts(x,edge+1.14,multi,patches,footprint.x)*openRoad;
+   rubber=mix(rubber,ruts*(.55+.38*patches),.74);
+ }
  // Sealed joints and isolated sections of newer tar. Hold a few large
  // shapes under moving light without introducing screen-space speckle.
  float serviceStep=53.+grade*28.+rural*19., station=s+43.*grade;
@@ -436,21 +458,56 @@ void main(){
  float coat=(.74+grit*.27+.09*mid-wear)*(1.-smoothstep(109.,280.,d));
  c+=(white*vec3(.51,.62,.69)+yellow*vec3(.96,.61,.19))*coat*(1.-.136*wet);
  vec4 poolLight=irradiance(P);
- c+=poolLight.rgb*(.754+grit)*(.342-.125*wet)*mix(1.,dark,.73);
+ // The local pools and shadowed intervals have the same emitters as the
+ // rest of the world. Refined asphalt gets a restrained brighter diffuse
+ // pool next to a darker wet substrate (not a district-wide neon wash).
+ float lampDiffuse=refinedWet?.342-.064*wet:.342-.125*wet;
+ c+=poolLight.rgb*(.754+grit)*lampDiffuse*mix(1.,dark,.73);
  // Shallow depressions retain a more specular film. Low frequency slope
  // controls image displacement, fine texture only changes reflectance.
- float basin=.48+.19*sin(P.x*.74+P.z*.21)+.16*cos(P.z*.57-P.x*.11)+.12*sin(P.x*1.92+P.z*1.31)+.05*sin(P.x*3.2-P.z*.92);
+ vec4 basins=vec4(.19*sin(P.x*.74+P.z*.21),.16*cos(P.z*.57-P.x*.11),
+                 .12*sin(P.x*1.92+P.z*1.31),.05*sin(P.x*3.2-P.z*.92));
+ float basin=.48+basins.x+basins.y+basins.z+basins.w;
+ if(refinedWet && pixel>.09){
+   // The last two harmonics have wavelengths near 2 m, so their contrast
+   // falls away in the road's grazing-angle footprint first. Preserve
+   // the large basins well beyond the aggregate texture's visible range.
+   vec4 band=1.-smoothstep(vec4(1.1,1.45,.30,.18),vec4(5.0,6.0,1.25,.82),vec4(pixel));
+   basin=.48+dot(basins,band);
+ }
  // Hydrology remains the shared five-harmonic basin; persistent wetness and
  // instantaneous rain are independent inputs, so a drying surface has no falling drops.
  float poolDepth=wet*smoothstep(.73,.87,basin+.13*wet)*step(.08,wet);
- float pool=max(poolDepth,.53*wet*gutter*smoothstep(.48,.7,basin));
- float rough=clamp(.59+.31*(low-.5)+.17*rural+.12*grade+.29*gravel.b-.13*rubber-.43*pool+.10*repair-.17*lid-.09*leak,.12,.94);
- // Traffic crowns clear the central running lanes; recessed gutters and depressions retain water.
- // The physics wetness is unchanged. Sharp mirror response is reserved for a coherent film.
- float microFilm=wet*clamp(.14+.48*pool+.22*gutter+.17*(1.-rough)-.11*rubber-.11*repair,0.,1.);
- float runoff=streetLook.z>.5 ? clamp(.40*microFilm+.65*pool,0.,1.) : wet;
- float fres=pow(1.-sat((eye.y-P.y)/max(.1,d)),3.);
- float film=(.006+.017*fres+runoff*(.401+.298*fres)+pool*.351)*(1.-.45*(white+yellow));
+ float pool, rough, runoff=wet, coverage=wet;
+ float fres, film=0.;
+ vec3 toward=(eye-P)/max(.001,d);
+ vec3 rn=N*inversesqrt(max(.00001,dot(N,N)));
+ if(rn.y<0.)rn=-rn;
+ vec3 rnWet=rn;
+ float reflectWeight=0.;
+ if(refinedWet){
+   float paint=sat(white+yellow);
+   float dryRough=clamp(.62+.31*(low-.5)+.17*rural+.12*grade+.29*gravel.b-.11*rubber+.10*repair-.09*leak,.34,.95);
+   vec4 layer=wetPavement(wet,basin,poolDepth,gutter,ruts,plumbed,rubber,repair,drain,lid,paint,dryRough,pixel,low);
+   pool=layer.x; coverage=layer.y; rough=layer.z; runoff=layer.w;
+   // Mip-filtered aggregate changes the world normal here, not just the
+   // screen-noise offset. Standing water suppresses exposed micro relief.
+   // Keep the geometric normal for shadows and projected headlamp receivers.
+   if(roadTier>1.5 && pixel<.33){
+     vec3 detail=vec3(worldSlope.x,0.,worldSlope.y);
+     detail-=rn*dot(rn,detail);
+     rnWet=normalize(rn-detail*.026*(1.-.87*pool)*mix(.96,.52,coverage));
+   }
+   vec2 optics=wetFresnel(dot(rnWet,toward),coverage,pool,rough);
+   fres=optics.x; reflectWeight=optics.y;
+   c*=1.-.12*pool;
+ }else {
+   // Preserve the inexpensive existing Low/Medium and custom-off finish.
+   pool=max(poolDepth,.53*wet*gutter*smoothstep(.48,.7,basin));
+   rough=clamp(.59+.31*(low-.5)+.17*rural+.12*grade+.29*gravel.b-.13*rubber-.43*pool+.10*repair-.17*lid-.09*leak,.12,.94);
+   fres=pow(1.-sat((eye.y-P.y)/max(.1,d)),3.);
+   film=(.006+.017*fres+runoff*(.401+.298*fres)+pool*.351)*(1.-.45*(white+yellow));
+ }
  vec3 mir=vec3(0.);
  if(mirrors>.5){
    vec2 ripples=vec2(macro-.5,mid+.47*(low-.5));
@@ -471,19 +528,17 @@ void main(){
      float wave=(1.-smoothstep(.015,.031+pixel*1.5,abs(err)))*sin(err*76.)*(1.-phase);
      uv+=delta/max(radius,.024)*wave*pool*rain*(1.-smoothstep(.021,.087,pixel))*vec2(.0017,.0031);
    }
-   vec2 blur=vec2(.0011,.0105)*rough*(1.-smoothstep(25.,130.,d));
+   vec2 blur=vec2(refinedWet?.0021:.0011,refinedWet?.015:.0105)*rough*
+       (1.-smoothstep(25.,130.,d));
    mir=texture2D(reflection,clamp(uv,.002,.998)).rgb;
-   if(roadTier>1.5){
+   if(roadTier>1.5 && (!refinedWet || rough>.22)){
      mir=mir*.48+.26*(texture2D(reflection,clamp(uv+blur,.002,.998)).rgb+
                        texture2D(reflection,clamp(uv-blur,.002,.998)).rgb);
-     if(roadTier>2.5) mir=mir*.82+.09*(texture2D(reflection,clamp(uv+2.3*blur,.002,.998)).rgb+
+     if(roadTier>2.5 && (!refinedWet || rough>.35)) mir=mir*.82+.09*(texture2D(reflection,clamp(uv+2.3*blur,.002,.998)).rgb+
                                       texture2D(reflection,clamp(uv-2.3*blur,.002,.998)).rgb);
    }
  }
- vec3 toward=(eye-P)/max(.001,d);
- vec3 rn=N*inversesqrt(max(.00001,dot(N,N)));
- if(rn.y<0.)rn=-rn;
- vec3 reflected=reflect(-toward,rn);
+ vec3 reflected=reflect(-toward,rnWet);
  vec4 indirect=incidentProbe(P.xz,reflected);
  c+=indirect.a*aggregate*.159;
  // Off-plane rays and rays leaving the image keep the local light field.
@@ -491,13 +546,36 @@ void main(){
  reliability*=1.-smoothstep(39.,112.,d);
  vec3 fallback=airGlow*.54+indirect.rgb*(.46+.41*fres)+poolLight.rgb*.21;
  mir=mix(fallback,mir,reliability*step(.5,mirrors));
- c+=mir*(mir*film+mix(.003,.119,runoff))*(1.-.24*repair-.38*drain);
+ if(!refinedWet)c+=mir*(mir*film+mix(.003,.119,runoff))*(1.-.24*repair-.38*drain);
+ else {
+   // Blend independent local radiance into the reflection before allocating
+   // dielectric energy. A functioning planar capture already contains many
+   // fixtures: its confidence reduces duplicate analytic light.
+   float nearLight=(1.-smoothstep(17.,32.,d))*(.46+.54*(1.-reliability*step(.5,mirrors)));
+   if(roadTier>1.5 && wet>.04 && d<32.){
+     if(lightBars[0].w>.0)
+       mir+=min(paintLights(P,rnWet,reflected,vec3(0.),rough),vec3(1.5))*.73*nearLight;
+     if(streetLook.x>.5 && coverage>.06){
+       float glow=roadHeadlight(driver,beamMount,P,reflected,rough)+
+          roadHeadlight(beamPeerA,mountPeerA,P,reflected,rough)+
+          roadHeadlight(beamPeerB,mountPeerB,P,reflected,rough);
+       mir+=vec3(.80,.91,1.)*min(1.4,glow)*nearLight;
+     }
+     if(areaPractical.w>.5 && runoff>.045)
+       mir+=localTailMirrors(P,reflected,rough)*nearLight*.80;
+   }
+   // Existing source colours are display referred. Approximate linear energy
+   // with squares; never multiply the source colour by itself *after* adding
+   // diffuse colour. Take energy from the substrate for the reflected layer.
+   float R=reflectWeight*(1.-.24*repair-.67*drain);
+   c=sqrt(max(vec3(0.),c*c*(1.-R)+min(mir*mir,vec3(4.))*R));
+ }
  if(areaPractical.w>.5 && roadTier>1.5 && d<39.){
     float reach=1.-smoothstep(26.,39.,d);
     c+=areaPractical.rgb*poolLight.rgb*(.045+.17*runoff)*(1.-.78*poolLight.a)*reach;
-    if(runoff>.065)c+=localTailMirrors(P,reflected,rough)*(.22+.58*runoff)*reach;
+    if(!refinedWet && runoff>.065)c+=localTailMirrors(P,reflected,rough)*(.22+.58*runoff)*reach;
  }
- if(roadTier>1.5 && d<29. && wet>.04 && lightBars[0].w>.0){
+ if(!refinedWet && roadTier>1.5 && d<29. && wet>.04 && lightBars[0].w>.0){
    vec3 strip=paintLights(P,rn,reflected,aggregate,rough);
    c+=strip*(.16+.14*pool)*film*(1.-smoothstep(17.,29.,d));
  }
@@ -505,14 +583,21 @@ void main(){
  float beam=streetLook.x>.5?dippedBeam(P,rn)+peerBeams(P,rn)*.69:head(local(driver,P));
  if(streetLook.x>.5 && d<34.) c+=fixtureBounce(P,rn,poolLight)*(.19+aggregate*.55)*(1.-smoothstep(23.,34.,d));
  c+=vec3(.302,.317,.328)*beam*(.962+grit+.071*rubber)*mix(1.,dark,.52);
- c*=1.-.39*gutter;
+ c*=1.-(refinedWet?.24+.15*drain:.39)*gutter;
  float shade=0.;
  for(int i=0;i<8;i++){
  vec2 t=local(cars[i],P);
  float shape=exp(-pow(abs(t.x*.87),4.)-pow(abs(t.y*.43),4.));
  shade=max(shade,shape);
  float strip=exp(-sq((abs(t.x)-.72)*3.5));
- c+=vec3(1.,.014,.008)*strip*exp(-abs(t.y+2.32)*.65)*wet*(.15+variation*.52);
+ // A near car with the analytic tail emitter does not also paint a fixed
+ // red strip onto the road. Distant/unselected traffic retains the cheap cue.
+ bool emitter=refinedWet && areaPractical.w>.5 && roadTier>1.5 && d<32. &&
+    (distance(cars[i].xy,driver.xy)<.15 ||
+    (mountPeerA.w>0. && distance(cars[i].xy,beamPeerA.xy)<.15) ||
+    (mountPeerB.w>0. && distance(cars[i].xy,beamPeerB.xy)<.15));
+ c+=vec3(1.,.014,.008)*strip*exp(-abs(t.y+2.32)*.65)*wet*(.15+variation*.52)*
+    (emitter ? 1.-.83*(1.-smoothstep(17.,32.,d)) : 1.);
  if(i==0)c+=trim*exp(-sq((abs(t.x)-.98)*3.4)-sq(t.y*.7));
  else if(streetLook.x<.5 || (distance(cars[i].xy,beamPeerA.xy)>.15 && distance(cars[i].xy,beamPeerB.xy)>.15)) c+=vec3(.14,.22,.3)*head(t);
  }
@@ -524,7 +609,7 @@ void main(){
  // The opaque shader still writes depth; reserve a band separate from glazing.
  float wetTag=1.;
  if(wetSSR>.5){
-   if(streetLook.z>.5 && runoff>.10)wetTag=mix(.917,.77,smoothstep(.10,.90,runoff));
+   if(refinedWet && runoff>.12)wetTag=mix(.917,.77,smoothstep(.12,.68,runoff));
    else if(streetLook.z<.5 && wet>.24)wetTag=mix(.91,.77,smoothstep(.24,.92,wet));
  }
  gl_FragColor=vec4(mist(c,d)+shaftLight(-toward,d)*(1.-roof.x),wetTag);
@@ -587,9 +672,16 @@ void main(){
  float wet=indoor>1.5?.86:indoor>.5?0.:climate.x;
  bool filmed=indoor<.5 && vfTier>1.5 && roadResidue.x>=0. && detailLevel<2.5;
  if(filmed && C.a>.5 && C.a<2.5)wet=mix(wet,roadResidue.x,1.-smoothstep(30.,42.,d));
- // Match the width of the actual garage/road strip reflection to the clearcoat.
- if(finishHQ && C.a>.5 && C.a<1.5)
-   lacquer=mix(finish<.5?.39:finish<1.5?1.45:.16,.18,.61*wet);
+ // Every reflective surface chooses its own source footprint. A matte
+ // repaint must not turn the windows, wheel rims or headlamps matte too.
+ float materialRough=.3, reflectionWidth=C.a>1.5?.12:lacquer;
+ if(finishHQ){
+   if(filmed && C.a>12.5 && C.a<25.5)
+     wet=mix(wet,max(.40*wet,roadResidue.x),1.-smoothstep(30.,42.,d));
+   materialRough=vfMaterialRough(C.a,finish,wet,localPoint);
+   reflectionWidth=vfSourceWidth(materialRough);
+   if(C.a>.5 && C.a<1.5)lacquer=reflectionWidth;
+ }
  float bead=0.;
  float glint=0.;
  if(wet>.05&&C.a>.5&&C.a<2.5&&d<8.5){
@@ -606,6 +698,9 @@ void main(){
     vec2 delta=fract(cell)-.5+.63*(vec2(hash(grid+3.),hash(grid-17.))-.5);
     float rad=.058+.141*size;
     float coverage=smoothstep(1.-wet*.42,1.,size)*(1.-smoothstep(3.2,7.8,d));
+    // Coverage falls smoothly to the continuous water film at unresolved
+    // footprints. Preserve old Low/Medium behaviour.
+    if(finishHQ)coverage*=vfResolved(cell);
     bead=coverage*(1.-smoothstep(rad-.026,rad+.045,length(delta)));
     glint=bead*pow(sat(dot(delta/rad,vec2(-.68,.84))),3.);
     vec3 ax=normalize(cross(n,abs(n.y)>.9?vec3(0.,0.,1.):vec3(0.,1.,0.)));
@@ -616,17 +711,33 @@ void main(){
    vec4 wall=readIncident(horizonTex,P.xz,r);
    vec4 lamp=incidentProbe(P.xz,r);
    float elev=asin(clamp(r.y,-1.,1.))/1.5707963;
-   float skyline=smoothstep(elev-.10,elev+.10,wall.a)*smoothstep(.015,.12,wall.a);
-   vec3 openSky=mix(airGlow*.31,fillLight*.48+vec3(.051,.075,.12),smoothstep(-.08,.75,r.y));
-   vec3 curb=wall.rgb*(.24+fillLight*.41)+lamp.rgb*(.64+.36*skyline);
-   if(areaPractical.w>.5)curb+=areaPractical.rgb*lamp.rgb*(.20+.25*skyline);
-   vec3 localLight=mix(openSky+lamp.rgb*.38,curb,skyline);
-   env=mix(env,localLight, (.77-.20*step(.5,lacquer))*(1.-smoothstep(48.,72.,d)));
+   if(finishHQ){
+     // The packed horizon carries an actual wall silhouette & material.
+     // Broaden its angular transition for rough paint and preserve more
+     // definition on glass. A downward ray sees the dark road, not a wall.
+     float spread=.047+.115*reflectionWidth;
+     float occupied=smoothstep(elev-spread,elev+spread,wall.a)*smoothstep(.004,.083,wall.a);
+     float floorView=1.-smoothstep(-.52-.075*reflectionWidth,-.12+.085*reflectionWidth,r.y);
+     vec3 nightSky=mix(airGlow*.37+vec3(.068,.083,.127),fillLight*.68+vec3(.065,.096,.147),
+                       smoothstep(-.07,.82,r.y));
+     vec3 cityWall=wall.rgb*(.28+.44*fillLight)+nightSky*.18+lamp.rgb*(.49+.38*occupied);
+     if(areaPractical.w>.5)cityWall+=areaPractical.rgb*lamp.rgb*.19;
+     vec3 ground=vec3(.032,.04,.058)+lamp.rgb*(.20+.36*climate.x);
+     vec3 localLight=mix(mix(nightSky+lamp.rgb*.39,cityWall,occupied),ground,floorView);
+     env=mix(env,localLight,.92*(1.-smoothstep(48.,72.,d)));
+   }else{
+     float skyline=smoothstep(elev-.10,elev+.10,wall.a)*smoothstep(.015,.12,wall.a);
+     vec3 openSky=mix(airGlow*.31,fillLight*.48+vec3(.051,.075,.12),smoothstep(-.08,.75,r.y));
+     vec3 curb=wall.rgb*(.24+fillLight*.41)+lamp.rgb*(.64+.36*skyline);
+     if(areaPractical.w>.5)curb+=areaPractical.rgb*lamp.rgb*(.20+.25*skyline);
+     vec3 localLight=mix(openSky+lamp.rgb*.38,curb,skyline);
+     env=mix(env,localLight, (.77-.20*step(.5,lacquer))*(1.-smoothstep(48.,72.,d)));
+   }
  }
  if(areaPractical.w>.5 && vfTier>1.5 && detailLevel<2.5 && d<35. && C.a>.5 && C.a<2.5){
-   env+=localTailMirrors(P,r,C.a>1.5?.2:lacquer)*(1.-smoothstep(24.,35.,d));
+   env+=localTailMirrors(P,r,finishHQ?reflectionWidth:C.a>1.5?.2:lacquer)*(1.-smoothstep(24.,35.,d));
  }
- if(indoor>.5)env=studio(P,r,C.a>1.5?.12:lacquer);
+ if(indoor>.5)env=studio(P,r,reflectionWidth);
  if(indoor>.5 && indoor<1.5 && bayProbeOn>.5) {
    // Box projection in the real 20 x 20 m booth. Room colour contains sampled equipment
    // and trusses; analytic strip highlights remain sharp without a dynamic cube capture.
@@ -634,11 +745,20 @@ void main(){
    float beyond=min(min(wallT.x,wallT.y),wallT.z);
    vec3 hit=normalize(P+r*max(.001,beyond)-vec3(0.,1.12,0.));
    vec2 st=vec2(.5+atan(hit.z,hit.x)/6.2831853,.5+asin(clamp(hit.y,-1.,1.))/3.14159265);
-   vec3 room=texture2D(bayEnv,st,lacquer*1.35).rgb;
+   vec3 room=texture2D(bayEnv,st,(finishHQ?reflectionWidth:lacquer)*1.35).rgb;
    env=env*.81+room*.68;
  }
  if(indoor>1.5){
-   float blur=C.a>1.5?.28:lacquer;
+   float blur=finishHQ?reflectionWidth:C.a>1.5?.28:lacquer;
+   if(finishHQ && bayProbeOn>.5){
+     // Registered panorama from the visible cylindrical backlot plus the
+     // same analytic canopy strips. Remove the arbitrary coloured horizon
+     // bands from the HQ material so the scene moves with the panel.
+     vec3 quayLight=quay(P,r,.26+blur*2.45);
+     vec3 navy=mix(vec3(.034,.049,.075),vec3(.125,.172,.218),smoothstep(-.04,.79,r.y));
+     float canopy=1.-smoothstep(.016,.041+blur*.053,abs(r.y-.42-.09*r.z));
+     env=navy+quayLight*1.43+vec3(.60,.75,1.)*canopy*.79;
+   }else{
    vec3 neon=quay(P,r,.55+blur*1.7);
    env=env*.53+neon*1.08;
    env+=vec3(.25,.34,.49)*smoothstep(-.06,.58,r.y);
@@ -652,6 +772,7 @@ void main(){
      vec3 litQuay=quay(P,r,.25+blur*3.);
      vec3 navy=mix(vec3(.028,.037,.051),vec3(.10,.145,.22),smoothstep(.02,.71,r.y));
      env=mix(env,navy+litQuay*1.38,.61);
+   }
    }
  }
  vec3 lightDir=normalize(vec3(.45,.87,.35));
@@ -717,8 +838,11 @@ void main(){
  }
  c+=C.rgb*vec3(.033,.041,.062)*pow(sat(n.y),3.)*(1.-sat(finish-.5));
  }else if(C.a<2.5){
-   c=c+env*((indoor>.5?.165:.27)+fres*.46)+spec*.58;
-   c+=vec3(.008,.029,.034)*smoothstep(.92,1.47,localPoint.y);
+   if(finishHQ)c=vfGlazing(C.rgb,env,facing,nl,nh,wet);
+   else{
+     c=c+env*((indoor>.5?.165:.27)+fres*.46)+spec*.58;
+     c+=vec3(.008,.029,.034)*smoothstep(.92,1.47,localPoint.y);
+   }
  }
  else if(C.a<3.5)c=c*(1.38+.69*facing)+env*.27;
  else if(C.a<4.5){
@@ -841,8 +965,11 @@ void main(){
     q.x+=.5*mod(floor(q.y),2.);
     c=vec3(.008,.011,.016)+.047*smoothstep(.33,.42,length(fract(q)-.5));
  }else if(C.a>13.5){
-    float weave=sin(dot(localPoint,vec3(220.,-140.,220.)))*sin(dot(localPoint,vec3(170.,233.,-230.)));
-    c=c*(.58+weave*.12)+env*(.07+.23*fres);
+    if(finishHQ)c=vfCarbon(C.rgb,env,facing,nl,nh,localPoint,sheetNormal,wet,vfTier);
+    else{
+      float weave=sin(dot(localPoint,vec3(220.,-140.,220.)))*sin(dot(localPoint,vec3(170.,233.,-230.)));
+      c=c*(.58+weave*.12)+env*(.07+.23*fres);
+    }
  }else if(C.a>12.5)c=finishHQ?vfAlloy(C.rgb,env,facing,nl,nh,C.a,localPoint,wet,vfTier):c*(.18+nl*.51)+env*.44+spec*.46;
  else {
  float amount=C.a<9.5?damage.x:C.a<10.5?damage.y:C.a<11.5?damage.z:damage.w;
@@ -865,18 +992,50 @@ void main(){
      c*=1.-.74*scratch*step(.661,chip);
    }
  }
- float alpha=C.a>1.5&&C.a<2.5?sat(.54+tint*.18+fres*.41):1.;
+ float alpha=C.a>1.5&&C.a<2.5?
+   sat(.54+tint*.18+(finishHQ?vfEdge(facing,.043)*.43:fres*.41)):1.;
  if(indoor<.5 && C.a>.5 && C.a<2.5){
    vec4 light=irradiance(P);
-   if(streetLook.x>.5 && d<45.)c+=peerBeams(P,n)*(.29*C.rgb+vec3(.046,.052,.061))*(1.-smoothstep(32.,45.,d));
-   float gloss=exp(-abs(r.y-.72)*16.)*max(0.,n.y);
-   c+=light.rgb*(.057+C.rgb*.18+gloss*.29)*(.44+.56*sat(n.y+.42));
-   if(d<24. && lightBars[0].w>.0){
-     float blur=C.a>1.5?.28:lacquer;
-     vec3 highlight=paintLights(P,n,r,C.rgb,blur);
-     c+=highlight*(.72+fres*.37)*(1.-smoothstep(13.,24.,d));
+   if(streetLook.x>.5 && d<45.){
+     // Same two actual peer projectors, not a key light attached to the
+     // camera. Separate pigment/transmission from the reflected headlamps.
+     float beam=peerBeams(P,n)*(1.-smoothstep(32.,45.,d));
+     if(finishHQ){
+       float F=vfEdge(facing,.043);
+       vec3 pigment=C.rgb*(1.-F)*(C.a<1.5?.255:.095);
+       vec3 response=vec3(.83,.91,1.)*(.037+.12*F);
+       c+=beam*(pigment+response);
+     }else c+=beam*(.29*C.rgb+vec3(.046,.052,.061));
+   }
+   if(finishHQ){
+     // Low-frequency indirect from fixtures is coloured by the pigment;
+     // the same world's strips supply the white dielectric highlight.
+     float F=vfEdge(facing,.043);
+     c+=light.rgb*(.035+.155*C.rgb*(1.-F)+.108*F)*(.53+.47*sat(n.y+.42));
+     if(d<24. && lightBars[0].w>.0){
+       vec3 highlight=paintLights(P,n,r,C.rgb*(1.-F),reflectionWidth);
+       float response=(.59+.51*sqrt(F))/(1.+.28*reflectionWidth);
+       c+=highlight*response*(1.-smoothstep(13.,24.,d));
+     }
+   }else{
+     float gloss=exp(-abs(r.y-.72)*16.)*max(0.,n.y);
+     c+=light.rgb*(.057+C.rgb*.18+gloss*.29)*(.44+.56*sat(n.y+.42));
+     if(d<24. && lightBars[0].w>.0){
+       float blur=C.a>1.5?.28:lacquer;
+       vec3 highlight=paintLights(P,n,r,C.rgb,blur);
+       c+=highlight*(.72+fres*.37)*(1.-smoothstep(13.,24.,d));
+     }
    }
    c*=.62+.38*smoothstep(.045,.47,localPoint.y);
+ }
+ if(indoor<.5 && finishHQ && d<12. && lightBars[0].w>.0 &&
+    (C.a>7.5 && C.a<8.5 || C.a>12.5 && C.a<14.5 || C.a>15.5 && C.a<16.5 || C.a>23.5 && C.a<25.5)){
+   // Chrome, carbon resin and lens covers are separate coated receivers.
+   // Only the near-detail area shares the already selected fixture strips.
+   // The mesh count, render targets and six-light bound are unchanged.
+   float metal=(1.-step(13.5,C.a))+step(15.5,C.a)*(1.-step(16.5,C.a));
+   float response=mix(.32,.63,clamp(metal,0.,1.))*(.49+.51*sqrt(vfEdge(facing,.043)));
+   c+=paintLights(P,n,r,vec3(0.),reflectionWidth)*response*(1.-smoothstep(7.,12.,d));
  }
  if(filmed && roadResidue.y>.001 && C.a>.5 && C.a<1.5 && d<42.){
    // Dust sticks to the sills and curls up immediately BEHIND each wheel. Coordinates

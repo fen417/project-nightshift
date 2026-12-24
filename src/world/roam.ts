@@ -1,3 +1,5 @@
+import { coolPoliceBook, policeRecord, recordPursuit } from '../policeCareer'
+import { awardPoliceMilestones } from '../policeMilestones'
 import { fileChase } from '../fame'
 import { Phone } from './sms'
 import type { Pursuit } from '../../shared/police/pursuit'
@@ -21,23 +23,51 @@ export class Roam {
   pursuit?: Pursuit
   phone?: Phone
   private lastHeat = 0
+  private previousDistance = 0
+  private previousActive = false
+  private consumed = new WeakSet<object>()
+  private cool(c: Car, distance?: number) {
+    if (distance === undefined || !Number.isFinite(distance) || distance < 0) return
+    const traveled = Math.max(0, distance - this.previousDistance)
+    this.previousDistance = distance
+    const s = this.pursuit
+    if (!s) return
+    const active = s.active || !!s.outcome
+    if (!active && !this.previousActive) coolPoliceBook(this.career.p, c.build.id, traveled)
+    this.previousActive = active
+  }
   private police() {
     const s = this.pursuit
     if (!s) return
     const p = this.career.p
+    s.personalHeat = policeRecord(p, s.player.build.id).heat
     p.wanted = s.active ? Math.max(1, Math.floor(s.heat)) : 0
     if (s.active) {
+      // The profile is exclusively local and cannot switch its active build
+      // until the authoritative free-roam police outcome is consumed.
+      p.wantedCar = s.player.build.id
       p.maxHeat = Math.max(p.maxHeat, s.level)
       if (this.lastHeat !== s.level) {
         this.lastHeat = s.level
         this.save()
       }
     }
+    if (!s.active) delete p.wantedCar
     if (!s.outcome) return
-    const report = fileChase(p, s.player.build.id, s.outcome)
-    const { busted, level, credits, disabled } = s.outcome
+    const outcome = s.outcome
     s.outcome = undefined
+    if (this.consumed.has(outcome)) return
+    this.consumed.add(outcome)
+    const id = s.player.build.id
+    const { busted, level, credits, disabled } = outcome
+    const record = recordPursuit(p, id, outcome)
     this.lastHeat = 0
+    if (!record) { // invalid completed evidence; clear transient pursuit, but award nothing
+      this.save()
+      return
+    }
+    const report = fileChase(p, id, outcome)
+    s.personalHeat = record.heat
     const amount = Math.max(-p.credits, credits)
     p.credits += amount
     p.takedowns += disabled
@@ -49,13 +79,17 @@ export class Roam {
       const badge = level === 5 ? 'Легенда розыска' : 'Невидимка'
       if (!p.badges.includes(badge)) p.badges.push(badge)
     }
+    // Existing payouts are applied first; the added milestone award respects
+    // the remaining balance / reputation cap and writes each stamp only once.
+    const milestone = !busted ? awardPoliceMilestones(p, id, outcome) : undefined
     if (this.destination && escapePlace(this.destination)) this.set()
     s.say(
       (busted ? 'Задержан · штраф ' : 'Погоня окончена · +') +
         Math.abs(amount) +
         ' CR · выведено ' +
         disabled + (report.gained ? ' · известность +' + report.gained : '') +
-        (report.credits ? ' · ' + report.calls.join(', ') + ' +' + report.credits + ' CR' : ''),
+        (report.credits ? ' · ' + report.calls.join(', ') + ' +' + report.credits + ' CR' : '') +
+        (milestone?.calls.length ? ' · ' + milestone.calls.join(', ') + ' +' + milestone.credits + ' CR' : ''),
       5,
     )
     this.save()
@@ -144,8 +178,10 @@ export class Roam {
       this.toast('Груз принят · Дальше ' + this.destination!.label)
     }
   }
-  update(c: Car, time: number, interacting = false) {
+  update(c: Car, time: number, interacting = false, odometer?: number) {
     this.now = time
+    this.cool(c, odometer)
+    // Consume before evaluating rewards or saving the finished outcome.
     this.police()
     if (this.delivery) {
       if (time > this.delivery.deadline) this.cancel('Время доставки истекло')

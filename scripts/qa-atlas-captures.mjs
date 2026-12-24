@@ -1,7 +1,7 @@
 // QA-only non-public fixture. Real menu, HUD, atlas, camera and renderer; controlled road
 // poses for repeatable A/B, not evidence that a human drove between the poses.
 import assert from 'node:assert/strict'
-import { mkdir, writeFile, cp, stat } from 'node:fs/promises'
+import { mkdir, writeFile, cp, stat, readFile } from 'node:fs/promises'
 import { join, resolve, basename } from 'node:path'
 import { chromium } from 'playwright-core'
 import { createServer, build, preview } from 'vite'
@@ -22,7 +22,7 @@ if(packaged){
       code.replaceAll("import.meta.env.DEV && location.search === '?qa'","location.search === '?qa'")+
       "\nObject.assign(window,{nightQAData:{roads:qaRoads,Weather:qaWeather}});"
   }}
-  await build({root:checkout,plugins:[plugin],logLevel:'warn',build:{outDir:dist,emptyOutDir:true}})
+  if(process.env.NS_QA_REUSE!=='1')await build({root:checkout,plugins:[plugin],logLevel:'warn',build:{outDir:dist,emptyOutDir:true}})
   try{
     await stat(join(checkout,'dist','districts'))
     await cp(join(checkout,'dist','districts'),join(dist,'districts'),{recursive:true})
@@ -51,9 +51,25 @@ try{
     return route.continue()
   })
   await p.addInitScript(grade=>{localStorage.setItem('nightshift.settings',JSON.stringify({quality:grade,guide:false,adaptive:false,resolution:8,renderPercent:50,music:0,ui:0,engine:0,world:0,police:0,weather:0}));},grade)
+  if(process.env.NS_CAPTURE_POLICE==='1'){
+    const raw=JSON.parse(await readFile(join(checkout,'tests/fixtures/career-0234-pilot.json'),'utf8')).profile
+    Object.assign(raw,{car:0,wanted:0,police:{0:{heat:365,bounty:5130,escapes:3,arrests:1,highest:4,streak:2,milestones:['heat2','heat4']}},policeMilestones:['heat2','heat4']})
+    await p.addInitScript(profile=>{localStorage.setItem('nightshift.career-v1',JSON.stringify(profile));HTMLMediaElement.prototype.play=async()=>{};AudioContext.prototype.resume=async()=>{}},raw)
+  }
   await p.goto(server.resolvedUrls.local[0]+'?qa')
-  await p.locator('[data-act="sound"]').click()
-  await p.locator('[data-act="free"]').click()
+  await p.locator('[data-act="dossier"]').waitFor({state:'attached'})
+  if(process.env.NS_CAPTURE_POLICE==='1'){
+    const result=await p.evaluate(()=>{
+      const click=action=>{const b=document.querySelector('[data-act="'+action+'"]');if(!b)throw Error('Missing '+action);b.click()}
+      const status=()=>({tier:document.querySelector('.police-dossier')?.dataset.tier,claimed:document.querySelectorAll('.police-milestone.claimed').length})
+      click('dossier');click('dossier-car.0');const first=status();click('dossier-car.3');const second=status();click('dossier-car.0');
+      return {first,second}
+    })
+    assert.deepEqual(result,{first:{tier:'4',claimed:2},second:{tier:'0',claimed:2}})
+    console.log('Police dossier verified on two cars',JSON.stringify(result))
+    await p.evaluate(()=>document.querySelector('[data-act="dossier-back"]').click())
+  }
+  await p.evaluate(()=>{document.querySelector('[data-act="sound"]').click();document.querySelector('[data-act="free"]').click()})
   console.log('Free drive requested')
   try{
     await p.waitForFunction(()=>window.nightTest?.state==='driving' && window.nightTest.view.scene.getActiveIndices()>0,{}, {timeout:240000})
@@ -62,6 +78,7 @@ try{
     await p.screenshot({path:join(out,'startup-failure.png')}).catch(()=>{})
     throw error
   }
+  if(process.env.NS_CAPTURE_SKIP_ATLAS!=='1'){
   await p.keyboard.press('m')
   await p.locator('#street-map').waitFor()
   await p.screenshot({path:join(out,'01-atlas.png')})
@@ -74,6 +91,8 @@ try{
   }catch(e){console.log('Lumen map zoom failed',String(e).slice(0,220))}
   await p.keyboard.press('Escape')
   console.log('Real atlas captured')
+  }
+  if(process.env.NS_CAPTURE_MANUAL==='1')await p.evaluate(()=>window.nightTest.suspend())
   let scenarios=[
     ['02-lumen-bourse',24,245,0],['03-lumen-rain',24,245,2],['04-lumen-entry',31,83,0],
     ['05-city',0,144,0],['06-port',4,418,0],['07-radiomountain',15,1260,0],['08-airfield',16,2118,0],['09-mirage',14,1325,0]]
@@ -82,7 +101,7 @@ try{
   const measurements=[]
   for(const [name,ri,s,wet,angle=0] of scenarios){
     console.log('Sampling '+name)
-    const result=await p.evaluate(async({ri,s,wet,angle,frames,warmup})=>{
+    const result=await p.evaluate(async({ri,s,wet,angle,frames,warmup,manual})=>{
       const {roads,Weather}=window.nightQAData??{...await import('/shared/roads.ts'),...await import('/shared/weather.ts')}
       const g=window.nightTest,v=g.view,sim=g.session,car=sim.player
       if(!roads[ri])throw Error('Unavailable capture road '+ri)
@@ -91,7 +110,7 @@ try{
       sim.weather=new Weather(wet)
       car.reset(pose)
       v.snap(car)
-      const next=()=>new Promise(requestAnimationFrame)
+      const next=async()=>{if(manual){v.render(1/60,sim.cars,sim.weather,undefined,false,sim.time,undefined,undefined,g.roam);v.engine._gl.finish();return performance.now()}return new Promise(requestAnimationFrame)}
       for(let k=0;k<warmup;k++)await next()
       const delta=[],calls=[],tris=[],meshes=[]
       let last=await next()
@@ -107,7 +126,7 @@ try{
         p95ms:sorted[Math.ceil(frames*.95)-1],p99ms:sorted[Math.ceil(frames*.99)-1],over33:delta.filter(t=>t>33).length,over50:delta.filter(t=>t>50).length,
         drawCalls:avg(calls),activeMeshes:avg(meshes),triangles:Math.round(avg(tris)),heapBytes:performance.memory?.usedJSHeapSize??null,
         resident:v.stream.stats(), vehiclePosition:{x:car.x,z:car.z}}
-    },{ri,s,wet,angle,frames,warmup})
+    },{ri,s,wet,angle,frames,warmup,manual:process.env.NS_CAPTURE_MANUAL==='1'})
     assert.ok(result.triangles>0&&result.drawCalls>0&&result.glError===0,JSON.stringify(result))
     await p.screenshot({path:join(out,name+'.png')})
     console.log(name,result.renderer,result.triangles,result.meanFps)

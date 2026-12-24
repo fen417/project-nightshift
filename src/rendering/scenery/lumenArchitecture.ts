@@ -7,6 +7,7 @@ import { Front } from '../frontage'
 import { Batch } from '../geometry'
 import type { Landscape } from './kit'
 import { lumenFacadeDetail } from './lumenMasonry'
+import { galleryStreet } from './facadeGallery'
 
 type V = [number, number]
 const metal = 0x40515d,
@@ -103,9 +104,24 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
     d = p.depth,
     h = p.height,
     seed = p.seed
-  const brick = clay[seed % clay.length],
-    stone = limestone[(seed >> 3) % limestone.length],
-    glz = glass[(seed >> 9) % glass.length]
+  const street = galleryStreet(p)
+  const brick =
+    street === 'theatre'
+      ? [0x8b5447, 0x92644e, 0x80564e][seed % 3]
+      : street === 'exchange'
+        ? [0x716d63, 0x8a8478, 0x837d73][seed % 3]
+        : street === 'terrace'
+          ? [0x646e65, 0x777b6b, 0x697c72][seed % 3]
+          : clay[seed % clay.length]
+  const stone =
+    street === 'theatre'
+      ? [0xb3987c, 0xa78970, 0xa1927d][seed % 3]
+      : street === 'exchange'
+        ? [0xb0aaa0, 0x969b97, 0xa5a59c][seed % 3]
+        : street === 'terrace'
+          ? [0x9eaa9d, 0xa7ac98, 0x969e8d][seed % 3]
+          : limestone[(seed >> 3) % limestone.length]
+  const glz = glass[(seed >> 9) % glass.length]
   if (p.forecourt) {
     // Butt joint at sidewalk elevation, not a coplanar plaza on top of it.
     a.box(0, -0.078, -p.forecourt / 2, w, 0.156, p.forecourt, 0x84858a, 10)

@@ -71,7 +71,7 @@ test('capacity includes AI; stable bot seats, own model only, owner-only race an
     assert.ok(h.setBots('new-owner', 5))
     h.toggle('new-owner')
     assert.ok(h.loading)
-    assert.equal(h.game!.cars.length, 6)
+    assert.equal(h.game!.runs.length, 6)
     assert.ok(!h.changeModel('new-owner', 5))
     assert.ok(!h.setBots('new-owner', 0))
     assert.ok(!h.setEvent('new-owner', 4))
@@ -197,7 +197,7 @@ test('six physical seats are distinct everywhere; public frames and standings ac
   for (const id of venues) {
     const s = Session.grid(id, drivers)
     try {
-      assert.equal(new Set(s.cars.map((c) => c.build.paint)).size, 6)
+      assert.equal(new Set(s.cars.slice(0,s.runs.length).map((c) => c.build.paint)).size, 6)
       assert.equal(new Set(colors).size, 6)
       for (let i = 0; i < 6; i++)
         for (let j = i + 1; j < 6; j++)
@@ -241,12 +241,12 @@ test('two human input seats and four actual 100 Hz AI drivers race to finite cla
     h.loaded('b')
     const s = h.game!,
       order = h.lobby.racers.map((d) => d.id),
-      peak = s.cars.map(() => 0)
+      peak = s.runs.map(() => 0)
     for (let i = 0; !h.ended && i < 6200; i++) {
       for (let j = 0; j < 2; j++)
         h.drive(order[j], { ...autopilot(s.cars[j], s.runs[j], j, 1), seq: i, sent: i * 40 })
       h.advance(step * 4)
-      s.cars.forEach((c, i) => (peak[i] = Math.max(peak[i], c.groundSpeed)))
+      s.cars.slice(0,s.runs.length).forEach((c, i) => (peak[i] = Math.max(peak[i], c.groundSpeed)))
     }
     console.log('six-seat authoritative race', JSON.stringify({ peak, results: podium }))
     assert.ok(podium && validPodium(podium, order))

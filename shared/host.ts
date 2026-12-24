@@ -319,7 +319,8 @@ export class RaceHost {
       ...(this.loading ? { loaded: this.loadedSeats.size, required: this.presentHumans().length } : {}),
       clock: s.time,
       countdown: s.countdown,
-      states: s.cars.map((c, i) => {
+      ...(s.street ? { traffic: s.street.snapshot() } : {}),
+      states: s.cars.slice(0, s.runs.length).map((c, i) => {
         const id = this.lobby.racers[i].id,
           r = s.runs[i],
           v = c.body.linvel()

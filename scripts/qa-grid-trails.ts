@@ -80,7 +80,8 @@ try {
   assert.ok(peak < 600 && session.time >= 15 && bytes > 0 && legacyBytes > bytes)
   console.log(
     JSON.stringify({
-      cars: session.cars.length,
+      cars: session.runs.length,
+      civilians: session.street?.cars.length ?? 0,
       grade,
       frames: frame - 1,
       raceSeconds: session.time,

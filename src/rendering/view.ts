@@ -677,7 +677,7 @@ export class View {
   ) {
     // Wait for the actual attachment callback, not just HTTP fetch completion:
     // decoding, per-car paint/optics and GPU mesh creation happen after fetch.
-    const racers = this.vehicles.slice(0, cars.length)
+    const racers = this.vehicles.slice(0, this.racers)
     let rendered = false,
       sceneReady = false,
       bakeUntil = 0
@@ -738,6 +738,7 @@ export class View {
     return { x: 50 + 50 * screen.x, y: 50 - 50 * screen.y }
   }
   snap(car: Car) {
+    this.lens.cut()
     this.rig.snap(car)
     this.trails.breakStrips()
   }
@@ -828,6 +829,7 @@ export class View {
             : this.cameraIndex
     if (this.followed !== anchor) {
       this.rig.snap(c) // cut between distant entrants, never fly the camera across the city
+      this.lens.cut()
       this.followed = anchor
     }
     this.time = replay?.timestamp ?? this.time + dt
@@ -855,7 +857,7 @@ export class View {
     if (photo) photo.position(cam)
     else {
       cam.rotation.z = 0
-      this.rig.position(cam, c, idx, this.look, dt, t, this, focus, liveDrive && this.gfx.speedFov, liveDrive && this.gfx.roadShake)
+      this.rig.position(cam, c, idx, this.look, dt, t, this, focus, liveDrive && this.gfx.speedFov, liveDrive && this.gfx.roadShake, liveDrive)
       if (staging) this.cityStage.look(cam, aspect)
       if (garage) this.inspection?.position(cam, c, this.inspectMode)
       if (cut) this.response?.cutscene(cam)
@@ -1006,6 +1008,7 @@ export class View {
       garage ? 0 : w.wet,
       garage ? 0 : w.fog,
       !garage,
+      this.skyLight.haze,
     )
     const cabin = idx === 1 && !this.look
     const rainfall = garage ? 0 : w.rain * (1 - shelter(c.x, c.z))
@@ -1018,7 +1021,8 @@ export class View {
       settings.windscreen && !garage,
     )
     this.lens.update(dt, garage, tunnelDepth(c.x, c.z), c.impact, rear && !photo ? aspect : 0, onGlass,
-      liveDrive && dt>0 && idx===0 && !this.look && this.gfx.speedBlur ? velocityShutter(c.groundSpeed,c.nitroLevel) : 0)
+      liveDrive && dt>0 && idx===0 && !this.look && this.gfx.speedBlur ? velocityShutter(c.groundSpeed,c.nitroLevel) : 0,
+      w.fog, this.skyLight.warmth)
     this.strip(garage ? undefined : run)
     this.arrows.forEach((a, i) => {
       const road = run?.route ?? guide?.path
