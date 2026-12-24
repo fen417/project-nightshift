@@ -36,5 +36,7 @@ skid.mp3 | Car peels off | therisingorder
 https://freesound.org/people/therisingorder/sounds/271337/
 
 NIGHTSHIFT · Police radio
-Russian voices generated with ElevenLabs (elevenlabs.io).
-Original dialogue and audio editing for NIGHTSHIFT. Voices Sarah, Eric, Roger and Brian.
+Russian police radio speech generated with ElevenLabs v4 (elevenlabs.io).
+Original dialogue, contextual delivery directions and audio editing for NIGHTSHIFT.
+Premade voices: Sarah (dispatch), Charlie (North), Roger (Vector), Adam (Bars).
+This 0.28.2 radio recording is generated on the free plan and licensed for non-commercial use with attribution to elevenlabs.io. Do not reuse it commercially; generate with a commercial plan for commercial distribution.

@@ -9,6 +9,33 @@ for (const key of Object.keys(recordings)) {
   if (!takes.has(name)) takes.set(name, [])
   takes.get(name)!.push(key)
 }
+// Draw from a shuffled deck per crew/event, not only "different from the
+// previous take". A new call cycle cannot repeat a phrase until the whole
+// available deck has been heard. Static model/color/street slots are exact.
+export class RadioTakeSelector {
+  private decks = new Map<string, string[]>()
+  private last = new Map<string, string>()
+  constructor(private readonly random = Math.random) {}
+  next(key: string) {
+    const options = takes.get(key)
+    if (!options?.length) throw Error('Missing police radio group: ' + key)
+    let deck = this.decks.get(key)
+    if (!deck?.length) {
+      deck = [...options]
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(this.random() * (i + 1))
+        ;[deck[i], deck[j]] = [deck[j], deck[i]]
+      }
+      if (deck.length > 1 && deck[0] === this.last.get(key)) {
+        ;[deck[0], deck[1]] = [deck[1], deck[0]]
+      }
+      this.decks.set(key, deck)
+    }
+    const id = deck.shift()!
+    this.last.set(key, id)
+    return id
+  }
+}
 const callsigns = { ctrl: 'Центр', north: 'Север 12', vector: 'Вектор 7', bars: 'Барс 3' }
 type Voice = keyof typeof callsigns
 
@@ -45,24 +72,20 @@ export interface Transmission {
 }
 export class Dispatcher {
   private queue: Transmission[] = []
-  private used = new Map<string, number>()
+  private readonly selector: RadioTakeSelector
   private cooldown = new Map<string, number>()
-  private crew: 'north' | 'vector' = Math.random() < 0.5 ? 'north' : 'vector'
+  private crew: 'north' | 'vector'
   private commentary = 0
   private captionEnd = 0
   private previous = -1
   private ambient = false
   private s!: Pursuit
+  constructor(private readonly random = Math.random) {
+    this.selector = new RadioTakeSelector(random)
+    this.crew = random() < 0.5 ? 'north' : 'vector'
+  }
   private part(voice: Voice, tag: string) {
-    const key = voice + '.' + tag,
-      options = takes.get(key)!
-    const last = this.used.get(key)
-    const idx =
-      last === undefined
-        ? Math.floor(Math.random() * options.length)
-        : (last + 1 + Math.floor(Math.random() * (options.length - 1))) % options.length
-    this.used.set(key, idx)
-    return options[idx]
+    return this.selector.next(voice + '.' + tag)
   }
   private say(voice: Voice, tag: string, priority = 3, ttl = 5, wait = 8) {
     const s = this.s,
@@ -114,8 +137,7 @@ export class Dispatcher {
         if (event === 'dispatch') this.say('ctrl', event, 8, 7)
         else {
           this.identify(event)
-          if (event !== 'identify')
-            this.add('ctrl', [Math.random() < 0.5 ? 'ctrl.begin.0' : 'ctrl.begin.2'], 'begin', 2, 8.6)
+          if (event !== 'identify') this.add('ctrl', [this.part('ctrl', 'begin')], 'begin', 2, 8.6)
         }
         break
       case 'level':
@@ -148,19 +170,19 @@ export class Dispatcher {
         break
       case 'block':
       case 'spikes':
-        this.say(Math.random() < 0.5 ? 'ctrl' : 'bars', event, 7, 3.8)
+        this.say(this.random() < 0.5 ? 'ctrl' : 'bars', event, 7, 3.8)
         break
       case 'slow':
-        this.say(Math.random() < 0.5 ? 'bars' : v, event, 5, 2, 11)
+        this.say(this.random() < 0.5 ? 'bars' : v, event, 5, 2, 11)
         break
       case 'disabled':
         this.queue = this.queue.filter((q) => q.tag !== 'reckless')
-        this.say(Math.random() < 0.42 ? v : 'bars', event, 6, 5)
+        this.say(this.random() < 0.42 ? v : 'bars', event, 6, 5)
         if (s.observed) this.say('ctrl', 'backup', 2, 7, 24)
         break
       case 'mess':
       case 'contact':
-        this.say('north', event, 4, 4, 13)
+        this.say(v, event, 4, 4, 13)
         break
       case 'reckless':
         this.say(v, event, 4, 4, 11)
@@ -174,17 +196,18 @@ export class Dispatcher {
       if (!s.observed) this.ambient = false
       if (s.observed && !this.ambient && s.now > 15) {
         this.ambient = true
-        if (Math.abs(s.player.speed) * 3.6 < s.limit) this.say('north', 'patrol', 1, 2, 95)
+        if (Math.abs(s.player.speed) * 3.6 < s.limit)
+          this.say(this.random() < 0.5 ? 'north' : 'vector', 'patrol', 1, 3.5, 75)
       }
     } else if (s.observed && s.now >= this.commentary) {
-      this.commentary = s.now + 10 + Math.random() * 6
+      this.commentary = s.now + 9 + this.random() * 8
       if (s.street !== this.previous && recordings['north.street.' + s.street]) {
         this.previous = s.street
         this.add('north', ['north.street.' + s.street], 'street', 2, 3)
-      } else if (s.nearestDistance < 8) this.say('north', 'pin', 2, 2, 20)
+      } else if (s.nearestDistance < 8) this.say(this.crew, 'pin', 2, 3.5, 20)
       else if (Math.abs(s.player.speed) > 33) this.say(this.crew, 'rush', 2)
       else if (s.level > 2 && s.unitCount < 2) this.say('bars', 'stuck', 2, 4, 23)
-      else this.say(this.crew, 'ongoing', 2, 4, 21)
+      else this.say(s.level >= 3 && this.random() < 0.35 ? 'bars' : this.crew, 'ongoing', 2, 4, 19)
     }
     this.queue = this.queue.filter(
       (q) =>

@@ -1,0 +1,1769 @@
+{
+  "model": "eleven_v4",
+  "voices": {
+    "ctrl": {
+      "name": "Sarah",
+      "id": "EXAVITQu4vr4xnSDxMaL"
+    },
+    "north": {
+      "name": "Charlie",
+      "id": "IKne3meq5aSn9XLyUdCD"
+    },
+    "vector": {
+      "name": "Roger",
+      "id": "CwhRBWXzGAHq8TQ4Fs17"
+    },
+    "bars": {
+      "name": "Adam",
+      "id": "pNInz6obpgDQGcFmaJgB"
+    }
+  },
+  "lines": [
+    {
+      "id": "ctrl.begin.0",
+      "text": "Всем постам, внимание! Ведём нарушителя.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.begin.1",
+      "text": "Патруль, приняла вызов. Держите связь.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.begin.2",
+      "text": "Центр на частоте. Работаем по цели.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.begin.3",
+      "text": "Свободные экипажи, готовность к перехвату.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level2.0",
+      "text": "Вектор, ответьте. Нужна вторая машина!",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level2.1",
+      "text": "Перехват, подключайтесь. Патруль, ведите.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level2.2",
+      "text": "Подкрепление выслано. Частоту не занимать.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level2.3",
+      "text": "Второй уровень. Вектор, берите цель.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level3.0",
+      "text": "Барс, срочно на помощь!",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level3.1",
+      "text": "Третий уровень. Поднимаю тяжёлые экипажи.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level3.2",
+      "text": "Ситуация серьёзная. Барс, на выезд!",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level3.3",
+      "text": "Задействуем группу усиления. Держите его в поле зрения.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level4.0",
+      "text": "Стрела, вызов принят. Работаете по цели.",
+      "style": "[urgent, clear]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level4.1",
+      "text": "Четвёртый уровень. Скоростной перехват на связи.",
+      "style": "[urgent, clear]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level4.2",
+      "text": "Стрела, подключайтесь! Остальным — не терять контакт.",
+      "style": "[urgent, clear]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level5.0",
+      "text": "Общий вызов! Рубеж, подключайтесь немедленно!",
+      "style": "[urgent, clear]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level5.1",
+      "text": "Пятый уровень. Все резервы на связи!",
+      "style": "[urgent, clear]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.level5.2",
+      "text": "Рубеж, у вас приоритет. Координируйте экипажи.",
+      "style": "[urgent, clear]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.block.0",
+      "text": "Перекрытие готово. Предупреждаю экипажи.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.block.1",
+      "text": "Заслон выставлен, внимание на дороге.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.block.2",
+      "text": "Подтверждаю, пост перекрытия на месте.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.block.3",
+      "text": "Всем экипажам, впереди заслон!",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.spikes.0",
+      "text": "Шипы на проезжей части. Осторожно!",
+      "style": "[urgent, clear]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.spikes.1",
+      "text": "Пост доложил: лента выставлена.",
+      "style": "[urgent, clear]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.spikes.2",
+      "text": "Внимание, шипы на дороге!",
+      "style": "[urgent, clear]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.search.0",
+      "text": "Контакт потерян. Проверяем район.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.search.1",
+      "text": "Последняя точка известна. Начинайте поиск.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.search.2",
+      "text": "Экипажи, разойдитесь по улицам. Цель не видна.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.search.3",
+      "text": "Перехожу на поиск. Докладывайте обстановку.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.evade.0",
+      "text": "Цель не найдена. Сворачиваем поиск.",
+      "style": "[calm, firm]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.evade.1",
+      "text": "Ушёл. Экипажам вернуться на маршруты.",
+      "style": "[calm, firm]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.evade.2",
+      "text": "Поиск прекращаем. Оцепление снять.",
+      "style": "[calm, firm]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.evade.3",
+      "text": "Отбой погони. Приняла доклад.",
+      "style": "[calm, firm]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.bust.0",
+      "text": "Задержание подтверждаю. Хорошая работа.",
+      "style": "[calm, firm]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.bust.1",
+      "text": "Приняла. Нарушитель задержан.",
+      "style": "[calm, firm]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.bust.2",
+      "text": "Все посты, отбой. Цель задержана.",
+      "style": "[calm, firm]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.bust.3",
+      "text": "Подтверждаю остановку машины. Молодцы.",
+      "style": "[calm, firm]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.backup.0",
+      "text": "Приняла, помощь уже в пути.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.backup.1",
+      "text": "Ближайший экипаж направлен к вам.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.backup.2",
+      "text": "Держитесь. Высылаю подкрепление.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.backup.3",
+      "text": "Поняла. Не рискуйте без поддержки.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.dispatch.0",
+      "text": "Поступают жалобы на опасное вождение. Проверьте.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.dispatch.1",
+      "text": "Центр принимает сообщения об авариях. Патрули, внимание!",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "ctrl.dispatch.2",
+      "text": "Экипажам на проверку. Есть сообщение о нарушителе.",
+      "style": "[controlled, brisk]",
+      "voice": "ctrl"
+    },
+    {
+      "id": "north.speed.0",
+      "text": "Север двенадцать! Превышение скорости.",
+      "style": "[focused, brisk]",
+      "voice": "north"
+    },
+    {
+      "id": "north.speed.1",
+      "text": "Центр, замерил скорость. Сильно выше лимита.",
+      "style": "[assertive]",
+      "voice": "north"
+    },
+    {
+      "id": "north.speed.2",
+      "text": "Вижу нарушителя скорости. Начинаю погоню!",
+      "style": "[alert]",
+      "voice": "north"
+    },
+    {
+      "id": "north.speed.3",
+      "text": "Есть превышение. Беру машину на контроль.",
+      "style": "[controlled]",
+      "voice": "north"
+    },
+    {
+      "id": "north.crash.0",
+      "text": "Столкновение! Машина уходит!",
+      "style": "[urgent, breathless]",
+      "voice": "north"
+    },
+    {
+      "id": "north.crash.1",
+      "text": "Виновник не остановился. Иду за ним!",
+      "style": "[tense, clipped]",
+      "voice": "north"
+    },
+    {
+      "id": "north.crash.2",
+      "text": "Центр, ДТП передо мной! Он продолжает движение.",
+      "style": "[alarmed]",
+      "voice": "north"
+    },
+    {
+      "id": "north.crash.3",
+      "text": "Только что была авария. Цель уходит!",
+      "style": "[assertive, fast]",
+      "voice": "north"
+    },
+    {
+      "id": "north.damage.0",
+      "text": "Он сносит всё на дороге! Веду его.",
+      "style": "[urgent, breathless]",
+      "voice": "north"
+    },
+    {
+      "id": "north.damage.1",
+      "text": "Центр, на дороге обломки, беру нарушителя!",
+      "style": "[tense, clipped]",
+      "voice": "north"
+    },
+    {
+      "id": "north.damage.2",
+      "text": "Вижу опасное движение. Начинаю преследование.",
+      "style": "[alarmed]",
+      "voice": "north"
+    },
+    {
+      "id": "north.damage.3",
+      "text": "Нарушитель повредил ограждение. Он не остановился!",
+      "style": "[assertive, fast]",
+      "voice": "north"
+    },
+    {
+      "id": "north.identify.0",
+      "text": "Центр, записывайте приметы.",
+      "style": "[focused, brisk]",
+      "voice": "north"
+    },
+    {
+      "id": "north.identify.1",
+      "text": "Передаю ориентировку.",
+      "style": "[assertive]",
+      "voice": "north"
+    },
+    {
+      "id": "north.identify.2",
+      "text": "Сверьте, пожалуйста, описание машины.",
+      "style": "[alert]",
+      "voice": "north"
+    },
+    {
+      "id": "north.identify.3",
+      "text": "Вижу кузов. Докладываю приметы.",
+      "style": "[controlled]",
+      "voice": "north"
+    },
+    {
+      "id": "north.spotted.0",
+      "text": "Есть контакт! Снова вижу его!",
+      "style": "[excited, urgent]",
+      "voice": "north"
+    },
+    {
+      "id": "north.spotted.1",
+      "text": "Нашёл! Север двенадцать на хвосте.",
+      "style": "[firm]",
+      "voice": "north"
+    },
+    {
+      "id": "north.spotted.2",
+      "text": "Цель передо мной, продолжаю погоню!",
+      "style": "[energized]",
+      "voice": "north"
+    },
+    {
+      "id": "north.spotted.3",
+      "text": "Центр, визуальный контакт восстановлен.",
+      "style": "[focused, brisk]",
+      "voice": "north"
+    },
+    {
+      "id": "north.lost.0",
+      "text": "Он скрылся! Я его не вижу.",
+      "style": "[frustrated]",
+      "voice": "north"
+    },
+    {
+      "id": "north.lost.1",
+      "text": "Потерял контакт. Проверяю ближайшие улицы.",
+      "style": "[alert, tense]",
+      "voice": "north"
+    },
+    {
+      "id": "north.lost.2",
+      "text": "Центр, где он?.. Нет визуального контакта.",
+      "style": "[urgent, clipped]",
+      "voice": "north"
+    },
+    {
+      "id": "north.lost.3",
+      "text": "Ушёл из поля зрения! Запрашиваю поиск.",
+      "style": "[focused]",
+      "voice": "north"
+    },
+    {
+      "id": "north.reckless.0",
+      "text": "Осторожно! Чуть не вынес меня!",
+      "style": "[urgent, breathless]",
+      "voice": "north"
+    },
+    {
+      "id": "north.reckless.1",
+      "text": "Он ведёт себя агрессивно!",
+      "style": "[tense, clipped]",
+      "voice": "north"
+    },
+    {
+      "id": "north.reckless.2",
+      "text": "Центр, еле ушёл от удара!",
+      "style": "[alarmed]",
+      "voice": "north"
+    },
+    {
+      "id": "north.reckless.3",
+      "text": "Сбавьте скорость! Он не держит полосу.",
+      "style": "[assertive, fast]",
+      "voice": "north"
+    },
+    {
+      "id": "north.slow.0",
+      "text": "Сбросил скорость! Сейчас, сейчас!",
+      "style": "[urgent, breathless]",
+      "voice": "north"
+    },
+    {
+      "id": "north.slow.1",
+      "text": "Он почти остановился!",
+      "style": "[tense, clipped]",
+      "voice": "north"
+    },
+    {
+      "id": "north.slow.2",
+      "text": "Машина замедлилась, внимание!",
+      "style": "[alarmed]",
+      "voice": "north"
+    },
+    {
+      "id": "north.slow.3",
+      "text": "Цель еле движется. Поддержите меня!",
+      "style": "[assertive, fast]",
+      "voice": "north"
+    },
+    {
+      "id": "north.rush.0",
+      "text": "Он уходит! Еле держусь!",
+      "style": "[urgent, breathless]",
+      "voice": "north"
+    },
+    {
+      "id": "north.rush.1",
+      "text": "Скорость растёт. Нужна помощь!",
+      "style": "[tense, clipped]",
+      "voice": "north"
+    },
+    {
+      "id": "north.rush.2",
+      "text": "Чёрт, отрывается! Веду сколько могу.",
+      "style": "[alarmed]",
+      "voice": "north"
+    },
+    {
+      "id": "north.rush.3",
+      "text": "Центр, этот прямо летит!",
+      "style": "[assertive, fast]",
+      "voice": "north"
+    },
+    {
+      "id": "north.ongoing.0",
+      "text": "Держу дистанцию. Он всё ещё едет.",
+      "style": "[calm, conversational]",
+      "voice": "north"
+    },
+    {
+      "id": "north.ongoing.1",
+      "text": "Север двенадцать, продолжаю погоню.",
+      "style": "[focused]",
+      "voice": "north"
+    },
+    {
+      "id": "north.ongoing.2",
+      "text": "Контакт устойчивый. Остановки нет.",
+      "style": "[matter of fact]",
+      "voice": "north"
+    },
+    {
+      "id": "north.ongoing.3",
+      "text": "За ним. Стараюсь не терять из виду.",
+      "style": "[brisk]",
+      "voice": "north"
+    },
+    {
+      "id": "north.disabled.0",
+      "text": "Машина встала! Я выбываю!",
+      "style": "[urgent, breathless]",
+      "voice": "north"
+    },
+    {
+      "id": "north.disabled.1",
+      "text": "Центр, мы не на ходу. Нужна замена.",
+      "style": "[tense, clipped]",
+      "voice": "north"
+    },
+    {
+      "id": "north.disabled.2",
+      "text": "Разбил машину. Продолжайте без меня!",
+      "style": "[alarmed]",
+      "voice": "north"
+    },
+    {
+      "id": "north.disabled.3",
+      "text": "Потерял управление! Вызывайте помощь.",
+      "style": "[assertive, fast]",
+      "voice": "north"
+    },
+    {
+      "id": "vector.speed.0",
+      "text": "Вектор семь. Сильно превышает скорость.",
+      "style": "[focused, brisk]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.speed.1",
+      "text": "Центр, вижу быстро идущую машину.",
+      "style": "[assertive]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.speed.2",
+      "text": "Нарушитель обнаружен. Вектор начинает погоню.",
+      "style": "[alert]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.speed.3",
+      "text": "Замер подтверждён. Беру цель.",
+      "style": "[controlled]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.crash.0",
+      "text": "ДТП! Водитель продолжил движение.",
+      "style": "[urgent, breathless]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.crash.1",
+      "text": "Он столкнулся с другой машиной и уходит!",
+      "style": "[tense, clipped]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.crash.2",
+      "text": "Центр, авария. Включаю преследование.",
+      "style": "[alarmed]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.damage.0",
+      "text": "Обломки передо мной. Цель не остановилась.",
+      "style": "[urgent, breathless]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.damage.1",
+      "text": "Вектор семь, наблюдаю нарушение.",
+      "style": "[tense, clipped]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.damage.2",
+      "text": "Вижу повреждённое ограждение. Иду следом.",
+      "style": "[alarmed]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.identify.0",
+      "text": "Центр, приметы следующие.",
+      "style": "[focused, brisk]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.identify.1",
+      "text": "Передаю описание автомобиля.",
+      "style": "[assertive]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.identify.2",
+      "text": "Проверьте ориентировку по этой машине.",
+      "style": "[alert]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.spotted.0",
+      "text": "Вектор семь, контакт есть!",
+      "style": "[excited, urgent]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.spotted.1",
+      "text": "Обнаружил цель. Иду за ней.",
+      "style": "[firm]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.spotted.2",
+      "text": "Снова вижу! Дистанция сокращается.",
+      "style": "[energized]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.spotted.3",
+      "text": "Центр, цель обнаружена. Продолжаю.",
+      "style": "[focused, brisk]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.lost.0",
+      "text": "Контакта нет. Пропал из виду.",
+      "style": "[frustrated]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.lost.1",
+      "text": "Ушёл, повторяю: визуального контакта нет.",
+      "style": "[alert, tense]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.lost.2",
+      "text": "Вектор потерял цель. Проверяю район.",
+      "style": "[urgent, clipped]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.lost.3",
+      "text": "Не вижу машину! Переходим к поиску.",
+      "style": "[focused]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.reckless.0",
+      "text": "Он чуть не задел экипаж!",
+      "style": "[urgent, breathless]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.reckless.1",
+      "text": "Внимание, опасные манёвры!",
+      "style": "[tense, clipped]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.reckless.2",
+      "text": "Центр, ситуация становится опасной.",
+      "style": "[alarmed]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.reckless.3",
+      "text": "Цель идёт на таран!",
+      "style": "[assertive, fast]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.slow.0",
+      "text": "Он почти стоит. Экипажи, внимание.",
+      "style": "[urgent, breathless]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.slow.1",
+      "text": "Скорость малая! Цель рядом.",
+      "style": "[tense, clipped]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.slow.2",
+      "text": "Замедлился. Не теряйте его.",
+      "style": "[alarmed]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.rush.0",
+      "text": "Цель отрывается. Нужен быстрый экипаж.",
+      "style": "[urgent, breathless]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.rush.1",
+      "text": "Слишком быстро для нас! Центр?",
+      "style": "[tense, clipped]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.rush.2",
+      "text": "Вектор семь, запрашиваю перехват.",
+      "style": "[alarmed]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.rush.3",
+      "text": "Не могу сократить дистанцию.",
+      "style": "[assertive, fast]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.ongoing.0",
+      "text": "Вектор ведёт цель. Преследование продолжается.",
+      "style": "[calm, conversational]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.ongoing.1",
+      "text": "Контакт держу, нарушитель не останавливается.",
+      "style": "[focused]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.ongoing.2",
+      "text": "Центр, всё ещё на связи.",
+      "style": "[matter of fact]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.ongoing.3",
+      "text": "Движемся за целью. Без изменений.",
+      "style": "[brisk]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.disabled.0",
+      "text": "Вектор выбывает. Машина повреждена.",
+      "style": "[urgent, breathless]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.disabled.1",
+      "text": "Мотор встал! Экипаж вне погони.",
+      "style": "[tense, clipped]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.disabled.2",
+      "text": "Центр, дальше без нас. Запрашиваю замену.",
+      "style": "[alarmed]",
+      "voice": "vector"
+    },
+    {
+      "id": "bars.join.0",
+      "text": "Барс три, на связи. Выхожу в район.",
+      "style": "[focused, brisk]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.join.1",
+      "text": "Барс подключился. Принял ориентировку.",
+      "style": "[assertive]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.join.2",
+      "text": "Тяжёлый экипаж готов. Вижу остальных.",
+      "style": "[alert]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.collapse.0",
+      "text": "Назад! Завал на дороге!",
+      "style": "[urgent, breathless]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.collapse.1",
+      "text": "Осторожно! Всё рушится!",
+      "style": "[tense, clipped]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.collapse.2",
+      "text": "Центр, препятствие упало! Не проехать.",
+      "style": "[alarmed]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.collapse.3",
+      "text": "Завал! Всем экипажам, сбавить!",
+      "style": "[assertive, fast]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.disabled.0",
+      "text": "Барс выбывает! Машина встала.",
+      "style": "[urgent, breathless]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.disabled.1",
+      "text": "Минус экипаж. Запрашиваю помощь!",
+      "style": "[tense, clipped]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.disabled.2",
+      "text": "Центр, я больше не на ходу.",
+      "style": "[alarmed]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.disabled.3",
+      "text": "Чёрт! Машина получила повреждения!",
+      "style": "[assertive, fast]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.block.0",
+      "text": "Пост готов. Ожидаем цель.",
+      "style": "[focused, brisk]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.block.1",
+      "text": "Перекрытие на месте, Центр.",
+      "style": "[assertive]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.block.2",
+      "text": "Заслон выставлен, предупреждаю остальных.",
+      "style": "[alert]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.breach.0",
+      "text": "Прорвался! Он ушёл через заслон!",
+      "style": "[urgent, breathless]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.breach.1",
+      "text": "Не удержали! Цель продолжает движение.",
+      "style": "[tense, clipped]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.breach.2",
+      "text": "Центр, перекрытие пройдено!",
+      "style": "[alarmed]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.spikes.0",
+      "text": "Шипы выставлены. Всем внимание.",
+      "style": "[urgent, breathless]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.spikes.1",
+      "text": "Лента готова. Смотрите под колёса!",
+      "style": "[tense, clipped]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.spikes.2",
+      "text": "Барс три, пост готов к приёму цели.",
+      "style": "[alarmed]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.flat.0",
+      "text": "Шины пробиты! Есть попадание!",
+      "style": "[urgent, breathless]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.flat.1",
+      "text": "Цель наехала на ленту. Вижу повреждение.",
+      "style": "[tense, clipped]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.flat.2",
+      "text": "Подтверждаю, у машины пробиты колёса!",
+      "style": "[alarmed]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.slow.0",
+      "text": "Он почти стоит! Внимание, не спугните.",
+      "style": "[urgent, breathless]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.slow.1",
+      "text": "Цель замедлилась, держим контакт.",
+      "style": "[tense, clipped]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.slow.2",
+      "text": "Почти взяли. Барс рядом!",
+      "style": "[alarmed]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.busted.0",
+      "text": "Есть! Машина стоит, задерживаем.",
+      "style": "[relieved]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.busted.1",
+      "text": "Барс три, подтверждаю остановку цели.",
+      "style": "[firm, low voice]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.busted.2",
+      "text": "Готово! Водитель задержан.",
+      "style": "[focused]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.stuck.0",
+      "text": "Центр, где подкрепление? Я один!",
+      "style": "[relieved]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.stuck.1",
+      "text": "Нужны дополнительные экипажи!",
+      "style": "[firm, low voice]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.stuck.2",
+      "text": "Барс на связи, не хватает машин.",
+      "style": "[focused]",
+      "voice": "bars"
+    },
+    {
+      "id": "north.patrol.0",
+      "text": "Север двенадцать, участок чистый.",
+      "style": "[calm, conversational]",
+      "voice": "north"
+    },
+    {
+      "id": "north.patrol.1",
+      "text": "Центр, продолжаю патрулировать.",
+      "style": "[focused]",
+      "voice": "north"
+    },
+    {
+      "id": "north.patrol.2",
+      "text": "Патруль на маршруте. Без происшествий.",
+      "style": "[matter of fact]",
+      "voice": "north"
+    },
+    {
+      "id": "north.pin.0",
+      "text": "Он рядом! Дистанция минимальная.",
+      "style": "[focused, brisk]",
+      "voice": "north"
+    },
+    {
+      "id": "north.pin.1",
+      "text": "Центр, цель прямо передо мной!",
+      "style": "[assertive]",
+      "voice": "north"
+    },
+    {
+      "id": "north.pin.2",
+      "text": "Слишком близко! Держу его в поле зрения.",
+      "style": "[alert]",
+      "voice": "north"
+    },
+    {
+      "id": "north.contact.0",
+      "text": "Он столкнулся с гражданской машиной!",
+      "style": "[urgent, breathless]",
+      "voice": "north"
+    },
+    {
+      "id": "north.contact.1",
+      "text": "Вижу ДТП! На дороге обломки.",
+      "style": "[tense, clipped]",
+      "voice": "north"
+    },
+    {
+      "id": "north.contact.2",
+      "text": "Центр, очередное столкновение!",
+      "style": "[alarmed]",
+      "voice": "north"
+    },
+    {
+      "id": "north.mess.0",
+      "text": "Кругом обломки! Дорога опасная.",
+      "style": "[urgent, breathless]",
+      "voice": "north"
+    },
+    {
+      "id": "north.mess.1",
+      "text": "Он пол-улицы разнёс! Осторожно!",
+      "style": "[tense, clipped]",
+      "voice": "north"
+    },
+    {
+      "id": "north.mess.2",
+      "text": "Центр, много повреждений на дороге!",
+      "style": "[alarmed]",
+      "voice": "north"
+    },
+    {
+      "id": "vector.patrol.0",
+      "text": "Вектор семь, продолжаю маршрут.",
+      "style": "[calm, conversational]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.patrol.1",
+      "text": "Центр, здесь спокойно.",
+      "style": "[focused]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.pin.0",
+      "text": "Дистанция критическая. Цель рядом.",
+      "style": "[focused, brisk]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.pin.1",
+      "text": "Вектор семь, контакт совсем близко.",
+      "style": "[assertive]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.contact.0",
+      "text": "Столкновение с гражданской машиной!",
+      "style": "[urgent, breathless]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.contact.1",
+      "text": "Центр, зафиксировано ДТП.",
+      "style": "[tense, clipped]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.mess.0",
+      "text": "На проезжей части много обломков.",
+      "style": "[urgent, breathless]",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.mess.1",
+      "text": "Сбавляйте скорость! Дорога повреждена.",
+      "style": "[tense, clipped]",
+      "voice": "vector"
+    },
+    {
+      "id": "bars.ongoing.0",
+      "text": "Барс держит контакт. Нарушитель не сдаётся.",
+      "style": "[calm, conversational]",
+      "voice": "bars"
+    },
+    {
+      "id": "bars.ongoing.1",
+      "text": "Центр, тяжёлый экипаж на связи.",
+      "style": "[focused]",
+      "voice": "bars"
+    },
+    {
+      "id": "north.model.0",
+      "text": "Сора эр.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.model.1",
+      "text": "Пико эс.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.model.2",
+      "text": "Кестрел вэ восемь.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.model.3",
+      "text": "Ория эль икс.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.model.4",
+      "text": "Терра икс.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.model.5",
+      "text": "Велис джи ти.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.model.6",
+      "text": "Ион зет десять.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.model.7",
+      "text": "Ярикс эс си пи десять.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.model.8",
+      "text": "Вольф плюс.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.model.9",
+      "text": "Коралла Верто.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.0",
+      "text": "Цвет белый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.1",
+      "text": "Цвет серебристый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.2",
+      "text": "Цвет серый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.3",
+      "text": "Цвет чёрный.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.4",
+      "text": "Цвет красный.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.5",
+      "text": "Цвет бордовый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.6",
+      "text": "Цвет оранжевый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.7",
+      "text": "Цвет золотистый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.8",
+      "text": "Цвет жёлтый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.9",
+      "text": "Цвет зелёный.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.10",
+      "text": "Цвет салатовый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.11",
+      "text": "Цвет бирюзовый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.12",
+      "text": "Цвет голубой.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.13",
+      "text": "Цвет синий.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.14",
+      "text": "Цвет фиолетовый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.15",
+      "text": "Цвет розовый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.16",
+      "text": "Цвет коричневый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.color.17",
+      "text": "Цвет бежевый.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "vector.model.0",
+      "text": "Сора эр.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.model.1",
+      "text": "Пико эс.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.model.2",
+      "text": "Кестрел вэ восемь.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.model.3",
+      "text": "Ория эль икс.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.model.4",
+      "text": "Терра икс.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.model.5",
+      "text": "Велис джи ти.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.model.6",
+      "text": "Ион зет десять.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.model.7",
+      "text": "Ярикс эс си пи десять.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.model.8",
+      "text": "Вольф плюс.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.model.9",
+      "text": "Коралла Верто.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.0",
+      "text": "Цвет белый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.1",
+      "text": "Цвет серебристый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.2",
+      "text": "Цвет серый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.3",
+      "text": "Цвет чёрный.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.4",
+      "text": "Цвет красный.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.5",
+      "text": "Цвет бордовый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.6",
+      "text": "Цвет оранжевый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.7",
+      "text": "Цвет золотистый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.8",
+      "text": "Цвет жёлтый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.9",
+      "text": "Цвет зелёный.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.10",
+      "text": "Цвет салатовый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.11",
+      "text": "Цвет бирюзовый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.12",
+      "text": "Цвет голубой.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.13",
+      "text": "Цвет синий.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.14",
+      "text": "Цвет фиолетовый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.15",
+      "text": "Цвет розовый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.16",
+      "text": "Цвет коричневый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "vector.color.17",
+      "text": "Цвет бежевый.",
+      "style": "",
+      "voice": "vector"
+    },
+    {
+      "id": "north.street.0",
+      "text": "Мы на Кольце Лиоры.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.1",
+      "text": "На Северном проспекте. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.2",
+      "text": "Цель на Меридиане.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.3",
+      "text": "Мы на Серпантине маяков.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.4",
+      "text": "На Обходном порту. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.5",
+      "text": "Цель в Старом саду.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.6",
+      "text": "Мы на Рыночной.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.7",
+      "text": "На Звёздном спуске. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.8",
+      "text": "Цель на Таможенной.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.9",
+      "text": "Мы на Курьерской.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.10",
+      "text": "На набережной Ауры. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.11",
+      "text": "Цель на Медном ряду.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.12",
+      "text": "Мы на Грузовой дуге.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.13",
+      "text": "На Аллее ботаников. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.14",
+      "text": "Цель на бульваре Мираж.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.15",
+      "text": "Мы на Радиогорном перевале.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.16",
+      "text": "На аэродроме Вектор. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.17",
+      "text": "Цель на Коксохиме.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.18",
+      "text": "Мы на мысе Семи Ветров.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.19",
+      "text": "На Высотном шоссе. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.20",
+      "text": "Цель на Литейном тракте.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.21",
+      "text": "Мы у Старого карьера.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.22",
+      "text": "На Линии Фонарей. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.23",
+      "text": "Цель на улице Латунных Мастерских.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.24",
+      "text": "Мы на Биржевом бульваре.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.25",
+      "text": "В пассаже Люмен. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.26",
+      "text": "Цель в Западной Аркаде.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.27",
+      "text": "Мы на Шёлковой улице.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.28",
+      "text": "На проспекте Маяка. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.29",
+      "text": "Цель на улице Витражей.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.30",
+      "text": "Мы на Медном проспекте.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.31",
+      "text": "На Карьерном подъезде. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.32",
+      "text": "Цель в проезде Литейщиков.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.33",
+      "text": "Мы на проспекте Террас.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.34",
+      "text": "На Театральной линии. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.35",
+      "text": "Цель в Садах Южной дуги.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.36",
+      "text": "Мы на Садовом ряду.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.37",
+      "text": "На Аллее Секвой. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.38",
+      "text": "Цель на Коронном проспекте.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.39",
+      "text": "Мы на площади Сцены.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.40",
+      "text": "На Южном Меридиане. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.41",
+      "text": "Цель на проспекте Портика.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.42",
+      "text": "Мы на Стекольной улице.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.43",
+      "text": "На бульваре Каменотёсов. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.44",
+      "text": "Цель у Ворот Чугунного ряда.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.45",
+      "text": "Мы на набережной Западного мола.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.46",
+      "text": "На проспекте Докеров. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.47",
+      "text": "Цель на проспекте Часовщиков.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.48",
+      "text": "Мы на Аркадной улице.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.49",
+      "text": "На Линии Северных садов. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.50",
+      "text": "Цель на улице Печатников.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.51",
+      "text": "Мы на Почтовом проспекте.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.52",
+      "text": "На Складской магистрали. Цель вижу.",
+      "style": "",
+      "voice": "north"
+    },
+    {
+      "id": "north.street.53",
+      "text": "Цель в проезде Южных складов.",
+      "style": "",
+      "voice": "north"
+    }
+  ]
+}
