@@ -21,9 +21,6 @@ const stock: Record<string, FaceStyle> = {
   gt: [10, 0.08, 0.015, 0.015, 3],
   sport: [5, 0.3, 0.029, 0.019, 2],
 }
-function stripe(m: Batch, x: number, r: number, t: number, reach: number, w: number, col: number) {
-  m.quad(V(x, r, t), V(x, r + w, t), V(x, r + w, t + reach), V(x, r, t + reach), col)
-}
 function section(m: Batch, path: number[][], n: number, color: number, mode: number) {
   for (let i = 1; i < path.length; i++)
     for (let j = 0; j < n; j++) {
@@ -84,9 +81,9 @@ function pressed(m: Batch, lip: number, edge: number, paint: number) {
       return V(x + d, r, t + s * (Math.PI / count - g))
     }
     for (let j = 1; j < levels.length; j++) {
-      m.quad(v(j - 1, -1), v(j - 1, 1), v(j, 1), v(j, -1), paint, 16)
+      m.quad(v(j - 1, -1), v(j - 1, 1), v(j, 1), v(j, -1), paint, 0)
       for (const side of [-1, 1]) {
-        m.quad(v(j - 1, side), v(j, side), v(j, side, -0.012), v(j - 1, side, -0.012), cold, 16)
+        m.quad(v(j - 1, side), v(j, side), v(j, side, -0.012), v(j - 1, side, -0.012), cold, 0)
       }
     }
   }
@@ -110,7 +107,7 @@ function pressed(m: Batch, lip: number, edge: number, paint: number) {
     ],
     40,
     paint,
-    16,
+    0,
   )
 }
 export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub: number, paint: number) {
@@ -209,14 +206,8 @@ export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub
       }
     }
   }
-  // Original arc marks and four interrupted mold bands. Tire tread itself
-  // stays shader-filtered rather than hundreds of high-frequency block meshes.
-  for (let i = 0; i < 4; i++) {
-    const a = (i * circle) / 4 + 0.11
-    for (let k = 0; k < 5; k++) stripe(m, lip - 0.001, 0.285, a + k * 0.076, 0.052, 0.0038, 0x3f4348)
-    for (let n = 0; n < 3; n++)
-      stripe(m, lip - 0.002, 0.275 + n * 0.003, a + 0.46, 0.21 - n * 0.027, 0.0011, 0x31363a)
-  }
+  // Near sidewall mold lines and lettering are part of the tire casing in
+  // wheels.ts, not flat bars floating at a fixed axial offset from the rim.
   const nBolt = shape === 'yarix' || shape === 'hatch' ? 4 : 5
   for (let j = 0; j < nBolt; j++) {
     const t = (j * circle) / nBolt,

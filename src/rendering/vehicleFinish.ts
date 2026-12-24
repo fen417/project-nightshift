@@ -26,8 +26,8 @@ float vfResolved(vec2 p){
 // A continuous rain film smooths a rough air interface; it does not replace
 // the underlying diffuse pigment or turn every finish into a chrome mirror.
 float vfCoatRough(float finishKind,float damp){
-  float dry=finishKind<.5?.255:finishKind<1.5?.61:.165;
-  return mix(dry,.182,damp*.55);
+  float dry=finishKind<.5?.205:finishKind<1.5?.59:.148;
+  return mix(dry,.15,damp*.48);
 }
 float vfEdge(float nv,float f0){return f0+(1.-f0)*vfPow5(1.-clamp(nv,0.,1.));}
 float vfMaterialRough(float kind,float paint,float damp,vec3 p){
@@ -41,7 +41,55 @@ float vfMaterialRough(float kind,float paint,float damp,vec3 p){
   if(kind>23.5 && kind<25.5)return .205; // optical covers, do not change lamp emitters
   return .49;
 }
-float vfSourceWidth(float rough){return .065+3.7*rough*rough;}
+float vfSourceWidth(float rough){return .060+3.55*rough*rough;}
+
+#ifndef LITE_VEHICLE
+// Approximate a finite wall reflector at the actual nearest baked facade
+// intersection. Use its true tangent and authored glazing classification,
+// not camera-facing stripes. Filter facade bays by the reflection footprint
+// so rough paint and distant cars converge to a quiet mean, not a grid shimmer.
+vec3 vfFacadeGlints(vec3 p,vec3 ray,float chassisHeight,vec4 meta,float occupied,float width){
+  if(meta.a<.025||meta.r<.003||occupied<.01)return vec3(0.);
+  float distance=meta.r*95.;
+  float horizontal=length(ray.xz);
+  if(horizontal<.22)return vec3(0.);
+  float wallY=chassisHeight+ray.y*distance/horizontal;
+  if(wallY<.35)return vec3(0.);
+  vec2 axis=meta.gb*2.-1.;
+  axis*=inversesqrt(max(.001,dot(axis,axis)));
+  vec2 point=p.xz+ray.xz*(distance/horizontal);
+  vec2 grid=vec2(dot(point,axis)*.54,wallY*.303);
+  vec2 f=abs(fract(grid)-.5);
+  float blur=clamp(.072+.15*width+.003*distance,.072,.40);
+  float resolve=1.-smoothstep(.11,.34,blur);
+  float panes=(1.-smoothstep(.26-blur*.37,.43+blur*.24,f.x))*
+              (1.-smoothstep(.19-blur*.31,.37+blur*.24,f.y));
+  vec2 room=floor(grid);
+  float lit=smoothstep(.40,.78,hash(room+vec2(.033,.049)*floor(point*.15)));
+  float windowGlow=mix(.245,panes*lit*(.85+.38*hash(room+17.)),resolve);
+  // Interior light stays warm/cool like the actual street glazing, while
+  // signs and street lamps are provided by the existing directional probes
+  // and finite fixture segments (no duplicate invented neon strip).
+  vec3 glass=mix(vec3(1.34,.84,.46),vec3(.88,1.10,1.27),hash(room*.63+7.));
+  glass=mix(vec3(1.10,.93,.77),glass,resolve);
+  float visibility=smoothstep(.35,1.9,wallY)*occupied*meta.a;
+  return glass*windowGlow*visibility*1.55;
+}
+
+// Fine orange peel in the top clearcoat is only resolvable at close range.
+// It alters reflected direction by less than a degree, not the base paint
+// or silhouette. Wet panels smooth this tiny relief into the water film.
+vec3 vfOrangePeel(vec3 n,vec3 p,vec3 panel,float wet,float d){
+  vec3 a=abs(panel);
+  vec2 uv=a.y>max(a.x,a.z)?p.xz:a.x>a.z?p.zy:p.xy;
+  vec2 q=uv*146.;
+  float resolve=vfResolved(q)*(1.-smoothstep(3.7,7.8,d));
+  if(resolve<.001)return n;
+  vec2 wave=vec2(sin(q.x*5.31+sin(q.y*3.71)),sin(q.y*4.91+sin(q.x*3.87)));
+  vec3 tangent=normalize(cross(n,abs(n.y)>.91?vec3(0.,0.,1.):vec3(0.,1.,0.)));
+  return normalize(n+.0022*resolve*(1.-.62*wet)*(wave.x*tangent+wave.y*cross(tangent,n)));
+}
+#endif
 
 // Compact two-layer, display-referred LDR approximation. Compute the
 // contribution budgets in linear light (gamma 2 proxy for the game's RGB)
@@ -62,12 +110,12 @@ vec3 vfCoachwork(vec3 rgb,vec3 env,vec3 n,float nv,float nl,float nh,float finis
   float kick=smoothstep(.055,.63,heightOverFloor);
   vec3 room=booth>.5 ? vec3(.29,.31,.345) : vec3(.22)+.40*fillLight;
   vec3 keyColor=vec3(.81,.90,1.);
-  vec3 roomEnergy=room*room*(.58+.66*bodySide)+vec3(.028)*kick;
+  vec3 roomEnergy=room*room*(.64+.72*bodySide)+vec3(.031)*kick;
   vec3 diffuse=pigment*(ambientUnder*roomEnergy+directUnder*vec3(.148,.133,.117)*nl)*(1.-.24*metal);
-  vec3 baseF0=mix(vec3(.042),vec3(.065)+.18*pigment,metal);
+  vec3 baseF0=mix(vec3(.042),vec3(.078)+.19*pigment,metal);
   vec3 broadEnv=mix(env,room*(.65+.35*bodySide),.46+.20*satin);
   float baseLobe=vfLobe(mix(.43,.64,satin),nv,nl,nh);
-  vec3 flakes=baseF0*(ambientUnder*broadEnv*broadEnv*.83+directUnder*keyColor*keyColor*baseLobe*.12);
+  vec3 flakes=baseF0*(ambientUnder*broadEnv*broadEnv*.97+directUnder*keyColor*keyColor*baseLobe*.15);
   if(tier>2.5 && metal>.5){
     vec2 p=(localPos.xy+localPos.z*vec2(.597,.823))*258.;
     float readable=vfResolved(p);
@@ -82,11 +130,13 @@ vec3 vfCoachwork(vec3 rgb,vec3 env,vec3 n,float nv,float nl,float nh,float finis
   // Blur redistributes the finite emitter's energy across more angles.
   // Compensate its wider footprint; keep a diffuse sheen instead of a
   // greatly enlarged bright rectangle on a satin panel.
-  float peak=1./(1.+3.8*rough*rough);
+  float peak=1./(1.+2.95*rough*rough);
   vec3 spread=mix(room,env,peak);
-  vec3 coatEnv=spread*spread*varnish*.78;
+  // Use the same actual emitter footprint but keep the neutral clearcoat
+  // energy independent of pigment/flake colour. Rough/satin is restrained.
+  vec3 coatEnv=spread*spread*varnish*mix(1.16,.74,satin);
   float topLobe=vfLobe(rough,nv,nl,nh);
-  vec3 directCoat=keyColor*keyColor*(.029+.016*damp)*topLobe;
+  vec3 directCoat=keyColor*keyColor*(.034+.018*damp)*topLobe;
   vec3 linear=max(vec3(0.),diffuse+flakes+coatEnv+directCoat);
   // Moderate the very brightest reflections before display conversion.
   // This is a shoulder on the light term rather than a wash over paint.
@@ -98,7 +148,7 @@ vec3 vfGlazing(vec3 pigment,vec3 env,float nv,float nl,float nh,float damp){
   // authored glass colour and transmission never adds over the reflection.
   float f=vfEdge(nv,.043);
   vec3 transmitted=pigment*(.69+.31*nl)*(1.-f);
-  vec3 reflected=env*sqrt(f)*(.66+.15*damp);
+  vec3 reflected=env*sqrt(f)*(.77+.14*damp);
   vec3 edgeHighlight=vec3(.86,.94,1.)*.105*vfLobe(.13+.035*damp,nv,nl,nh);
   return sqrt(transmitted*transmitted+reflected*reflected)+edgeHighlight;
 }
@@ -140,7 +190,7 @@ vec3 vfAlloy(vec3 rgb,vec3 env,float nv,float nl,float nh,float kind,vec3 p,floa
   // Alloy is a reflector, not a second layer of neutral varnish. Brushed
   // cast metal favours the tint while a bare edge expresses the key sharply.
   vec3 conductor=mix(metal*metal,vec3(.92),facing);
-  vec3 reflected=env*sqrt(conductor)*(.68+.12*lip+.15*mirrorMetal);
+  vec3 reflected=env*sqrt(conductor)*(.73+.16*lip+.17*mirrorMetal);
   vec3 base=rgb*(.17+.27*nl)*(1.-.38*mirrorMetal);
   vec3 result=sqrt(base*base+reflected*reflected)+sqrt(conductor)*.177*vfLobe(rough,nv,nl,nh);
   if(tier>2.5 && lip>.08){
@@ -170,9 +220,9 @@ vec3 vfTyre(vec3 env,float nv,float nl,float nh,vec3 p,float wet,float tier){
   vec3 rubber=cold*vulcan*(.58+.48*nl)*(1.-negative);
   // Rough vulcanised rubber remains dark while the wet surface has a
   // finite dielectric lobe. A wet tyre is still not an alloy wheel.
-  vec3 water=env*(.025+.04*wet+edge*(.10+.062*wet));
+  vec3 water=env*(.018+.032*wet+edge*(.079+.049*wet));
   rubber=sqrt(rubber*rubber+water*water*(1.-negative));
-  rubber+=(.029+.069*wet)*vfLobe(rough,nv,nl,nh)*cold*(1.-negative);
+  rubber+=(.024+.057*wet)*vfLobe(rough,nv,nl,nh)*cold*(1.-negative);
   if(tier>2.5 && side>.03){
     vec2 marks=vec2(around*83.,radius*81.);
     float grooveAA=max(.0007,.70*fwidth(radius));
@@ -197,7 +247,7 @@ vec3 vfPressLens(vec3 pigment,vec3 env,float nv,float nl,float nh,float kind,vec
   // A tinted pressed cover reflects colourless at grazing and transmits
   // its ruby/opal backing nearly head-on. The core's emitter is a different tag.
   body*=1.-f;
-  vec3 reflected=env*sqrt(f)*(.60+.19*clearGlass);
+  vec3 reflected=env*sqrt(f)*(.65+.20*clearGlass);
   vec3 top=vec3(.76,.88,1.)*.096*vfLobe(.204,nv,nl,nh);
   if(tier>2.5)body+=pigment*max(facets,0.)*.12*(1.-f);
   return sqrt(body*body+reflected*reflected)+top;

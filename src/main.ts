@@ -41,6 +41,7 @@ import { hotContract } from '../shared/police/hotRun'
 import { hotResult } from './ui/hotRun'
 import { radio, transmissions } from './ui/radio'
 import { YandexPlatform, loadYandexSdk } from './platform/yandex'
+import { StreetWarmupTimeout } from './rendering/renderBudget'
 const yandexEdition = import.meta.env.MODE === 'yandex' || import.meta.env.VITE_YANDEX_GAMES === '1'
 let platform: YandexPlatform | undefined
 let yandexUnavailable = false
@@ -440,6 +441,11 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, m
     if (garage) showGarage()
     else if (mapAt && roam) street.show(game, mapAt)
   } catch (error) {
+    if (error instanceof StreetWarmupTimeout) {
+      home()
+      toast('Дорожные шейдеры не успели загрузиться. Повторите вход или выберите Medium/Low.')
+      return
+    }
     console.error(error)
     home()
     toast(endpoints.yandex ? 'Не удалось запустить заезд. Попробуйте ещё раз.' : 'Не удалось запустить 3D. Проверьте поддержку WebGL 2 и перезагрузите страницу.')
@@ -769,11 +775,14 @@ function action(act: string, manual = false) {
       if (['addlayer','layeredit','layer','layermotif','layercolor'].includes(code)) game!.view.inspectAngle('side')
       if (code === 'style' || code === 'pick') {
         const key = arg.split(':')[0]
-        game!.view.inspectAngle(key === 'neon' ? 'side' : key)
+        game!.view.inspectAngle(key)
       }
       if (code === 'stylegroup') {
-        if (['graphics', 'wheels', 'lights'].includes(arg)) game!.view.inspectAngle('side')
-        if (arg === 'lights') garage.night = true
+        if (['graphics', 'wheels'].includes(arg)) game!.view.inspectAngle('side')
+        if (arg === 'lights') {
+          garage.night = true
+          game!.view.inspectAngle('neon')
+        }
       }
       if (code === 'stockplate') game!.view.inspectAngle('plate')
       if (code === 'kit') game!.view.inspectAngle('front')

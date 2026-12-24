@@ -2,6 +2,7 @@
 from math import cos, sin, pi, sqrt, exp
 from mesh import ramp, steps, mix, lerp, signed_cube
 from profiles import glass, starter_glazing
+from panel_gaps import channels, cut_skin
 
 WHEEL = 1.34
 END = 2.235
@@ -191,6 +192,42 @@ class Body:
         pairs.append((center+rz,bottom))
         return [self.sill(s,z,y) for z,y in pairs]
 
+    def door_channels(self,s):
+        """The original door shape controls become cuts in the painted skin."""
+        p=self.p
+        z1=.863 if p.compact else .807 if p.four else .858
+        z0=-.867 if p.four else self.jamb
+        back=self.jamb
+        paths=[]
+        shoulders=[]
+        for z in ([z0,self.post,z1] if p.four else [z0,z1]):
+            bottom=p.clearance+.097
+            end=back if z==z0 else z
+            def trace(h):
+                if p.four and z==z0:
+                    r=self.base_radius+.039
+                    dz=sqrt(max(.0,r*r-max(.0,h-p.wheel)**2))*self.arch_scale
+                    return max(mix(z0,end,ramp(.45,self.shoulder(end),h)),-WHEEL+dz+.01)
+                return z-.04*ramp(.67,.26,h)
+            paths.append([self.sill(s,trace(h),h) for h in steps(bottom,self.shoulder(end),20)])
+            shoulders.append([self.shoulder_point(s,end,t) for t in [0,.15,.33,.55,.76,1.]])
+        begin=max(z0,-WHEEL+(self.base_radius+.039)*self.arch_scale+.01) if p.four else z0-.04
+        paths.append([self.sill(s,z,p.clearance+.097) for z in steps(begin,z1-.04,16)])
+        # The bumper/quarter joint is part of the same stamped sheet, not a wire.
+        for direction in (-1,1):
+            height={
+              'yarix':(.549,.674),'volf':(.542,.762),'verto':(.549,.669),
+              'gt':(.48,.559),'sport':(.433,.584),'suv':(.563,.671),
+              'fastback':(.537,.582),'hatch':(.484,.579),
+            }.get(p.name,(.47,.606))[int(direction<0)]
+            def join(t):
+                y=height-.043*(1-t)**2
+                a=self.base_radius+.021
+                start=WHEEL+self.arch_scale*max(0,a*a-max(0,height-.043-p.wheel)**2)**.5
+                return self.sill(s,direction*mix(start,END,t),y)
+            paths.append([join(t) for t in steps(0,1,12)])
+        return paths,shoulders
+
     def flanks(self):
         p,m=self.p,self.m
         first,second=self.opening(1,-WHEEL),self.opening(1,WHEEL)
@@ -201,10 +238,23 @@ class Body:
               span(second[-1][2],END,9)[1:])
         # The outside is continuous, including the quarter-panel along each wheel cutout.
         for side in [-1,1]:
+            skin=m.parts['paint']
+            paths,shoulders=self.door_channels(side)
+            start=len(skin.faces)
             m.patch('paint',rows,[0,.041,.084,.136,.178,.236,.306,.386,.478,.575,.663,.734,.795,.841,.882,.921,.966,1.],
                     lambda a,t:self.sill(side,a[2],mix(a[1],self.shoulder(a[2]),t)))
+            side_chart=lambda q:(q[2],q[1])
+            cut_skin(m,'paint',start,len(skin.faces),channels(paths,side_chart),side_chart,
+                     lambda q,d:(q[0]-side*d,q[1],q[2]))
             js=sorted(set([a[2] for a in rows]+[p.screen,p.back]))
+            start=len(skin.faces)
             m.patch('paint',js,[0,.09,.2,.35,.53,.75,.91,1],lambda z,t:self.shoulder_point(side,z,t))
+            shoulder_chart=lambda q:(q[2],q[0])
+            def inset(q,d):
+                t=ramp(self.width(q[2],self.shoulder(q[2])),self.base(q[2]),abs(q[0]))
+                angle=t*pi*.5
+                return q[0]-side*d*cos(angle),q[1]-d*sin(angle),q[2]
+            cut_skin(m,'paint',start,len(skin.faces),channels(shoulders,shoulder_chart),shoulder_chart,inset)
             for center in (-WHEEL,WHEEL):
                 edge=self.opening(side,center)
                 rim=self.opening(side,center,self.base_radius+.033)
@@ -245,25 +295,6 @@ class Body:
 
     def door(self,s):
         m,p=self.m,self.p
-        z1=.863 if p.compact else .807 if p.four else .858
-        z0=-.867 if p.four else self.jamb
-        post=self.post
-        back=self.jamb
-        for z in ([z0,post,z1] if p.four else [z0,z1]):
-            bottom=p.clearance+.095
-            end=back if z==z0 else z
-            def trace(h):
-                if p.four and z==z0:
-                    # Follow the leading quadrant of the rear tyre, then close over it.
-                    r=self.base_radius+.039
-                    dz=sqrt(max(.0,r*r-max(.0,h-p.wheel)**2))*self.arch_scale
-                    return max(mix(z0,end,ramp(.45,self.shoulder(end),h)),-WHEEL+dz+.01)
-                return z-.04*ramp(.67,.26,h)
-            seam=[self.sill(s,trace(h),h,.005) for h in steps(bottom,self.shoulder(end),25)]
-            seam.extend(self.shoulder_point(s,end,t) for t in [.17,.32,.53,.75,1.])
-            m.tube('seam',seam,.0035,5)
-        start=max(z0,-WHEEL+(self.base_radius+.039)*self.arch_scale+.01) if p.four else z0-.04
-        m.tube('seam',[self.sill(s,z,p.clearance+.097,.003) for z in steps(start,z1-.04,32)],.004,5)
         end=WHEEL-self.base_radius*self.arch_scale-.007
         if not p.compact:
             def sill(z,t):
@@ -306,21 +337,24 @@ class Body:
         m,p=self.m,self.p
         # Hood and luggage lid stop at the edge of the glass. The cabin is open inside.
         for a,b,key in [(-END,p.back,'paint'),(p.screen,END,'hood')]:
+            start=len(m.parts[key].faces)
             m.patch(key,steps(-1,1,48 if key=='hood' else 32),steps(a,b,24 if key=='hood' else (5 if p.tall else 17)),lambda u,z:self.top(u*self.base(z),z))
             if p.tall and key=='paint':
                 continue
+            paths=[]
             for s in [-1,1]:
-                seam_z=steps(a,b,29)
                 def seam(z):
                     t=ramp(a,b,z)
                     if key=='paint':
-                        # One line from the edge of the rear screen to the lamp.
                         x=mix(.655 if p.name=='sedan' else .684, self.base(b)-.057, t)
                     else:
                         x=self.base(z)-.018-(.116 if p.compact else .072)*t*t
-                    return self.top(s*x,z,.003)
-                m.tube('seam',[seam(z) for z in seam_z],.0037,5)
+                    return self.top(s*x,z)
+                paths.append([seam(z) for z in steps(a,b,23)])
                 m.patch('stripe__accent',steps(.15,.245,4),steps(a,b,22),lambda u,z:self.top(s*u,z,.004))
+            project=lambda q:(q[0],q[2])
+            cut_skin(m,key,start,len(m.parts[key].faces),channels(paths,project,.0055,.0019,.005),project,
+                     lambda q,d:(q[0],q[1]-d,q[2]))
         if p.name=='sport':
             for i in range(6):
                 z=-1.487-.089*i

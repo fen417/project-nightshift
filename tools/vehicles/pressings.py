@@ -50,12 +50,6 @@ def seams(body,s):
             'gt':(.48,.559),'sport':(.433,.584),'suv':(.563,.671),
             'fastback':(.537,.582),'hatch':(.484,.579),
         }.get(p.name,(.47,.606))[int(not front)]
-        def join(t):
-            y=height-.043*(1-t)**2
-            a=body.base_radius+.021
-            start=WHEEL+body.arch_scale*max(0,a*a-max(0,height-.043-p.wheel)**2)**.5
-            return body.sill(s,direction*mix(start,END,t),y,.004)
-        m.tube('seam',[join(t) for t in steps(0,1,15)],.0029,5)
         if not p.compact and p.name not in ('hatch','suv'):
             z0=1.83 if front else -1.851
             y0=height+(.048 if front else -.044)

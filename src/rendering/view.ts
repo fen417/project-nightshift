@@ -22,7 +22,7 @@ import { velocityShutter } from './streetOptics'
 import { Lens } from './lens'
 import type { PhotoCamera } from './photoCamera'
 import { liteStreet, liteVehicle, effectiveGraphics } from '../graphicsProfile'
-import { displayScale, firstRunTier, adaptScale, LowFrameClock } from './renderBudget'
+import { displayScale, firstRunTier, adaptScale, LowFrameClock, surfaceWarmupMs, StreetWarmupTimeout } from './renderBudget'
 import { LocalCarShadow } from './localCarShadow'
 import { worldBudgets } from './detailStream'
 import '@babylonjs/core/Rendering/renderingManager'
@@ -674,8 +674,27 @@ export class View {
   }
   // Keep the loading screen up while the GPU links the first visible
   // programs. No simulation ticks or countdown elapse during these frames.
+  // Validate a road effect that was actually bound in the visible main frame.
+  // ShaderMaterial's shared handle alone need not prove that the active road
+  // mesh variant finished compiling on a driver with parallel compilation.
+  private roadDrawn() {
+    const active = this.scene.getActiveMeshes()
+    let drew = false
+    for (let i = 0; i < active.length; i++) {
+      const mesh = active.data[i]
+      if (mesh.material !== this.road || !mesh.isEnabled() || !mesh.isVisible || !mesh.getTotalVertices()) continue
+      for (const sub of mesh.subMeshes ?? []) {
+        if (!sub.effect) continue
+        if (!sub.effect.isReady()) return false
+        drew = true
+      }
+    }
+    return drew
+  }
   async prepare(cars: Car[], weather: Weather, run: Run | undefined, garage: boolean, current = () => true) {
-    const until = performance.now() + 4000
+    const budget = surfaceWarmupMs(this.gfx, garage)
+    const advanced = budget > 4000
+    const until = performance.now() + budget
     const surface = garage ? this.workshop!.floor : this.road
     do {
       if (!current() || this.scene.isDisposed) return
@@ -684,11 +703,16 @@ export class View {
         this.vehicles[0].mat.getEffect()?.isReady() &&
         surface.getEffect()?.isReady() &&
         (garage || this.city.getEffect()?.isReady()) &&
-        this.lens.ready
+        this.lens.ready &&
+        (!advanced || this.roadDrawn())
       )
-        break
+        return
       await new Promise(requestAnimationFrame)
     } while (performance.now() < until)
+    // Preserve the cheap profile/garage behavior. Advanced solo scenes must
+    // not uncover the HUD with a missing street; return to the menu with a
+    // recoverable notice instead. Network grids have their own warmup path.
+    if (advanced && current() && !this.scene.isDisposed) throw new StreetWarmupTimeout()
   }
   async prepareGrid(
     cars: Car[],

@@ -10,7 +10,7 @@ import {
   liteStreet,
   liteVehicle,
 } from '../src/graphicsProfile'
-import { displayScale, LowFrameClock, adaptScale } from '../src/rendering/renderBudget'
+import { displayScale, LowFrameClock, adaptScale, surfaceWarmupMs } from '../src/rendering/renderBudget'
 test('preset recipes keep named Low and four original variants; custom is independent and retained', () => {
   const s = structuredClone(defaults)
   for (const n of [0, 1, 2, 3]) {
@@ -99,4 +99,14 @@ test('automatic Low adapts to actual slow desktop frames instead of the capped p
   assert.equal(clock.sample(25016, .016, true), undefined)
   clock.reset()
   assert.equal(clock.sample(50000, .12, true), undefined)
+})
+
+test('cold street shader warmup is bounded and grows only for advanced street optics', () => {
+  const presets = [0, 1, 2, 3].map(namedGraphics)
+  assert.deepEqual(presets.map(g => surfaceWarmupMs(g, false)), [4000, 4000, 24000, 24000])
+  assert.deepEqual(presets.map(g => surfaceWarmupMs(g, true)), [4000, 4000, 4000, 4000])
+  const low = presets[0]
+  assert.equal(surfaceWarmupMs({...low}, false), 4000)
+  for (const g of [{...low, asphalt: 2}, {...low, environment: 3}, {...low, lightHaze: true}])
+    assert.equal(surfaceWarmupMs(g, false), 24000)
 })

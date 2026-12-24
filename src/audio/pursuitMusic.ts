@@ -8,27 +8,27 @@ export const pursuitTitle = 'Maximum Heat Pursuit'
 // Keep the quiet opening for the search, and the last chord for the result.
 const cues = {
   contact: {
-    url: new URL('../../assets/music/heat-contact.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/heat-contact.ogg', import.meta.url).href,
     beats: 32,
     level: 1.26,
   },
-  chase: { url: new URL('../../assets/music/heat-chase.mp3', import.meta.url).href, beats: 128, level: 1.14 },
+  chase: { url: new URL('../../assets/music/heat-chase.ogg', import.meta.url).href, beats: 128, level: 1.14 },
   intercept: {
-    url: new URL('../../assets/music/heat-intercept.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/heat-intercept.ogg', import.meta.url).href,
     beats: 128,
     level: 1,
   },
   maximum: {
-    url: new URL('../../assets/music/heat-maximum.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/heat-maximum.ogg', import.meta.url).href,
     beats: 144,
     level: 0.91,
   },
   search: {
-    url: new URL('../../assets/music/heat-search.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/heat-search.ogg', import.meta.url).href,
     beats: 32,
     level: 1.13,
   },
-  finish: { url: new URL('../../assets/music/heat-finish.mp3', import.meta.url).href, beats: 0, level: 0.9 },
+  finish: { url: new URL('../../assets/music/heat-finish.ogg', import.meta.url).href, beats: 0, level: 0.9 },
 }
 type Cue = keyof typeof cues
 type Main = 'chase' | 'intercept' | 'maximum'
@@ -152,7 +152,7 @@ export class PursuitMusic {
         return true
       }
       // The ending has a natural decay. Fade the suspended song back in
-      // beneath it instead of waiting for the silent end of the MP3.
+      // beneath it instead of waiting for the silent end of the cue.
       if (now - cur.at < 4.2) return true
       this.current = undefined
       return false

@@ -15,13 +15,20 @@ def nose_grilles(body,o,face):
     m=body.m
     for s in (-1,1):
         xs=steps(0,.382,26)
-        def grate(x,t):
+        def grate(x,t,d=.011):
             bottom=.568+.007*x
             top=.629+.027*sin(pi*x/.412)+.010*ramp(.18,.37,x)
             end=1-ramp(.343,.396,x)
             y=mix((top+bottom)*.5,bottom*(1-t)+top*t,end)
-            return face(s*x,y,.011)
-        m.patch('black',xs,[0,.2,.55,.85,1],grate)
+            return face(s*x,y,d)
+        # Cut the actual upper slot through the front skin; retain the original
+        # diamond grille and painted lip in front of its shadowed radiator.
+        pts=[grate(x,.09,0)[:2] for x in xs]+[grate(x,.92,0)[:2] for x in reversed(xs)]
+        opened=o.open_recess(pts)
+        m.patch('black',xs,[0,.2,.55,.85,1],lambda x,t:grate(x,t,-.023 if opened else .009))
+        if opened:
+            for t in [.09,.92]:
+                m.strip('rubber',[grate(x,t,.011) for x in xs],[grate(x,t,-.023) for x in xs])
         # Small dark diamond perforations under the body-colour bonnet lip,
         # not the bright parallel blades of the aftermarket sports bumpers.
         for i in range(18):
@@ -67,19 +74,20 @@ def front_lamp(body,s):
         height=mix(.568,h,min(1,t/join))
         crown=ramp(.36,.61,t)
         return (x, height+d*(.28+.86*crown), z+d*(1-.44*crown))
-    o=Optics(body,carrier)
+    o=Optics(body,carrier,recess=False)
     # Blunt inner foot, rounded upper shoulder and tapered return towards the wing.
     perimeter=[(.405,.545),(.49,.535),(.70,.536),(.811,.546),(.862,.575),
                (.866,.645),(.839,.723),(.793,.777),(.731,.791),(.652,.779),
                (.553,.729),(.462,.655),(.414,.592)]
     o.bowl(perimeter,s,'metal',.009,'rubber')
     # Silver multi-facet cup and small centre bulb under a single clear cover.
-    o.ellipse('mirror',s*.630,.635,.151,.082,[(1,.030),(.93,.034),(.79,.028),(.20,.030)],32,.85)
+    o.ellipse('black',s*.630,.635,.157,.089,[(1,.018),(.93,.025),(.68,.011),(.01,.013)],32,.85)
+    o.ellipse('mirror',s*.630,.635,.151,.082,[(1,.030),(.93,.036),(.82,.029),(.65,.018),(.20,.022)],32,.85)
     for i in range(11):
         x=.486+.024*i
         o.line('metal',[(s*x,.566),(s*(x+.019),.597),(s*(x+.024),.622)],.034,.0024,4)
     o.ellipse('opal',s*.633,.642,.096,.066,[(1,.036),(.79,.039),(.003,.042)],28)
-    o.ellipse('lamp',s*.638,.639,.056,.04,[(1,.043),(.45,.048),(.005,.049)],24)
+    o.ellipse('lamp',s*.638,.639,.036,.026,[(1,.043),(.45,.051),(.005,.055)],24)
     # Outer chamber is mainly clear; the amber bulb does not colour the whole lamp.
     o.bowl([(.765,.562),(.809,.555),(.847,.578),(.849,.640),(.831,.673),
             (.799,.664),(.779,.626)],s,'opal',.030,'mirror')

@@ -3,6 +3,7 @@ from math import sin,cos,pi,exp
 from mesh import mix,ramp,steps,lerp
 from surfaces import END
 from optics import Optics
+from panel_gaps import cut_skin
 from city_series import compact
 
 
@@ -29,6 +30,11 @@ def trim(body):
         def rect(key,x,y,w,b,d=.015,n=8):
             patch(key,[(x-w/2,y-b/2),(x+w/2,y-b/2),(x+w/2,y+b/2),(x-w/2,y+b/2)],d,n)
 
+        # Apertures are registered by the optics builder while laying out the
+        # original mask. Finally cut only these stock fascia skin faces.
+        body.fascia_direction=direction
+        body.fascia_apertures=[]
+        fascia_start=len(m.parts['paint'].faces)
         levels=sorted(set(steps(sill,h,23)+[y for y in (.262,.359,.401,.484,.554,.59,.685,.762) if sill<y<h]))
         m.patch('paint',steps(-1,1,48),levels,lambda u,y:face(u*body.width(z,y),y))
         for s in [-1,1]:
@@ -41,6 +47,10 @@ def trim(body):
                 x=pt[0]+s*(body.width(z,y)-body.width(z,body.shoulder(z)))*ramp(.72,.87,abs(pt[0]))
                 return face(x,y)
             m.patch('paint',edge,steps(0,1,4),fill)
+        fascia_end=len(m.parts['paint'].faces)
+        def cut_apertures():
+            cut_skin(m,'paint',fascia_start,fascia_end,body.fascia_apertures,
+                     lambda q:(q[0],q[1]),lambda q,d:q)
         def lip(key,depth,level,outer=0):
             def at(u,t):
                 w=.865+outer
@@ -58,6 +68,7 @@ def trim(body):
                 m.patch(key,steps(-1,1,20),[0,.43,1],flange)
         if p.compact:
             compact(body,direction,face,segment,rect,lip)
+            cut_apertures()
             continue
         lip('carbon',.027,sill+.017)
         if direction>0:
@@ -217,6 +228,7 @@ def trim(body):
             segment('lamp',(-.095,.577),(.095,.577),.006,.028)
             lip('rear1__accent',.106,sill-.01,.052)
             lip('rear2__carbon',.127,sill-.019,.088)
+        cut_apertures()
     spoiler(body)
 
 
@@ -231,7 +243,7 @@ def front_mask(body,face,patch,segment,rect):
         'fastback':(.526,.309,.091,.43),'sedan':(.418,.393,.175,.42),
         'suv':(.462,.368,.091,.35),'sport':(.369,.281,.116,.35),'gt':(.545,.348,.145,.53)
     }[key]
-    o.ellipse('vent',0,mid,w,h,[(1.,.009),(.91,.014),(.72,.015),(.01,.016)],48,sharp)
+    o.intake_ellipse(0,mid,w,h,sharp,48)
     o.ellipse('metal' if key in ('sedan','gt') else 'rubber',0,mid,w,h,
               [(1.039,.004),(1.,.026),(.949,.019)],48,sharp)
     if key=='sedan':
@@ -261,7 +273,7 @@ def front_mask(body,face,patch,segment,rect):
             segment('metal',(x*.948,.526),(x,.844),.022,.037)
         o.emblem(.693,.071,.081)
     elif key=='hatch':
-        o.ellipse('vent',0,.593,.421,.123,[(1,.013),(.81,.024),(.001,.025)],42,.67)
+        o.intake_ellipse(0,.593,.421,.123,.67,42)
         o.ellipse('mirror',0,.593,.421,.123,[(1.03,.011),(1,.032),(.962,.024)],42,.67)
         for y in [.54,.588,.636]:
             segment('rubber',(-.37,y),(.37,y),.011,.031)

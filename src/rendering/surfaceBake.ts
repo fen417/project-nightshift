@@ -1,11 +1,13 @@
 /** Pure worker-side bake. WebGL resources belong to the render thread. */
 import { skylineMap } from './skylineBake'
-export type BakeJob = { size: number; cells: number; lamps: Float32Array; walls?: Float32Array }
+export type BakeJob = { size: number; cells: number; lamps: Float32Array; walls?: Float32Array; facades?: Float32Array }
 export type SurfaceMaps = { aggregate?: Uint8Array; probes?: Uint8Array; skyline?: Uint8Array }
 export const probeSpan = 3584
 export const probeLeft = -1664
 export const probeSouth = -1792
 export const directions = 8
+// The vehicle skyline atlas packs existing RGB/elevation plus one static facade metadata page.
+export const skylinePages = 2
 
 /** Periodic, metric aggregate. RG = tangent slopes, B = roughness, A = albedo.
  * Keep derivatives continuous over wrap seams before hardware mip filtering. */
@@ -100,10 +102,10 @@ export function probeMap(cells: number, lamps: Float32Array) {
   }
   return texels
 }
-export function bakeSurface({ size, cells, lamps, walls }: BakeJob): SurfaceMaps {
+export function bakeSurface({ size, cells, lamps, walls, facades }: BakeJob): SurfaceMaps {
   return {
     aggregate: size ? aggregateMap(size) : undefined,
-    ...(cells && walls?.length ? { skyline: skylineMap(cells, walls) } : {}),
+    ...(cells && walls?.length ? { skyline: skylineMap(cells, walls, facades) } : {}),
     probes: cells ? probeMap(cells, lamps) : undefined,
   }
 }

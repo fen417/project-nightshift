@@ -654,6 +654,7 @@ export const vehicle =
   policeLiveryLibrary +
   `
 uniform float indoor,sticker,tint,finish;
+uniform vec3 trim;
 uniform sampler2D horizonTex;
 uniform sampler2D bayEnv;
 #ifdef LITE_VEHICLE
@@ -698,6 +699,15 @@ void main(){
  if(dot(n,v)<0.)n=-n;
  vec3 r=reflect(-v,n);
  float d=length(eye-P);
+ // Physical underbody diffuser; a dedicated fractional material subcode,
+ // never interpreted as a headlamp, indicator, or police beacon. Early exit
+ // skips the reflective body lighting pipeline on the few emissive pixels.
+ if(abs(C.a-3.25)<.035){
+   float energy=max(trim.r,max(trim.g,trim.b));
+   vec3 emission=trim*(1.32+.23*abs(dot(n,v)))+vec3(.045)*energy;
+   gl_FragColor=vec4(mist(emission,d),1.);
+   return;
+ }
  // The existing fade vector's spare z carries the actual vehicle preset;
  // do not use a loaded GLB as a proxy for the graphics setting (garage, traffic, Low).
  #ifdef LITE_VEHICLE
@@ -731,6 +741,12 @@ void main(){
    reflectionWidth=vfSourceWidth(materialRough);
    if(C.a>.5 && C.a<1.5)lacquer=reflectionWidth;
  }
+ #ifndef LITE_VEHICLE
+ if(finishHQ && C.a>.5 && C.a<1.5 && (finish<.5 || finish>1.5) && d<8.){
+   n=vfOrangePeel(n,localPoint,sheetNormal,wet,d);
+   r=reflect(-v,n);
+ }
+ #endif
  float bead=0.;
  float glint=0.;
  if(wet>.05&&C.a>.5&&C.a<2.5&&d<8.5){
@@ -757,7 +773,8 @@ void main(){
     r=reflect(-v,n);
  }
  if(indoor<.5 && probeCells>.0 && detailLevel<2.5 && d<72. && C.a>.5 && (C.a<2.5 || C.a>6.5)){
-   vec4 wall=readIncident(horizonTex,P.xz,r);
+   vec4 wall,facade;
+   readHorizon(horizonTex,P.xz,r,finishHQ,wall,facade);
    vec4 lamp=incidentProbe(P.xz,r);
    float elev=asin(clamp(r.y,-1.,1.))/1.5707963;
    if(finishHQ){
@@ -769,11 +786,14 @@ void main(){
      float floorView=1.-smoothstep(-.52-.075*reflectionWidth,-.12+.085*reflectionWidth,r.y);
      vec3 nightSky=mix(airGlow*.37+vec3(.068,.083,.127),fillLight*.68+vec3(.065,.096,.147),
                        smoothstep(-.07,.82,r.y));
-     vec3 cityWall=wall.rgb*(.28+.44*fillLight)+nightSky*.18+lamp.rgb*(.49+.38*occupied);
-     if(areaPractical.w>.5)cityWall+=areaPractical.rgb*lamp.rgb*.19;
-     vec3 ground=vec3(.032,.04,.058)+lamp.rgb*(.20+.36*climate.x);
-     vec3 localLight=mix(mix(nightSky+lamp.rgb*.39,cityWall,occupied),ground,floorView);
-     env=mix(env,localLight,.92*(1.-smoothstep(48.,72.,d)));
+     vec3 cityWall=wall.rgb*(.31+.53*fillLight)+nightSky*.16+lamp.rgb*(.65+.42*occupied);
+     if(areaPractical.w>.5)cityWall+=areaPractical.rgb*lamp.rgb*.21;
+     #ifndef LITE_VEHICLE
+     cityWall+=vfFacadeGlints(P,r,localPoint.y,facade,occupied,reflectionWidth);
+     #endif
+     vec3 ground=vec3(.032,.04,.058)+lamp.rgb*(.24+.59*climate.x);
+     vec3 localLight=mix(mix(nightSky+lamp.rgb*.46,cityWall,occupied),ground,floorView);
+     env=mix(env,clamp(localLight,vec3(0.),vec3(2.15)),.95*(1.-smoothstep(48.,72.,d)));
    }else{
      float skyline=smoothstep(elev-.10,elev+.10,wall.a)*smoothstep(.015,.12,wall.a);
      vec3 openSky=mix(airGlow*.31,fillLight*.48+vec3(.051,.075,.12),smoothstep(-.08,.75,r.y));
@@ -1054,11 +1074,22 @@ void main(){
      // Low-frequency indirect from fixtures is coloured by the pigment;
      // the same world's strips supply the white dielectric highlight.
      float F=vfEdge(facing,.043);
-     c+=light.rgb*(.035+.155*C.rgb*(1.-F)+.108*F)*(.53+.47*sat(n.y+.42));
+     c+=light.rgb*(.035+.16*C.rgb*(1.-F)+.108*F)*(.53+.47*sat(n.y+.42));
+     if(C.a<1.5){
+       // The sill catches the same coloured ground light as the wet road,
+       // but the local occlusion field keeps the chassis contact dark.
+       float sill=(1.-smoothstep(.15,.65,localPoint.y))*smoothstep(.63,.93,abs(localPoint.x));
+       float groundKick=sill*(1.-smoothstep(.02,.46,n.y))*(.055+.19*wet)*(1.-light.a*.68);
+       c+=light.rgb*(.32+.68*C.rgb)*groundKick;
+     }
      if(d<24. && lightBars[0].w>.0){
        vec3 highlight=paintLights(P,n,r,C.rgb*(1.-F),reflectionWidth);
-       float response=(.59+.51*sqrt(F))/(1.+.28*reflectionWidth);
-       c+=highlight*response*(1.-smoothstep(13.,24.,d));
+       float response=(.91+.55*sqrt(F))/(1.+.30*reflectionWidth);
+       vec3 strip=highlight*response*(1.-smoothstep(13.,24.,d));
+       // The neutral top coat and tinted flake lobe share actual strip
+       // radiance. Accumulate bounded energy rather than whitening pigment.
+       vec3 flake=strip*C.rgb*(C.a<1.5 && finish<.5?.25:0.);
+       c=sqrt(max(vec3(0.),c*c+min(strip*strip+flake*flake,vec3(2.7))))+strip*.13;
      }
    }else{
      float gloss=exp(-abs(r.y-.72)*16.)*max(0.,n.y);

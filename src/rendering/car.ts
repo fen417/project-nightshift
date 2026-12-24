@@ -9,7 +9,7 @@ import { Windscreen } from './windscreen'
 import { trafficIndicator } from '../../shared/traffic'
 import type { Scene } from '@babylonjs/core/scene'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
-import { Vector4 } from '@babylonjs/core/Maths/math.vector'
+import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { WheelSet, tireWidth } from './wheels'
 import { steeringPose } from './cabinLayout'
@@ -20,6 +20,8 @@ import type { Car } from '../../shared/physics'
 import { wheelSites } from '../../shared/physics'
 import { dimensions, models, wheelRadius, type Build } from '../../shared/catalog'
 import { clamp } from '../../shared/roads'
+import { neonLight } from '../../shared/customization'
+import { hasNeonKit } from './neonKit'
 import { trafficShell } from './trafficShell'
 import { loadAsset, buildExterior } from './modelLibrary'
 import { equipment } from './policeAppearance'
@@ -106,6 +108,7 @@ export class CarView {
   private residue = new Vector4()
   private spray = new Vector4()
   private axleFrame = new Vector4()
+  private neonTrim?: Vector3
   private body
   private plate
   inside
@@ -134,6 +137,11 @@ export class CarView {
     this.detail = new TransformNode('details', scene)
     this.detail.parent = this.frame
     this.mat = mat
+    if (hasNeonKit(b) && policeTier === undefined) {
+      this.neonTrim = Vector3.Zero()
+      neonLight(b.neon, 0, this.neonTrim)
+      this.mat.setVector3('trim', this.neonTrim)
+    }
     const [w, l] = dimensions[models[b.id].shape]
     this.root.scaling.set(w, 1, l)
     const m = trafficShell(b)
@@ -279,6 +287,8 @@ export class CarView {
     wetSpray = true,
     graphics?:GraphicsRecipe, outside=false, dt=0, precipitation=0,
   ) {
+    // Road/floor and physical diffuser sample the same car preset and clock.
+    if (this.neonTrim) neonLight(c.build.neon, t, this.neonTrim)
     const grade = vehicleGrade(settings)
     const nearFx=outside && grade>=2 && d<42
     const film=!!(nearFx && graphics?.coachworkFilm)

@@ -32,7 +32,7 @@ async function open(width, height, hasTouch = false) {
   p.on('response', (r) => {
     if (r.status() >= 400) problems.push(r.status() + ' ' + r.url())
     const path = new URL(r.url()).pathname
-    if (path.endsWith('.mp3') && stems.some((stem) => path.includes(stem))) music.add(r.url())
+    if (path.endsWith('.ogg') && stems.some((stem) => path.includes(stem))) music.add(r.url())
   })
   const click = (act) => p.click('[data-act="' + act + '"]', { timeout: 16000 })
   const snap = async (name) => {

@@ -63,7 +63,7 @@ export const equipment = (tier: number) => policeAppearance[tier] ?? policeAppea
 // The shader adds the official division-specific markings to every paint LOD;
 // don't stack the generic upgrade vinyl beneath them. No mutation of Car.build.
 export const policeVisualBuild = (b: Build, tier?: number): Build =>
-  tier === undefined ? b : { ...b, vinyl: 0, tint: equipment(tier).tint }
+  tier === undefined ? b : { ...b, vinyl: 0, neon: 0, tint: equipment(tier).tint }
 
 export function detailBudget(grade: number) {
   return grade >= 3 ? 4 : grade === 2 ? 2 : grade === 1 ? 1 : 0

@@ -12,7 +12,7 @@ import { dimensions, models, stock } from '../shared/catalog'
 import type { Car } from '../shared/physics'
 import { Batch } from '../src/rendering/geometry'
 import { heroWheelFace, fixedHeroBrake } from '../src/rendering/wheelHero'
-import { WheelSet } from '../src/rendering/wheels'
+import { WheelSet, previewWheelMesh, tireWidth } from '../src/rendering/wheels'
 
 test('near wheel fittings fit the tyre bead and cover all stock / aftermarket and brake variants', () => {
   const signatures = new Set<string>()
@@ -43,6 +43,39 @@ test('near wheel fittings fit the tyre bead and cover all stock / aftermarket an
         )
     }
   assert.equal(signatures.size, models.length)
+})
+test('near tire casing has real recessed tread and outward shoulder normals on every car', () => {
+  for (let id = 0; id < models.length; id++) {
+    for (let rim = 0; rim < 3; rim++) {
+      const b = stock(id)
+      b.rims = rim
+      b.compound = rim
+      b.body = rim === 2 ? 1 : 0
+      b.mods.tires = rim
+      const [wheel] = previewWheelMesh(b)
+      assert.ok(wheel.idx.length / 3 < 9000, 'bounded close per-wheel geometry')
+      assert.ok(wheel.pos.length / 3 < 65535)
+      assert.ok(wheel.pos.every(Number.isFinite) && wheel.norm.every(Number.isFinite))
+      const half = tireWidth(b) - 0.04
+      let recessed = 0,
+        outer = 0,
+        shoulder = 0
+      for (let i = 0, v = 0; i < wheel.pos.length; i += 3, v++) {
+        const [x, y, z] = wheel.pos.slice(i, i + 3),
+          [, ny, nz] = wheel.norm.slice(i, i + 3)
+        const r = Math.hypot(y, z)
+        assert.ok(r <= 0.3400001, 'tread never exceeds the original radius')
+        if (wheel.col[v * 4 + 3] !== 19 || r < 0.318) continue
+        if (Math.abs(x) < half - 0.000001 && r < 0.337) recessed++
+        if (Math.abs(x) <= half + 0.000001 && r > 0.3399) outer++
+        if (r > 0.332 && Math.abs(x) > half + 0.000001) {
+          assert.ok(ny * y + nz * z > 0, 'rubber shoulder normals point outward')
+          shoulder++
+        }
+      }
+      assert.ok(recessed > 300 && outer > 300 && shoulder > 200, models[id].shape)
+    }
+  }
 })
 test('shared wheel and brake switch near/high only; Low recovers exact buffers and steer/flat/spin pivots', () => {
   const engine = new NullEngine(),

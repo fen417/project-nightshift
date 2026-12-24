@@ -69,10 +69,10 @@ test(
         ],
         [vert, asphalt, ['roadTier', 'aggregateTex', 'probeTex', 'reflection', 'groundLight', 'overhangs']],
         [vert, '#define LITE_STREET\n' + asphalt, ['groundLight', 'overhangs']],
-        ['#define VEHICLE\n'+vert, vehicle, ['detailBlend','groundLight','livery','bayProbeOn','mirrorCut']],
+        ['#define VEHICLE\n'+vert, vehicle, ['detailBlend','groundLight','livery','bayProbeOn','mirrorCut','trim']],
         ['#define VEHICLE\n#define LITE_STREET\n#define LITE_VEHICLE\n'+vert,
           '#define LITE_STREET\n#define LITE_VEHICLE\n'+vehicle,
-          ['detailBlend','groundLight','livery','indoor','signals']],
+          ['detailBlend','groundLight','livery','indoor','signals','trim']],
 
         ['#define DISTRICT\n' + vert, '#define LITE_STREET\n' + city, ['streetRange', 'mirrorCut']],
         [vert, sky, ['weatherTier', 'climate']],

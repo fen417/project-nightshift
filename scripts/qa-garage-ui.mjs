@@ -14,7 +14,7 @@ await p.addInitScript(() => {
   localStorage.setItem('nightshift.settings',JSON.stringify({quality:1,renderPercent:80,music:0,engine:0,world:0,police:0,ui:0}))
   HTMLMediaElement.prototype.play = () => Promise.resolve()
 })
-await p.route(/\.mp3(?:\?|$)/, route=>route.fulfill({status:204,body:''}))
+await p.route(/\.(?:mp3|ogg|opus)(?:\?|$)/i, route=>route.fulfill({status:204,body:''}))
 const errors=[]
 p.on('pageerror',e=>errors.push(e.message))
 const loc = key => p.locator('[data-act="' + key + '"]')

@@ -10,10 +10,12 @@ import profiles from '../shared/bodyProfiles.json'
 import { trafficShell } from '../src/rendering/trafficShell'
 
 test('all car GLBs decompress into bounded geometry with independent optional parts', async () => {
+  let totalBytes=0
   for (const m of models) {
     const file = await readFile(new URL('../assets/models/' + m.shape + '.glb', import.meta.url))
     const bytes = Uint8Array.from(file).buffer
-    assert.ok(bytes.byteLength < 450_000)
+    totalBytes+=bytes.byteLength
+    assert.ok(bytes.byteLength < 500_000, m.name + ' packed GLB budget')
     const groups = await decodeShell(bytes, m.shape)
     for (const k of [
       'paint',
@@ -40,7 +42,7 @@ test('all car GLBs decompress into bounded geometry with independent optional pa
     }
     const count = groups.reduce((n, p) => n + p.positions.length / 3, 0)
     const faces = groups.reduce((n, p) => n + p.indices.length / 3, 0)
-    assert.ok(faces > 75000, m.name + ' high-detail export')
+    assert.ok(faces > 75000 && faces < 100_000, m.name + ' high-detail export triangle budget')
     assert.ok(count > 11000 && count < 65535)
     for (const p of groups) {
       checkTriangles(p, m.shape + ' ' + p.name)
@@ -51,6 +53,7 @@ test('all car GLBs decompress into bounded geometry with independent optional pa
         assert.ok(Math.abs(p.positions[i]) < 1.22 && p.positions[i + 1] >= -0.001 && p.positions[i + 1] < 2)
     }
   }
+  assert.ok(totalBytes<4_760_000, 'ten original GLBs keep the full fleet within 4.76 MB')
 })
 
 test('each short wheelbase uses the corresponding rolling circumference', () => {

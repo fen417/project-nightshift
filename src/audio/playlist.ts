@@ -8,42 +8,42 @@ import { gain, smooth, type Mixer } from './mixer'
 export const tracks = [
   {
     title: 'After Dark',
-    url: new URL('../../assets/music/after-dark.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/after-dark.ogg', import.meta.url).href,
     lufs: -12.5,
   },
   {
     title: 'Break The Law',
-    url: new URL('../../assets/music/break-the-law.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/break-the-law.ogg', import.meta.url).href,
     lufs: -13.8,
   },
   {
     title: 'Full Throttle',
-    url: new URL('../../assets/music/full-throttle.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/full-throttle.ogg', import.meta.url).href,
     lufs: -14.3,
   },
   {
     title: 'Redline Fever',
-    url: new URL('../../assets/music/redline-fever.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/redline-fever.ogg', import.meta.url).href,
     lufs: -13.8,
   },
   {
     title: 'Neon Rebellion',
-    url: new URL('../../assets/music/neon-rebellion.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/neon-rebellion.ogg', import.meta.url).href,
     lufs: -13.4,
   },
   {
     title: 'Outrun the Night',
-    url: new URL('../../assets/music/outrun-the-night.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/outrun-the-night.ogg', import.meta.url).href,
     lufs: -14.3,
   },
   {
     title: 'Static Overdrive',
-    url: new URL('../../assets/music/static-overdrive.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/static-overdrive.ogg', import.meta.url).href,
     lufs: -13.6,
   },
   {
     title: 'Noise Complaint',
-    url: new URL('../../assets/music/noise-complaint.mp3', import.meta.url).href,
+    url: new URL('../../assets/music/noise-complaint.ogg', import.meta.url).href,
     lufs: -14.6,
   },
 ] as const

@@ -6,6 +6,7 @@ import { dimensions, highRoof, models, stock, wheelRadius, type Build } from '..
 import { clamp, ground, type Pose } from '../../shared/roads'
 import { sign } from './cityAtlas'
 import { Batch, pt, RGB, type Point } from './geometry'
+import { appendNeonKit } from './neonKit'
 
 const black = 0x080c15,
   metal = 0x647180,
@@ -246,7 +247,7 @@ export function trafficShell(b: Build, far = false) {
         // an extruded square B-post made medium LOD wider than the real shell.
         const edgeB = (h: number, side: number): Point => {
           const pt = post(p.post - 0.076 * h + 0.067 * side, h)
-          pt[0] += s * 0.013 // pressed garnish; same proud seam as the High door
+          pt[0] += s * 0.013 // painted window garnish; do not place a seam wire on the glass
           return pt
         }
         glass.quad(base(v), edgeB(v, -1), edgeB(t, -1), base(t), tint, 2)
@@ -384,12 +385,23 @@ export function trafficShell(b: Build, far = false) {
     )
     for (const door of doors ? [p.jamb, p.post] : [p.jamb]) {
       body.box([s * width(door + 0.186), deck(door) - 0.128, door + 0.186], 0.045, 0.031, 0.172, metal, 8)
-      body.beam(
-        [s * width(door), deck(door) - 0.071, door],
-        [s * width(door), Math.abs(door) < 0.82 ? 0.25 : 2 * radius + p.gap + 0.011, door],
-        0.007,
-        black,
-      )
+      // Near proxy: a flush, sub-centimetre shaded groove following the
+      // actual rib instead of a round raised wire crossing the body.
+      const linePoint = (z: number, y: number): Point => {
+        const section = rib(z, s)
+        const i = y < section[1][1] ? 0 : 1
+        const t = clamp((y - section[i][1]) / Math.max(.001, section[i+1][1] - section[i][1]))
+        return [mix(section[i][0],section[i+1][0],t) + s*.004,y,z]
+      }
+      const lower = Math.max(rib(door,s)[0][1] + .012, Math.abs(door) < .82 ? .25 : 2*radius+p.gap+.011)
+      const upper = deck(door)-.073
+      if (upper > lower) {
+        for (let j=0;j<3;j++) {
+          const a=mix(lower,upper,j/3), q=mix(lower,upper,(j+1)/3)
+          body.quad(linePoint(door-.004,a),linePoint(door+.004,a),
+            linePoint(door+.004,q),linePoint(door-.004,q),0x24272d)
+        }
+      }
     }
     if (shape === 'suv' || shape === 'verto')
       body.box(
@@ -526,23 +538,33 @@ export function trafficShell(b: Build, far = false) {
       )
     if (shape === 'yarix') yarixLamp(body, s, nose, p.nose, signal)
     else if (shape === 'volf') {
-      ring(0.761, headY + 0.058, nose + 0.03, 0.073, ice, 3)
-      ring(0.609, headY + 0.045, nose + 0.03, 0.052, ice, 3)
+      for (const [x,y,r] of [[.761,headY+.058,.073],[.609,headY+.045,.052]]) {
+        ring(x,y,nose+.029,r,metal,8)
+        ring(x,y,nose+.034,r*.76,0xb3c6d9,24)
+        ring(x,y,nose+.041,r*.39,ice,3)
+      }
     } else if (shape === 'hatch' || shape === 'gt') {
-      ring(0.723, headY, nose + 0.031, shape === 'hatch' ? 0.124 : 0.082, ice, 3)
-      if (shape !== 'hatch') ring(0.557, headY, nose + 0.031, 0.063, ice, 3)
+      const apertures=shape==='hatch'?[[.723,.124]]:[[.723,.082],[.557,.063]]
+      for (const [x,r] of apertures) {
+        ring(x,headY,nose+.030,r,metal,8)
+        ring(x,headY,nose+.035,r*.71,0xb3c6d9,24)
+        ring(x,headY,nose+.042,r*.42,ice,3)
+      }
     } else {
-      const x = s * (inner + 0.02),
-        u = s * 0.838,
-        f = nose + 0.055
-      body.quad(
-        [x, headY - 0.039, f],
-        [u, headY - 0.045, f],
-        [u, headY + (tall ? 0.118 : 0.064), f],
-        [x, headY + 0.026, f],
-        ice,
-        3,
-      )
+      const z=nose+.043
+      const lamps =
+        shape==='coupe' || shape==='sedan' || shape==='sport'
+          ? [[.50,.032],[.64,.037],[.77,.029]]
+          : shape==='suv' ? [[.59,.05],[.74,.05]] : [[.66,.066]]
+      for (const [x,r] of lamps) {
+        ring(x,headY+.012,z,r*1.19,0x788598,8)
+        ring(x,headY+.012,z+.004,r*.83,0xadc2d2,24)
+        ring(x,headY+.012,z+.011,r*.41,ice,3)
+      }
+      // Low, thin running-light guide; the dark surrounding lens is visible
+      // even at proxy distance, rather than one solid white bumper rectangle.
+      body.quad(lens(inner+.026,-.049,.044),lens(.824,-.046,.044),
+        lens(.824,-.027,.045),lens(inner+.026,-.031,.045),ice,3)
     }
     if (shape !== 'yarix') {
       if (shape === 'volf') unit(0.553, headY + 0.006, nose + 0.049, 0.059, 0.04, 0xff7711, signal)
@@ -683,6 +705,8 @@ export function trafficShell(b: Build, far = false) {
     glass.refreshNormals()
     wrap(labels)
   }
+  // Already in fitted body coordinates; don't bend the rail a second time.
+  appendNeonKit(body, b)
   return { body, glass, inside, labels, effects }
 }
 

@@ -1,4 +1,4 @@
-// Real game entry, real streamed MP3s and post-fader Web Audio meters.
+// Real game entry, real streamed Ogg/Opus tracks and post-fader Web Audio meters.
 // No synthetic media, autoplay overrides or fabricated profile required.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'

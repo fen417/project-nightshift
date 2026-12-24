@@ -4,11 +4,11 @@ import { SceneMusic, type SceneDeck } from './sceneMusic'
 // Only the named files present in this build get a URL. A partial installation
 // remains quiet on the missing scene instead of fetching an HTML fallback.
 const media = import.meta.glob<string>(
-  ['../../assets/music/nocturnal-air.mp3', '../../assets/music/tuner-culture.mp3'],
+  ['../../assets/music/nocturnal-air.ogg', '../../assets/music/tuner-culture.ogg'],
   { eager: true, import: 'default', query: '?url' },
 )
 const tune = (file: string, level: number) => {
-  const url = media['../../assets/music/' + file + '.mp3']
+  const url = media['../../assets/music/' + file + '.ogg']
   return url ? { url, gain: level } : undefined
 }
 function createDeck(): SceneDeck {

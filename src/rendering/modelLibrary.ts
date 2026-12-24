@@ -3,6 +3,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import type { Scene } from '@babylonjs/core/scene'
 import type { Material } from '@babylonjs/core/Materials/material'
 import { studioParts } from './studioTrim'
+import { neonParts } from './neonKit'
 import { RGB } from './geometry'
 import { refineCoachwork } from './coachworkFinish'
 import { refineVehicleOptics } from './vehicleOptics'
@@ -85,6 +86,7 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
       return [{ ...g, kind, color }]
     })
     if (!windows && (b.aero || b.layers?.length || b.vinyl >= 4)) parts.push(...studioParts(partsSource,b))
+    if (!windows) parts.push(...neonParts(b))
     const count = parts.reduce((n, p) => n + p.positions.length / 3, 0)
     const positions = new Float32Array(3 * count),
       uvs = new Float32Array(2 * count),

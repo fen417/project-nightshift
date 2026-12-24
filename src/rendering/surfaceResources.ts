@@ -6,7 +6,7 @@ import type { Scene } from '@babylonjs/core/scene'
 import type { StreetLights } from './streetLights'
 import type { GraphicsRecipe } from '../graphicsProfile'
 import { wallSegments } from './skylineBake'
-import { directions, type BakeJob, type SurfaceMaps } from './surfaceBake'
+import { directions, skylinePages, type BakeJob, type SurfaceMaps } from './surfaceBake'
 
 /** One in-flight bake at most. Texture slots always point to a valid sampler,
  * including when workers are blocked or a context has insufficient capability. */
@@ -29,14 +29,14 @@ export class SurfaceResources {
     m.onDisposeObservable.addOnce(() => this.carReceivers.delete(m))
   }
   private walls() {
-    const values: number[] = []
+    const values: number[] = [], facades: number[] = []
     for (const mesh of this.scene.meshes) {
       if (mesh.name !== 'Liora · distant block' && !mesh.name.startsWith('Люмен · lumen-r')) continue
       const pos = mesh.getVerticesData('position'),
         col = mesh.getVerticesData('color')
-      if (pos && col) wallSegments(pos, col, values)
+      if (pos && col) wallSegments(pos, col, values, facades)
     }
-    return new Float32Array(values)
+    return { walls: new Float32Array(values), facades: new Float32Array(facades) }
   }
   private get caps() {
     return this.scene.getEngine().getCaps()
@@ -68,7 +68,10 @@ export class SurfaceResources {
   set(g: GraphicsRecipe) {
     const size = [0, 256, 512, 1024][g.asphalt]
     const coat = g.coatProbes && this.caps.maxTexturesImageUnits >= 6
-    const cells = Math.max([0, 48, 96, 192][g.environment], coat ? 96 : 0)
+    const requested = Math.max([0, 48, 96, 192][g.environment], coat ? 96 : 0)
+    // Pack two pages in the existing skyline sampler, downsample gracefully
+    // on limited hardware rather than exceeding the supported texture height.
+    const cells = coat ? Math.min(requested, Math.floor(this.caps.maxTextureSize / (directions * skylinePages))) : requested
     const key = size + '/' + cells + '/' + +coat
     if (key === this.key) return
     this.key = key
@@ -112,7 +115,7 @@ export class SurfaceResources {
           const h = (this.skyline = RawTexture.CreateRGBATexture(
             data.skyline,
             cells,
-            cells * directions,
+            cells * directions * skylinePages,
             this.scene,
             false,
             false,
@@ -139,8 +142,11 @@ export class SurfaceResources {
         }
       }
       const job: BakeJob = { size, cells, lamps: cells ? this.lights.snapshot() : new Float32Array() }
-      if (coat) job.walls = this.walls()
-      w.postMessage(job, job.walls ? [job.lamps.buffer, job.walls.buffer] : [job.lamps.buffer])
+      if (coat) Object.assign(job, this.walls())
+      const transfer = [job.lamps.buffer]
+      if (job.walls) transfer.push(job.walls.buffer)
+      if (job.facades) transfer.push(job.facades.buffer)
+      w.postMessage(job, transfer)
     } catch {
       this.cancel()
     }

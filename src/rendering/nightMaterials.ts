@@ -1,4 +1,4 @@
-import { directions, probeLeft, probeSouth, probeSpan } from './surfaceBake'
+import { directions, probeLeft, probeSouth, probeSpan, skylinePages } from './surfaceBake'
 
 export const probeSampling = `
 uniform sampler2D probeTex;
@@ -16,6 +16,21 @@ vec4 readIncident(sampler2D atlas, vec2 p, vec3 ray){
  vec2 rows=(uv.y+mod(floor(a)+vec2(0.,1.),${directions}.))/${directions}.;
  vec4 v=mix(texture2D(atlas,vec2(uv.x,rows.x)),texture2D(atlas,vec2(uv.x,rows.y)),fract(a));
  return v;
+}
+// Same horizon sampler, two packed pages. Only High/Ultra's detailed
+// reflective surfaces fetch the nearest facade metadata.
+void readHorizon(sampler2D atlas,vec2 p,vec3 ray,bool detailed,out vec4 wall,out vec4 facade){
+ wall=vec4(0.);facade=vec4(0.);
+ if(probeCells<1.)return;
+ float border=.501/probeCells;
+ vec2 uv=clamp((p-vec2(${probeLeft}.,${probeSouth}.))/${probeSpan}.,border,1.-border);
+ float a=atan(ray.z,ray.x+.00001)*(${directions}./6.2831853)+${directions}.;
+ vec2 rows=(uv.y+mod(floor(a)+vec2(0.,1.),${directions}.))/(${directions}.*${skylinePages}.);
+ wall=mix(texture2D(atlas,vec2(uv.x,rows.x)),texture2D(atlas,vec2(uv.x,rows.y)),fract(a));
+ if(detailed){
+   rows+=1./${skylinePages}.;
+   facade=mix(texture2D(atlas,vec2(uv.x,rows.x)),texture2D(atlas,vec2(uv.x,rows.y)),fract(a));
+ }
 }
 vec4 incidentProbe(vec2 p, vec3 ray){
  vec4 v=readIncident(probeTex,p,ray);

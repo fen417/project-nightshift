@@ -20,7 +20,7 @@ try {
     const url = new URL(route.request().url())
     if (
       url.origin !== 'http://127.0.0.1:5292' ||
-      (/\/assets\/music\/|\.mp3(?:$|\?)/.test(url.pathname + url.search) &&
+      (/\/assets\/music\/|\.(?:mp3|ogg|opus)(?:$|\?)/i.test(url.pathname + url.search) &&
         !url.pathname.endsWith('/pursuit-radio.mp3'))
     ) {
       unexpected.push(url.href)

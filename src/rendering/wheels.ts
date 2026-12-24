@@ -18,12 +18,24 @@ const rubber = 0x111520,
   gunmetal = 0x48515f
 const v = (x: number, r: number, a: number): Point => [x, Math.sin(a) * r, Math.cos(a) * r]
 type Section = [number, number]
-function profile(m: Batch, path: Section[], color: number, mode: number, n = 56, smooth = true) {
+function profile(
+  m: Batch,
+  path: Section[],
+  color: number,
+  mode: number,
+  n = 56,
+  smooth = true,
+  outward = false,
+) {
   const normal = (j: number, angle: number) => {
     const [x, r] = path[Math.min(path.length - 1, j + 1)],
       [x0, r0] = path[Math.max(0, j - 1)]
     const length = Math.hypot(x - x0, r - r0) || 1
-    return v((r - r0) / length, (x0 - x) / length, angle)
+    // The revolution's correct outward direction is the face winding
+    // (x0 -> x at angle a, then positive angle). Preserve the legacy
+    // low-buffer normal path but correct close rubber/lip lighting.
+    const sign = outward ? -1 : 1
+    return v((sign * (r - r0)) / length, (sign * (x0 - x)) / length, angle)
   }
   for (let j = 0; j < path.length - 1; j++) {
     const [x, r] = path[j],
@@ -161,11 +173,149 @@ export function tireWidth(b: Build) {
   }[shape]
   return stockWidth + b.mods.tires * 0.003 + (b.body ? 0.011 : 0)
 }
+
+// High/Ultra-only casing relief. The existing radius, wheel width, bead and
+// steering/flat pivots remain authoritative; all grooves are recessed into
+// the 340 mm normalized casing. One continuous grid, not overlay blocks or
+// additional meshes/materials. Three longitudinal channels carry staggered
+// lateral cuts, and shoulder cuts run out into the contact patch.
+function tread(m: Batch, t: number) {
+  const bands = [
+    [-1, 0],
+    [-0.86, 0],
+    [-0.61, 0],
+    [-0.54, 0.004],
+    [-0.46, 0.004],
+    [-0.39, 0],
+    [-0.09, 0],
+    [-0.045, 0.005],
+    [0.045, 0.005],
+    [0.09, 0],
+    [0.39, 0],
+    [0.46, 0.004],
+    [0.54, 0.004],
+    [0.61, 0],
+    [0.86, 0],
+    [1, 0],
+  ]
+  const half = t - 0.04,
+    n = 72
+  const point = (j: number, i: number): Point => {
+    const [u, channel] = bands[j],
+      shoulder = Math.abs(u)
+    const phase = ((i % 3) + 3) % 3
+    // Keep the two outer rings exactly coincident with the revolution rings.
+    const inset = Math.min(1, (1 - shoulder) * 5)
+    const stagger = (phase === 1 ? 0.63 : phase === 2 ? 0.26 : 0) * inset
+    const sweep = Math.sin(u * Math.PI) * 0.58 * inset
+    const angle = ((i + stagger + sweep) * tau) / n
+    const siping = phase === 2 ? 0.0032 * inset * (channel > 0 ? 0.17 : 1) : 0
+    return v(u * half, 0.34 - channel - siping, angle)
+  }
+  for (let j = 0; j < bands.length - 1; j++)
+    for (let i = 0; i < n; i++) {
+      // Follow the casing winding. The actual recess walls carry their own
+      // normal, so the groove still reads when the shader pattern is filtered.
+      m.quad(point(j, i), point(j + 1, i), point(j + 1, i + 1), point(j, i + 1), rubber, 19)
+    }
+}
+
+// Surface-following molded lettering: no floating planes and no noisy white
+// stripes. Real tires carry embossed load/size marks on the outer sidewall.
+// The fictional factory sidewall mark is rendered into the wheel batch.
+const glyphs: Record<string, string[]> = {
+  L: ['100', '100', '100', '100', '111'],
+  I: ['111', '010', '010', '010', '111'],
+  O: ['111', '101', '101', '101', '111'],
+  R: ['110', '101', '110', '101', '101'],
+  A: ['010', '101', '111', '101', '101'],
+  S: ['111', '100', '111', '001', '111'],
+  T: ['111', '010', '010', '010', '010'],
+  1: ['010', '110', '010', '010', '111'],
+  5: ['111', '100', '111', '001', '111'],
+  6: ['111', '100', '111', '101', '111'],
+  7: ['111', '001', '010', '010', '010'],
+  8: ['111', '101', '111', '101', '111'],
+  9: ['111', '101', '111', '001', '111'],
+}
+function sidewall(m: Batch, t: number, edge: number, b: Build) {
+  const skin = (r: number) => t + 0.018 - 0.004 * Math.max(0, (r - 0.263) / 0.035)
+  const mark = 0x202329
+  // Two narrow molded parting lines. Keep color near rubber, never chrome.
+  for (const radius of [0.281, 0.305]) {
+    const x = radius > 0.298 ? t + 0.014 - (0.012 * (radius - 0.298)) / 0.02 : skin(radius)
+    profile(
+      m,
+      [
+        [x + 0.00025, radius - 0.00095],
+        [x + 0.00105, radius],
+        [x + 0.00025, radius + 0.00095],
+      ],
+      mark,
+      0,
+      72,
+      true,
+      true,
+    )
+  }
+  const letters = (word: string, centre: number, size: number) => {
+    const angular = size / 0.286,
+      start = centre - ((word.length * 4 - 1) * angular) / 2
+    for (let g = 0; g < word.length; g++) {
+      const grid = glyphs[word[g]]
+      if (!grid) continue
+      for (let row = 0; row < 5; row++)
+        for (let col = 0; col < 3; col++)
+          if (grid[row][col] === '1') {
+            const r = 0.29 - row * size,
+              a = start + (g * 4 + col) * angular
+            const rr = r - size * 0.87,
+              aa = a + angular * 0.87
+            m.quad(
+              v(skin(r) + 0.001, r, a),
+              v(skin(rr) + 0.001, rr, a),
+              v(skin(rr) + 0.001, rr, aa),
+              v(skin(r) + 0.001, r, aa),
+              mark,
+              0,
+            )
+          }
+    }
+  }
+  const shape = models[b.id].shape
+  const rim =
+    shape === 'yarix' ? '15' : shape === 'volf' || shape === 'verto' ? '16' : edge < 0.242 ? '17' : '18'
+  letters('LIORA', 0, 0.0027)
+  letters('ST ' + rim, Math.PI, 0.0023)
+}
+
+// Close-only directional machining slots on the brake disc. The casting
+// stays on its knuckle; the dark grooves and machined edges turn with the hub.
+function rotorFace(m: Batch, disc: number) {
+  const n = 24,
+    inner = 0.111
+  const outer = disc - 0.009,
+    dark = 0x35383a
+  for (let i = 0; i < n; i++) {
+    const a = (i * tau) / n
+    const point = (r: number, theta: number, x: number) => v(x, r, a + theta)
+    const width = 0.014,
+      begin = inner
+    const p = point(begin, 0, 0.0743),
+      q = point(begin, width, 0.0743)
+    const u = point(outer, width + 0.12, 0.0743),
+      w = point(outer, 0.12, 0.0743)
+    m.quad(p, q, u, w, dark, 0)
+    m.quad(q, point(begin, width + 0.009, 0.0743), point(outer, width + 0.129, 0.0743), u, 0x6d747a, 16)
+  }
+}
 function rolling(b: Build, close = false) {
   const shape = models[b.id].shape
   const city = wheelRadius(shape) < 0.34
   const m = new Batch(),
     paint = [city ? 0xb1b9c4 : shape === 'sedan' ? 0x677283 : 0x4a5463, 0xe29d39, 0x252a33][b.rims]
+  const ring = (path: Section[], color: number, mode: number, n = 56, smooth = true) =>
+    profile(m, path, color, mode, n, smooth, close)
   const t = tireWidth(b)
   const lip = t + 0.021
   const edge =
@@ -181,37 +331,36 @@ function rolling(b: Build, close = false) {
               ? 0.232
               : 0.253
   // A single revolved casing, including its shoulder, bead seat, lip and inner barrel.
-  profile(
-    m,
-    [
-      [-t, 0.215],
-      [-t - 0.01, 0.29],
-      [-t - 0.002, 0.318],
-      [-t + 0.012, 0.335],
-      [-t + 0.04, 0.34],
-      [t - 0.04, 0.34],
-      [t - 0.012, 0.335],
-      [t + 0.002, 0.318],
-      [t + 0.014, 0.298],
-      [t + 0.018, 0.263],
-      [t + 0.018, edge - 0.006],
-    ],
-    rubber,
-    19,
-    close ? 72 : 56,
-  )
-  profile(
-    m,
-    [
-      [t + 0.014, 0.305],
-      [t + 0.016, 0.299],
-      [t + 0.018, 0.295],
-    ],
-    0x252a31,
-    0,
-  )
-  profile(
-    m,
+  const casing: Section[] = [
+    [-t, 0.215],
+    [-t - 0.01, 0.29],
+    [-t - 0.002, 0.318],
+    [-t + 0.012, 0.335],
+    [-t + 0.04, 0.34],
+    [t - 0.04, 0.34],
+    [t - 0.012, 0.335],
+    [t + 0.002, 0.318],
+    [t + 0.014, 0.298],
+    [t + 0.018, 0.263],
+    [t + 0.018, edge - 0.006],
+  ]
+  if (close) {
+    ring(casing.slice(0, 5), rubber, 19, 72)
+    tread(m, t)
+    ring(casing.slice(5), rubber, 19, 72)
+    sidewall(m, t, edge, b)
+  } else ring(casing, rubber, 19, 56)
+  if (!close)
+    ring(
+      [
+        [t + 0.014, 0.305],
+        [t + 0.016, 0.299],
+        [t + 0.018, 0.295],
+      ],
+      0x252a31,
+      0,
+    )
+  ring(
     [
       [lip - 0.006, edge + 0.009],
       [lip, edge + 0.008],
@@ -222,8 +371,7 @@ function rolling(b: Build, close = false) {
     paint,
     16,
   )
-  profile(
-    m,
+  ring(
     [
       [lip - 0.012, edge - 0.009],
       [-0.105, edge - 0.009],
@@ -235,22 +383,21 @@ function rolling(b: Build, close = false) {
     false,
   )
   // Rotor turns with the axle. Calliper stays on the steering knuckle.
+  const cover = b.rims === 0 && shape === 'yarix'
   const disc = 0.177 + 0.006 * b.mods.brakes
-  profile(
-    m,
+  ring(
     [
       [0.056, disc - 0.003],
       [0.065, disc],
       [0.074, disc - 0.004],
       [0.074, 0.079],
     ],
-    0x757c84,
-    18,
+    close && cover ? 0x373b40 : 0x757c84,
+    close && cover ? 0 : 18,
     52,
     false,
   )
-  profile(
-    m,
+  ring(
     [
       [0.075, 0.086],
       [0.086, 0.077],
@@ -273,10 +420,9 @@ function rolling(b: Build, close = false) {
     suv: 6,
   }[shape]
   const count = b.rims === 0 ? stockSpokes : b.rims === 1 ? 10 : shape === 'suv' ? 6 : 5
-  const cover = b.rims === 0 && shape === 'yarix'
+  if (close && !cover) rotorFace(m, disc)
   const hub = cover ? lip + 0.008 : city ? 0.107 : 0.097
-  profile(
-    m,
+  ring(
     [
       [lip + 0.001, edge + 0.007],
       [lip + 0.006, edge + 0.003],
@@ -286,8 +432,7 @@ function rolling(b: Build, close = false) {
     16,
     64,
   )
-  profile(
-    m,
+  ring(
     [
       [0.072, 0.094],
       [0.078, 0.091],
@@ -396,8 +541,7 @@ function rolling(b: Build, close = false) {
       }
     }
   }
-  profile(
-    m,
+  ring(
     [
       [0.087, 0.066],
       [hub + 0.005, 0.063],
@@ -409,8 +553,7 @@ function rolling(b: Build, close = false) {
     32,
     false,
   )
-  profile(
-    m,
+  ring(
     [
       [hub + 0.01, 0.03],
       [hub + 0.014, 0.027],

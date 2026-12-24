@@ -13,6 +13,28 @@ export function hdrAvailable(quality: number, caps: HDRCaps) {
 // Restrict all resolution-dependent allocations together, also on large,
 // ultrawide or rotated displays. Dimensions are CSS pixels in this engine.
 export const pixelBudgets = [1280 * 720, 1920 * 1080, 2560 * 1440, 6300000]
+
+// Cold driver compilation of the full wet road can outlast the old four-second
+// deadline on entry-level GPUs. Keep loading rather than exposing an incomplete
+// street; return as soon as the real road, vehicle and lens are ready. Preserve
+// the short cap for the garage and modest profiles, including a custom Low.
+export function surfaceWarmupMs(
+  gfx: { base: number; asphalt: number; environment: number; lightHaze: boolean },
+  garage: boolean,
+) {
+  return !garage && (gfx.base >= 2 || gfx.asphalt >= 2 || gfx.environment >= 2 || gfx.lightHaze)
+    ? 24000
+    : 4000
+}
+
+// Advanced street preparation exceeded the bounded driver warmup. The
+// single-player menu can recover without exposing incomplete road geometry.
+export class StreetWarmupTimeout extends Error {
+  constructor() {
+    super('Street shader warmup timed out')
+    this.name = 'StreetWarmupTimeout'
+  }
+}
 /** Conservative initial suggestion only. Never overwrite a player's explicitly saved tier. */
 export function firstRunTier(renderer: string, textureLimit: number, defaultTier = 2) {
   if (textureLimit < 4096 || /(?:UHD|HD) Graphics (?:6[01]0|50[05])\b|SwiftShader|llvmpipe/i.test(renderer))
