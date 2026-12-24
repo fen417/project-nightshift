@@ -738,19 +738,30 @@ void main(){
    if(filmed && C.a>12.5 && C.a<25.5)
      wet=mix(wet,max(.40*wet,roadResidue.x),1.-smoothstep(30.,42.,d));
    materialRough=vfMaterialRough(C.a,finish,wet,localPoint);
+   #ifndef LITE_VEHICLE
+   reflectionWidth=vfSourceWidth(vfFilteredRough(materialRough,n));
+   #else
    reflectionWidth=vfSourceWidth(materialRough);
+   #endif
    if(C.a>.5 && C.a<1.5)lacquer=reflectionWidth;
  }
  #ifndef LITE_VEHICLE
  if(finishHQ && C.a>.5 && C.a<1.5 && (finish<.5 || finish>1.5) && d<8.){
-   n=vfOrangePeel(n,localPoint,sheetNormal,wet,d);
+   n=vfOrangePeel(n,localPoint,wet,d);
    r=reflect(-v,n);
  }
  #endif
  float bead=0.;
  float glint=0.;
  if(wet>.05&&C.a>.5&&C.a<2.5&&d<8.5){
-    // Object-space raindrops stay anchored to a moving panel. A narrow
+ #ifndef LITE_VEHICLE
+ if(finishHQ){
+    vec2 drops=vfRainDrop(localPoint,wet,d);
+    bead=drops.x;glint=drops.y;
+ }else
+ #endif
+ {
+    // Legacy Low/Medium raindrops stay anchored to a moving panel. A narrow
     // fringe bends the reflected light and gives each bead a bright edge.
     vec3 q=localPoint;
     // Choose a projection per panel. A single xz projection would draw
@@ -763,18 +774,17 @@ void main(){
     vec2 delta=fract(cell)-.5+.63*(vec2(hash(grid+3.),hash(grid-17.))-.5);
     float rad=.058+.141*size;
     float coverage=smoothstep(1.-wet*.42,1.,size)*(1.-smoothstep(3.2,7.8,d));
-    // Coverage falls smoothly to the continuous water film at unresolved
-    // footprints. Preserve old Low/Medium behaviour.
-    if(finishHQ)coverage*=vfResolved(cell);
     bead=coverage*(1.-smoothstep(rad-.026,rad+.045,length(delta)));
     glint=bead*pow(sat(dot(delta/rad,vec2(-.68,.84))),3.);
     vec3 ax=normalize(cross(n,abs(n.y)>.9?vec3(0.,0.,1.):vec3(0.,1.,0.)));
     n=normalize(n+bead*(delta.x*ax+delta.y*cross(ax,n))*2.6);
     r=reflect(-v,n);
  }
+ }
  if(indoor<.5 && probeCells>.0 && detailLevel<2.5 && d<72. && C.a>.5 && (C.a<2.5 || C.a>6.5)){
    vec4 wall,facade;
-   readHorizon(horizonTex,P.xz,r,finishHQ,wall,facade);
+   float coherence;
+   readHorizon(horizonTex,P.xz,r,finishHQ,wall,facade,coherence);
    vec4 lamp=incidentProbe(P.xz,r);
    float elev=asin(clamp(r.y,-1.,1.))/1.5707963;
    if(finishHQ){
@@ -789,7 +799,7 @@ void main(){
      vec3 cityWall=wall.rgb*(.31+.53*fillLight)+nightSky*.16+lamp.rgb*(.65+.42*occupied);
      if(areaPractical.w>.5)cityWall+=areaPractical.rgb*lamp.rgb*.21;
      #ifndef LITE_VEHICLE
-     cityWall+=vfFacadeGlints(P,r,localPoint.y,facade,occupied,reflectionWidth);
+     cityWall+=vfFacadeGlints(P,r,localPoint.y,facade,occupied,reflectionWidth,coherence);
      #endif
      vec3 ground=vec3(.032,.04,.058)+lamp.rgb*(.24+.59*climate.x);
      vec3 localLight=mix(mix(nightSky+lamp.rgb*.46,cityWall,occupied),ground,floorView);

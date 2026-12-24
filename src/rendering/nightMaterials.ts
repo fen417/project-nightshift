@@ -19,8 +19,8 @@ vec4 readIncident(sampler2D atlas, vec2 p, vec3 ray){
 }
 // Same horizon sampler, two packed pages. Only High/Ultra's detailed
 // reflective surfaces fetch the nearest facade metadata.
-void readHorizon(sampler2D atlas,vec2 p,vec3 ray,bool detailed,out vec4 wall,out vec4 facade){
- wall=vec4(0.);facade=vec4(0.);
+void readHorizon(sampler2D atlas,vec2 p,vec3 ray,bool detailed,out vec4 wall,out vec4 facade,out float coherence){
+ wall=vec4(0.);facade=vec4(0.);coherence=1.;
  if(probeCells<1.)return;
  float border=.501/probeCells;
  vec2 uv=clamp((p-vec2(${probeLeft}.,${probeSouth}.))/${probeSpan}.,border,1.-border);
@@ -29,7 +29,17 @@ void readHorizon(sampler2D atlas,vec2 p,vec3 ray,bool detailed,out vec4 wall,out
  wall=mix(texture2D(atlas,vec2(uv.x,rows.x)),texture2D(atlas,vec2(uv.x,rows.y)),fract(a));
  if(detailed){
    rows+=1./${skylinePages}.;
-   facade=mix(texture2D(atlas,vec2(uv.x,rows.x)),texture2D(atlas,vec2(uv.x,rows.y)),fract(a));
+   vec4 f0=texture2D(atlas,vec2(uv.x,rows.x));
+   vec4 f1=texture2D(atlas,vec2(uv.x,rows.y));
+   float t=fract(a);
+   facade=mix(f0,f1,t);
+   // Adjacent azimuths can hit different buildings. Interpolated distance
+   // and orientation are suitable for low-frequency reflections, but not
+   // for sharp windows halfway between unrelated walls.
+   vec2 a0=f0.gb*2.-1.,a1=f1.gb*2.-1.;
+   float agreement=abs(dot(a0,a1))*inversesqrt(max(.0001,dot(a0,a0)*dot(a1,a1)));
+   float conflict=max(smoothstep(.08,.32,abs(f0.r-f1.r)),smoothstep(.10,.65,1.-agreement));
+   coherence=1.-conflict*(4.*t*(1.-t));
  }
 }
 vec4 incidentProbe(vec2 p, vec3 ray){

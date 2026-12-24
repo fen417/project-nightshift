@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { models, stock } from '../shared/catalog'
 import { decodeShell } from '../src/rendering/glb'
 import { facadeWindows, wallSegments, skylineMap } from '../src/rendering/skylineBake'
+import { finishContinuity, vehicleFinish } from '../src/rendering/vehicleFinish'
 import { directions, probeLeft, probeSouth, probeSpan, skylinePages, bakeSurface } from '../src/rendering/surfaceBake'
 
 test('facade metadata is packed behind the original skyline, follows the actual nearest wall and excludes masonry', () => {
@@ -50,4 +51,30 @@ test('every catalog car has real paint, glazing, lamp and trim surfaces for the 
       assert.ok(groups.filter(g=>g.name==='paint'||g.name==='tint').every(g=>g.positions.length===g.normals.length))
     }
   }
+})
+
+test('fine window and raindrop detail vanish at their independently seeded cell boundaries', () => {
+  const { paneEdge, dropJitter, dropRadius, dropFeather } = finishContinuity
+  // No random drop centre/radius can touch a cell face. The neighbouring
+  // seed hence cannot create a discontinuous highlight or normal.
+  assert.ok(dropJitter * .5 + dropRadius + dropFeather < .5)
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.max(0, Math.min(1, (x-a)/(b-a)))
+    return t*t*(3-2*t)
+  }
+  const pane = (x: number, y: number, blur: number) => {
+    const f = (v: number) => Math.abs(v-Math.floor(v)-.5)
+    return (1-smooth(.26-blur*.37,paneEdge,f(x))) *
+           (1-smooth(.19-blur*.31,paneEdge,f(y)))
+  }
+  for (const blur of [.072,.14,.25,.40]) {
+    assert.ok(pane(.5,.5,blur) > .8)
+    for (const delta of [-.001,0,.001]) {
+      assert.equal(pane(1+delta,.5,blur), 0)
+      assert.equal(pane(.5,1+delta,blur), 0)
+    }
+  }
+  assert.ok(vehicleFinish.includes('mix(broad,detailed,resolve)'))
+  assert.ok(vehicleFinish.includes('vec3 vfOrangePeel(vec3 n,vec3 p,float wet,float d)'))
+  assert.ok(vehicleFinish.includes('vec2 vfRainDrop(vec3 p,float wet,float d)'))
 })

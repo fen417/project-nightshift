@@ -111,7 +111,7 @@ def depth_at(p,clip,heights):
     return max(0.,min(max(heights),sum(v*weight for v,weight in zip(heights,
       [cross(p,b,c)/scale,cross(a,p,c)/scale,cross(a,b,p)/scale]))))
 
-def cut_skin(shell,key,start,end,regions,project,shift):
+def cut_skin(shell,key,start,end,regions,project,shift,reproject=None):
     """Cut a range of skin faces. Outside vertices and authored topology are
     untouched; bevels share exact interpolated positions at their new boundary.
     """
@@ -170,7 +170,7 @@ def cut_skin(shell,key,start,end,regions,project,shift):
         if not cuts and len(remaining)==1 and remaining[0] is poly:
             if i in old_flat:flat.add(len(face_list))
             face_list.append(face);continue
-        for q in remaining:append(key,q,i in old_flat)
+        for q in remaining:append(key,[reproject(p) for p in q] if reproject else q,i in old_flat)
         for kind,q in cuts:append(key if kind=='skin' else kind,q,i in old_flat)
     part.faces=face_list;part.flat=flat
     return count

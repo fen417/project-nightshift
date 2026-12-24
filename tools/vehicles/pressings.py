@@ -68,12 +68,6 @@ def seams(body,s):
         m.strip('rubber',gutter,[(x-s*.016,y-.006,z) for x,y,z in gutter])
         if p.compact:
             m.tube('rubber',gutter,.008,6)
-    if p.compact:
-        a=WHEEL-body.base_radius*body.arch_scale-.019
-        def rolled(z,t):
-            return body.sill(s,z,p.clearance+.009+.069*t,.006+.021*sin(t*pi))
-        m.patch('paint',steps(-a,a,23),[0,.139,.551,.889,1],rolled)
-        m.tube('rubber',[rolled(z,.106) for z in steps(-a,a,22)],.01)
     if p.tall:
         # Recessed side trim and a continuous door channel cap.
         z0={'yarix':-1.071,'volf':-1.24,'verto':-1.819,'hatch':-1.502,'suv':-1.747}[p.name]
@@ -144,13 +138,7 @@ def sculpture(body,s):
     if p.name=='hatch':
         for j in range(2):
             m.tube('black',[body.window(s,.125+.018*j-.024*v,v,.022) for v in steps(.193,.67,10)],.009,6)
-    if p.name in ('gt','sport','coupe','fastback'):
-        def fin(t,v):
-            z=mix(.679,.989,t)
-            if p.name=='sport': z=-z
-            level=p.clearance+.013+.126*t*t
-            return body.sill(s,z,level+.028*v,.044-.022*t+v*.011)
-        m.patch('carbon',steps(0,1,11),[0,.51,1],fin)
+    # The low carbon termination is now molded flush into the stock sill.
     if p.name=='sedan':
         m.tube('metal',[body.top(s*u,-2.198,.007) for u in steps(0,.728,14)],.009,6)
     if p.name=='yarix':

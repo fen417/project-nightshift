@@ -2,7 +2,7 @@
 from math import cos, sin, pi, sqrt, exp
 from mesh import ramp, steps, mix, lerp, signed_cube
 from profiles import glass, starter_glazing
-from panel_gaps import channels, cut_skin
+from panel_gaps import channels, cut_skin, aperture, region
 
 WHEEL = 1.34
 END = 2.235
@@ -143,12 +143,104 @@ class Body:
     def sill(self,s,z,y,out=0):
         return (s*(self.width(z,y)+out),y,z)
 
+    def rocker_offset(self,z,y):
+        """Pressed stock lower sill, blended into the quarter and door.
+        Separate painted overlays used to intersect the skin along a
+        centimetre-high shoulder and create jagged reflection boundaries.
+        """
+        p=self.p
+        end=WHEEL-self.base_radius*self.arch_scale-.007
+        fade=1-ramp(end-.20,end,abs(z))
+        if p.compact:
+            height=.075
+            return .021*fade*sin(pi*ramp(p.clearance,p.clearance+height,y))
+        height=.061+ramp(.25,end,-z)*self.rise*.68
+        level=max(0.,min(1.,(y-p.clearance)/height))
+        return (.053 if p.name in ('hatch','suv') else .060)*fade*(1-level)**2.15
+
+    def rocker_regions(self):
+        """Flush material boundary. There is only one surface under the
+        rocker detail; even a 2 mm overlaid strip can z-fight on a curved sill."""
+        p=self.p;end=WHEEL-self.base_radius*self.arch_scale-.007
+        zs=steps(-end,end,30)
+        def top(z):
+            fade=1-ramp(end-.17,end,abs(z))
+            height=(.061+ramp(.25,end,-z)*self.rise*.68) if p.name in ('hatch','suv') else .029
+            return p.clearance+height*fade
+        out=[]
+        for z,k in zip(zs,zs[1:]):
+            a,b=(z,p.clearance),(k,p.clearance)
+            c,d=(k,top(k)),(z,top(z))
+            for points in [(a,b,c),(a,c,d)]:
+                r=region(points,[0.,0.,0.],'rubber')
+                if r:out.append(r)
+        return out
+
+    def flank_point(self,s,z,y,out=0):
+        return self.sill(s,z,y,self.rocker_offset(z,y)+out)
+
+    def normal(self,a,b,c,side):
+        # Cross product of two derivatives of the final formed surface.
+        da=[b[i]-a[i] for i in range(3)];db=[c[i]-a[i] for i in range(3)]
+        n=(da[1]*db[2]-da[2]*db[1],da[2]*db[0]-da[0]*db[2],da[0]*db[1]-da[1]*db[0])
+        k=sqrt(sum(v*v for v in n)) or 1
+        if n[0]*side<0:k=-k
+        return tuple(v/k for v in n)
+
+    def flank_normal(self,s,z,y):
+        eps=.0007
+        # One-sided derivative at the rolled shoulder and sill.
+        lo=max(self.p.clearance,y-eps);hi=min(self.shoulder(z),y+eps)
+        if hi-lo<1.e-7:lo,hi=y-eps,y+eps
+        a=self.form(*self.flank_point(s,z,lo))
+        b=self.form(*self.flank_point(s,z,hi))
+        # Center the longitudinal derivative at the same height.
+        c=self.form(*self.flank_point(s,min(END,z+eps),lo))
+        if z>END-eps:
+            a=self.form(*self.flank_point(s,z-eps,lo))
+            b=self.form(*self.flank_point(s,z-eps,hi))
+            c=self.form(*self.flank_point(s,z,lo))
+        return self.normal(a,b,c,s)
+
     def shoulder_point(self,s,z,t):
         y=self.shoulder(z)
         w=self.width(z,y)
         swell=(.026 if self.p.exotic else .014)*exp(-((self.arch(z)/.51)**2))
-        h=mix(y,self.deck(z),1-(1-t)**2)+(.006+swell)*sin(t*pi)
-        return s*mix(w,self.base(z),t**1.68),h,z
+        base=self.base(z);deck=self.deck(z)
+        # Hermite slope correction at both joins: actual continuous sheet
+        # tangents into the flank and top, not just shading over a ledge.
+        dy0=2*(deck-y)+(.006+swell)*pi
+        dwdy=min(0.,(w-self.width(z,y-.001))/.001)
+        x=mix(w,base,t**1.68)+dwdy*dy0*t*(1-t)**2
+        h=mix(y,deck,1-(1-t)**2)+(.006+swell)*sin(t*pi)
+        dx1=-1.68*(w-base)
+        dy1=-(.006+swell)*pi
+        topSlope=(self.top(base,z)[1]-self.top(base-.001,z)[1])/.001
+        h+=(topSlope*dx1-dy1)*t*t*(t-1)
+        return s*x,h,z
+
+    def shoulder_at(self,s,z,x):
+        if abs(x)>=self.width(z,self.shoulder(z)):return self.shoulder_point(s,z,0.),0.
+        if abs(x)<=self.base(z):return self.shoulder_point(s,z,1.),1.
+        lo,hi=0.,1.
+        for i in range(14):
+            mid=(lo+hi)*.5
+            if abs(self.shoulder_point(s,z,mid)[0])>abs(x):lo=mid
+            else:hi=mid
+        return self.shoulder_point(s,z,(lo+hi)*.5),(lo+hi)*.5
+
+    def shoulder_normal(self,s,z,t):
+        eps=.0008
+        if t<.001:return self.flank_normal(s,z,self.shoulder(z))
+        lo=max(0,t-eps);hi=min(1,t+eps)
+        z0=min(z,END-eps)
+        a=self.form(*self.shoulder_point(s,z0,lo))
+        b=self.form(*self.shoulder_point(s,z0,hi))
+        c=self.form(*self.shoulder_point(s,z0+eps,lo))
+        n=self.normal(a,b,c,s)
+        # The outer normal grows upward, even across a narrow saddle where
+        # the cross product's x component tends to zero.
+        return n if n[1]>=-.35 else tuple(-k for k in n)
 
     def base(self,z):
         return (.834 if self.p.tall else .81)+.016*exp(-((z+.55)**2))-.025*ramp(1.55,END,abs(z))
@@ -182,6 +274,33 @@ class Body:
             t=min(1.,(z-p.screen)/(END-p.screen))
             z+=glass['vertoCowl']*f*(1-t)**2
         return x,h,z
+
+    def top_station(self,x,z):
+        # Verto has a developed, bowed cowl: recover the pre-form station
+        # from its actual Z before reprojecting an edge cut onto the bonnet.
+        if self.p.name!='verto' or z<self.p.screen:return z
+        lo,hi=self.p.screen,END
+        for _ in range(19):
+            v=(lo+hi)*.5
+            if self.top(x,v)[2]<z:lo=v
+            else:hi=v
+        return (lo+hi)*.5
+
+    def top_surface(self,q):
+        return self.top(q[0],self.top_station(q[0],q[2]))
+
+    def top_normal(self,x,z):
+        z=self.top_station(x,z)
+        eps=.0008
+        a=self.form(*self.top(x-eps,z))
+        b=self.form(*self.top(x+eps,z))
+        c=self.form(*self.top(x-eps,min(END,z+eps)))
+        if z>END-eps:
+            a=self.form(*self.top(x-eps,z-eps))
+            b=self.form(*self.top(x+eps,z-eps))
+            c=self.form(*self.top(x-eps,z))
+        n=self.normal(a,b,c,1.)
+        return n if n[1]>=0 else tuple(-k for k in n)
 
     def opening(self,s,center,r=None):
         r=r or self.base_radius
@@ -230,36 +349,69 @@ class Body:
 
     def flanks(self):
         p,m=self.p,self.m
-        first,second=self.opening(1,-WHEEL),self.opening(1,WHEEL)
-        def span(a,b,n):
-            return [(0,p.clearance,z) for z in steps(a,b,n)]
-        rows=(span(-END,first[0][2],9)[:-1]+first+
-              span(first[-1][2],second[0][2],36)[1:-1]+second+
-              span(second[-1][2],END,9)[1:])
-        # The outside is continuous, including the quarter-panel along each wheel cutout.
+        # A single side chart, one rib per longitudinal station.
+        # Previously the vertical arch walls repeated a Z with two different
+        # floor heights, then m.patch joined their overlapping strips.
+        # Cut the two actual outer arch openings out of the continuous skin.
+        first,second=(self.opening(1,c,self.base_radius+.033) for c in (-WHEEL,WHEEL))
+        rows=sorted(set(steps(-END,first[0][2],9)+
+                        [q[2] for q in first]+steps(first[-1][2],second[0][2],36)+
+                        [q[2] for q in second]+steps(second[-1][2],END,9)))
         for side in [-1,1]:
             skin=m.parts['paint']
             paths,shoulders=self.door_channels(side)
-            start=len(skin.faces)
+            start=len(skin.faces);vertex_start=len(skin.points)
             m.patch('paint',rows,[0,.041,.084,.136,.178,.236,.306,.386,.478,.575,.663,.734,.795,.841,.882,.921,.966,1.],
-                    lambda a,t:self.sill(side,a[2],mix(a[1],self.shoulder(a[2]),t)))
+                    lambda z,t:self.flank_point(side,z,mix(p.clearance,self.shoulder(z),t)))
             side_chart=lambda q:(q[2],q[1])
-            cut_skin(m,'paint',start,len(skin.faces),channels(paths,side_chart),side_chart,
-                     lambda q,d:(q[0]-side*d,q[1],q[2]))
-            js=sorted(set([a[2] for a in rows]+[p.screen,p.back]))
-            start=len(skin.faces)
+            outer_arcs=[]
+            for center in (-WHEEL,WHEEL):
+                curve=[side_chart(q) for q in self.opening(side,center,self.base_radius+.033)]
+                outer_arcs.extend(aperture(curve))
+            surface=lambda q:self.flank_point(side,q[2],q[1])
+            cut_skin(m,'paint',start,len(skin.faces),outer_arcs,side_chart,lambda q,d:q,surface)
+            def inset_side(q,d):
+                x,y,z=surface(q)
+                return x-side*d,y,z
+            cut_skin(m,'paint',start,len(skin.faces),channels(paths,side_chart),side_chart,inset_side,surface)
+            rubber=m.parts['rubber'];r_start=len(rubber.points)
+            cut_skin(m,'paint',start,len(skin.faces),self.rocker_regions(),side_chart,inset_side,surface)
+            for i in range(r_start,len(rubber.points)):
+                _,y,z=rubber.points[i]
+                rubber.hints[i]=self.flank_normal(side,z,y)
+            for i in range(vertex_start,len(skin.points)):
+                x,y,z=skin.points[i]
+                if abs(x-surface((x,y,z))[0])<.00035:
+                    skin.hints[i]=self.flank_normal(side,z,y)
+            js=sorted(set(rows+[p.screen,p.back]))
+            start=len(skin.faces);vertex_start=len(skin.points)
             m.patch('paint',js,[0,.09,.2,.35,.53,.75,.91,1],lambda z,t:self.shoulder_point(side,z,t))
             shoulder_chart=lambda q:(q[2],q[0])
+            def shoulder_surface(q):
+                return self.shoulder_at(side,q[2],q[0])[0]
             def inset(q,d):
-                t=ramp(self.width(q[2],self.shoulder(q[2])),self.base(q[2]),abs(q[0]))
+                (x,y,z),t=self.shoulder_at(side,q[2],q[0])
                 angle=t*pi*.5
-                return q[0]-side*d*cos(angle),q[1]-d*sin(angle),q[2]
-            cut_skin(m,'paint',start,len(skin.faces),channels(shoulders,shoulder_chart),shoulder_chart,inset)
+                return x-side*d*cos(angle),y-d*sin(angle),z
+            cut_skin(m,'paint',start,len(skin.faces),channels(shoulders,shoulder_chart),shoulder_chart,inset,shoulder_surface)
+            for i in range(vertex_start,len(skin.points)):
+                x,y,z=skin.points[i]
+                outer,t=self.shoulder_at(side,z,x)
+                if abs(y-outer[1])<.00035:
+                    skin.hints[i]=self.shoulder_normal(side,z,t)
             for center in (-WHEEL,WHEEL):
                 edge=self.opening(side,center)
                 rim=self.opening(side,center,self.base_radius+.033)
-                m.patch('paint',list(zip(edge,rim)),[0,.14,.72,1.],
-                        lambda pair,t:(mix(pair[0][0],pair[1][0],t)+side*.011*sin(t*pi),mix(pair[0][1],pair[1][1],t),mix(pair[0][2],pair[1][2],t)))
+                # The outer rim is precisely the border of the cut skin.
+                # Its roll fades with zero derivative; no overlapping paint
+                # sheets or hard normal line under the reflector.
+                def rolled(pair,t):
+                    y=mix(pair[0][1],pair[1][1],t);z=mix(pair[0][2],pair[1][2],t)
+                    return self.flank_point(side,z,y,.011*sin(t*pi)**2)
+                m.patch('paint',list(zip(edge,rim)),[0,.14,.46,.72,1.],rolled)
+                for i in range(len(skin.points)-len(rim),len(skin.points)):
+                    x,y,z=skin.points[i]
+                    skin.hints[i]=self.flank_normal(side,z,y)
                 inner_x=.432 if center>0 else .584
                 liner=[(side*inner_x,y,z) for x,y,z in edge]
                 m.strip('black',edge,liner)
@@ -296,23 +448,13 @@ class Body:
     def door(self,s):
         m,p=self.m,self.p
         end=WHEEL-self.base_radius*self.arch_scale-.007
-        if not p.compact:
-            def sill(z,t):
-                sweep=ramp(.25,end,-z)
-                h=p.clearance+.005+(.056+sweep*self.rise*.68)*t
-                return self.sill(s,z,h,.012+.064*(1-t)**1.2+.012*sin(t*pi))
-            run=steps(-end,end,20)
-            m.patch('paint' if p.name not in ('hatch','suv') else 'rubber',run,[0,.12,.46,.83,1],sill)
-            m.tube('carbon',[sill(z,.068) for z in run],.015)
-            if p.name in ('coupe','sport','gt','fastback'):
-                m.tube('metal',[sill(z,.227) for z in run],.004,5)
-        m.patch('rubber',steps(-end,end,12),[0,.5,1.],lambda z,t:self.sill(s,z,p.clearance+t*.043,.022))
+        # Stock rocker is a single stamped skin with a cut material band.
         for j in [1,2]:
             pts=steps(-end,end,22)
             def skirt(z,t):
                 lift=(.062 if j==1 else .14)*ramp(.33,end,-z)
                 h=p.clearance+t*(.057+lift)
-                return self.sill(s,z,h,(.066 if j==1 else .085)*(1-t*.94))
+                return self.sill(s,z,h,max((.066 if j==1 else .085)*(1-t*.94),self.rocker_offset(z,h)+.003))
             key='skirts'+str(j)+'__'
             m.patch(key+'accent',pts,[0,.35,.81,1],skirt)
             m.strip(key+'carbon',[skirt(z,0) for z in pts],[(s*.81,p.clearance+.012,z) for z in pts])
@@ -337,24 +479,32 @@ class Body:
         m,p=self.m,self.p
         # Hood and luggage lid stop at the edge of the glass. The cabin is open inside.
         for a,b,key in [(-END,p.back,'paint'),(p.screen,END,'hood')]:
-            start=len(m.parts[key].faces)
+            start=len(m.parts[key].faces);vertex_start=len(m.parts[key].points)
             m.patch(key,steps(-1,1,48 if key=='hood' else 32),steps(a,b,24 if key=='hood' else (5 if p.tall else 17)),lambda u,z:self.top(u*self.base(z),z))
-            if p.tall and key=='paint':
-                continue
-            paths=[]
-            for s in [-1,1]:
-                def seam(z):
-                    t=ramp(a,b,z)
-                    if key=='paint':
-                        x=mix(.655 if p.name=='sedan' else .684, self.base(b)-.057, t)
-                    else:
-                        x=self.base(z)-.018-(.116 if p.compact else .072)*t*t
-                    return self.top(s*x,z)
-                paths.append([seam(z) for z in steps(a,b,23)])
-                m.patch('stripe__accent',steps(.15,.245,4),steps(a,b,22),lambda u,z:self.top(s*u,z,.004))
-            project=lambda q:(q[0],q[2])
-            cut_skin(m,key,start,len(m.parts[key].faces),channels(paths,project,.0055,.0019,.005),project,
-                     lambda q,d:(q[0],q[1]-d,q[2]))
+            if not (p.tall and key=='paint'):
+                paths=[]
+                for s in [-1,1]:
+                    def seam(z):
+                        t=ramp(a,b,z)
+                        if key=='paint':
+                            x=mix(.655 if p.name=='sedan' else .684, self.base(b)-.057, t)
+                        else:
+                            x=self.base(z)-.018-(.116 if p.compact else .072)*t*t
+                        return self.top(s*x,z)
+                    paths.append([seam(z) for z in steps(a,b,23)])
+                    m.patch('stripe__accent',steps(.15,.245,4),steps(a,b,22),lambda u,z:self.top(s*u,z,.004))
+                project=lambda q:(q[0],q[2])
+                def inset(q,d):
+                    x,y,z=self.top_surface(q)
+                    return x,y-d,z
+                cut_skin(m,key,start,len(m.parts[key].faces),channels(paths,project,.0055,.0019,.005),project,
+                         inset,self.top_surface)
+            top=m.parts[key]
+            for i in range(vertex_start,len(top.points)):
+                x,y,z=top.points[i]
+                outer=self.top_surface((x,y,z))
+                if abs(y-outer[1])<.00035:
+                    top.hints[i]=self.top_normal(x,z)
         if p.name=='sport':
             for i in range(6):
                 z=-1.487-.089*i

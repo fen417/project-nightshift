@@ -3,6 +3,15 @@
  * lamp signals, garage lights and the wetness source remain authoritative.
  * No textures, look-up tables, render targets or additional render passes.
  */
+// Shared support bounds used by the shader and the seam regression tests.
+// A droplet cannot meet its neighbouring voxel's differently seeded field;
+// a pane fades fully to the common radiance before a room boundary.
+export const finishContinuity = {
+  paneEdge: .48,
+  dropJitter: .32,
+  dropRadius: .30,
+  dropFeather: .03,
+} as const
 export const vehicleFinish = `
 float vfPow5(float x){float xx=x*x;return xx*xx*x;}
 
@@ -48,46 +57,75 @@ float vfSourceWidth(float rough){return .060+3.55*rough*rough;}
 // intersection. Use its true tangent and authored glazing classification,
 // not camera-facing stripes. Filter facade bays by the reflection footprint
 // so rough paint and distant cars converge to a quiet mean, not a grid shimmer.
-vec3 vfFacadeGlints(vec3 p,vec3 ray,float chassisHeight,vec4 meta,float occupied,float width){
+vec3 vfFacadeGlints(vec3 p,vec3 ray,float chassisHeight,vec4 meta,float occupied,float width,float coherence){
   if(meta.a<.025||meta.r<.003||occupied<.01)return vec3(0.);
   float distance=meta.r*95.;
   float horizontal=length(ray.xz);
-  if(horizontal<.22)return vec3(0.);
-  float wallY=chassisHeight+ray.y*distance/horizontal;
+  float horizonFade=smoothstep(.18,.35,horizontal);
+  float wallY=chassisHeight+ray.y*distance/max(.18,horizontal);
   if(wallY<.35)return vec3(0.);
   vec2 axis=meta.gb*2.-1.;
+  float axisConfidence=smoothstep(.24,.81,length(axis));
   axis*=inversesqrt(max(.001,dot(axis,axis)));
-  vec2 point=p.xz+ray.xz*(distance/horizontal);
+  vec2 point=p.xz+ray.xz*(distance/max(.18,horizontal));
   vec2 grid=vec2(dot(point,axis)*.54,wallY*.303);
   vec2 f=abs(fract(grid)-.5);
   float blur=clamp(.072+.15*width+.003*distance,.072,.40);
-  float resolve=1.-smoothstep(.11,.34,blur);
-  float panes=(1.-smoothstep(.26-blur*.37,.43+blur*.24,f.x))*
-              (1.-smoothstep(.19-blur*.31,.37+blur*.24,f.y));
+  // An azimuth blend between unrelated walls is a valid broad environment
+  // cue, not a valid high-resolution facade. Fade only the detailed term.
+  float resolve=(1.-smoothstep(.11,.34,blur))*coherence*axisConfidence;
+  float panes=(1.-smoothstep(.26-blur*.37,${finishContinuity.paneEdge},f.x))*
+              (1.-smoothstep(.19-blur*.31,${finishContinuity.paneEdge},f.y));
   vec2 room=floor(grid);
-  float lit=smoothstep(.40,.78,hash(room+vec2(.033,.049)*floor(point*.15)));
-  float windowGlow=mix(.245,panes*lit*(.85+.38*hash(room+17.)),resolve);
-  // Interior light stays warm/cool like the actual street glazing, while
-  // signs and street lamps are provided by the existing directional probes
-  // and finite fixture segments (no duplicate invented neon strip).
+  // Stable pane seed: the old world-cell floor changed in the middle of a
+  // pane as a reflected ray crossed a 6.7 m cell. At the edge, the detailed
+  // pane goes to zero and the broad term has the same hue in both rooms.
+  float lit=smoothstep(.40,.78,hash(room+vec2(37.,19.)));
   vec3 glass=mix(vec3(1.34,.84,.46),vec3(.88,1.10,1.27),hash(room*.63+7.));
-  glass=mix(vec3(1.10,.93,.77),glass,resolve);
-  float visibility=smoothstep(.35,1.9,wallY)*occupied*meta.a;
-  return glass*windowGlow*visibility*1.55;
+  vec3 broad=vec3(1.10,.93,.77)*.245;
+  vec3 detailed=glass*panes*lit*(.85+.38*hash(room+17.));
+  float visibility=smoothstep(.35,1.9,wallY)*occupied*meta.a*horizonFade;
+  return mix(broad,detailed,resolve)*visibility*1.55;
 }
 
-// Fine orange peel in the top clearcoat is only resolvable at close range.
-// It alters reflected direction by less than a degree, not the base paint
-// or silhouette. Wet panels smooth this tiny relief into the water film.
-vec3 vfOrangePeel(vec3 n,vec3 p,vec3 panel,float wet,float d){
-  vec3 a=abs(panel);
-  vec2 uv=a.y>max(a.x,a.z)?p.xz:a.x>a.z?p.zy:p.xy;
-  vec2 q=uv*146.;
-  float resolve=vfResolved(q)*(1.-smoothstep(3.7,7.8,d));
+// The local normal field may vary over rounded fenders. An isotropic
+// footprint broadens the source where a pixel covers several normal
+// directions, without welding geometry normals or flattening clear panel gaps.
+float vfFilteredRough(float rough,vec3 n){
+  float footprint=max(length(dFdx(n)),length(dFdy(n)));
+  float variance=clamp((footprint-.02)*.38,0.,.13);
+  return sqrt(min(.93,rough*rough+variance));
+}
+
+// An orientation-independent 3D coating field. Neither a dominant-plane
+// test nor a discontinuous tangent-basis choice divides the paint into bands.
+vec3 vfOrangePeel(vec3 n,vec3 p,float wet,float d){
+  vec3 q=p*146.;
+  float resolve=(1.-smoothstep(.16,.65,max(length(dFdx(q)),length(dFdy(q)))))*(1.-smoothstep(3.7,7.8,d));
   if(resolve<.001)return n;
-  vec2 wave=vec2(sin(q.x*5.31+sin(q.y*3.71)),sin(q.y*4.91+sin(q.x*3.87)));
-  vec3 tangent=normalize(cross(n,abs(n.y)>.91?vec3(0.,0.,1.):vec3(0.,1.,0.)));
-  return normalize(n+.0022*resolve*(1.-.62*wet)*(wave.x*tangent+wave.y*cross(tangent,n)));
+  vec3 wave=vec3(sin(dot(q,vec3(5.31,2.13,3.71))),sin(dot(q,vec3(3.87,4.91,1.79))),
+                 sin(dot(q,vec3(2.61,3.69,5.27))));
+  vec3 tangent=wave-n*dot(n,wave);
+  return normalize(n+.0022*resolve*(1.-.62*wet)*tangent);
+}
+
+// A wet panel keeps its smooth underlying clearcoat reflection. A drop is
+// a separate tiny optical highlight, not a 10-degree normal displacement
+// of an entire paint pixel. The 3D object-space field is invariant under
+// changes of panel orientation and remains inside its seeded voxel.
+vec2 vfRainDrop(vec3 p,float wet,float d){
+  vec3 q=p*52.;
+  vec3 cell=floor(q);
+  vec2 seed=cell.xy+cell.z*vec2(17.31,39.17);
+  float size=hash(seed);
+  vec3 jitter=(vec3(hash(seed+3.),hash(seed-17.),hash(seed+23.))-.5)*${finishContinuity.dropJitter};
+  vec3 delta=fract(q)-.5+jitter;
+  float rad=mix(.12,${finishContinuity.dropRadius},size);
+  float coverage=smoothstep(1.-wet*.57,1.,size)*(1.-smoothstep(3.2,7.8,d));
+  coverage*=1.-smoothstep(.16,.65,max(length(dFdx(q)),length(dFdy(q))));
+  float drop=coverage*(1.-smoothstep(rad-.035,rad+${finishContinuity.dropFeather},length(delta)));
+  float sparkle=drop*pow(sat(dot(delta/rad,vec3(-.55,.78,-.31))),3.);
+  return vec2(drop,sparkle);
 }
 #endif
 

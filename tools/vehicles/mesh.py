@@ -39,6 +39,7 @@ class Part:
         self.points = []
         self.faces = []
         self.flat = set()
+        self.hints = {}
 
     def grid(self, rows, flat=False, loop=False):
         ni, nj = len(rows), len(rows[0])
@@ -61,6 +62,21 @@ class Part:
             poly.use_smooth = poly.index not in self.flat
         mesh.validate()
         mesh.update()
+        if self.hints:
+            # A cut produces small irregular polygons. Retain the analytical
+            # smooth outer-sheet normals independently of their tessellation;
+            # recesses, trim and other corners still use authored face normals.
+            normals=[]
+            for loop,corner in zip(mesh.loops,mesh.corner_normals):
+                hint=self.hints.get(loop.vertex_index)
+                if hint is None:
+                    normals.append((0.,0.,0.))
+                    continue
+                x,y,z=hint
+                n=Vector((x,-z,y))
+                if n.dot(corner.vector)<0:n=-n
+                normals.append(tuple(n))
+            mesh.normals_split_custom_set(normals)
         # Parts keep independent mesh names. A skirt and a door painted in
         # the same finish can share one material in the exported GLB.
         finish = name.split('__')[-1]
