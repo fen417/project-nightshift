@@ -1,6 +1,7 @@
-import { Server, Room, type Client } from '@colyseus/core'
+import { Server, Room, Protocol, getMessageBytes, type Client } from '@colyseus/core'
 import { WebSocketTransport } from '@colyseus/ws-transport'
 import R from '@dimforge/rapier3d-compat'
+import { shareSnapshotEncoding } from '../shared/snapshotEncoder'
 import { FramePriority, LatestSend } from '../shared/freshWire'
 import type { Snapshot } from '../shared/network'
 import { RaceHost } from '../shared/host'
@@ -13,6 +14,9 @@ class Street extends Room {
   maxMessagesPerSecond = 80
   private host!: RaceHost
   private podium?: Result[]
+  // Same native Colyseus envelope as client.send. Encode only on the first
+  // admitted send; each socket still owns its own bounded freshness queue.
+  private encode = shareSnapshotEncoding((f: Snapshot) => getMessageBytes.raw(Protocol.ROOM_DATA, 'frame', f))
   private lanes = new Map<Client, { phase: FramePriority; queue: LatestSend<Snapshot> }>()
   private dropQueue(client: Client) {
     this.lanes.get(client)?.queue.clear()
@@ -30,7 +34,7 @@ class Street extends Room {
               phase: new FramePriority(),
               queue: new LatestSend(
                 () => ref?.bufferedAmount ?? 0,
-                (v) => c.send('frame', v),
+                (v) => c.enqueueRaw(this.encode(v)),
               ),
             }
             this.lanes.set(c, lane)
@@ -40,7 +44,7 @@ class Street extends Room {
             performance.now(),
             (c.ref as { bufferedAmount?: number })?.bufferedAmount ?? 0,
           )
-          if (k === 'control') c.send('frame', notice.body)
+          if (k === 'control') c.enqueueRaw(this.encode(notice.body))
           else if (k === 'fresh') lane.queue.offer(notice.body)
         }
       } else {
@@ -72,7 +76,8 @@ class Street extends Room {
     })
   }
   onJoin(client: Client, options: { model?: number; plate?: unknown; physicsVersion?: number }) {
-    if (!compatiblePhysics(options.physicsVersion)) throw Error('Разные версии физики: обновите игру и сервер.')
+    if (!compatiblePhysics(options.physicsVersion))
+      throw Error('Разные версии физики: обновите игру и сервер.')
     if (!this.host.join(client.sessionId, options.model ?? 0, options.plate)) throw Error('Room closed')
   }
   async onDrop(client: Client) {

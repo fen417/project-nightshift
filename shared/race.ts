@@ -28,6 +28,8 @@ export type Kind = keyof typeof kinds
 export interface Event {
   /** Local career district match, never a network event ID. */
   crown?: true
+  /** An optional street meeting, never a district qualification win. */
+  lumen?: true
   title: string
   kind: Kind
   start: number
@@ -541,6 +543,41 @@ export const events: Event[] = [
     area: 3,
   },
 ]
+// Road knots rather than hand-drawn waypoints keep the HUD, GPS, stewards and
+// physical gate planes on one authored path. -1 means the road's final knot.
+type StreetLeg = [road: number, fromKnot: number, toKnot: number]
+function cityCourse(loop: boolean, ...legs: StreetLeg[]) {
+  const station = (ri: number, knot: number) => knot === -1 ? end(ri) : k(ri, knot)
+  const segments = legs.map(([ri, a, b]): Segment => [ri, station(ri, a), station(ri, b)])
+  for (const [index, [ri, from, to]] of segments.entries()) {
+    if (!Number.isFinite(from + to)) throw Error('Missing Lumen street knot')
+    const next = segments[index + 1] ?? (loop ? segments[0] : undefined)
+    if (!next) continue
+    const p = roads[ri].at(to), q = roads[next[0]].at(next[1])
+    if (Math.hypot(p.x - q.x, p.z - q.z) > 0.4) throw Error('Disconnected Lumen course: '+ri+' → '+next[0])
+  }
+  return course(loop, ...segments)
+}
+function lumenRace(title: string, kind: Kind, road: Road, start: number, reward: number,
+  target = 0, laps = 1): Event {
+  return { title, kind, route: road, area: 3, lumen: true, start, reward, target,
+    ...(road.loop ? {laps} : {}), length: road.loop ? laps * road.length : road.length - start - 21 }
+}
+events.push(
+  lumenRace('Луч Террас', 'sprint', cityCourse(false, [33,0,-1],[42,1,-1],[23,-1,4],[30,1,-1]), 52, 4900),
+  lumenRace('Линия отливки', 'sprint', cityCourse(false, [22,2,-1],[42,2,-1],[44,0,-1],
+    [17,13,15],[32,-1,0],[24,-1,1]), 48, 5900),
+  lumenRace('До закрытия биржи', 'circuit', cityCourse(true, [24,1,-1],[30,2,0],[22,4,1],[27,0,2]),
+    72, 6900, 0, 2),
+  lumenRace('Огни партера', 'circuit', cityCourse(true,[34,0,5],[41,1,3],[22,5,2],[38,0,1],
+    [33,2,0],[36,1,2]), 205, 6200),
+  lumenRace('Каменная лента', 'drift', cityCourse(false,[43,-1,0],[26,-1,0],[22,0,3],[39,0,2],
+    [34,3,5]), 38, 5200, 1100),
+  lumenRace('Последний трамвай', 'time', cityCourse(false,[35,0,4],[40,-1,0],[30,0,-1],[25,-1,2],
+    [31,0,-1],[21,3,4],[43,-1,0]), 62, 5200, 112),
+  { ...lumenRace('Четверть до света', 'drag', roads[33], 166, 4200), length: 640,
+    closures: [{at:270,lanes:[2]}, {at:480,lanes:[0,1]}] },
+)
 export const districts = [
   {
     name: 'Сити',

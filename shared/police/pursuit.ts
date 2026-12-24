@@ -415,7 +415,10 @@ export class Pursuit {
       .filter((u) => u.duty === 'reserve' && u.tier < this.level)
       .sort((a, b) => Math.abs(a.tier - 2) - Math.abs(b.tier - 2))
     if (!pool.length) return
-    for (let k = 0; k < 10; k++) {
+    // In the denser city, the original ten samples can all fall near a
+    // junction or a reserved driveway. Search a bounded extra stretch of
+    // the reported street; do not relax any safety or hidden-player veto.
+    for (let k = 0; k < 20; k++) {
       let at = s + dir * (length + 13 * k)
       if (!r.loop && (at < 28 || at > r.length - 28)) break
       at = mod(at, r.length)

@@ -167,3 +167,49 @@ test('local weather selects only nearby emitters, retaining seeded phase after l
     assert.equal(scene.getMeshByName('weather wisps'), null)
   })
 })
+
+test('six wet sets of wheels: sparse writes reproduce the full CPU ring, including wrap and restart', () => {
+  withScene(scene => {
+    flat(scene)
+    const e = scene.getEngine(), trails = new TyreTrails(scene)
+    const cars = Array.from({length: 6}, (_, i) => driver((i - 2.5) * 3, 0))
+    cars.forEach(c => {c.tires.forEach(w => {w.slip = .65}); trails.wheel(c, 0, 1, 2)})
+    const refs = ['tread','tyre mist'].flatMap(name => {
+      const mesh = scene.getMeshByName(name)!
+      return (name === 'tread' ? ['position','color'] : ['position','color','normal']).map(kind => {
+        const vb = mesh.getVertexBuffer(kind)!, cpu = vb.getData() as Float32Array
+        return { buffer:vb.getBuffer(), cpu, gpu:cpu.slice(), writes:0 }
+      })
+    })
+    let bytes = 0, legacyBytes = 0, offsets = 0
+    const original = e.updateDynamicVertexBuffer
+    e.updateDynamicVertexBuffer = function(buffer, data, offset=0) {
+      const ref = refs.find(r => r.buffer === buffer)
+      if (ref) {
+        assert.ok(data instanceof Float32Array)
+        ref.gpu.set(data, offset / 4)
+        ref.writes++
+        bytes += data.byteLength
+        if(offset) offsets++
+      }
+    }
+    try {
+      for(let j=1;j<=180;j++){
+        if(j===108) trails.reset()
+        for (const car of cars) {
+          car.z = Math.sin(j * .08) * 12
+          trails.wheel(car,j*.04,1,2)
+        }
+        trails.draw(j*.04)
+        for (const r of refs) {
+          assert.deepEqual(r.gpu,r.cpu)
+          if (r.writes) legacyBytes += r.cpu.byteLength
+          r.writes=0
+        }
+      }
+      assert.ok(offsets > 100, 'should write into a rotating vertex buffer')
+      assert.ok(bytes > 0 && bytes < legacyBytes / 3, 'only the newly emitted span should transfer')
+      console.log(JSON.stringify({fixture:'six wet cars, 180 deterministic effect frames, High',bytes,legacyBytes}))
+    } finally { e.updateDynamicVertexBuffer=original }
+  })
+})

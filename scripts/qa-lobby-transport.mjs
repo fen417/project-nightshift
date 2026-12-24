@@ -9,17 +9,18 @@ import { Link } from '../src/client.ts'
 import { autopilot } from '../shared/race.ts'
 // Optional disconnect of the guest's actual client WebSocket, never the room
 // or authoritative sim. Keep the same Link/session and finish the entire race.
-const reconnect = process.argv.includes('--reconnect'),
-  sockets = []
-if (reconnect) {
-  const NativeWebSocket = globalThis.WebSocket
-  globalThis.WebSocket = class extends NativeWebSocket {
-    constructor(...args) {
-      super(...args)
-      sockets.push(this)
-    }
+const reconnect = process.argv.includes('--reconnect')
+let guestRoom
+// Capture the SDK room after a successful join, not every WebSocket constructor.
+// The SDK freezes its socket constructor on module import; stale-client version
+// checks may also create sockets. Neither is the guest's live race connection.
+const joinById = Client.prototype.joinById
+if (reconnect)
+  Client.prototype.joinById = async function (...args) {
+    const room = await joinById.apply(this, args)
+    guestRoom = room
+    return room
   }
-}
 const probe = createServer()
 await new Promise((ok) => probe.listen(0, '127.0.0.1', ok))
 const port = probe.address().port
@@ -154,8 +155,10 @@ try {
     await until(() => b.link.latest?.clock > 1.1, 10000)
     const id = b.link.self,
       clock = b.link.latest.clock
-    assert.equal(sockets.length, 2)
-    sockets[1].close()
+    assert.equal(guestRoom?.sessionId, id)
+    const socket = guestRoom.connection.transport.ws
+    assert.equal(socket.readyState, 1)
+    socket.close()
     await until(() => b.link.reconnecting && !b.link.latest, 3000)
     await until(() => !b.link.reconnecting && b.link.latest?.clock > clock, 8000)
     assert.equal(b.link.self, id)
@@ -178,6 +181,7 @@ try {
     JSON.stringify({ countdown: observed, loadWaitMs: 1100, finish: a.rows }),
   )
 } finally {
+  if (reconnect) Client.prototype.joinById = joinById
   for (const s of seats) {
     clearInterval(s.timer)
     s.link.leave()

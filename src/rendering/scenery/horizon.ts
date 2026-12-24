@@ -3,16 +3,19 @@ import { Batch, type Point } from '../geometry'
 import { terrainPoint } from '../streetscape'
 import type { Landscape } from './kit'
 
-// The outer edge of the existing 9x9 terrain tiles. No drivable surface or
+// The outer edge of the 10 north/south rows of 9 terrain tiles. No drivable surface or
 // collision mesh is extended. The first row reuses every terrain seam vertex.
-const low = -1536,
+const left = -1536,
+  south = -1920,
   high = 1920,
-  count = (high - low) / 16
+  edgeSteps = (side: number) => (high - (side < 2 ? left : south)) / 16
 const rings = [0, 45, 110, 248, 462, 690, 920]
 export function rimPoint(side: number, i: number, d: number): Point {
+  const count = edgeSteps(side),
+    low = side < 2 ? left : south
   const u = low - d + ((high - low + 2 * d) * i) / count
-  const x = side < 2 ? u : side === 2 ? low - d : high + d
-  const z = side >= 2 ? u : side === 0 ? low - d : high + d
+  const x = side < 2 ? u : side === 2 ? left - d : high + d
+  const z = side >= 2 ? u : side === 0 ? south - d : high + d
   const bed = terrainPoint(x, z)
   if (!d) return [x, bed, z]
   const edge = clamp(d / 154)
@@ -31,7 +34,7 @@ export function horizon(ctx: Pick<Landscape, 'far'>) {
   const randomize = random(118735)
   for (let side = 0; side < 4; side++) {
     const mesh = new Batch()
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < edgeSteps(side); i++) {
       let a = rimPoint(side, i, 0),
         b = rimPoint(side, i + 1, 0)
       for (let j = 1; j < rings.length; j++) {

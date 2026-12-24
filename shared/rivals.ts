@@ -44,7 +44,8 @@ function onlinePace(slot: number, length: number, rain: number, power: number) {
 }
 const spacing = 5
 const tracks = new WeakMap<Road, ReturnType<typeof survey>>()
-function survey(road: Road) {
+const cityTracks = new WeakMap<Road, ReturnType<typeof survey>>()
+function survey(road: Road, urban = false) {
   const count = Math.ceil(road.length / spacing)
   const ds = road.length / count
   const points = Array.from({ length: count + 1 }, (_, i) => {
@@ -55,9 +56,13 @@ function survey(road: Road) {
     const entry = angle(road.at(s + 41).yaw - road.at(s + 15).yaw)
     // Turn in from the outside, clip the inside near the apex. Keep a margin
     // for the whole chassis at tight junctions and on narrow connectors.
-    const line = clamp(4 * turn - 2.7 * entry, -1.8, 1.8)
+    // The grid has adjacent square junctions: look for a narrow apex inside
+    // the normal 20 m sample and retain a little passing space along its curb.
+    const shortTurn = urban ? angle(road.at(s + 5).yaw - road.at(s - 5).yaw) : 0
+    const tight = urban ? clamp((Math.abs(shortTurn) - 0.24) / 0.70) : 0
+    const line = clamp(4 * turn - 2.7 * entry, -1.8, 1.8) * (1 - 0.24 * tight)
     const half = Math.min(5.55, surface.halfWidth - 3.85) * (1 - 0.53 * clamp((Math.abs(turn) - 0.33) / 0.7))
-    return { turn, line, half, p }
+    return { turn, line, half, p, tight }
   })
   return { count, ds, points }
 }
@@ -77,8 +82,9 @@ export class RacingLine {
     private field: Field,
   ) {
     const road = run.route
-    this.track = tracks.get(road) ?? survey(road)
-    tracks.set(road, this.track)
+    const cache = run.event.lumen ? cityTracks : tracks
+    this.track = cache.get(road) ?? survey(road, !!run.event.lumen)
+    cache.set(road, this.track)
     const skill = field === 'network' ? onlineSkill : (skills[field] ?? skills[1])
     // On a highway the timing rule also applies to the computer drivers.
     this.skill =
@@ -122,14 +128,14 @@ export class RacingLine {
     const setup = character[spec.shape]
     const sensitivity = [0.19, 0.245, 0.13][build.compound] * setup.tires.wetSensitivity
     const wet = points.map(({ p }) => 1 - localWet(p.x, p.z, rain) * sensitivity)
-    const limits = Float32Array.from(points, ({ turn }, i) => {
+    const limits = Float32Array.from(points, ({ turn, tight }, i) => {
       const curve = Math.abs(turn) / 20
       const radius = Math.max(0, 1 / Math.max(curve, 0.0001) - Math.sign(turn) * points[i].line)
       // Keep a stopping sight-distance on a wet unlit straight. This is
       // a precomputed local surface limit for *all* stock classes, not a
       // speed bonus/penalty based on who is ahead in the race.
       const stopLimit = online ? 2 * brake * wet[i] * mix(425, 185, (1 - wet[i]) / sensitivity) : Infinity
-      const corner = lateral * wet[i] * radius
+      const corner = lateral * wet[i] * radius * (1 - 0.14 * tight)
       return Math.min(speedLimit ** 2, stopLimit, Math.max(6 ** 2, corner))
     })
     for (let lap = 0; lap < (this.run.route.loop ? 2 : 1); lap++) {

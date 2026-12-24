@@ -686,16 +686,20 @@ export class View {
       now: () => performance.now(),
       next: nextPaint,
       stage,
-      models: () => ({
-        total: racers.length,
-        pending: racers.filter((v) => v.detailState === 'waiting').length,
-      }),
+      models: () => {
+        const pending = racers.filter((v) => v.detailState === 'waiting').length
+        if (pending) this.stream.warmGridDetail(cars[0], this.gfx.environment)
+        return { total: racers.length, pending }
+      },
       fallback: () => {
         for (const v of racers) if (v.detailState === 'waiting') v.releaseDetail()
       },
       draw: () => {
         bakeUntil ||= performance.now() + 4500
-        if (this.surfaceMaps.pending && performance.now() < bakeUntil) return false
+        if (this.surfaceMaps.pending && performance.now() < bakeUntil) {
+          this.stream.warmGridDetail(cars[0], this.gfx.environment)
+          return false
+        }
         // Fallback samplers were already bound before dispatch. Do not cancel a
         // slow offline bake just because the network grid is ready to start.
         this.render(0, cars, weather, run, false)

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { cityLinkStart } from '../shared/cityLinks'
 import { roadNames, roads } from '../shared/roads'
 import { roadSurfaceTag, PavementFamily } from '../src/rendering/roadSurface'
 import { Batch } from '../src/rendering/geometry'
@@ -9,7 +10,7 @@ import { fieldVertex, fieldFragment } from '../src/rendering/weatherField'
 
 test('all physical roads have a bounded per-vertex pavement tag; junction alpha and width survive', () => {
   assert.equal(roadNames.length, roads.length)
-  assert.equal(roads.length, 33)
+  assert.equal(roads.length, cityLinkStart + 9)
   const materials = new Set<number>()
   for (const [i, r] of roads.entries()) {
     const family = roadSurfaceTag(i, false)
@@ -35,7 +36,7 @@ test('all physical roads have a bounded per-vertex pavement tag; junction alpha 
   assert.equal(roadSurfaceTag(14, false), PavementFamily.Coast)
   assert.equal(roadSurfaceTag(16, false), PavementFamily.Airfield)
   assert.equal(roadSurfaceTag(21, false), PavementFamily.Quarry)
-  assert.throws(() => roadSurfaceTag(33, false), RangeError)
+  assert.throws(() => roadSurfaceTag(roads.length, false), RangeError)
 })
 
 // Optional, capture-free, validate the real exported shader plus its actual attributes

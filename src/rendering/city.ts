@@ -21,10 +21,11 @@ import { drawSignal, junctionPaint, planSignals } from './signals'
 import { overpass, spanStreet, streetLamp } from './fixtures'
 import { dressing, parking } from './pavement'
 import { axis, landmarks, trainBody, trainPose, viaduct } from './landmarks'
-import { Batch, pt, roadLayer, type Point } from './geometry'
-import { curbs, edge, facilityAt, yardAt } from '../../shared/curbs'
-import { crossing, areaOf, ground, offset, roads, type Pose } from '../../shared/roads'
+import { Batch, pt, type Point } from './geometry'
+import { curbs, facilityAt, yardAt } from '../../shared/curbs'
+import { cityLink, crossing, areaOf, ground, offset, roads, type Pose } from '../../shared/roads'
 
+import { walkRoadRibbon } from './roadRibbon'
 import { roadSurfaceTag } from './roadSurface'
 import { registerCoast, registerQuayLot } from './scenery/coastalRemaster'
 import { registerCityDetail, trainTrimBody } from './scenery/urbanDetail'
@@ -65,7 +66,7 @@ export function buildCity(
   // Split the terrain into independent tiles. Off-camera scenery can leave
   // the draw list without changing the 16 m tessellation along a tile seam.
   for (let x0 = -1536; x0 < 1888; x0 += 384)
-    for (let z0 = -1536; z0 < 1728; z0 += 384) {
+    for (let z0 = -1920; z0 < 1728; z0 += 384) {
       const tile = new Batch()
       const f = (a: number, b: number): Point => [a, terrainPoint(a, b), b]
       for (let x = x0; x < x0 + 384; x += 16)
@@ -171,43 +172,26 @@ export function buildCity(
     // balance between smooth, cool bitumen and older, warmer patchwork.
     const surface =
       (Math.round(width * 10) << 16) |
-      ((isLumenRoad(ri) ? lumenRoads[ri - lumenFirstRoad].wear : [
+      ((isLumenRoad(ri) ? lumenRoads[ri - lumenFirstRoad].wear : cityLink(ri)?.wear ?? [
         32, 24, 106, 119, 206, 153, 174, 118, 220, 164, 89, 184, 224, 77, 48, 113, 18, 224, 146, 91, 192, 210,
       ][ri]) <<
         8)
     // The new grid is flat and straight: metric road shaders need no extra triangles there.
     const n = Math.ceil(road.length / (ri >= 22 && ri <= 30 ? 4 : 2))
     let floor = new Batch()
-    for (let i = 0; i < n; i++) {
-      const a = (road.length * i) / n,
-        b = (road.length * (i + 1)) / n
-      const sample = (s: number, k: number) => {
-        const x = k === 0 ? 0 : k === 3 ? edge(ri, s, 1) : k === -3 ? edge(ri, s, -1) : (width * k) / 3
-        const q = road.at(s, x)
-        return pt(q, base(q) + roadLayer(ri))
-      }
-      const k = junctionPaint(signals, ri, (a + b) / 2)
+    const paint = signals.filter(s => s.road === ri)
+    walkRoadRibbon(ri, n, (i, a, b, start, end) => {
+      const k = junctionPaint(paint, ri, (a + b) / 2)
       if (i && i % 96 === 0) {
         near.push(floor.mesh('tarmac', scene, asphalt, 'precise'))
         floor = new Batch()
       }
-      // Six transverse slices conform to the height field on banked hills.
-      for (let band = -3; band < 3; band++) {
-        const u = (width * band) / 3
-        floor.quad(
-          sample(a, band),
-          sample(a, band + 1),
-          sample(b, band + 1),
-          sample(b, band),
-          surface | roadSurfaceTag(ri, areaOf(ri, a) !== 2 && !onBridge(ri, a)),
-          k,
-          width / 3,
-          b - a,
-          u,
-          a,
-        )
+      const color = surface | roadSurfaceTag(ri, areaOf(ri, a) !== 2 && !onBridge(ri, a))
+      for (let band = 0; band < 6; band++) {
+        floor.quad(start[band], start[band + 1], end[band + 1], end[band],
+          color, k, width / 3, b - a, (width * (band - 3)) / 3, a)
       }
-    }
+    })
     if (floor.idx.length) near.push(floor.mesh('tarmac', scene, asphalt, 'precise'))
     for (let chunk = 0; chunk < road.length; chunk += 128) {
       const geo = new Batch(),
@@ -243,7 +227,7 @@ export function buildCity(
           if (safe && ri >= 14 && !isLumenRoad(ri)) shoulder(geo, bloom, light, ri, i, side)
           if (safe && ri < 14 && i % 16 === 0) dressing(geo, ri, i, side, light)
           const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
-          if (((ri < 14 && i % 32 === 0) || (isLumenRoad(ri) && (i + (side > 0 ? 24 : 0)) % 64 === 0)) && !tunnel && !yardAt(ri, i, side))
+          if (((ri < 14 && i % 32 === 0) || ((isLumenRoad(ri) || cityLink(ri)) && (i + (side > 0 ? 24 : 0)) % 64 === 0)) && !tunnel && !yardAt(ri, i, side))
             streetLamp(geo, bloom, light, ri, i, side)
           if (i % 24 === 0) {
             const start = geo.pos.length
@@ -400,6 +384,10 @@ export function buildCity(
     detail.update(p.x, p.z, quality)
   }
   return Object.assign(stream, {
+    // Begin fetching/uploading the starting cell while optional cars and baked
+    // samplers are already being awaited. Same planner, budget and cache as
+    // driving; never wait for decoration to admit a client to the race.
+    warmGridDetail: (p: Pose, quality: number) => detail.update(p.x, p.z, quality),
     onReflectionChange: (fn: (mesh: Mesh, add: boolean) => void) => {
       reflectionChange = fn
     },

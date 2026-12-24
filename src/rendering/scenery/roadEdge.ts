@@ -1,5 +1,5 @@
-import { isLumenRoad, lumenFirstRoad, lumenRoads, lumenWalk, lumenWalkY } from '../../../shared/lumen'
-import { areaOf, crossing, ground, type Pose } from '../../../shared/roads'
+import { isLumenRoad, lumenFirstRoad, lumenBlocks, lumenRoads, lumenWalk, lumenWalkY } from '../../../shared/lumen'
+import { cityLink, areaOf, crossing, ground, type Pose } from '../../../shared/roads'
 import { facilityAt, type curbs } from '../../../shared/curbs'
 import { pt, type Batch } from '../geometry'
 import { onBridge } from '../streetscape'
@@ -11,6 +11,15 @@ export const stoneFinish = [
   0x9a9180, 0x957364, 0x79756e, 0x777d74, 0xb5a295, 0x67695f, 0x787f8d, 0x746057, 0x76716c, 0x7c8590,
   0x83695a, 0x877259,
 ] as const
+// Premap only the few parcels a road owns. Sampling inside the walking strip
+// avoids duplicate coplanar tiles without assuming a rectangular district.
+const islandsByRoad = new Map<number, typeof lumenBlocks>()
+for (const block of lumenBlocks)
+  for (const id of block.edges) {
+    const blocks = islandsByRoad.get(id) ?? []
+    blocks.push(block)
+    islandsByRoad.set(id, blocks)
+  }
 type Curb = (typeof curbs)[number][number]
 
 /** Compose the lid and the backing with shared vertices along the actual
@@ -19,10 +28,12 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
   const A = (x: number, h: number) => pt(a, ground(a.x, a.z) + h, x * side)
   const B = (x: number, h: number) => pt(b, ground(b.x, b.z) + h, x * side)
   const landscape = areaOf(ri, start) === 2
+  const link = cityLink(ri)
   const urban = isLumenRoad(ri)
   const deck = urban ? lumenWalkY : 0.12
   const walk = urban
     ? lumenWalk
+    : link ? (link.role === 'industry' ? 2.6 : 4.8)
     : ri === 14
       ? 7.2
       : ri >= 15
@@ -34,9 +45,17 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
   const mid = (start + end) * 0.5
   // Grid sidewalks inside the blocks are coherent islands (single material at each corner).
   // Once both orthogonal street strips are drawn there, they z-fight over a 6x6m patch.
-  const island =
-    (ri >= 22 && ri <= 25 && (side < 0 ? ri < 25 : ri > 22)) ||
-    (ri >= 26 && ri <= 30 && (side > 0 ? ri < 30 : ri > 26))
+  const qx = (a.x + b.x) / 2 + 2 * side * Math.cos(a.yaw),
+    qz = (a.z + b.z) / 2 - 2 * side * Math.sin(a.yaw)
+  const island = islandsByRoad
+    .get(ri)
+    ?.some(
+      (block) =>
+        qx >= block.x0 - lumenWalk &&
+        qx <= block.x1 + lumenWalk &&
+        qz >= block.z0 - lumenWalk &&
+        qz <= block.z1 + lumenWalk,
+    )
   const hasWalk = urban || (!crossing(a, 2) && !crossing(b, 2) && !facilityAt(ri, mid, side, 12))
   const ds = end - start
   // Negative V selects the road-aligned tiles. Different U ranges encode
@@ -73,7 +92,7 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
       A(walk, deck),
       B(walk, deck),
       B(0.19, deck),
-      urban ? lumenRoads[ri - lumenFirstRoad].finish : stoneFinish[ri],
+      urban ? lumenRoads[ri - lumenFirstRoad].finish : link?.finish ?? stoneFinish[ri],
       10,
       walk - 0.19,
       -ds,

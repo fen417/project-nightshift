@@ -149,8 +149,9 @@ export class StreetUI {
       }
       return true
     }
-    if ((code === 'spot' || code === 'event') && places[+arg] && !r.delivery) {
-      const p = places[+arg]
+    const selection = code === 'event' ? starts[+arg] : code === 'spot' ? places[+arg] : undefined
+    if (selection && !r.delivery) {
+      const p = selection
       if (this.view.zoom > 1) {
         this.view.x = p.point.x
         this.view.z = p.point.z

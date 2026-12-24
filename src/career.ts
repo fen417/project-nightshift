@@ -18,7 +18,7 @@ export class Career {
     return this.p.cars.some((b) => b.id === id)
   }
   victories(area: number) {
-    return this.p.wins.filter((i) => events[i].area === area).length
+    return this.p.wins.filter((i) => !events[i].lumen && events[i].area === area).length
   }
   qualifying(area: number) { return districtQualification(this.p.wins, area) }
   // Return the exact first win that transferred the district. Radio,
@@ -50,6 +50,7 @@ export class Career {
   open(i: number) {
     const e = events[i]
     if (!e) return false
+    if (e.lumen) return true
     if (i === finale) return this.challengeOpen(3)
     return this.areaOpen(e.area)
   }
@@ -64,9 +65,9 @@ export class Career {
       const q = this.qualifying(a)
       return q.wins >= districtGoals.wins && q.rivals < districtGoals.rivals
     })
-    const grid = short < 0 ? undefined : left.find(i => i !== finale && events[i].area === short && rivalCount(events[i]) > 0)
+    const grid = short < 0 ? undefined : left.find(i => i !== finale && !events[i].lumen && events[i].area === short && rivalCount(events[i]) > 0)
     return (
-      grid ?? left.find((i) => !this.controls(events[i].area)) ??
+      grid ?? left.find((i) => !events[i].lumen && !this.controls(events[i].area)) ??
       (left.includes(finale) ? finale : (left[0] ?? finale))
     )
   }
@@ -138,7 +139,7 @@ export class Career {
         badge = 'Свободный эфир'
         if (!p.crowns.some(q => q.area === 3)) p.crowns.push({area:3, after:p.wins.length, best:run.time})
       }
-      else if (this.victories(run.event.area) === 3) badge = 'Доминирование 0' + (run.event.area + 1)
+      else if (!run.event.lumen && this.victories(run.event.area) === 3) badge = 'Доминирование 0' + (run.event.area + 1)
       else if (p.wins.length === 1) badge = 'Первый сигнал'
       if (badge) {
         p.badges.push(badge)

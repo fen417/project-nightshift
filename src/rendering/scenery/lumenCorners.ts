@@ -28,15 +28,15 @@ export function lumenCorners(
       const u = (x: number, z: number): Point => [x, y, z]
       g.quad(u(x0, z0), u(x1, z0), u(x1, z1), u(x0, z1), finish, 10, x1 - x0, -(z1 - z0), 0.2, -1)
     }
-    const { x0, x1, z0, z1, row, col } = block,
+    const { x0, x1, z0, z1, edges } = block,
       d = lumenWalk - 0.19
-    rect(x0 - d, x1 + d, z0 - d, z0, lumenRoads[row].finish)
-    rect(x0 - d, x1 + d, z1, z1 + d, lumenRoads[row + 1].finish)
-    rect(x0 - d, x0, z0, z1, lumenRoads[4 + col].finish)
-    rect(x1, x1 + d, z0, z1, lumenRoads[5 + col].finish)
+    rect(x0 - d, x1 + d, z0 - d, z0, lumenRoads[edges[0] - lumenFirstRoad].finish)
+    rect(x0 - d, x1 + d, z1, z1 + d, lumenRoads[edges[1] - lumenFirstRoad].finish)
+    rect(x0 - d, x0, z0, z1, lumenRoads[edges[2] - lumenFirstRoad].finish)
+    rect(x1, x1 + d, z0, z1, lumenRoads[edges[3] - lumenFirstRoad].finish)
     add(g.mesh('Люмен · тротуар ' + block.id, scene, city, 'static'))
   }
-  for (const row of [0, 3]) {
+  for (const row of new Set(lumenBendArcs.map((a) => a.bend.row))) {
     const kerbs = new Batch(),
       road = new Batch()
     for (const { bend, a, b, outerA, outerB } of lumenBendArcs) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { lumenFirstRoad, lumenWalk } from '../shared/lumen'
+import { isLumenRoad, lumenWalk } from '../shared/lumen'
 import { ground, roads } from '../shared/roads'
 import { Batch } from '../src/rendering/geometry'
 import { horizon } from '../src/rendering/scenery/horizon'
@@ -9,7 +9,7 @@ import { backdrop, terrainPoint } from '../src/rendering/streetscape'
 // Compare projected triangle *interiors*, not just backdrop vertices. At a
 // mountain foot all its corners can be off-road while its face bisects a block.
 type P = [number, number]
-const streets = roads.slice(lumenFirstRoad)
+const streets = roads.filter((_, id)=>isLumenRoad(id))
 const bounds = { l: Infinity, r: -Infinity, b: Infinity, t: -Infinity }
 for (const r of streets)
   for (const p of r.samples) {
@@ -77,7 +77,7 @@ test('all three skyline skirts, terrain rim/HLOD and actual 16 m terrain triangl
   for (let r = 0; r < 3; r++)
     for (let n = -64; n < 64; n++) {
       const a = ring.idx[start + (r * 128 + n + 64) * 6] * 3
-      if (Math.abs(n + 46.5) >= 12)
+      if (Math.abs(n + 48.5) >= 14)
         assert.ok(Math.abs(Math.hypot(ring.pos[a] - 225, ring.pos[a + 2]) - (2035 + 128 * r)) < 1e-7)
       if (n === -64) {
         const end = ring.idx[start + (r * 128 + 127) * 6 + 1] * 3

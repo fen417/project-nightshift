@@ -1,3 +1,4 @@
+import { cityLinkStart } from '../cityLinks'
 import { isLumenRoad } from '../lumen'
 import { angle, clamp, connections, distance, mix, roads, type Pose } from '../roads'
 import { exits, lanePose, type Lane } from '../roadGraph'
@@ -30,7 +31,8 @@ function curve(input: Lane, output: Lane) {
   const sin = ax * bz - az * bx
   const x = b.x - a.x,
     z = b.z - a.z
-  const urban = isLumenRoad(input.ri) || isLumenRoad(output.ri)
+  const urban =
+    isLumenRoad(input.ri) || isLumenRoad(output.ri) || input.ri >= cityLinkStart || output.ri >= cityLinkStart
   // Square urban curb returns need a later right-hand turn than the wide flared approaches.
   const tight = change > 0 && roads[input.ri].halfWidth + roads[output.ri].halfWidth < (urban ? 21.5 : 16)
   const k = ((4 / 3) * Math.tan(Math.abs(change) / 4)) / Math.tan(Math.abs(change) / 2) + (tight ? 0.19 : 0)

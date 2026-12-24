@@ -12,9 +12,9 @@ export function crowned(c: Career, area: number, won = true) {
   return c.complete(r)
 }
 
-export const normalIds = (area: number) => events.flatMap((e,i) => i !== finale && e.area === area ? [i] : [])
+export const normalIds = (area: number) => events.flatMap((e,i) => i !== finale && !e.lumen && e.area === area ? [i] : [])
 // The old numeric ID ordering remains stable for saves, not for career traversal.
-export const careerOrder = [0,1,2,3].flatMap(area => normalIds(area)).concat(finale)
+export const careerOrder = [0,1,2,3].flatMap(area => normalIds(area)).concat(events.flatMap((e,i) => e.lumen ? [i] : []), finale)
 export function qualifiedIds(area: number) {
   const all = normalIds(area), heads = all.filter(i => rivalCount(events[i]) > 0).slice(0,2)
   return heads.concat(all.filter(i => !heads.includes(i))).slice(0,6)

@@ -1,3 +1,5 @@
+import { shareSnapshotEncoding } from '../../shared/snapshotEncoder'
+import { packFrame } from '../../shared/raceWire'
 import { RacePipe } from './racePipe'
 import { maxRaceEntrants, networkVersion, compatiblePhysics } from '../../shared/network'
 import * as peerjs from 'peerjs'
@@ -30,6 +32,7 @@ export function openDirect(
     const self = owner ? channel(room) : 'driver-' + ticket()
     const peer = makePeer(self)
     const guests = new Map<string, DataConnection>()
+    const encodeFrame = shareSnapshotEncoding(packFrame)
     const pipes = new Map<string, RacePipe>()
     let uplink: RacePipe | undefined, hostStepMs: number | undefined
     let up: DataConnection | undefined
@@ -194,6 +197,7 @@ export function openDirect(
             authority.drive(conn.peer, m.body)
         },
         rate,
+        encodeFrame,
       )
       conn.on('open', () => {
         if (guests.has(conn.peer) || authority.lobby.racers.length >= maxRaceEntrants || authority.game) {

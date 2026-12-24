@@ -78,10 +78,11 @@ export function messages(c: Career): Message[] {
                 ? 'Ещё один финиш записан на кассету района «' + districts[a].name + '».'
                 : 'Финиш отмечен. Для вызова нужны шесть разных побед, минимум две с соперниками.'
     if (!history.controls(a) && !history.needsRival(a)) line += ' ' + qualifierTally(history.qualifying(a)) + '.'
+    if (e.lumen) line = 'Результат заезда «' + e.title + '» записан в Люмене. Это открытая серия вне борьбы за районы.'
     if (id === finale)
       line =
         'Слышишь? Это наша кассета. Вега передал мне микрофон, а я впервые за месяц не знаю, что сказать. Давай просто дослушаем песню. Ты вернул городу ночной эфир.'
-    if (history.p.wins.length === events.length)
+    if (!e.lumen && history.p.wins.filter(i => !events[i].lumen).length === events.filter(q => !q.lumen).length)
       line +=
         (id === finale ? ' ' : '\n') +
         'Тридцать две победы! Я собрала для тебя плёнку со всех финишей. Подписала «Первая смена». Спасибо, что ответил на моё первое сообщение.'

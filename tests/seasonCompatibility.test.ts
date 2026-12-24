@@ -8,25 +8,40 @@ import { Career } from '../src/career'
 import { parseSave, exportSave } from '../src/profiles/codec'
 const file = (name: string) => readFileSync(new URL('fixtures/' + name + '.json', import.meta.url), 'utf8')
 const before = JSON.parse(file('season-net-0234'))
-test('current physics retains the exact 0.23.4 courses, 32 race IDs, record version and 10 online venues', () => {
+test('expanded city retains the exact 0.23.4 courses, 32 legacy race IDs, record version and original 10 online venues', () => {
   const { networkVersion, ...courses } = coursesFixture()
   const { networkVersion: previous, ...oldCourses } = before.courses
-  assert.equal(networkVersion, 11)
+  assert.equal(networkVersion, 12)
   assert.equal(previous, 8)
   assert.ok(compatiblePhysics(networkVersion))
-  for (const bad of [previous, 9, 10, undefined, null, '11']) assert.equal(compatiblePhysics(bad), false)
-  assert.deepEqual({ ...courses, roads: courses.roads.slice(0, 22) }, oldCourses)
+  for (const bad of [previous, 9, 10, 11, undefined, null, '12']) assert.equal(compatiblePhysics(bad), false)
+  assert.deepEqual(
+    { ...courses, roads: courses.roads.slice(0, 22), venues: courses.venues.slice(0, 10) },
+    oldCourses,
+  )
 })
-test('two stock drivers and four network bots replay the frozen v11 authoritative trace twice', async () => {
+test('two stock drivers and four network bots replay the frozen legacy authoritative trace twice', async () => {
   const trace = await stockTrace()
   assert.deepEqual(await stockTrace(), trace)
   const reference = JSON.parse(file('season-net-0250'))
   const currentFixture = JSON.parse(file('season-net-0261'))
   assert.deepEqual(trace, currentFixture.net)
-  assert.deepEqual(currentFixture.courses, coursesFixture())
+  const expanded = coursesFixture()
+  // The two legacy Lumen avenues were extended at their far endpoints. Their original
+  // stations are separately covered by lumenWings.test; every other existing road is unchanged.
+  assert.deepEqual(expanded.roads.slice(0, 22), currentFixture.courses.roads.slice(0, 22))
+  assert.deepEqual(expanded.roads.slice(24, 33), currentFixture.courses.roads.slice(24, 33))
+  assert.deepEqual(expanded.events, currentFixture.courses.events)
+  assert.deepEqual(expanded.venues.slice(0, 10), currentFixture.courses.venues)
+  assert.equal(expanded.courseVersion, currentFixture.courses.courseVersion)
   assert.notDeepEqual(trace, reference.net, 'new high-speed physics are not wire-compatible with v9/v10')
   const current = coursesFixture()
-  assert.deepEqual(reference.courses, { ...current, networkVersion: 9, roads: current.roads.slice(0, 22) })
+  assert.deepEqual(reference.courses, {
+    ...current,
+    networkVersion: 9,
+    roads: current.roads.slice(0, 22),
+    venues: current.venues.slice(0, 10),
+  })
   assert.notDeepEqual(trace, before.net)
 })
 test('migrating a real-format 0.23.4 garage preserves progress, ownership, parts, wear and records after export/reload', () => {

@@ -1,6 +1,7 @@
 import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
 import R from '#rapier'
+import { cityLinkStart } from '../shared/cityLinks'
 import { connections, distance, junctions, roads } from '../shared/roads'
 import { closest, directions, exits, GPS, routeSegments } from '../shared/roadGraph'
 import { facilities, entrance, curbs, edge } from '../shared/curbs'
@@ -11,7 +12,7 @@ before(async () => {
   await R.init()
 })
 test('connected street graph, all waypoints and driveable shoulders', () => {
-  assert.equal(roads.length, 33)
+  assert.equal(roads.length, cityLinkStart + 9)
   assert.ok(roads.reduce((d, r) => d + r.length, 0) > 29400)
   for (const [id, c] of connections.entries()) {
     assert.ok(exits(id).length >= 2) // Includes four explicitly contained two-arm perimeter bends.

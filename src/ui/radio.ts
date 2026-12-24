@@ -148,6 +148,13 @@ const reports = [
     'Всё кольцо',
     'На четырёх частотах играла одна и та же песня. Пока ты замыкал круг, мы по очереди подхватывали эфир.',
   ],
+  ['Световая волна', 'С последней террасы видны все фонари прямой. На финише их пересчитали за тебя.'],
+  ['Из цеха в город', 'В Чугунном ряду дали гудок, когда ты прошёл ворота.'],
+  ['Биржа закрыта', 'Табло сменило котировки на время твоих двух кругов.'],
+  ['После спектакля', 'У театра погасли вывески. Осталась светлая черта финиша.'],
+  ['Автограф на камне', 'Серый след твоей дуги дошёл до самой аркады.'],
+  ['До первого вагона', 'Успели. В диспетчерской только включили свет.'],
+  ['Смена ламп', 'Пока ты переключал передачи, весь проспект смотрел вдоль прямой.'],
 ] as const
 
 export function transmissions(c: Career) {
@@ -199,7 +206,7 @@ export function radio(c: Career, idx?: number) {
     <div class="line">Авто<b>${models[rival.car].name}</b></div>
     <div class="line">Стиль<b>${styles[a].style}</b></div>
     <div class="line">Дуэль<b>${c.controls(a) ? 'Район захвачен' : c.needsRival(a) ? 'Вызов открыт' : qualifierTally(c.qualifying(a))}</b></div>
-    <div class="line">Пройдено стартов<b>${c.victories(a)} / ${events.filter((e) => e.area === a).length}</b></div>
+    <div class="line">Пройдено стартов<b>${c.victories(a)} / ${events.filter((e) => !e.lumen && e.area === a).length}</b></div>
     <h3>${c.p.name}　//　Статистика</h3>
     <div class="line">Стартов с итогом<b>${c.p.races}</b></div>
     <div class="line">Доп. цели<b>${c.p.bonuses.length} / ${events.length}</b></div>

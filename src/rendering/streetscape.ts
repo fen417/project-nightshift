@@ -1,6 +1,6 @@
 import { roadCouldBeCloser } from '../../shared/roadBounds'
 import { yardAt, facilityAt, facilityModel, facilities, edge } from '../../shared/curbs'
-import { areaOf, offset, ground, random, roads, type Pose } from '../../shared/roads'
+import { areaOf, cityLink, offset, ground, random, roads, type Pose } from '../../shared/roads'
 import { Parcel } from './scenery/urbanPlan'
 import { siteFence } from './scenery/meridian'
 import { gully } from './scenery/windViaduct'
@@ -105,7 +105,15 @@ function grove(a: Front, seed: number, rock: boolean) {
 function proposal(ri: number, i: number, side: number, q: Pose) {
   const road = roads[ri],
     area = areaOf(ri, i)
-  if (ri >= 14) return
+  if (ri >= 14) {
+    const link = cityLink(ri)
+    if (!link || link.role === 'industry' || area >= 2) return
+    // The promenade is a line of houses behind the old hotels, not another
+    // wall of towers around the marina. Leave the water and each quay view clear.
+    if ((i / 24 + (side > 0 ? 2 : 0)) % 4 > 1) return
+    if (q.x > -879 && q.x < -563 && q.z > -323 && q.z < 545) return
+    if (q.x < -997 && q.z > -330 && q.z < 603) return
+  }
   if (ri === 0 && i >= 1632 && i <= 1800) return
   if ((ri === 5 && i >= 538 && side < 0) || (ri === 0 && i >= 214 && i < 314 && side < 0)) return
   if (roads.some((r,i) => r !== road && roadCouldBeCloser(i,q,31) && r.nearest(q).d < 31)) return
@@ -139,7 +147,8 @@ const key = (ri: number, i: number, side: number) => ri * 100000 + i * 2 + Numbe
 function planLots() {
   const lots = new Map<number, NonNullable<ReturnType<typeof proposal>>>()
   const reserved: Parcel[] = []
-  for (let ri = 0; ri < 14; ri++) {
+  for (let ri = 0; ri < roads.length; ri++) {
+    if (ri >= 14 && !cityLink(ri)) continue
     const road = roads[ri]
     for (let i = 0; i < road.length; i += 24)
       for (const side of [-1, 1]) {
@@ -347,8 +356,8 @@ export function backdrop(b: Batch) {
     // streets. Move all three overlapping rings together in this sector only;
     // keep the original silhouette heights, noise sequence and wrapped seam.
     const spot = (i: number, h: number, r: number) => {
-      const t = Math.max(0, Math.min(1, (12 - Math.abs(i + 46.5)) / 6))
-      return pt({ x: 225, z: 0, yaw: (i * Math.PI) / 64 }, h, 0, r + 400 * t * t * (3 - 2 * t))
+      const t = Math.max(0, Math.min(1, (14 - Math.abs(i + 48.5)) / 6))
+      return pt({ x: 225, z: 0, yaw: (i * Math.PI) / 64 }, h, 0, r + 675 * t * t * (3 - 2 * t))
     }
     // Reuse the first peak at the seam. Interleaved ridges share an overlapping
     // foot, so the sky cannot shine through from the high pass or in photo mode.

@@ -60,7 +60,9 @@ export function planDetour(
   const width = 1.08 * Math.abs(Math.cos(theta)) + 2.52 * Math.abs(Math.sin(theta))
   if (Math.abs(side - centre) > width + 1.26) return
   const gap = width + 1.59
-  const edge = road.halfWidth - 1.58
+  // A detour rotates the hull toward the verge. Leave extra shoulder for
+  // the bumper's sweep on a narrow curved street, not just the static half-width.
+  const edge = road.halfWidth - (road.halfWidth < 8 ? 1.92 : 1.58)
   // Passing via the opposing lane is never allowed. If neither corridor
   // fits, wait for the obstruction to move.
   const want = side + gap <= edge ? Math.min(edge, Math.max(side + gap, centre + 3.38)) : side - gap

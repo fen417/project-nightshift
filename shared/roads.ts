@@ -1,3 +1,5 @@
+import { RoadProjection } from './roadProjection'
+import { cityLinkPlan, cityLinkStart, roadRole } from './cityLinks'
 import { lumenNodes, lumenRoads } from './lumen'
 import { districtFor } from './territories'
 
@@ -71,7 +73,7 @@ export class Road {
   samples: (Pose & { s: number })[] = []
   length = 0
   knots: number[] = []
-  private bounds: { from: number; to: number; left: number; right: number; lo: number; hi: number }[] = []
+  private readonly projection: RoadProjection
   constructor(
     ctrl: XY[],
     public loop = true,
@@ -99,20 +101,7 @@ export class Road {
       }
     }
     add(...get(count))
-    for (let j = 0; j < this.samples.length - 1; j += 24) {
-      const to = Math.min(j + 24, this.samples.length - 1)
-      const part = this.samples.slice(j, to + 1)
-      const x = part.map((v) => v.x),
-        z = part.map((v) => v.z)
-      this.bounds.push({
-        from: j + 1,
-        to,
-        left: Math.min(...x),
-        right: Math.max(...x),
-        lo: Math.min(...z),
-        hi: Math.max(...z),
-      })
-    }
+    this.projection = new RoadProjection(this.samples)
   }
   at(s: number, lane = 0): Pose {
     s = this.loop ? mod(s, this.length) : clamp(s, 0, this.length)
@@ -129,31 +118,13 @@ export class Road {
     return offset({ x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), yaw: a.yaw + angle(b.yaw - a.yaw) * t }, lane)
   }
   nearest(p: Pose) {
-    let ds = Infinity,
-      s = 0
-    for (const span of this.bounds) {
-      const qx = Math.max(0, span.left - p.x, p.x - span.right),
-        qz = Math.max(0, span.lo - p.z, p.z - span.hi)
-      if (qx * qx + qz * qz >= ds) continue
-      for (let i = span.from; i <= span.to; i++) {
-        const a = this.samples[i - 1],
-          b = this.samples[i],
-          dx = b.x - a.x,
-          dz = b.z - a.z
-        const t = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz))
-        const d = (a.x + t * dx - p.x) ** 2 + (a.z + t * dz - p.z) ** 2
-        if (d < ds) {
-          ds = d
-          s = mix(a.s, b.s, t)
-        }
-      }
-    }
+    const { s, d } = this.projection.project(p.x, p.z)
     const q = this.at(s)
-    return { s, d: Math.sqrt(ds), lane: (p.x - q.x) * Math.cos(q.yaw) - (p.z - q.z) * Math.sin(q.yaw) }
+    return { s, d, lane: (p.x - q.x) * Math.cos(q.yaw) - (p.z - q.z) * Math.sin(q.yaw) }
   }
 }
 export const ring = new Road(points)
-export const roads = [
+const established = [
   ring,
   new Road(
     [
@@ -538,6 +509,10 @@ export const roads = [
   ),
   ...lumenRoads.map(({ points, width, speed }) => new Road(points, false, 14, width, speed)),
 ]
+const { links: cityLinks, nodes: cityLinkNodes } = cityLinkPlan(established)
+export const roads = [...established, ...cityLinks.map(r => new Road(r.points, false, 20, r.width, r.speed))]
+export const cityLink = (ri: number) => cityLinks[ri - cityLinkStart]
+export const roadRoles = roads.map((_, ri) => roadRole(ri, cityLinks))
 export const roadNames = [
   'Кольцо Лиоры',
   'Северный проспект',
@@ -562,6 +537,7 @@ export const roadNames = [
   'Литейный тракт',
   'Старый карьер',
   ...lumenRoads.map(r => r.name),
+  ...cityLinks.map(r => r.name),
 ]
 export function areaOf(road: number, s: number) {
   return districtFor(roads[road].at(s))
@@ -615,6 +591,7 @@ export const junctionDefs = [
   [17, 16, 21],
   [14, 3, 21],
   ...lumenNodes,
+  ...cityLinkNodes,
 ]
 export const junctions = junctionDefs.map(([r, k, second]) => {
   const road = roads[r]

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { lumenNodes } from '../shared/lumen'
 import { signalized } from '../shared/roadGraph'
 import { green } from '../shared/traffic'
 import { areaOf, crossing, connections, distance, ground, roads } from '../shared/roads'
@@ -23,7 +24,7 @@ import { fascia, atlasTile } from '../src/rendering/cityAtlas'
 test('every incoming lane has a visible signal with a post clear of all road surfaces', () => {
   const signals = planSignals()
   assert.equal(signals.filter((s) => s.node < 39).length, 122)
-  assert.equal(connections.length, 61)
+  assert.equal(connections.length, 39 + lumenNodes.length + 27)
   for (let n = 0; n < connections.length; n++)
     for (const main of [true, false])
       for (const t of [0, 8.9, 10.1, 17.2])

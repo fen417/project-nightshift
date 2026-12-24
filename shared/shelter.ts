@@ -9,7 +9,7 @@ export const tunnelStart = 700,
   tunnelEnd = 828
 export const roofSize = 3328,
   roofLeft = -1456,
-  roofBottom = -1568
+  roofBottom = -1808
 export const roofs = new Uint8Array(roofSize * roofSize * 2)
 function stamp(p: Pose, w: number, d: number, drainage: number) {
   const co = Math.cos(p.yaw),

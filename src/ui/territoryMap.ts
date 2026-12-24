@@ -1,3 +1,5 @@
+import { isLumenRoad, lumenBlocks } from '../../shared/lumen'
+import { lumenParcels } from '../../shared/lumenParcels'
 import { clamp, offset, random, roads, ring, type Pose, type Road } from '../../shared/roads'
 import { boundaries, districtFor } from '../../shared/territories'
 import { events } from '../../shared/race'
@@ -9,7 +11,7 @@ import { pin, places, tint, type Place } from '../world/venues'
 import { capturedColor, crewColors, ownerColor, seals } from './career'
 
 const midX = 100,
-  midZ = 25,
+  midZ = -126,
   tilt = 0.91
 export function overview() {
   return { x: midX, z: midZ, zoom: 1 }
@@ -32,7 +34,9 @@ const landmarks: [number, number, string][] = [
   [1004, -918, 'Градирни'],
   [230, -1319, 'Коксохим'],
   [-912, -952, 'Карьер'],
-  [-1132, -1328, 'Квартал Люмен'],
+  [-1132, -1328, 'Деловой центр Люмен'],
+  [-927, -1613, 'Театральная площадь'],
+  [-1381, -1716, 'Южные сады'],
 ]
 const poly = (points: number[][]) => {
   const p = new Path2D()
@@ -56,7 +60,26 @@ function geometry() {
   const plots = new Path2D(),
     water = new Path2D()
   const pick = random(907)
-  for (const road of roads)
+  // Lumen uses its real footprints: both open civic squares should read as
+  // open space, not two rows of procedural houses in the atlas. No nearest-
+  // street searches are needed on the additional ten kilometres of frontage.
+  for (const lot of lumenParcels(lumenBlocks)) {
+    const w=lot.width/2
+    const corners=[[-w,0],[w,0],[w,lot.depth],[-w,lot.depth]]
+    for(const [i,[u,v]] of corners.entries()){
+      const p=offset(lot.front,u,v)
+      if(i===0) plots.moveTo(p.x,p.z)
+      else plots.lineTo(p.x,p.z)
+    }
+    plots.closePath()
+  }
+  for(const b of lumenBlocks) {
+    const cx=(b.x0+b.x1)/2, cz=(b.z0+b.z1)/2
+    if(b.row===5 && b.col===3) plots.rect(cx-28.5,cz-11.25,57,26.25)
+    if(b.row===6 && b.col===0) plots.rect(cx+(b.x1-b.x0)*0.09-3.55,cz-(b.z1-b.z0)*0.29-2.8,7.1,5.6)
+  }
+  for (const [ri,road] of roads.entries()) {
+    if (isLumenRoad(ri)) continue
     for (const side of [-1, 1])
       for (let i = 12; i < road.length; i += 16) {
         const p = road.at(i, (road.halfWidth + 13) * side)
@@ -79,6 +102,7 @@ function geometry() {
           plots.closePath()
         }
       }
+  }
   water.rect(-2600, -542, 1450, 1280)
   water.rect(112, -418, 97, 208)
   return { plots, water, contours: boundaries.map(poly), seals: seals.map((d) => new Path2D(d)) }
@@ -158,9 +182,9 @@ export function drawTerritories(
   const render = () => {
     if (!w || !h) return
     const dpr = canvas.width / w
-    scale = Math.min(w / 3410, h / (3200 * tilt)) * view.zoom
+    scale = Math.min(w / 3410, h / (3600 * tilt)) * view.zoom
     const limitX = Math.max(0, 1740 - (w / scale) * 0.45),
-      limitZ = Math.max(0, 1665 - (h / (scale * tilt)) * 0.45)
+      limitZ = Math.max(0, 1865 - (h / (scale * tilt)) * 0.45)
     view.x = clamp(view.x, midX - limitX, midX + limitX)
     view.z = clamp(view.z, midZ - limitZ, midZ + limitZ)
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -217,8 +241,8 @@ export function drawTerritories(
       if (!r.career.areaOpen(i)) {
         const hatch = new Path2D()
         for (let k = -150; k <= 150; k++) {
-          hatch.moveTo(k * 24 - 1700, -1700)
-          hatch.lineTo(k * 24 + 1700, 1700)
+          hatch.moveTo(k * 24 - 1920, -1920)
+          hatch.lineTo(k * 24 + 1920, 1920)
         }
         stroke(hatch, '#05091736', 6)
       }

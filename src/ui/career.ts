@@ -35,7 +35,7 @@ export const raceIcon = (i: number) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="${drawings[events[i].kind]}"/></svg>`
 export const rounds = (area: number) =>
   events
-    .flatMap((e, id) => (e.area === area ? [id] : []))
+    .flatMap((e, id) => (!e.lumen && e.area === area ? [id] : []))
     .sort((a, b) => Number(a === finale) - Number(b === finale))
 export function territoryStrip(c: Career, focus: number) {
   return districts
@@ -81,7 +81,7 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
     taken = c.controls(e.area)
   const tally = qualifierTally(c.qualifying(e.area))
   const before = e.area - 1
-  const hint = !open
+  const hint = e.lumen ? 'Открытый заезд Люмена. Награда и рекорд сохраняются отдельно; для дуэли за район эта победа не считается.' : !open
     ? `${id === finale && c.areaOpen(3) ? 'До дуэли: ' + tally : "Сначала захвати район «" + districts[before].name + "»"}`
     : id === finale
       ? win
@@ -92,7 +92,7 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
         : c.needsRival(e.area)
           ? 'Получен личный вызов. Для захвата выиграй отдельную дуэль.'
           : 'Выиграй шесть разных заездов района, из них минимум два с соперниками. Повторы не считаются.'
-  const options = mode ? events.flatMap((race, i) => (race.kind === mode ? [i] : [])) : rounds(e.area)
+  const options = mode ? events.flatMap((race, i) => (race.kind === mode ? [i] : [])) : e.lumen ? events.flatMap((race, i) => race.lumen ? [i] : []) : rounds(e.area)
   const badges = options
     .map(
       (i) =>
@@ -100,16 +100,18 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
     )
     .join('')
   const score = c.p.scores[id]
+  const sideRaces = events.flatMap((event, index) => event.lumen ? [index] : [])
+  const seriesWins = e.lumen ? sideRaces.filter(i => c.p.wins.includes(i)).length : wins
   return `<section class="territory-hero" style="--team:${ownerColor(c, e.area)}">
     ${crest(taken ? 4 : e.area)}
-    <div><small>Район ${pad(e.area + 1)}　/　${taken ? 'Захвачен' : c.needsRival(e.area) ? 'Вызов' : tally}</small>
+    ${e.lumen ? `<div><small>Открытая серия · ${seriesWins}/${sideRaces.length}</small><strong>Люмен</strong><span>Уличные старты · без квалификации</span></div>` : `<div><small>Район ${pad(e.area + 1)}　/　${taken ? 'Захвачен' : c.needsRival(e.area) ? 'Вызов' : tally}</small>
     <strong>${d.name}</strong>
-    <span>${taken ? 'Ваша команда' : league[e.area] + ' · ' + d.rival}</span></div>
+    <span>${taken ? 'Ваша команда' : league[e.area] + ' · ' + d.rival}</span></div>`}
   </section>
   <div class="claim-line ${!open ? 'closed' : ''}">${!open ? icon('lock') : taken ? icon('check') : icon('flag')}<span>${hint}</span></div>
-  <section class="king-card"><small>ЛИЧНЫЙ ВЫЗОВ · ${styles[e.area].style}</small><strong>${d.rival} / ${kings[e.area].title}</strong><p>${kings[e.area].story}</p><small>${models[d.car].name} · Наградной обвес «${kings[e.area].reward}»</small>${e.area===2 ? '<p>Два спуска: преследуй Иду, затем защищай набранные очки. Ближе к лидеру — больше очков за метр. Отставание свыше 115 м на 4 с — потеря контакта; обгони на 25 м и удержи 4 с, чтобы взять оставшиеся очки спуска. При равных очках ты сохраняешь запас.</p>' : ''}</section>
+  ${e.lumen ? '' : `<section class="king-card"><small>ЛИЧНЫЙ ВЫЗОВ · ${styles[e.area].style}</small><strong>${d.rival} / ${kings[e.area].title}</strong><p>${kings[e.area].story}</p><small>${models[d.car].name} · Наградной обвес «${kings[e.area].reward}»</small>${e.area===2 ? '<p>Два спуска: преследуй Иду, затем защищай набранные очки. Ближе к лидеру — больше очков за метр. Отставание свыше 115 м на 4 с — потеря контакта; обгони на 25 м и удержи 4 с, чтобы взять оставшиеся очки спуска. При равных очках ты сохраняешь запас.</p>' : ''}</section>`}
   <nav class="stage-choices" style="--choices:${options.length}" aria-label="${mode ? kinds[mode] : 'Гонки района'}">${badges}</nav>
-  <div class="event-name"><h3>${kinds[e.kind]}　/　${Math.round(e.length)} м ${win ? '　✓' : ''}</h3><h2>${e.title}</h2><small class="course-location">${e.laps === 2 ? '2 круга · ' : ''}${raceArea[id] ?? d.name}</small></div>
+  <div class="event-name"><h3>${kinds[e.kind]}　/　${Math.round(e.length)} м ${win ? '　✓' : ''}</h3><h2>${e.title}</h2><small class="course-location">${e.laps === 2 ? '2 круга · ' : ''}${e.lumen ? 'Люмен' : raceArea[id] ?? d.name}</small></div>
   <p class="assignment">${goal(e)}</p>
   <div class="prize-row"><div><small>Приз</small><strong>${money(win ? Math.floor(e.reward * 0.32) : e.reward)}</strong></div>
   <div><small>Рекорд</small><strong>${last ? clock(last) : '—'}</strong></div></div>
@@ -117,5 +119,5 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
   ${score ? `<div class="line">Лучший результат<b>${Math.floor(score)} ${e.kind === 'trap' ? 'км/ч' : 'очк.'}</b></div>` : ''}
   <div class="extra ${got ? 'complete' : ''}"><div><b>${bonus.name}</b><span>${got ? icon('check') + ' Получено' : '+' + money(bonus.prize)}</span></div><p>${bonus.goal} · Только за победу</p></div>
   <div class="rival-strip">${crest(e.area)} <span><b>${d.rival}</b> · ${rivalCount(e) ? 'На старте · ' + models[e.kind === 'drag' ? c.build.id : d.car].name : 'Сольный заезд'}<small>${d.bio}</small></span></div>
-  <p class="sector-score">Заезды в районе　<b>${wins} / ${rounds(e.area).length}</b></p>`
+  <p class="sector-score">${e.lumen ? 'Серия Люмена' : 'Заезды в районе'}　<b>${seriesWins} / ${e.lumen ? sideRaces.length : rounds(e.area).length}</b></p>`
 }

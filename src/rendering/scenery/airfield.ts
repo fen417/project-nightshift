@@ -1,3 +1,4 @@
+import { addressVista } from './addressVistas'
 import { Batch, type Point } from '../geometry'
 import { Print } from '../prints'
 import { axleCorrection, parkedHeight, vectorFlight } from './vectorFlight'
@@ -77,6 +78,7 @@ function terminal(ctx: Landscape) {
   const b = new Batch(),
     glow = new Batch(),
     a = base(b, 1608, 285, Math.PI / 2, apron)
+  addressVista(a, 'gates', 18)
   a.box(0, 11.6, 34, 263, 23.2, 62, 0x45475e, 11)
   a.panel(0, 11.67, 2.81, 264, 22.8, 0xbd9159, 20)
   a.box(0, 1.14, 1.8, 264, 2.3, 3.2, steel)

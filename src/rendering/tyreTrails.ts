@@ -151,7 +151,7 @@ class Strip {
   private vertices!: Float32Array
   private extra!: Float32Array
   private drift?: Float32Array
-  private dirty = false
+  private sent = 0
   private end = 0
   private capacity = 0
   count = 0
@@ -222,7 +222,6 @@ class Strip {
       this.extra[j + 2] = life
       this.extra[j + 3] = detail
     }
-    this.dirty = true
     this.end = Math.max(this.end, t + life)
     return i * 12
   }
@@ -256,18 +255,39 @@ class Strip {
   render(t: number, driver?: Vector4, brakes = 0) {
     this.mesh.setEnabled(this.count > 0 && t < this.end)
     if (!this.mesh.isEnabled()) return
-    if (this.dirty) {
-      this.mesh.updateVerticesData('position', this.vertices)
-      this.mesh.updateVerticesData('color', this.extra)
-      if (this.drift) this.mesh.updateVerticesData('normal', this.drift)
+    if (this.sent !== this.count) {
+      // Only the new quads changed. Old ribbons and droplets animate by shader
+      // clock, not by CPU. A wrapped ring has at most two contiguous writes.
+      const count = Math.min(this.capacity, this.count - this.sent)
+      const first = count === this.capacity ? 0 : this.sent % this.capacity
+      const n = Math.min(count, this.capacity - first)
+      this.upload(first, n)
+      if (n < count) this.upload(0, count - n)
       this.mesh.subMeshes[0].indexCount = 6 * Math.min(this.count, this.capacity)
-      this.dirty = false
+      this.sent = this.count
     }
     this.mat.setFloat('time', t)
     if (driver) this.mat.setVector4('driver', driver).setFloat('brakes', brakes)
   }
+  private upload(first: number, n: number) {
+    const write = (kind: string, data: Float32Array, stride: number) => {
+      const vb = this.mesh.getVertexBuffer(kind)
+      const buffer = vb?.getBuffer()
+      // Buffer.updateDirectly discards Babylon's retained full array on partial
+      // writes. Keep that *same* array available for context restoration and
+      // geometry readers; this array was passed to applyToMesh on resize.
+      if (buffer && vb!.getData() === data) {
+        const start = first * stride, end = (first + n) * stride
+        const sub = start === 0 && end === data.length ? data : data.subarray(start, end)
+        this.mesh.getEngine().updateDynamicVertexBuffer(buffer, sub, start * data.BYTES_PER_ELEMENT)
+      } else this.mesh.updateVerticesData(kind, data)
+    }
+    write('position', this.vertices, 12)
+    write('color', this.extra, 16)
+    if (this.drift) write('normal', this.drift, 12)
+  }
   clear() {
-    this.end = this.count = 0
+    this.sent = this.end = this.count = 0
     this.mesh.setEnabled(false)
   }
 }

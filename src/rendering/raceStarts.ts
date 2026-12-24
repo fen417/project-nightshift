@@ -4,7 +4,7 @@ import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { distance, ground, roads, type Pose } from '../../shared/roads'
 import { gateMid } from '../../shared/raceGates'
 import { events, finale, type CourseGate, gateRadius } from '../../shared/race'
-import { starts } from '../world/venues'
+import { starts, tint } from '../world/venues'
 import { capturedColor, crewColors } from '../world/teams'
 import type { Roam } from '../world/roam'
 import { Batch, pt, RGB, roadLayer } from './geometry'
@@ -79,13 +79,13 @@ export function raceStarts(scene: Scene, glow: ShaderMaterial) {
       mesh.setEnabled(false)
       return mesh
     }
-    return { p, id, open: make(crewColors[events[id].area]), won: make(capturedColor) }
+    return { p, id, open: make(events[id].lumen ? tint.landmark : crewColors[events[id].area]), won: make(capturedColor) }
   })
   return (player: Pose, r?: Roam) => {
     for (const marker of groups) {
       const { p, id, open, won } = marker
       const show = !!r && !r.delivery && distance(p, player) < 134 && r.career.open(id)
-      const taken = show && (r.career.p.wins.includes(id) || r.career.controls(events[id].area))
+      const taken = show && (r.career.p.wins.includes(id) || !events[id].lumen && r.career.controls(events[id].area))
       open.setEnabled(show && !taken)
       won.setEnabled(taken)
     }

@@ -8,6 +8,7 @@ import {
   lumenCornerRoad,
   lumenFirstRoad,
   lumenRoads,
+  isLumenRoad,
 } from '../shared/lumen'
 import { distance, clamp, angle, roads, roadLayer, areaOf, connections, junctions } from '../shared/roads'
 import { directions, type Address, exits, signalized } from '../shared/roadGraph'
@@ -20,10 +21,10 @@ before(async () => {
   await R.init()
 })
 
-test('12 city blocks, no old street under the new grid, centre clearances and saveable road IDs', () => {
-  assert.equal(lumenBlocks.length, 12)
-  assert.equal(lumenRoads.length, 11)
-  assert.equal(roads.length, 33)
+test('31 city blocks, no old street under the new grid, centre clearances and saveable road IDs', () => {
+  assert.equal(lumenBlocks.length, 31)
+  assert.equal(lumenRoads.length, 23)
+  assert.equal(roads.filter((_, id) => isLumenRoad(id)).length, 23)
   for (const block of lumenBlocks) {
     for (const x of [block.x0, block.x1])
       for (const z of [block.z0, block.z1]) {
@@ -36,7 +37,7 @@ test('12 city blocks, no old street under the new grid, centre clearances and sa
         )
       }
   }
-  for (let ri = lumenFirstRoad; ri < roads.length; ri++) {
+  for (let ri = lumenFirstRoad; ri < lumenFirstRoad + lumenRoads.length; ri++) {
     const r = roads[ri]
     const street = { ri, s: r.length * 0.35, dir: -1 }
     const profile = decodeProfile({ ...fresh(), street })!
@@ -48,15 +49,19 @@ test('12 city blocks, no old street under the new grid, centre clearances and sa
     }
   }
   assert.deepEqual(
-    connections.slice(-2).map((row) => row.map((v) => v.ri)),
+    connections
+      .filter((row) => row.some((v) => isLumenRoad(v.ri)) && row.some((v) => !isLumenRoad(v.ri)))
+      .map((row) => row.map((v) => v.ri)),
     [
       [21, 31],
       [17, 32],
+      [21, 43],
+      [17, 44],
     ],
   )
-  const newNodes = connections.slice(39)
-  assert.deepEqual([newNodes.length, newNodes.filter((_, i) => !signalized[i + 39]).length], [22, 4])
-  for (let i = 39; i < connections.length; i++)
+  const newNodes = connections.filter((c) => c.some((v) => isLumenRoad(v.ri)))
+  assert.deepEqual([newNodes.length, newNodes.filter((c) => !signalized[c[0].node]).length], [48, 4])
+  for (const [{ node: i }] of newNodes)
     for (const arm of exits(i)) assert.ok(distance(roads[arm.ri].at(arm.s), junctions[i]) < 0.001)
   for (const bend of lumenBends) {
     assert.equal(lumenCornerRoad(bend.x + bend.dx * 0.3, bend.z + bend.dz * 0.4), bend.road)
@@ -69,7 +74,7 @@ test('12 city blocks, no old street under the new grid, centre clearances and sa
 // Drive the real fixed-step Rapier player (no teleport or recovery). Independently
 // exercise both gateways and a set of cross streets in both directions. The separate
 // full traffic matrix tests every legal movement with the largest civilian hull.
-test('stock player drives from the quarry into Lumen and exits into the old foundry, then back', (t) => {
+test('stock player drives both pairs of Lumen gateways through the exchange and theatre, then back', (t) => {
   const entry = { ri: 21, s: roads[21].knots[3] - 86 },
     dest = { ri: 17, s: roads[17].knots[15] + 69 }
   const across = (from: Address, to: Address, via: Address) => {
@@ -115,7 +120,9 @@ test('stock player drives from the quarry into Lumen and exits into the old foun
           from.ri +
           ' → ' +
           to.ri +
-          ' via plaza: ' +
+          ' via road ' +
+          via.ri +
+          ': ' +
           metres.toFixed(0) +
           'm, max deviation ' +
           maxDeviation.toFixed(2) +
@@ -133,4 +140,9 @@ test('stock player drives from the quarry into Lumen and exits into the old foun
   const plaza = { ri: 24, s: 346 }
   across(entry, dest, plaza)
   across(dest, entry, plaza)
+  const west = { ri: 43, s: roads[43].length - 8 },
+    east = { ri: 44, s: roads[44].length - 8 },
+    theatre = { ri: 34, s: 510 }
+  across(west, east, theatre)
+  across(east, west, theatre)
 })

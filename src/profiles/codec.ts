@@ -139,7 +139,7 @@ export function decodeProfile(data: unknown): Profile | null {
   const previous = data.legacyDistricts === undefined
     ? districts.map((_, i) => i)
     : list(data.legacyDistricts, districts.length - 1)
-  p.legacyDistricts = previous.filter((area) => p.wins.filter((i) => events[i].area === area).length >= 2)
+  p.legacyDistricts = previous.filter((area) => p.wins.filter((i) => !events[i].lumen && events[i].area === area).length >= 2)
   p.crowns = readCrowns(data.crowns,p)
   const next = events.findIndex((_, i) => !p.wins.includes(i))
   p.selected = integer(data.selected, clamp(next, 0, events.length - 1), events.length - 1)

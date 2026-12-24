@@ -10,7 +10,7 @@ import { Career } from '../src/career'
 import { crowned, qualifiedIds, normalIds } from './crownFixture'
 import { styles } from '../shared/challenges'
 test('district heats do not mutate the online event list; each distinct boss kit is an actual build', () => {
-  assert.equal(events.length, 32)
+  assert.equal(events.filter(e => !e.lumen).length, 32)
   assert.ok(events.every((e) => !e.crown))
   assert.equal(crownEvents.length, 4)
   assert.ok(crownEvents.every((e, i) => e.crown && e.kind === 'duel' && e.area === i && !events.includes(e)))

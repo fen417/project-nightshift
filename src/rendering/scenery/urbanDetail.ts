@@ -148,27 +148,25 @@ function escape(a: Front, x: number, levels: number) {
   }
 }
 function roof(a: Front, p: CityPlot, fine: boolean) {
-  if (p.kind === 'conservatory') return
+  if (p.kind === 'conservatory' || p.kind === 'hotel') return
   const top =
-    p.kind === 'hotel'
-      ? Math.max(39, p.height) + 2.055
-      : p.kind === 'cinema'
-        ? 13.9
-        : p.kind === 'terminal'
-          ? 17.25
-          : p.kind === 'loft'
-            ? 17.11
-            : p.kind === 'studio'
-              ? Math.max(16, p.height) + 0.31
-              : p.kind === 'arcade'
-                ? Math.min(21, p.height) + 0.22
-                : p.kind === 'parkade'
-                  ? 14.255
-                  : p.height + 0.425
+    p.kind === 'cinema'
+      ? 13.9
+      : p.kind === 'terminal'
+        ? 17.25
+        : p.kind === 'loft'
+          ? 17.11
+          : p.kind === 'studio'
+            ? Math.max(16, p.height) + 0.31
+            : p.kind === 'arcade'
+              ? Math.min(21, p.height) + 0.22
+              : p.kind === 'parkade'
+                ? 14.255
+                : p.height + 0.425
   const cx = p.kind === 'frontage' || p.kind === 'bazaar' ? p.width * 0.36 : -p.width * 0.255
   const z = p.kind === 'loft' ? 21.61 : p.kind === 'parkade' ? 4.5 : p.kind === 'cinema' ? 13.9 : 11.6
   if (!fine) {
-    const isTall = p.kind === 'hotel' || (p.height > 43 && p.kind === 'studio')
+    const isTall = p.height > 43 && p.kind === 'studio'
     if (isTall) {
       for (let j = 0; j < 3; j++) {
         const size = p.width * (0.62 - j * 0.134),
@@ -186,7 +184,7 @@ function roof(a: Front, p: CityPlot, fine: boolean) {
       for (const dx of [-0.52, 0.52]) a.box(cx + dx, top + 1.29, z, 0.77, 0.1, 2.37, iron)
       a.box(cx, top + 0.51, z + 2.15, 0.78, 0.61, 1.73, zinc)
     }
-  } else if (p.kind !== 'hotel' && !(p.height > 43 && p.kind === 'studio')) {
+  } else if (!(p.height > 43 && p.kind === 'studio')) {
     for (let i = 0; i < 7; i++) a.box(cx, top + 0.49 + i * 0.102, z - 1.49, 1.58, 0.039, 0.05, zinc)
   }
 }

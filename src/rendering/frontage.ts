@@ -138,6 +138,52 @@ export function towerShell(
   }
 }
 
+// Replace the generic rooftop plant box, rather than layering a new mesh on
+// every block. All three street families spend at most its six quads and stay
+// away from the HVAC/side rails at the edge of the occupied roof.
+export function roofFamily(a: Front, w: number, h: number, d: number, ri: number, index: number) {
+  const home = [5, 9, 13].includes(ri),
+    market = ri === 6 || ri === 11
+  const group = (Math.floor(index / 3) + ri) % 3
+  if (group === 0) {
+    a.box(0, h + 1.43, d * 0.5 + 0.32, w * 0.5, 2.7, d * 0.47, 0x263143)
+    return
+  }
+  const cx = group === 2 ? -w * 0.025 : 0,
+    cz = d * 0.5 + 0.32
+  const wide = w * (home ? 0.245 : 0.225),
+    deep = d * (market ? 0.235 : 0.22)
+  const eaves = [
+    [cx - wide, cz - deep],
+    [cx + wide, cz - deep],
+    [cx + wide, cz + deep],
+    [cx - wide, cz + deep],
+  ]
+  const point = (i: number, cap: boolean) => {
+    const [x, z] = eaves[i]
+    if (!cap) return a.at(x, h + 0.42, z)
+    // Garden and arts streets: hipped slate or copper mansard. The market
+    // roof has one sloping clerestory; offices get a broad stepped lantern.
+    const xScale = home ? 0.67 : market ? 0.95 : 0.83
+    const zScale = home ? (group === 1 ? 0.13 : 0.49) : market ? 0.8 : 0.72
+    const lift = home ? (group === 1 ? 4.3 : 3.4) : market ? (i < 2 ? 1.24 : 4.02) : 3.17
+    return a.at(cx + (x - cx) * xScale, h + lift, cz + (z - cz) * zScale)
+  }
+  const top = home ? (group === 1 ? 0x46545a : 0x50685c) : market ? 0x756158 : 0x515d69
+  for (let j = 0; j < 4; j++) {
+    const k = (j + 1) % 4
+    a.b.quad(
+      point(j, false),
+      point(k, false),
+      point(k, true),
+      point(j, true),
+      j === 2 && market ? 0x907866 : top,
+      j === 2 && market ? 20 : 0,
+    )
+  }
+  a.b.quad(point(0, true), point(1, true), point(2, true), point(3, true), top)
+}
+
 export function frontage(
   b: Batch,
   p: Pose,
@@ -173,7 +219,7 @@ export function frontage(
   if (tower) towerShell(a, w, height, d, shade, index, false)
   else a.box(0, height * 0.5 - 1.7, d * 0.5 + 0.31, w, height + 3.4, d, shade, home ? 13 : 1)
   a.box(0, height, d * 0.5 + 0.31, w + 0.47, 0.85, d + 0.48, 0x273043)
-  a.box(0, height + 1.43, d * 0.5 + 0.32, w * 0.5, 2.7, d * 0.47, 0x152137)
+  roofFamily(a, w, height, d, ri, index)
   if (h > 54) {
     a.box(w * 0.19, h + 5, d * 0.5, 0.32, 10, 0.32, metal)
     a.box(w * 0.19, h + 10.1, d * 0.5, 0.5, 0.53, 0.5, 0xff2439, 2)
@@ -187,9 +233,24 @@ export function frontage(
   if (home) {
     for (let k = 0; k < Math.min(5, Math.floor((h - 6) / 3.5)); k++)
       for (const s of [-1, 1]) {
-        a.box(w * 0.295 * s, 6.3 + k * 3.5, -0.33, w * 0.28, 0.31, 1.62, 0x485067)
-        a.panel(w * 0.295 * s, 6.83 + k * 3.5, -1.16, w * 0.28, 0.91, 0x394359, 12)
-        a.panel(w * 0.295 * s, 7.27 + k * 3.5, -1.2, w * 0.28, 0.08, 0x858ba1)
+        const family = (ri + Math.floor(index / 3)) % 3
+        // Keep the old outer nose, vary the living-space type on each street.
+        // Old gardens have timber boxes, courier flats have retracting glass
+        // loggias and quiet brick terraces retain open metal balustrades.
+        const width = w * (family === 0 ? 0.3 : family === 1 ? (k % 2 ? 0.19 : 0.31) : 0.245)
+        const cx = w * (0.28 + (family === 1 && k % 2 ? 0.065 : 0)) * s
+        const timber = family === 0
+        a.box(cx, 6.3 + k * 3.5, -0.33, width, 0.31, 1.62, timber ? 0x7f705d : 0x485067)
+        a.panel(
+          cx,
+          6.83 + k * 3.5,
+          -1.16,
+          width,
+          timber ? 0.78 : 0.91,
+          timber ? 0x846c58 : family === 1 ? 0x50737a : 0x394359,
+          family === 1 ? 20 : 12,
+        )
+        a.panel(cx, 7.27 + k * 3.5, -1.2, width, timber ? 0.15 : 0.08, timber ? 0xb29774 : 0x858ba1)
       }
     a.tree(
       (pick() > 0.5 ? -1 : 1) * (w * 0.5 - 3.8),

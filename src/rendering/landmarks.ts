@@ -1,3 +1,4 @@
+import { addressVista } from './scenery/addressVistas'
 import { angle, ground, roads } from '../../shared/roads'
 import { Batch, pt, type Point } from './geometry'
 import { Front } from './frontage'
@@ -150,6 +151,7 @@ function observatory(b: Batch) {
 
 function harbour(b: Batch) {
   const a = new Front(b, { x: 247, z: -581, yaw: Math.PI }, -3.4)
+  addressVista(a, 'signal', 27.135)
   const sections = [
     [-92, 2, 12],
     [-71, 11.4, 10],

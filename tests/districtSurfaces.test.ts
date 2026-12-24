@@ -105,15 +105,21 @@ test('dynamic scale can recover the target even on an oversize display without o
 })
 test('the distant terrain closes every tile seam and corner and clears the cable span below the road', () => {
   for (const side of [0, 1, 2, 3])
-    for (let i = 0; i <= 216; i++) {
+    for (let i = 0; i <= (side < 2 ? 216 : 240); i++) {
       const [x, y, z] = rimPoint(side, i, 0)
       assert.equal(terrainPoint(x, z), y)
+      // The terrain now has one additional southern tile row. Check the actual
+      // boundary coordinates, not just height equality at an arbitrary point.
+      if (side === 0) assert.equal(z, -1920)
+      if (side === 1) assert.equal(z, 1920)
+      if (side === 2) assert.equal(x, -1536)
+      if (side === 3) assert.equal(x, 1920)
     }
   for (const width of [0, 45, 110, 248, 462, 690, 920]) {
     assert.deepEqual(rimPoint(0, 0, width), rimPoint(2, 0, width))
     assert.deepEqual(rimPoint(0, 216, width), rimPoint(3, 0, width))
-    assert.deepEqual(rimPoint(1, 0, width), rimPoint(2, 216, width))
-    assert.deepEqual(rimPoint(1, 216, width), rimPoint(3, 216, width))
+    assert.deepEqual(rimPoint(1, 0, width), rimPoint(2, 240, width))
+    assert.deepEqual(rimPoint(1, 216, width), rimPoint(3, 240, width))
   }
   for (const s of [206, 302]) {
     const { x, z } = roads[19].at(s)

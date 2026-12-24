@@ -15,7 +15,8 @@ import { roads } from '../shared/roads'
 import { frameCrop } from '../src/rendering/photoCamera'
 
 test('all starts and the territory map agree, including all four outer districts', () => {
-  assert.equal(starts.length, 32)
+  assert.equal(starts.filter(p => !events[p.id].lumen).length, 32)
+  assert.equal(starts.length, events.length)
   for (const p of starts) {
     const e = events[p.id]
     assert.equal(districtFor(p.point), e.area, p.label)

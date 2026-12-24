@@ -8,6 +8,7 @@ import {
   escapePlace,
   tint,
   places,
+  starts,
   contracts,
   depots,
   type Place,
@@ -28,7 +29,7 @@ export const metres = (d: number) =>
     ? (d / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' км'
     : Math.max(0, Math.round(d)) + ' м'
 const area = (p: Place) => (p.kind === 'race' ? events[p.id].area : areaOf(p.ri, p.s))
-const zone = (p: Place) => p.kind === 'landmark' ? 'Люмен' : districts[area(p)].name
+const zone = (p: Place) => (p.kind === 'landmark' || p.kind === 'race' && events[p.id].lumen) ? 'Люмен' : districts[area(p)].name
 const symbols = {
   landmark: 'pin',
   race: 'flag',
@@ -49,7 +50,7 @@ const visited = (r: Roam, p: Place) => {
 }
 export function pointColor(r: Roam, p: Place) {
   if (p.kind === 'race')
-    return r.career.p.wins.includes(p.id) ? capturedColor : ownerColor(r.career, events[p.id].area)
+    return r.career.p.wins.includes(p.id) ? capturedColor : events[p.id].lumen ? tint.landmark : ownerColor(r.career, events[p.id].area)
   return tint[p.kind]
 }
 function details(r: Roam, p: Place, mode?: Kind) {
@@ -144,7 +145,7 @@ export function mapPanel(r: Roam, p: Place, player: Pose, mode?: Kind) {
     </div>
     <div class="atlas-grid">
     <div class="atlas-pane">
-      <div class="street-tabs">${r.delivery ? '<b>Доставка</b>' : categories.map((k) => `<button data-act="spot.${k === 'race' ? c.next : numberOf(filtered(k)[0])}" class="${k === p.kind || (k === 'hideout' && escapePlace(p)) ? 'chosen' : ''}">${icon(symbols[k])}${category[k]}</button>`).join('')}
+      <div class="street-tabs">${r.delivery ? '<b>Доставка</b>' : categories.map((k) => `<button data-act="spot.${k === 'race' ? numberOf(starts[c.next]) : numberOf(filtered(k)[0])}" class="${k === p.kind || (k === 'hideout' && escapePlace(p)) ? 'chosen' : ''}">${icon(symbols[k])}${category[k]}</button>`).join('')}
        <span>${info}</span>
       </div>
       <div class="street-chart">

@@ -115,12 +115,25 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
   wall(a, 0, (d + 2.45) / 2, w - 0.18, d - 2.45, -1.1, 4.8, brick, 23)
   for (const s of [-1, 1]) wall(a, s * (w / 2 - 0.22), 1.24, 0.38, 2.48, -1.1, 4.8, stone)
   wall(a, 0, d / 2, w, d, 4.77, 5.13, stone)
+  if (!p.shop) {
+    // Quiet residential side entrances, not dark cut-outs intended for shops.
+    wall(a, 0, 0.78, w - 1.1, 0.5, -1.1, 4.77, stone, 23)
+    wall(a, 0, 0.42, 2.5, 0.42, 0, 3.2, metal, 22)
+    for (const k of [-1, 1]) wall(a, k * w * 0.28, 0.49, w * 0.19, 0.11, 1.1, 3.48, glz, 13)
+    wall(a, 0, 0.64, 5.5, 1.26, 3.32, 3.57, zinc)
+  }
   const crown = p.style === 'lantern' || p.style === 'blade'
   const pl = crown ? 12.25 : p.style === 'court' ? 8.38 : p.style === 'loft' ? 6.57 : 8.8
   shell(a, 0, d / 2, w - 0.28, d - 0.3, 5.1, pl, crown ? stone : brick, p.style === 'loft' ? 23 : 1)
   wall(a, 0, d / 2, w - 0.12, d - 0.08, pl - 0.31, pl + 0.015, stone)
   const z = d * 0.52,
     s = seed % 2 === 0 ? -1 : 1
+  if (p.row === 4 && p.col === 3 && p.side === 'north' && p.index === 0) {
+    // The hotel porte-cochère, held up by a pair of thin bronze columns.
+    wall(a, 0, -1.88, w * 0.78, 4.0, 4.48, 4.85, metal)
+    for (const end of [-1, 1]) wall(a, end * w * 0.34, -3.66, 0.27, 0.27, 0, 4.51, 0xae895f)
+    wall(a, 0, -3.88, w * 0.76, 0.13, 4.58, 4.72, 0xe8c795, 2)
+  }
   switch (p.style) {
     case 'lantern': {
       // Fluted masonry shoulders give way to a slender, stepped crown and
@@ -229,6 +242,12 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
         const lo = pl + ((h - pl) * (i + 0.4)) / 3
         wall(a, 0, z + d * 0.11, w * 0.5, d * 0.39, lo, lo + 1.45, stone)
       }
+      if (p.row === 4 && p.col === 2 && p.side === 'south' && p.index === 0) {
+        // Crown Gate: open bronze portal ties the two offset glass leaves together.
+        for (const end of [-1, 1]) wall(a, end * w * 0.22, z, w * 0.06, d * 0.32, h * 0.8, h + 7, 0xb08c5e)
+        wall(a, 0, z, w * 0.5, d * 0.32, h + 5.6, h + 7.3, 0xb08c5e)
+        wall(a, 0, z - d * 0.162, w * 0.45, 0.11, h + 5.8, h + 6.13, 0xffcc87, 18)
+      }
       break
     }
     case 'court': {
@@ -292,18 +311,25 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
 
 type District = Pick<Landscape, 'detail'> & Partial<Pick<Landscape, 'far'>>
 export function registerLumenArchitecture(ctx: District, parcels: readonly LumenParcel[]) {
+  const baseGroups = new Map<string, LumenParcel[]>()
   const groups = new Map<string, LumenParcel[]>()
   for (const p of parcels) {
     const id = p.block + '-' + p.side
     if (!groups.has(id)) groups.set(id, [])
     groups.get(id)!.push(p)
-  }
-  for (const [id, lots] of groups) {
     if (ctx.far) {
+      const key = p.row >= 4 || p.col >= 4 ? p.block : id
+      if (!baseGroups.has(key)) baseGroups.set(key, [])
+      baseGroups.get(key)!.push(p)
+    }
+  }
+  if (ctx.far)
+    for (const [id, lots] of baseGroups) {
       const shell = new Batch()
       for (const p of lots) buildLumenShell(shell, p)
       ctx.far(shell, 'Люмен · ' + id, false, lots.some((p) => p.height > 80) ? 770 : 520)
     }
+  for (const [id, lots] of groups) {
     const bounds = lots.flatMap((p) =>
       [-1, 1].flatMap((s) => [0, p.depth].map((z) => offset(p.front, s * p.width * 0.5, z))),
     )

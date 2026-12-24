@@ -104,7 +104,7 @@ function origin(s: number): [number, number, number] {
   const p = highway.at(s)
   return [p.x, p.z, p.yaw]
 }
-function pylons(b: Batch, halo: Batch, s: number, ctx: Pick<Landscape, 'light' | 'detail'>) {
+function pylons(b: Batch, halo: Batch, s: number, ctx: Pick<Landscape, 'light'>) {
   const a = base(b, ...origin(s))
   for (const side of [-1, 1]) {
     const toe = point(s, side, 13, 0.16)
@@ -128,17 +128,6 @@ function pylons(b: Batch, halo: Batch, s: number, ctx: Pick<Landscape, 'light' |
   a.box(0, 27.55, 0, 19.83, 1.21, 1.62, enamel)
   a.box(0, 26.87, 0, 14.2, 0.18, 1.43, 0x9bdeff, 2)
   a.box(0, -2.62, 0, 27.71, 2.45, 3.68, limestone)
-  ctx.detail({
-    id: 'wind-saddles-' + s,
-    x: a.p.x,
-    z: a.p.z,
-    minTier: 2,
-    reach: 190,
-    radius: 47,
-    build: (b) => {
-      for (const d of [-1, 1]) saddle(b, s, d)
-    },
-  })
 }
 
 const towers = [
@@ -187,6 +176,24 @@ export function windViaduct(ctx: Pick<Landscape, 'light' | 'detail' | 'far'>) {
   for (const s of pillars) pylons(b, glow, s, ctx)
   ctx.far(b, 'Высотное · вантовый пролёт', false, 760)
   ctx.far(glow, 'Высотное · пилоны', true, 580)
+  registerWindDetail(ctx)
+}
+
+/** Register the same immutable detail recipes in the offline pack and the scene. */
+export function registerWindDetail(ctx: Pick<Landscape, 'detail'>) {
+  for (const s of pillars) {
+    ctx.detail({
+      id: 'wind-saddles-' + s,
+      x: highway.at(s).x,
+      z: highway.at(s).z,
+      minTier: 2,
+      reach: 190,
+      radius: 47,
+      build: (b) => {
+        for (const d of [-1, 1]) saddle(b, s, d)
+      },
+    })
+  }
   for (const [x, z] of towers) {
     ctx.detail({
       id: 'wind-service-' + x,

@@ -1,3 +1,4 @@
+import { addressVista } from './addressVistas'
 import { random } from '../../../shared/roads'
 import type { Front } from '../frontage'
 import type { Point } from '../geometry'
@@ -50,6 +51,8 @@ function corner(a: Front, lot: Lot, side: number) {
 
 export function resortShell(a: Front, lot: Lot, wall: number, trim: number) {
   const { width, height, segments: n, main } = lot
+  if (lot.id === 4) addressVista(a, 'sails', height)
+  if (lot.id === 12) addressVista(a, 'wintergarden', height)
   const centre = main ? 5.8 : 4.74
   // The street arcade is a rectangular plinth. Only the floors above it
   // round the corners, leaving two accessible roof terraces at the turn.

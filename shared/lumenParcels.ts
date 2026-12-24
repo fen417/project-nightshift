@@ -39,6 +39,16 @@ function design(b: LumenBlockLike, side: FrontSide, i: number, seed: number): [B
   // Two genuinely distinct landmarks, not a random spire at each junction.
   if (b.row === 1 && b.col === 1 && side === 'north' && i === 1) return ['lantern', 104]
   if (b.row === 1 && b.col === 2 && side === 'east' && i === 0) return ['blade', 88]
+  // The new wings change scale by street use, not a fresh roll at each lot.
+  if (b.row >= 4 || b.col >= 4) {
+    if (b.row === 4 && b.col === 2 && side === 'south' && i === 0) return ['weave', 122]
+    if (b.row === 4 && b.col === 3 && side === 'north' && i === 0) return ['blade', 81]
+    if (b.col === 5 || (b.col === 4 && b.row === 0))
+      return [seed % 3 ? 'loft' : 'exchange', 16.5 + 3.3 * (seed % 4)]
+    if (b.col < 2 || b.row === 6) return [seed % 3 ? 'court' : 'terrace', 24.5 + 3.25 * (seed % 6)]
+    if (b.row === 5) return [seed % 2 ? 'exchange' : 'loft', 21 + 3.5 * (seed % 5)]
+    return [seed % 3 === 1 ? 'weave' : seed % 3 === 0 ? 'blade' : 'terrace', 46 + 3.6 * (seed % 10)]
+  }
   const centre = b.col === 1 || b.col === 2
   const artisan = b.row === 2 && b.col === 3
   const plaza = b.row === 1 && b.col === 2 && side === 'north'
@@ -67,9 +77,23 @@ export function lumenParcels(blocks: readonly LumenBlockLike[]): LumenParcel[] {
     // lots leave narrow reveals rather than shoving their meshes into each other.
     const d = Math.min(20.6, Math.max(13, h * 0.29))
     for (const [si, side] of sides.entries()) {
+      // The opera forecourt opens to Theatrical Line; the garden terraces
+      // open to three streets. Their civic architecture owns the free space.
+      if ((b.row === 5 && b.col === 3 && side !== 'north') || (b.row === 6 && b.col === 0 && side !== 'east'))
+        continue
+      const extension = b.row >= 4 || b.col >= 4
       const long = si < 2
       const span = long ? w : h - 2 * d - 1.45
-      const n = long ? Math.max(2, Math.min(4, Math.round(span / 32))) : span >= 49 ? 2 : 1
+      // Fewer, wider addresses in the hotel, office and converted mill wings.
+      const n = extension
+        ? long
+          ? Math.max(2, Math.round(span / 52))
+          : 1
+        : long
+          ? Math.max(2, Math.min(4, Math.round(span / 32)))
+          : span >= 49
+            ? 2
+            : 1
       const edge: Pose =
         side === 'south'
           ? { x: cx, z: b.z0, yaw: 0 }
@@ -85,7 +109,14 @@ export function lumenParcels(blocks: readonly LumenBlockLike[]): LumenParcel[] {
       for (let i = 0; i < n; i++) {
         const pitch = ((span - 0.46) * weights[i]) / total
         const seed = hash(seed0 + 3 + i * 17)
-        const forecourt = b.row === 1 && b.col === 2 && side === 'north' ? (i === 1 ? 6.8 : 2.2) : 0
+        const forecourt =
+          b.row === 1 && b.col === 2 && side === 'north'
+            ? i === 1
+              ? 6.8
+              : 2.2
+            : b.row === 4 && b.col === 3 && side === 'north' && i === 0
+              ? 4.8
+              : 0
         const front = offset(edge, left + pitch / 2, forecourt)
         const [style, height] = design(b, side, i, seed)
         out.push({
@@ -103,7 +134,7 @@ export function lumenParcels(blocks: readonly LumenBlockLike[]): LumenParcel[] {
           style,
           height,
           seed,
-          shop: true,
+          shop: !extension || side === 'south' || side === 'north' || (b.col > 1 && b.col < 5),
         })
         left += pitch
       }

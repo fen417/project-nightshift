@@ -57,9 +57,9 @@ test('Lumen retail uses reachable shop slots, original signs, real fixture posit
     },
     parcels,
   )
-  assert.equal(resident.length, 12)
+  assert.equal(resident.length, 30) // garden-only block has no retail
   assert.equal(new Set(recipes.map((r) => r.id)).size, recipes.length)
-  assert.ok(light.lamps.snapshot().length / 4 >= 12 && light.lamps.snapshot().length / 4 <= 14)
+  assert.ok(light.lamps.snapshot().length / 4 >= 30 && light.lamps.snapshot().length / 4 <= 34)
   for (const r of recipes) {
     const b = new Batch(),
       glow = new Batch()

@@ -164,8 +164,11 @@ export function directions(origin: Address, dest: Address) {
 
 export function openEdge(p: Pose, own: Road) {
   // T-junctions must keep the guard on the uninterrupted side of the through road.
-  for (const r of roads) {
-    if (r === own) continue
+  for (let i = 0; i < roads.length; i++) {
+    const r = roads[i]
+    // A cut can only touch ribbons inside their original half width. Reject
+    // using the bounds of every sampled point before projecting to its spline.
+    if (r === own || !roadCouldBeCloser(i, p, r.halfWidth + 0.55)) continue
     const loc = r.nearest(p)
     if (loc.d > r.halfWidth + 0.55) continue
     if (!r.loop && (loc.s < 0.001 || loc.s > r.length - 0.001)) {

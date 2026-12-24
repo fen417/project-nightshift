@@ -1,8 +1,9 @@
 import type { RouteClosure } from './routeClosures'
 import R from '#rapier'
+import { isLumenRoad } from './lumen'
 import { Car, rotation } from './physics'
 import { stock } from './catalog'
-import { angle, clamp, distance, ground, mod, random, roads, type Pose, type Road } from './roads'
+import { angle, cityLink, clamp, distance, ground, mod, random, roads, type Pose, type Road } from './roads'
 import { upcoming, lanePose, signalized, stops } from './roadGraph'
 import { laneCentre, options, stopLine, type Crossing, type Indication } from './traffic/paths'
 import { aheadOf, laneAt, overlap, planDetour, stepLane, stopSpeed, type Detour } from './traffic/spacing'
@@ -79,7 +80,9 @@ export class Traffic {
       const road = roads[ri]
       const count = light
         ? Math.max(1, Math.round(road.length / 980))
-        : Math.max(2, Math.round(road.length / (ri < 14 ? 173 : 390)))
+        : isLumenRoad(ri) || cityLink(ri)
+          ? Math.max(1, Math.round(road.length / 780)) // One inhabitant per grid street, not two per short block.
+          : Math.max(2, Math.round(road.length / (ri < 14 ? 173 : 390)))
       for (let index = 0; index < count; index++, i++) {
         const dir = (index + ri) % 2 ? -1 : 1
         const s = startAt(ri, dir, (road.length * (index + 0.39)) / count)

@@ -165,7 +165,7 @@ export const lumenSquare: Place = {
   ...square, point: roads[square.ri].at(square.s), kind: 'landmark', id: 0,
   label: 'Люмен · Биржевая площадь', detail: 'Юго-запад Лиоры · свободная поездка. Здесь сходятся торговые улицы нового квартала высоток.',
 }
-export const places = [...starts, ...depots, ...jobs, ...yards, ...breakers, lumenSquare]
+export const places = [...starts.slice(0, 32), ...depots, ...jobs, ...yards, ...breakers, lumenSquare, ...starts.slice(32)]
 export const pin = (p: Pose): Place => {
   const a = closest(p)
   return {

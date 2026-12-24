@@ -23,7 +23,7 @@ test('all legacy starts gain distance and the outer loop stays on connected stre
   const old = [770, 893, 664, 1029, 2154, 679, 1340, 2154, 1026, 1240, 1000, 4309, 1040, 658, 740, 587]
   assert.ok(old.every((m, i) => events[i].length > m * 1.16))
   assert.equal(challenges.length, events.length)
-  for (let area = 0; area < 4; area++) assert.equal(events.filter((e) => e.area === area).length, 8)
+  for (let area = 0; area < 4; area++) assert.equal(events.filter((e) => !e.lumen && e.area === area).length, 8)
   const outer = events[31],
     used = new Set<number>()
   assert.ok(outer.length > 11500)
@@ -112,7 +112,8 @@ test('four-player spawns never stack on open sprint routes', () => {
 })
 test('drag lights, standing starts, manual changes and lateral taps work on every strip', () => {
   const drags = events.filter((e) => e.kind === 'drag')
-  assert.equal(drags.length, 3)
+  assert.equal(drags.filter(e => !e.lumen).length, 3)
+  assert.equal(drags.filter(e => e.lumen).length, 1)
   for (const e of drags) {
     const s = new Session(stock(e.area * 2), 'Balanced', 5, e)
     try {

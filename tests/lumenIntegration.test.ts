@@ -14,7 +14,9 @@ import type { Car } from '../shared/physics'
 test('named Lumen destination is available without career progression, navigates, then clears without an interaction/reward; save/load keeps new road', () => {
   const career = new Career(), messages: string[] = [], roam = new Roam(career, s => messages.push(s), () => {})
   const before = structuredClone(career.p)
-  assert.equal(places.at(-1), lumenSquare)
+  assert.equal(numberOf(lumenSquare), 97)
+  assert.equal(places[97], lumenSquare)
+  assert.ok(starts.slice(32).every(p => numberOf(p) > numberOf(lumenSquare)))
   assert.equal(numberOf(starts[11]), 11)
   assert.equal(numberOf(pin(lumenSquare.point)), -1)
   assert.equal(roam.available(lumenSquare), true)

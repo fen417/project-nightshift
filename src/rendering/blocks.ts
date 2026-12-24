@@ -1,3 +1,4 @@
+import { addressVista } from './scenery/addressVistas'
 import { lodge, mill, tankFarm } from './industrial'
 import { offset } from '../../shared/roads'
 import { Front, counter, towerShell } from './frontage'
@@ -81,6 +82,7 @@ export function blockUse(ri: number, station: number, side: number, area: number
 }
 
 function ticketHall(a: Front, w: number) {
+  addressVista(a, 'astra', 13.9)
   const wine = 0x862941
   a.box(0, 6.2, 10.53, w, 15.4, 20.6, 0x914552, 23)
   a.box(0, 10.28, 1.38, w + 0.31, 6.82, 2.44, 0x622a41)
@@ -145,6 +147,7 @@ function ticketHall(a: Front, w: number) {
 
 function hotel(a: Front, w: number, h: number) {
   const top = Math.max(39, h)
+  addressVista(a, 'grand', top + 2.055)
   a.box(0, 3.27, 12, w, 9.4, 23.3, ink)
   a.box(0, (top + 7) * 0.5, 12.15, w - 0.7, top - 7, 23.3, 0x244052, 22)
   a.box(0, top + 1, 12, w - 2.1, 2.11, 20.5, ink)
@@ -429,6 +432,7 @@ export function feature(
   station: number,
   side: number,
 ) {
+  if (kind === 'terminal' && ri === 0 && station === 360 && side === left) addressVista(a, 'clock', 17.25)
   const style = (station / 24 + 3 * ri + (side > 0 ? 1 : 3)) % 4
   switch (kind) {
     case 'cinema':

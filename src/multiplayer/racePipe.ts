@@ -25,6 +25,7 @@ export class RacePipe {
     private owner: boolean,
     private receive: (d: Fresh) => void,
     private allowFast?: () => boolean,
+    private encode = packFrame,
   ) {
     this.queue = new LatestSend(
       () =>
@@ -219,7 +220,7 @@ export class RacePipe {
           this.channel.send(JSON.stringify(m.body))
           return
         }
-        const bytes = packFrame(m.body, this.roster)
+        const bytes = this.encode(m.body, this.roster)
         if (bytes) {
           this.channel.send(bytes)
           return

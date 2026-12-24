@@ -7,12 +7,14 @@ import type { DetailRecipe } from '../src/rendering/detailStream'
 import { detailTile, unpackTile } from '../src/rendering/detailPack'
 import { roads } from '../shared/roads'
 import { registerLumen } from '../src/rendering/scenery/lumenQuarter'
-import { lumenFirstRoad } from '../shared/lumen'
+import { isLumenRoad } from '../shared/lumen'
 import { registerCityDetail } from '../src/rendering/scenery/urbanDetail'
 import { registerCoast, registerQuayLot } from '../src/rendering/scenery/coastalRemaster'
 import { registerVectorDetail } from '../src/rendering/scenery/vectorDetail'
 import { registerFoundryDetail } from '../src/rendering/scenery/foundryDetail'
 import { observatory } from '../src/rendering/scenery/observatory'
+import { registerWindDetail } from '../src/rendering/scenery/windViaduct'
+import { quarryDetail } from '../src/rendering/scenery/worksQuarry'
 import { lot } from '../src/rendering/streetscape'
 export function collectRecipes() {
   const all: DetailRecipe[] = [],
@@ -23,13 +25,18 @@ export function collectRecipes() {
   registerVectorDetail(ctx)
   registerFoundryDetail(ctx)
   observatory(ctx)
-  for (const [ri, r] of roads.slice(0, lumenFirstRoad).entries())
+  registerWindDetail(ctx)
+  quarryDetail(ctx)
+  for (const [ri, r] of roads.entries()) {
+    // Lumen registers its own recipes; the new old-city links still have normal street lots.
+    if (isLumenRoad(ri)) continue
     for (let s = 0; s < r.length; s += 24)
       for (const side of [-1, 1]) {
         const kind = lot(new Batch(), ri, s, side, urban)
         if ((ri === 4 || ri === 8) && (kind === 'crane' || kind === 'port'))
           registerQuayLot(ctx, ri, s, side, kind)
       }
+  }
   return all
 }
 export function encodeTile(recipes: DetailRecipe[]) {

@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { districtFor } from '../../shared/territories'
-import { lumenX, lumenZ } from '../../shared/lumen'
+import { inLumen } from '../../shared/lumen'
 import { clamp } from '../../shared/roads'
 
 // Light scattered above the roofs, and diffuse fill on unlit materials.
@@ -20,7 +20,7 @@ const sources = [
   [0.109, 0.126, 0.193, 0.61, 0.665, 0.805], // Lumen: cool glass above the warm practical shop lamps
 ]
 const sample = (x: number, z: number) => {
-  if (x >= lumenX[0] - 20 && x <= lumenX[4] + 20 && z >= lumenZ[0] - 20 && z <= lumenZ[3] + 20) return sources[11]
+  if (inLumen(x,z,20)) return sources[11]
   if (z < -685 && x < 1050) return sources[10]
   if (x > 946) return sources[9]
   if (z > 750) return sources[8]

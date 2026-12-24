@@ -1,3 +1,4 @@
+import { addressVista } from './addressVistas'
 import { Batch, type Point } from '../geometry'
 import type { Front } from '../frontage'
 import { Print } from '../prints'
@@ -97,6 +98,7 @@ function dish(a: Front, halo: Batch) {
         low = ground(q[0], q[2]) - hut.y - 2
       if (low < -7) hut.box(x, (low - 7) / 2, z, 1.05, -7 - low, 1.05, 0x62706e, 11)
     }
+  addressVista(hut, 'meridian', 7)
   hut.box(0, 0, 0, 37, 14, 17, steel, 11)
   hut.panel(0, 1.8, -8.61, 33, 2.3, 0x578d83, 20)
   plaque(hut, 0, 6.9, -8.76, 22, 6.05, Print.Observatory)

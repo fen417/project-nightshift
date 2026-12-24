@@ -2,16 +2,16 @@ import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
 import type { Pose } from './roads'
 // Course geometry/record IDs are unchanged for existing profiles.
-// Protocol 11 shares the high-speed tyre response and full-width scoring gates across all authorities.
+// Protocol 12 requires the expanded road graph and the new race roster on all authorities.
 // Existing centreline routes, course IDs and saved record keys are unchanged.
 export const courseVersion = 2
-export const networkVersion = 11
+export const networkVersion = 12
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
 export const loadTimeoutSeconds = 75
 export const botId = (slot: number) => 'ai-seat-' + slot
 export const isBotId = (id: string) => id.startsWith('ai-seat-')
-export const venues = [0, 4, 9, 12, 17, 20, 21, 23, 26, 31]
+export const venues = [0, 4, 9, 12, 17, 20, 21, 23, 26, 31, 32, 35]
 export interface Driver {
   id: string
   model: number

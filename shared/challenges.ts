@@ -151,6 +151,13 @@ export const challenges: BonusGoal[] = [
     prize: 7500,
     qualifies: (r) => r.resets === 0,
   },
+  { name: 'Витрины целы', goal: 'Выиграть без контактов и возврата', prize: 1200, qualifies: clean },
+  { name: 'Свежая отливка', goal: 'Финишировать без возврата на дорогу', prize: 1350, qualifies: r => !r.resets },
+  { name: 'Два звонка', goal: 'Оба круга без возврата', prize: 1600, qualifies: r => r.laps.length === 2 && !r.resets },
+  { name: 'Первый ряд', goal: 'Выиграть кольцо без контактов', prize: 1500, qualifies: clean },
+  { name: 'Почерк мастера', goal: 'Набрать 1800 очков в заносах', prize: 1500, qualifies: r => r.score >= 1800 },
+  { name: 'Без опоздания', goal: 'Оставить 8 секунд на таймере', prize: 1300, qualifies: r => r.limit-r.time >= 8 },
+  { name: 'Зелёная лампа', goal: 'Два идеальных повышения передачи', prize: 1050, qualifies: r => (r.drag?.perfect ?? 0) >= 2 },
 ]
 export const styles = [
   { style: 'Позднее торможение', pace: 1.016, brake: 1.14, apex: 0.41, hand: 0 },

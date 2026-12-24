@@ -19,7 +19,7 @@ export function qualifiesForDuel(wins: number, rivals: number) {
   return wins >= districtGoals.wins && rivals >= districtGoals.rivals
 }
 export function districtQualification(ids: readonly number[], area: number) {
-  const qualified = [...new Set(ids)].filter(i => i !== finale && events[i]?.area === area && !events[i].crown)
+  const qualified = [...new Set(ids)].filter(i => i !== finale && events[i]?.area === area && !events[i].crown && !events[i].lumen)
   const wins = qualified.length, rivals = qualified.filter(i => rivalCount(events[i]) > 0).length
   return { wins, rivals, ready: qualifiesForDuel(wins, rivals) }
 }
@@ -32,7 +32,7 @@ export function oldCapture(p: Pick<Pilot, 'wins' | 'legacyDistricts'>, area: num
     head = p.legacyDistricts.includes(area)
   for (const [j, id] of p.wins.entries()) {
     const e = events[id]
-    if (!e || e.area !== area) continue
+    if (!e || e.lumen || e.area !== area) continue
     if (rivalCount(e)) head = true
     if (++n >= 2 && head) return j + 1
   }
@@ -55,7 +55,7 @@ export function readCrowns(raw: unknown, p: Pick<Pilot, 'wins' | 'legacyDistrict
       !Number.isInteger(row.after) ||
       row.after < 2 ||
       row.after > p.wins.length ||
-      p.wins.slice(0, row.after).filter((i) => events[i].area === row.area).length < 2
+      p.wins.slice(0, row.after).filter((i) => !events[i].lumen && events[i].area === row.area).length < 2
     )
       continue
     const best = Number.isFinite(row.best) && row.best > 0 && row.best < 86400 ? row.best : 0

@@ -2,7 +2,7 @@ import { Batch, pt, type Point } from '../geometry'
 import { Front } from '../frontage'
 import type { GroundLight } from '../groundLight'
 import { clearance } from '../streetscape'
-import { crossing, angle, ground, offset, roads } from '../../../shared/roads'
+import { cityLink, crossing, angle, ground, offset, roads } from '../../../shared/roads'
 import { brass, bulb, circle, night, rail, steel } from './kit'
 import { facilityAt, yardAt } from '../../../shared/curbs'
 import { pineAllowed } from './uplands'
@@ -129,6 +129,7 @@ function lamp(a: Front, halo: Batch, light: GroundLight, side: number, ri: numbe
   light.spot(offset(a.p, x - side * 3.32), coast ? 13 : 17, 17.43, chroma, coast ? 0.87 : 0.74)
 }
 export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, s: number, side: number) {
+  if (cityLink(ri)) return // Municipal streets use pavement and street lights, not highway barriers.
   const road = roads[ri]
   if (s < 34 || s > road.length - 34 || yardAt(ri, s, side, 37) || facilityAt(ri, s, side, 37)) return
   const coast = ri === 14 && s >= 856 && s <= 1808,

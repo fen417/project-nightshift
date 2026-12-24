@@ -1,3 +1,4 @@
+import { addressVista } from './addressVistas'
 import { registerFoundryDetail } from './foundryDetail'
 import { blastTop } from './worksProcess'
 import { pipeBridges } from '../../../shared/shelter'
@@ -63,6 +64,7 @@ function furnace(ctx: Landscape, p: number) {
   const b = new Batch(),
     glow = new Batch(),
     a = base(b, p, -1319, Math.PI)
+  if (p === 230) addressVista(a, 'furnace', 5)
   blastTop(a)
   a.box(0, 21.5, 21, 51, 46, 37, soot, 11)
   a.box(0, 19.2, 1.7, 31, 37, 1, night)
