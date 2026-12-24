@@ -31,7 +31,43 @@ export class Game {
   audio?: Sound
   private subtitles?: Dispatcher
   hud?: HUD
-  state: 'driving' | 'garage' | 'stopped' | 'pause' = 'stopped'
+  private _state: 'driving' | 'garage' | 'stopped' | 'pause' = 'stopped'
+  get state() { return this._state }
+  set state(next: typeof this._state) {
+    if (this._state === next) return
+    this._state = next
+    this.gameplayChanged?.(next === 'driving')
+  }
+  private platformPaused = false
+  private freshAudio = false
+  /** Freeze only this client. A live room keeps its authority and seat.
+   * Do not change the player's own pause/menu state or accumulate hidden dt. */
+  platformPause(paused: boolean) {
+    if (paused === this.platformPaused) return
+    this.platformPaused = paused
+    this.previous = performance.now()
+    this.acc = 0
+    this.controls.clear()
+    this.photo?.clear()
+    if (paused) {
+      this.link?.neutral()
+      this.film?.pause()
+      this.audio?.silence()
+    } else if (this.state === 'driving' && !this.muted) {
+      this.sound()
+      if (this.freshAudio) this.audio?.start()
+      this.freshAudio = false
+    }
+  }
+  private beginSound() {
+    if (this.platformPaused) {
+      this.freshAudio = true
+      return
+    }
+    if (!this.muted) this.sound()
+    this.audio?.start()
+    this.freshAudio = false
+  }
   previous = 0
   acc = 0
   private tape?: Tape
@@ -108,6 +144,7 @@ export class Game {
     public pause: () => void,
     public toast: (s: string) => void,
     private command: (act: string) => void,
+    private gameplayChanged?: (playing: boolean) => void,
   ) {
     this.view = new View(canvas)
     this.view.engine.runRenderLoop(this.frame)
@@ -195,8 +232,7 @@ export class Game {
     this.roam?.update(s.player, 0, false, s.distance)
     this.hud = new HUD(this.ui, s, event ? profile?.sections[event.crown && event.area === 3 ? finale : events.indexOf(event)] : undefined, this.roam)
     this.state = 'driving'
-    if (!this.muted) this.sound()
-    this.audio?.start()
+    this.beginSound()
     this.previous = performance.now()
   }
   preview(b: Build) {
@@ -212,6 +248,7 @@ export class Game {
     this.view.use(this.session.cars, true)
   }
   sound() {
+    if (this.platformPaused) return
     try {
       this.audio ??= new Sound((title) => nowPlaying(this.ui, title))
       this.audio.resume()
@@ -243,10 +280,7 @@ export class Game {
     this.hud = new HUD(this.ui, s, undefined, undefined, true)
     this.state = 'driving'
     this.previous = performance.now()
-    if (!this.muted) {
-      this.sound()
-      this.audio?.start()
-    }
+    if (!this.muted) this.beginSound()
     return true
   }
   stop() {
@@ -267,6 +301,7 @@ export class Game {
     this.roam = undefined
     this.subtitles = undefined
     this.audio?.silence()
+    this.freshAudio = false
     this.acc = 0
   }
   suspend(finish = false) {
@@ -275,7 +310,7 @@ export class Game {
     this.state = 'pause'
     this.session?.player.turnSignal?.reset()
     this.controls.clear()
-    if (finish && !this.muted) {
+    if (finish && !this.muted && !this.platformPaused) {
       const r = this.session!.run!
       this.audio?.finishCue(this.session!.hotRun ? this.session!.hotRun.phase === 'safe' : !r.failed && r.position === 1, !this.session!.hotRun && !r.failed && this.view.cityStage.mood === 'finish')
     } else this.audio?.silence()
@@ -334,6 +369,7 @@ export class Game {
     if (this.session) this.view.snap(this.session.player)
   }
   private frame = () => {
+    if (this.platformPaused) return
     const s = this.session
     if (this.photo) {
       const now = performance.now()

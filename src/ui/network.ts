@@ -5,25 +5,32 @@ import { events, kinds } from '../../shared/race'
 import { models } from '../../shared/catalog'
 import { clock, icon } from './icons'
 import { read, write } from '../settings'
+import { endpoints, peerUnavailable, rtcAvailable, serverUnavailable } from '../multiplayer/endpoints'
 
 export const local = ['localhost', '127.0.0.1'].includes(location.hostname)
 export const invite = () => location.hash.match(/^#join=([A-Z2-9]{8})$/)?.[1] ?? ''
 const points = read('network', { sp: 0, wins: 0, played: 0 })
 for (const k of ['sp', 'wins', 'played'] as const)
   if (!Number.isSafeInteger(points[k]) || points[k] < 0) points[k] = 0
+const escapeAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 export function network(id: number, direct: boolean) {
+  const directReady = endpoints.peerEnabled && rtcAvailable(),
+    ready = direct ? directReady : endpoints.serverEnabled,
+    disabled = ready ? '' : ' disabled aria-disabled="true"',
+    defaultEndpoint = endpoints.server || (local && location.protocol !== 'https:' && !endpoints.yandex ? 'ws://127.0.0.1:2567' : '')
   return `<div class="title"><h2>Сетевая игра</h2><span>${points.played} ЗАЕЗДОВ　/　<em>${points.sp} SP</em></span></div>
  <div class="districts"><button data-act="direct" class="${direct ? 'chosen' : ''}">WebRTC</button><button data-act="dedicated" class="${direct ? '' : 'chosen'}">Сервер Colyseus</button></div>
- ${direct ? roomBrowser() : ''}
+ ${direct && directReady ? roomBrowser() : ''}
+ ${ready ? '' : `<p role="status">${direct ? (endpoints.peerEnabled ? 'WebRTC недоступен в этом браузере. Одиночная игра доступна.' : peerUnavailable) : serverUnavailable} ${direct && endpoints.serverEnabled ? 'Можно выбрать сервер Colyseus.' : !direct && directReady ? 'Можно выбрать WebRTC.' : ''}</p>`}
  <div class="options network"><section><h3>01　/　Пилот</h3>
  <label>Машина<select id="model">${models.map((m, i) => `<option value="${i}" ${i === id ? 'selected' : ''}>${m.name} · ${m.drive}</option>`).join('')}</select></label>
- ${direct ? `<p>Гонку ведёт браузер создателя. При поиске и входе в комнаты WebRTC игроки могут видеть сетевые адреса друг друга.</p>` : `<label>Сервер Colyseus<input id="endpoint" placeholder="wss://…" value="${local ? 'ws://127.0.0.1:2567' : ''}"></label><p>Отдельный сервер рассчитывает физику и результаты. ${local ? 'Локальный запуск — npm run server.' : 'Введите адрес своего WSS-сервера.'}</p>`}
+ ${direct ? `<p>Гонку ведёт браузер создателя. При поиске и входе в комнаты WebRTC игроки могут видеть сетевые адреса друг друга.</p>` : `<label>Сервер Colyseus<input id="endpoint" placeholder="wss://…" value="${escapeAttr(defaultEndpoint)}"${endpoints.yandex ? ' readonly' : ''}></label><p>Отдельный сервер рассчитывает физику и результаты. ${endpoints.yandex ? 'Подключение к настроенному серверу игры.' : local ? 'Локальный запуск — npm run server.' : 'Введите адрес своего WSS-сервера.'}</p>`}
  </section>
  <section><h3>02　/　Создать комнату</h3><label>Маршрут<select id="venue">${venues.map((i) => `<option value="${i}">${events[i].title} · ${kinds[events[i].kind]} · ${Math.round(events[i].length)} м</option>`).join('')}</select></label>
  ${direct ? '<label>Доступ<select id="visibility"><option value="public">Открытая · видна в списке</option><option value="private">По коду · скрытая</option></select></label>' : ''}
- <button class="primary wide-btn" data-act="create">Создать ${icon('go')}</button><p>Из лобби можно скопировать приглашение.</p></section>
+ <button class="primary wide-btn" data-act="create"${disabled}>Создать ${icon('go')}</button><p>Из лобби можно скопировать приглашение.</p></section>
  <section><h3>03　/　Войти по коду</h3><label>Код комнаты<input id="code" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="32" value="${direct ? invite() : ''}" placeholder="Код от друга"></label>
- <button class="ghost wide-btn" data-act="join">Войти</button><p>Маршрут определяет создатель. Для гонки берём заводскую комплектацию. Установленный номер будет виден участникам.</p></section></div>`
+ <button class="ghost wide-btn" data-act="join"${disabled}>Войти</button><p>Маршрут определяет создатель. Для гонки берём заводскую комплектацию. Установленный номер будет виден участникам.</p></section></div>`
 }
 export function podium(rows: Result[], self: string, grid: Lobby) {
   const result = rows.find((d) => d.id === self)!

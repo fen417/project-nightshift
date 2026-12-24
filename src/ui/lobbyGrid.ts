@@ -37,10 +37,10 @@ function modelRows() {
     })
     .join('')
 }
-export function lobbyShell(id: string, direct: boolean, visibility?: string) {
+export function lobbyShell(id: string, direct: boolean, visibility?: string, codeOnly = false) {
   return `<section class="pit" aria-label="Сетевое лобби">
     <div class="pit-topline"><button class="ghost" data-act="home">← Выйти в меню</button></div>
-    <div class="pit-banner"><div><span class="pit-kicker">ЛИОРА　/　${direct ? 'WebRTC' : 'Colyseus'}</span><h2>Стартовая решётка</h2></div><div class="pit-invite"><span>КОМНАТА</span><code>${safe(id)}</code><button class="ghost" data-act="copy">${direct ? 'Скопировать ссылку' : 'Скопировать код'}</button></div></div>
+    <div class="pit-banner"><div><span class="pit-kicker">ЛИОРА　/　${direct ? 'WebRTC' : 'Colyseus'}</span><h2>Стартовая решётка</h2></div><div class="pit-invite"><span>КОМНАТА</span><code>${safe(id)}</code><button class="ghost" data-act="copy">${direct && !codeOnly ? 'Скопировать ссылку' : 'Скопировать код'}</button></div></div>
     ${visibility ? '<p class="publication" role="status">' + visibility + '</p>' : ''}
     <div class="pit-workbench"><section class="pit-fleet" aria-labelledby="pit-fleet-label"><div class="pit-strip"><span>01　/　АВТОПАРК</span><b>ЗАВОДСКОЙ КЛАСС</b></div>
       <h3 id="pit-fleet-label">Твоя машина</h3><p>Нажми на модель, чтобы выбрать её для гонки. Длиннее шкала — лучше показатель.</p>

@@ -29,6 +29,16 @@ export function namedGraphics(t: number) {
   }
 }
 export type GraphicsRecipe = ReturnType<typeof namedGraphics>
+/** True only when the corresponding GLSL inputs cannot become active.
+ * This also covers an exact custom Low recipe, without hiding independent
+ * overrides. Apply it to materials created after View.quality as well. */
+export function liteStreet(g: GraphicsRecipe) {
+  return !g.asphalt && !g.environment && !g.particles && !g.mirrors && !g.shadow && !g.ao && !g.ssr &&
+    !g.fixtureLight && !g.surfacePbr && !g.wetFinish && !g.coatProbes && !g.lightHaze && !g.districtPracticals
+}
+export function liteVehicle(g: GraphicsRecipe) {
+  return liteStreet(g) && !g.traffic && !g.coachworkFilm && !g.mechanicalFx
+}
 export type GraphicControl = Exclude<keyof GraphicsRecipe, 'base'>
 const keys = Object.keys(namedGraphics(2)) as (keyof GraphicsRecipe)[]
 export function validRecipe(raw: unknown, fallback = 2): GraphicsRecipe {

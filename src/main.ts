@@ -6,6 +6,7 @@ import { network, podium, local, invite, showRooms } from './ui/network'
 import { lobbyShell, updateLobby } from './ui/lobbyGrid'
 import { gridLoading } from './ui/gridLoading'
 import { nextPaint, paintOverlay } from './multiplayer/gridWarmup'
+import { endpoints, peerUnavailable, rtcAvailable, serverUnavailable } from './multiplayer/endpoints'
 import type { Link } from './client'
 import type { Game } from './game'
 import type { Session } from '../shared/session'
@@ -39,12 +40,17 @@ import { finishScreen } from './ui/results'
 import { hotContract } from '../shared/police/hotRun'
 import { hotResult } from './ui/hotRun'
 import { radio, transmissions } from './ui/radio'
+import { YandexPlatform, loadYandexSdk } from './platform/yandex'
+const yandexEdition = import.meta.env.MODE === 'yandex' || import.meta.env.VITE_YANDEX_GAMES === '1'
+let platform: YandexPlatform | undefined
+let yandexUnavailable = false
+
 const ui = document.querySelector<HTMLElement>('#ui')!,
   canvas = document.querySelector<HTMLCanvasElement>('#game')!,
   back = document.querySelector<HTMLElement>('#back')!
 const alert = document.querySelector<HTMLElement>('#alert')!
 let link: Link | undefined
-let direct = !!invite() || !local
+let direct = endpoints.yandex && !endpoints.peerEnabled && endpoints.serverEnabled ? false : !!invite() || !local
 let attempt = 0
 let stopSearch: (() => void) | undefined
 let query = 0
@@ -54,6 +60,7 @@ function cancelSearch() {
   stopSearch = undefined
 }
 async function discover() {
+  if (endpoints.yandex && (!endpoints.peerEnabled || !rtcAvailable())) return
   cancelSearch()
   const current = query
   showRooms([], 'search')
@@ -73,7 +80,7 @@ let photoReturn = ''
 let settingsReturn: 'home' | 'pause' = 'home'
 let story = false
 const backgroundMusic = menuSoundtrack()
-backgroundMusic.levels(settings.music, muted)
+backgroundMusic.levels(settings.music, muted || !!platform?.blocked)
 function toast(s: string) {
   alert.textContent = s
   clearTimeout(alarm)
@@ -90,7 +97,7 @@ function activatePilot() {
   settings.difficulty = career.p.difficulty ?? fallbackDifficulty
 }
 function writeSettings() {
-  backgroundMusic.levels(settings.music, muted)
+  backgroundMusic.levels(settings.music, muted || !!platform?.blocked)
   write('settings', { ...settings, difficulty: fallbackDifficulty })
 }
 function saveDifficulty() {
@@ -307,7 +314,7 @@ function home() {
   ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><button class="profile-trigger ${warning(vault) ? 'bad' : ''}" data-act="profiles" title="Профили и сохранения">${icon('pilot')}<b>${career.p.careerPending ? 'Гость' : career.p.name}</b></button><button class="fame-trigger" data-act="dossier" title="Список известности Лиоры">${icon('cup')} Досье</button></div>${status()}</header>
  <div class="hero"><h1 aria-label="NIGHTSHIFT">NIGHT<span>SHIFT</span></h1>
  <nav class="menu">${menu.map(([k, i, n], j) => `<button class="${j === 0 ? 'sel' : ''}" data-act="${k}">${icon(i)} ${n} ${icon('go')}</button>`).join('')}</nav></div>
- <footer><div class="keys"><span>v${document.querySelector<HTMLMetaElement>('meta[name="application-version"]')?.content ?? ''}</span><kbd>↑</kbd><kbd>↓</kbd><span>Выбор</span><kbd>Enter</kbd><span>Открыть</span></div>
+ <footer><div class="keys"><span>v${document.querySelector<HTMLMetaElement>('meta[name="application-version"]')?.content ?? ''}</span><kbd>↑</kbd><kbd>↓</kbd><span>Выбор</span><kbd>Enter</kbd><span>Открыть</span>${yandexUnavailable ? '<span role="status" title="SDK не подключён; реклама отключена">Яндекс Игры недоступны · локальный режим</span>' : ''}</div>
  <div class="tools"><button data-act="sound" title="Звук" aria-label="Звук">${icon(muted ? 'mute' : 'sound')}</button><button data-act="full" title="Во весь экран" aria-label="Во весь экран">${icon('full')}</button></div></footer>`
   if (warning(vault)) toast(warning(vault))
   ui.querySelectorAll<HTMLButtonElement>('.menu button').forEach((b) => {
@@ -406,7 +413,8 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, m
   try {
     if (!game) {
       const { Game } = await import('./game')
-      game = new Game(ui, canvas, finish, pause, toast, action)
+      game = new Game(ui, canvas, finish, pause, toast, action, playing => platform?.gameplay(playing))
+      game.platformPause(!!platform?.blocked)
     }
     if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
     game.muted = muted
@@ -421,10 +429,14 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, m
   } catch (error) {
     console.error(error)
     home()
-    toast('Не удалось запустить 3D. Проверьте поддержку WebGL 2 и перезагрузите страницу.')
+    toast(endpoints.yandex ? 'Не удалось запустить заезд. Попробуйте ещё раз.' : 'Не удалось запустить 3D. Проверьте поддержку WebGL 2 и перезагрузите страницу.')
   }
 }
 async function connect(create: boolean, chosen?: string) {
+  if (endpoints.yandex && (direct ? !endpoints.peerEnabled || !rtcAvailable() : !endpoints.serverEnabled)) {
+    toast(direct ? peerUnavailable : serverUnavailable)
+    return
+  }
   const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value.trim()
   const address = direct ? '' : value('endpoint'),
     code = chosen ?? value('code'),
@@ -465,7 +477,7 @@ async function connect(create: boolean, chosen?: string) {
     const l: Link = (link = new Link({
       grid: (id, r, self) => {
         if (attempt !== ticket) return
-        if (page !== 'lobby') screen(lobbyShell(id, direct, visibility), true)
+        if (page !== 'lobby') screen(lobbyShell(id, direct, visibility, endpoints.yandex), true)
         page = 'lobby'
         grid = r
         updateLobby(ui, grid, self, import.meta.env.BASE_URL)
@@ -490,7 +502,8 @@ async function connect(create: boolean, chosen?: string) {
             if (!game) {
               const { Game } = await import('./game')
               if (!live()) return
-              game = new Game(ui, canvas, finish, pause, toast, action)
+              game = new Game(ui, canvas, finish, pause, toast, action, playing => platform?.gameplay(playing))
+              game.platformPause(!!platform?.blocked)
             }
             if (import.meta.env.DEV && location.search === '?qa') Object.assign(window, { nightTest: game })
             game.muted = muted
@@ -543,7 +556,17 @@ async function connect(create: boolean, chosen?: string) {
     }
   }
 }
-function action(act: string) {
+function action(act: string, manual = false) {
+  if (platform?.blocked) return
+  if (page === 'result' && manual && ['retry', 'cruise', 'home'].includes(act) && platform) {
+    endCountdown?.()
+    endCountdown = undefined
+    if (platform.interstitial({
+      manual: true,
+      soloRaceFinished: !!game?.session?.run?.done && !game?.session?.hotRun && game?.state === 'pause',
+      online: !!link || !!game?.link,
+    }, () => action(act))) return
+  }
   if (page === 'gridstart' && act !== 'home') return
   if (page === 'lobby' && link) {
     if (act === 'lobbycars') {
@@ -764,14 +787,15 @@ function action(act: string) {
     }
     case 'copy': {
       const code = document.querySelector('code')?.textContent ?? ''
-      const value = direct ? location.origin + location.pathname + '#join=' + code : code
+      const shareLink = direct && !endpoints.yandex
+      const value = shareLink ? location.origin + location.pathname + '#join=' + code : code
       if (!navigator.clipboard) {
         toast('Выделите код комнаты')
         break
       }
       void navigator.clipboard
         .writeText(value)
-        .then(() => toast(direct ? 'Ссылка скопирована' : 'Код скопирован'))
+        .then(() => toast(shareLink ? 'Ссылка скопирована' : 'Код скопирован'))
         .catch(() => toast('Выделите код комнаты'))
       break
     }
@@ -835,7 +859,7 @@ function action(act: string) {
       break
     case 'sound':
       muted = !muted
-      backgroundMusic.levels(settings.music, muted)
+      backgroundMusic.levels(settings.music, muted || !!platform?.blocked)
       ui.querySelector('[data-act=sound]')!.innerHTML = icon(muted ? 'mute' : 'sound')
       break
     case 'full':
@@ -847,15 +871,17 @@ function action(act: string) {
   }
 }
 ui.onclick = (e) => {
+  if (platform?.blocked) return
   const watch = (e.target as Element).closest<HTMLButtonElement>('[data-watch]')
   if (watch && !watch.disabled) {
     game?.cycleSpectator(watch.dataset.watch === '-1' ? -1 : 1)
     return
   }
   const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act
-  if (act) action(act)
+  if (act) action(act, e.isTrusted)
 }
 ui.onpointerdown = (e) => {
+  if (platform?.blocked) return
   const el = e.target as HTMLElement,
     key = el.dataset.key
   if (!key || !game) return
@@ -869,6 +895,7 @@ ui.onpointercancel = ui.onpointerup = (e) => {
   if (key) game?.controls.release(key, true, e.timeStamp)
 }
 window.onkeydown = (e) => {
+  if (platform?.blocked) return
   const k = e.code
   if (binding) {
     e.preventDefault()
@@ -1042,6 +1069,7 @@ window.onkeyup = (e) => {
   game?.photo?.keys.delete(e.code)
 }
 window.onblur = () => {
+  if (platform) { platform.hold('focus', true); return }
   game?.photo?.clear()
   game?.controls.clear()
   game?.film?.pause()
@@ -1049,7 +1077,7 @@ window.onblur = () => {
 }
 const closePad = menuPad(
   ui,
-  () => (binding ? 'binding' : page),
+  () => (platform?.blocked ? 'loading' : binding ? 'binding' : page),
   () => {
     if (page === 'dossier') action('dossier-back')
     else if (page === 'arrival') showStandings()
@@ -1073,6 +1101,8 @@ const closePad = menuPad(
   },
 )
 window.onpagehide = (e) => {
+  platform?.hold('page', true)
+  if (!e.persisted) platform?.dispose()
   endCountdown?.()
   if (!e.persisted) endHold?.()
   if (game?.roam && game.session) save()
@@ -1084,5 +1114,48 @@ window.onpagehide = (e) => {
     game?.dispose()
   }
 }
-home()
-if (invite()) action('net')
+async function boot() {
+  if (yandexEdition) {
+    ui.inert = true
+    ui.innerHTML = '<div class="loading">ЗАГРУЗКА　//　ЯНДЕКС ИГРЫ</div>'
+    try {
+      const sdkPath = import.meta.env.VITE_YANDEX_SELF_HOSTED === '1'
+        ? 'https://sdk.games.s3.yandex.net/sdk.js'
+        : '/sdk.js'
+      const sdk = await loadYandexSdk(window, document, 8000, sdkPath)
+      platform = new YandexPlatform(sdk, {
+        ads: import.meta.env.VITE_YANDEX_ADS === '1',
+        blocked: blocked => {
+          // Keep user mute separate from the platform's transient hold.
+          backgroundMusic.levels(settings.music, muted || blocked)
+          game?.platformPause(blocked)
+          ui.inert = canvas.inert = blocked
+          if (blocked) {
+            endCountdown?.()
+            endCountdown = undefined
+          }
+        },
+        warn: error => console.warn('Yandex Games SDK:', error),
+      })
+      const { language, detected } = platform.locale
+      document.documentElement.lang = language
+      document.documentElement.dataset.yandexLanguage = detected
+      document.documentElement.dataset.yandexSdk = 'ready'
+      platform.hold('hidden', document.hidden)
+      document.addEventListener('visibilitychange', () => platform?.hold('hidden', document.hidden))
+      window.addEventListener('focus', () => platform?.hold('focus', false))
+      window.addEventListener('pageshow', () => platform?.hold('page', false))
+    } catch (error) {
+      console.warn('Yandex Games SDK unavailable; local game remains available:', error)
+      document.documentElement.dataset.yandexSdk = 'unavailable'
+      yandexUnavailable = true
+      backgroundMusic.levels(settings.music, muted)
+    }
+    ui.inert = canvas.inert = !!platform?.blocked
+  }
+  home()
+  if (invite() && (!endpoints.yandex || (endpoints.peerEnabled && rtcAvailable()))) action('net')
+  if (yandexUnavailable) toast('Яндекс Игры недоступны. Игра работает локально, без SDK и рекламы.')
+  platform?.ready()
+}
+void boot()

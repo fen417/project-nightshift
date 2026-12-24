@@ -7,8 +7,10 @@ import {
   editGraphics,
   selectGraphics,
   effectiveGraphics,
+  liteStreet,
+  liteVehicle,
 } from '../src/graphicsProfile'
-import { displayScale } from '../src/rendering/renderBudget'
+import { displayScale, LowFrameClock, adaptScale } from '../src/rendering/renderBudget'
 test('preset recipes keep named Low and four original variants; custom is independent and retained', () => {
   const s = structuredClone(defaults)
   for (const n of [0, 1, 2, 3]) {
@@ -56,4 +58,45 @@ test('fixed, native and percentage preserve aspect independent of CSS, DPR and g
   assert.deepEqual(dims(5, 100, 0, 600, 1000, 1), [1080, 1800])
   assert.deepEqual(dims(7, 100, 0, 1920, 1080, 1), [3840, 2160])
   assert.ok(Math.max(...dims(7, 100, 3, 5120, 1440, 1, 2048)) <= 2048)
+})
+
+test('Low shader specialization preserves every independently enabled custom feature', () => {
+  const low = namedGraphics(0)
+  assert.equal(liteStreet(low), true)
+  assert.equal(liteVehicle(low), true)
+  for (const n of [1, 2, 3]) {
+    assert.equal(liteStreet(namedGraphics(n)), false)
+    assert.equal(liteVehicle(namedGraphics(n)), false)
+  }
+  for (const k of ['asphalt', 'environment', 'particles', 'mirrors', 'shadow'] as const) {
+    assert.equal(liteStreet({ ...low, [k]: 1 }), false, k)
+    assert.equal(liteVehicle({ ...low, [k]: 1 }), false, k)
+  }
+  for (const k of ['ao', 'ssr', 'fixtureLight', 'surfacePbr', 'wetFinish', 'coatProbes', 'lightHaze', 'districtPracticals'] as const) {
+    assert.equal(liteStreet({ ...low, [k]: true }), false, k)
+    assert.equal(liteVehicle({ ...low, [k]: true }), false, k)
+  }
+  for (const enabled of [{ traffic: 1 }, { coachworkFilm: true }, { mechanicalFx: true }]) {
+    assert.equal(liteStreet({ ...low, ...enabled }), true)
+    assert.equal(liteVehicle({ ...low, ...enabled }), false)
+  }
+})
+
+test('automatic Low adapts to actual slow desktop frames instead of the capped physics clock', () => {
+  const clock = new LowFrameClock()
+  assert.equal(clock.sample(0, .12, true), undefined)
+  assert.equal(clock.sample(420, .12, true), undefined)
+  assert.equal(clock.sample(840, .12, true), undefined)
+  const mean = clock.sample(1260, .12, true)!
+  assert.ok(mean > 170, String(mean))
+  assert.equal(adaptScale(0, 1, 1, mean), 1.21)
+  assert.equal(adaptScale(0, 1, 1.21, mean), 1.39)
+  // Baseline used ~17 rendered physics frames for each 2 s check.
+  assert.equal(clock.sample(2000, .12, false), undefined)
+  assert.equal(clock.sample(11000, .12, true), undefined)
+  assert.equal(clock.sample(11016, .016, true), undefined)
+  assert.equal(clock.sample(25000, .016, true), undefined)
+  assert.equal(clock.sample(25016, .016, true), undefined)
+  clock.reset()
+  assert.equal(clock.sample(50000, .12, true), undefined)
 })

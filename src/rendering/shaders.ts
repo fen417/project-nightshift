@@ -629,11 +629,19 @@ export const vehicle =
 uniform float indoor,sticker,tint,finish;
 uniform sampler2D horizonTex;
 uniform sampler2D bayEnv;
+#ifdef LITE_VEHICLE
+const float bayProbeOn=0.;
+#else
 uniform float bayProbeOn;
+#endif
 uniform vec4 unitPaint;
 varying float detailLevel;
 uniform vec4 detailBlend;
+#ifdef LITE_VEHICLE
+const float sideView=0.;
+#else
 uniform float sideView;
+#endif
 uniform sampler2D backView;
 uniform sampler2D livery;
 uniform float plateSlot;
@@ -643,10 +651,17 @@ vec3 registration(vec2 uv){
 }
 varying vec3 localPoint,sheetNormal;
 uniform vec4 signals;
+#ifdef LITE_VEHICLE
+const vec4 roadResidue=vec4(-1.,0.,-1.,-1.);
+const vec4 axleFrame=vec4(0.);
+#else
 uniform vec4 roadResidue,axleFrame;
+#endif
 uniform vec4 damage;
 void main(){
+ #ifndef LITE_VEHICLE
  if(dot(vec4(P,1.),mirrorCut)<-.025)discard;
+ #endif
  if(detailLevel>.5){
    float q=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00583))));
    if(detailLevel<1.5?q>=detailBlend.x:detailLevel>2.5?q>=detailBlend.y:q<max(detailBlend.x,detailBlend.y))discard;
@@ -657,7 +672,11 @@ void main(){
  float d=length(eye-P);
  // The existing fade vector's spare z carries the actual vehicle preset;
  // do not use a loaded GLB as a proxy for the graphics setting (garage, traffic, Low).
+ #ifdef LITE_VEHICLE
+ const float vfTier=0.;
+ #else
  float vfTier=detailBlend.z;
+ #endif
  // Far proxies cross-dither with the detailed car across the existing 57..69 m LOD band.
  bool finishHQ=streetLook.y>.5 && vfTier>1.5 && detailLevel<2.5;
  vec3 c=C.rgb;
@@ -1006,11 +1025,13 @@ void main(){
    }else{
      float gloss=exp(-abs(r.y-.72)*16.)*max(0.,n.y);
      c+=light.rgb*(.057+C.rgb*.18+gloss*.29)*(.44+.56*sat(n.y+.42));
+     #ifndef LITE_VEHICLE
      if(d<24. && lightBars[0].w>.0){
        float blur=C.a>1.5?.28:lacquer;
        vec3 highlight=paintLights(P,n,r,C.rgb,blur);
        c+=highlight*(.72+fres*.37)*(1.-smoothstep(13.,24.,d));
      }
+     #endif
    }
    c*=.62+.38*smoothstep(.045,.47,localPoint.y);
  }

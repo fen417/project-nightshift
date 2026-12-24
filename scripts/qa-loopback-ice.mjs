@@ -9,6 +9,21 @@ const h = createServer((_req, res) => {
 })
 h.listen(0, '127.0.0.1')
 await once(h, 'listening')
+const framed = process.argv.includes('--iframe')
+const parent = framed
+  ? createServer((_req, res) => {
+      res.setHeader('Content-Type', 'text/html')
+      res.end(
+        '<!doctype html><iframe sandbox="allow-scripts allow-same-origin" src="http://127.0.0.1:' +
+          h.address().port +
+          '/probe"></iframe>',
+      )
+    })
+  : undefined
+if (parent) {
+  parent.listen(0, '127.0.0.1')
+  await once(parent, 'listening')
+}
 let browser
 try {
   browser = await chromium.launch({
@@ -16,8 +31,9 @@ try {
     args: ['--mute-audio', '--allow-loopback-in-peer-connection', '--disable-dev-shm-usage'],
   })
   const p = await browser.newPage()
-  await p.goto('http://127.0.0.1:' + h.address().port)
-  const result = await p.evaluate(async () => {
+  await p.goto('http://127.0.0.1:' + (parent ?? h).address().port)
+  const target = framed ? await (await p.locator('iframe').elementHandle()).contentFrame() : p
+  const result = await target.evaluate(async () => {
     const a = new RTCPeerConnection({ iceServers: [] }),
       b = new RTCPeerConnection({ iceServers: [] })
     const candidates = [[], []],
@@ -58,7 +74,13 @@ try {
     ])
       for (const c of pending[i]) await remote.addIceCandidate(c)
     for (let i = 0; i < 90 && !received; i++) await new Promise((r) => setTimeout(r, 100))
-    const res = { received, candidates, states: [a.iceConnectionState, b.iceConnectionState], errors }
+    const res = {
+      received,
+      candidates,
+      states: [a.iceConnectionState, b.iceConnectionState],
+      errors,
+      ...(window !== window.top ? { secure: isSecureContext, embedded: true } : {}),
+    }
     a.close()
     b.close()
     return res
@@ -67,5 +89,6 @@ try {
   if (!result.received) process.exitCode = 2
 } finally {
   await browser?.close()
+  parent?.close()
   h.close()
 }

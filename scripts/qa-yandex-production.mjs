@@ -1,0 +1,107 @@
+// Smoke the actual built archive using a local SDK fixture. No remote hosts,
+// soundtrack loads, advertisement requests, player accounts or public deployment.
+import { createServer } from 'node:http'
+import { createReadStream, statSync } from 'node:fs'
+import { resolve, sep, extname } from 'node:path'
+import { chromium } from 'playwright-core'
+import assert from 'node:assert/strict'
+
+const root = resolve(process.argv[2] || 'dist')
+const mime = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
+}
+const server = createServer((req, res) => {
+  try {
+    const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)
+    const target = resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname))
+    if (
+      !target.startsWith(root + sep) ||
+      !statSync(target).isFile() ||
+      /\.(mp3|ogg|wav|m4a|aac|flac|opus)$/i.test(target)
+    ) {
+      res.writeHead(404).end()
+      return
+    }
+    res.setHeader('Content-Type', mime[extname(target)] || 'application/octet-stream')
+    createReadStream(target).pipe(res)
+  } catch {
+    res.writeHead(404).end()
+  }
+})
+await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const origin = 'http://127.0.0.1:' + server.address().port
+let browser
+try {
+  browser = await chromium.launch({
+    ...(process.env.CHROME_PATH
+      ? { executablePath: process.env.CHROME_PATH }
+      : { channel: process.env.CHANNEL || 'chrome' }),
+    args: ['--mute-audio', '--disable-dev-shm-usage'],
+  })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  const errors = [],
+    blocked = [],
+    sdkRequests = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'nightshift.settings',
+      JSON.stringify({ music: 0, police: 0, engine: 0, world: 0, ui: 0 }),
+    )
+    HTMLMediaElement.prototype.play = async () => {}
+  })
+  await page.route('**/*', async (route) => {
+    const u = new URL(route.request().url())
+    if (u.origin !== origin || /\.(mp3|ogg|wav|m4a|aac|flac|opus)$/i.test(u.pathname)) {
+      blocked.push(u.pathname)
+      return route.abort()
+    }
+    if (u.pathname === '/sdk.js') {
+      sdkRequests.push(u.pathname)
+      return route.fulfill({
+        contentType: 'application/javascript',
+        body: `globalThis.__SDK = { ready: 0, starts: 0, stops: 0, ads: 0, h: {} };
+globalThis.YaGames = { init: async () => ({
+  environment: { i18n: { lang: 'ru' } },
+  features: { LoadingAPI: { ready(){__SDK.ready++} }, GameplayAPI: { start(){__SDK.starts++}, stop(){__SDK.stops++} } },
+  on(e,fn){__SDK.h[e]=fn}, off(e){delete __SDK.h[e]},
+  adv: {showFullscreenAdv(){__SDK.ads++}}
+}) };`,
+      })
+    }
+    return route.continue()
+  })
+  await page.goto(origin)
+  await page.waitForSelector('[data-act="free"]', { timeout: 60_000 })
+  await page.waitForFunction(() => window.__SDK?.ready === 1)
+  const first = await page.evaluate(() => ({
+    state: document.documentElement.dataset.yandexSdk,
+    lang: document.documentElement.lang,
+    version: document.querySelector('meta[name=application-version]').content,
+    ready: __SDK.ready,
+    ads: __SDK.ads,
+  }))
+  assert.deepEqual(first, { state: 'ready', lang: 'ru', version: '0.29.0', ready: 1, ads: 0 })
+  await page.evaluate(() => __SDK.h.game_api_pause())
+  assert.equal(await page.locator('#ui').evaluate((e) => e.inert), true)
+  await page.evaluate(() => __SDK.h.game_api_resume())
+  assert.equal(await page.locator('#ui').evaluate((e) => e.inert), false)
+  await page.click('[data-act="net"]')
+  const network = await page.locator('#ui').innerText()
+  assert.match(network, /сетев|комнат|WebRTC/i)
+  assert.deepEqual(errors, [])
+  assert.deepEqual(sdkRequests, ['/sdk.js'])
+  assert.equal(await page.evaluate(() => __SDK.ads), 0)
+  console.log(JSON.stringify({ ...first, networkVisible: true, errors, blocked, sdkRequests }))
+} finally {
+  await browser?.close()
+  await new Promise((r) => server.close(r))
+}

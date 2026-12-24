@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.28.2",
+  "version": "0.29.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -67,7 +67,10 @@
     "qa:steering": "tsx scripts/qa-steering.ts",
     "qa:steering-ui": "node scripts/qa-steering-ui.mjs",
     "qa:season-perf": "node scripts/qa-season-perf.mjs",
-    "qa:season": "node scripts/qa-season.mjs"
+    "qa:season": "node scripts/qa-season.mjs",
+    "build:yandex": "tsc --noEmit && vite build --mode yandex && node --import tsx scripts/bake-districts.ts && node scripts/licenses.mjs && node scripts/check-yandex-dist.mjs",
+    "check:yandex-dist": "node scripts/check-yandex-dist.mjs",
+    "qa:yandex-dist": "node --test tests/yandexDist.test.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",

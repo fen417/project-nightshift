@@ -2,13 +2,12 @@ import { LatestSend } from '../../shared/freshWire'
 import { splitDrive } from '../../shared/inputsWire'
 import { networkVersion, type Command } from '../../shared/network'
 import { Client } from '@colyseus/sdk'
+import { dedicatedEndpoint } from './endpoints'
 import type { Lobby, Snapshot, Result } from '../../shared/network'
 import type { Open } from './transport'
 
 export const open: Open = async ({ server, code, model, plate, event }, receiver) => {
-  const url = new URL(server)
-  if (!['ws:', 'wss:'].includes(url.protocol) || url.username || url.password) throw Error('Invalid address')
-  const client = new Client(server)
+  const client = new Client(dedicatedEndpoint(server))
   const room = code
     ? await client.joinById(code, { model, plate, physicsVersion: networkVersion })
     : await client.create('street', { model, plate, event, physicsVersion: networkVersion })

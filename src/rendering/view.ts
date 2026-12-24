@@ -21,8 +21,8 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { velocityShutter } from './streetOptics'
 import { Lens } from './lens'
 import type { PhotoCamera } from './photoCamera'
-import { effectiveGraphics } from '../graphicsProfile'
-import { displayScale, firstRunTier, adaptScale } from './renderBudget'
+import { liteStreet, liteVehicle, effectiveGraphics } from '../graphicsProfile'
+import { displayScale, firstRunTier, adaptScale, LowFrameClock } from './renderBudget'
 import { LocalCarShadow } from './localCarShadow'
 import { worldBudgets } from './detailStream'
 import '@babylonjs/core/Rendering/renderingManager'
@@ -150,9 +150,13 @@ export class View {
   }
   readonly cityStage = new CityStage()
   private rig = new CameraRig()
+  private lowFrameClock = new LowFrameClock()
+  private resetLowFrameClock = () => this.lowFrameClock.reset()
   private average = 16
   private adapt = 0
   private gfx = effectiveGraphics(settings)
+  private streetMaterials = new Set<ShaderMaterial>()
+  private vehicleMaterials = new Set<ShaderMaterial>()
   private scale = 1
   private order = new OpaqueOrder()
   private baseScale = 1
@@ -278,6 +282,9 @@ export class View {
     this.lens = new Lens(this.engine, this.camera, this.rear.texture)
     this.quality()
     window.addEventListener('resize', this.resize)
+    window.addEventListener('blur', this.resetLowFrameClock)
+    window.addEventListener('focus', this.resetLowFrameClock)
+    document.addEventListener('visibilitychange', this.resetLowFrameClock)
   }
   private bindMirror(target: MirrorTexture) {
     target.setRenderingOrder(0, this.order.compare)
@@ -372,6 +379,19 @@ export class View {
         needAlphaBlending: alpha,
       },
     )
+    // The city effects, instrument displays and cars are constructed after
+    // quality(), so setting only the three original world materials left
+    // Low compiling the complete HQ vehicle and city programs.
+    const group = fragment === city || fragment === asphalt ? this.streetMaterials
+      : fragment === vehicle ? this.vehicleMaterials : undefined
+    if (group) {
+      group.add(m)
+      m.onDisposeObservable.addOnce(() => group.delete(m))
+      const street = group === this.streetMaterials
+      const lite = street ? liteStreet(this.gfx) : liteVehicle(this.gfx)
+      m.setDefine('LITE_STREET', lite)
+      if (!street) m.setDefine('LITE_VEHICLE', lite)
+    }
     m.backFaceCulling = false
     // ShaderMaterial stores references to these vectors. Update one set of values per
     // frame, not six dictionaries per trim, billboard and traffic mesh.
@@ -425,6 +445,7 @@ export class View {
     return this.lens.ready
   }
   resize = () => {
+    this.lowFrameClock.reset()
     const canvas = this.engine.getRenderingCanvas()!
     const min = displayScale(
       settings.resolution,
@@ -449,8 +470,9 @@ export class View {
           innerHeight / maxSize,
         )
       : this.scale
-    this.engine.setHardwareScalingLevel(photoScale)
-    this.engine.resize()
+    if (this.engine.getHardwareScalingLevel() !== photoScale)
+      this.engine.setHardwareScalingLevel(photoScale) // Babylon resizes internally.
+    else this.engine.resize()
     this.lens.configure(settings.quality, photo)
   }
   private rebindLight(tier: number) {
@@ -484,9 +506,10 @@ export class View {
     if (this.localShadow && this.localShadow.quality !== g.shadow + 1) this.clearLocalShadow()
     // Compile out branches that are identically disabled, rather than paying their
     // register pressure on an entry-level iGPU. Any custom override uses the full shader.
-    const lite = !g.asphalt && !g.environment && !g.particles && !g.mirrors && !g.shadow && !g.ao && !g.ssr &&
-      !g.fixtureLight && !g.surfacePbr && !g.wetFinish && !g.coatProbes && !g.lightHaze && !g.districtPracticals
-    for (const material of [this.road,this.city,this.glow]) material.setDefine('LITE_STREET',lite)
+    const street = liteStreet(g), cars = liteVehicle(g)
+    for (const material of this.streetMaterials) material.setDefine('LITE_STREET',street)
+    for (const material of this.vehicleMaterials)
+      material.setDefine('LITE_STREET',cars).setDefine('LITE_VEHICLE',cars)
     this.rebindLight(g.environment)
     this.rear.quality(q)
     this.surfaceMaps.set(g)
@@ -870,17 +893,19 @@ export class View {
       this.glow.setFloat('streetRange', range)
     }
     this.water.update(cam.position.x, cam.position.z, garage ? 0 : this.gfx.mirrors, this.mirror)
-    const plane = this.mirror.mirrorPlane
-    plane.normal.set(0, 1, 0)
-    plane.d = -ground(c.x, c.z)
-    plane.normal.x = (ground(c.x - 1, c.z) - ground(c.x + 1, c.z)) * 0.5
-    plane.normal.z = (ground(c.x, c.z - 1) - ground(c.x, c.z + 1)) * 0.5
-    plane.d -= plane.normal.x * c.x + plane.normal.z * c.z
-    if (garage) {
+    if (this.gfx.mirrors > 0) {
+      const plane = this.mirror.mirrorPlane
       plane.normal.set(0, 1, 0)
-      plane.d = 0
+      plane.d = -ground(c.x, c.z)
+      plane.normal.x = (ground(c.x - 1, c.z) - ground(c.x + 1, c.z)) * 0.5
+      plane.normal.z = (ground(c.x, c.z - 1) - ground(c.x, c.z + 1)) * 0.5
+      plane.d -= plane.normal.x * c.x + plane.normal.z * c.z
+      if (garage) {
+        plane.normal.set(0, 1, 0)
+        plane.d = 0
+      }
+      plane.normalize()
     }
-    plane.normalize()
     this.skyLight.update(cam.position.x, cam.position.z, garage)
     const practical=!garage && this.gfx.districtPracticals && grade>=2
     if(practical){
@@ -1050,12 +1075,27 @@ export class View {
     this.order.move(cam.position.x, cam.position.z)
     this.engine._drawCalls.fetchNewFrame()
     this.scene.render()
-    if (replay || dt === 0) return
+    if (replay || dt === 0) {
+      this.lowFrameClock.reset()
+      return
+    }
     this.average += (dt * 1000 - this.average) * 0.03
-    if (!photo && settings.resolution === 0 && settings.adaptive && t - this.adapt > 2) {
-      this.adapt = t
-      const value = adaptScale(settings.quality, this.baseScale, this.scale, this.average)
-      if (this.scale !== value) this.engine.setHardwareScalingLevel((this.scale = value))
+    const automatic = !photo && settings.resolution === 0 && settings.adaptive
+    if (settings.quality === 0 && automatic) {
+      const measured = this.lowFrameClock.sample(
+        performance.now(), dt, document.visibilityState === 'visible' && document.hasFocus(),
+      )
+      if (measured !== undefined) {
+        const value = adaptScale(0, this.baseScale, this.scale, measured)
+        if (this.scale !== value) this.engine.setHardwareScalingLevel((this.scale = value))
+      }
+    } else {
+      this.lowFrameClock.reset()
+      if (automatic && t - this.adapt > 2) {
+        this.adapt = t
+        const value = adaptScale(settings.quality, this.baseScale, this.scale, this.average)
+        if (this.scale !== value) this.engine.setHardwareScalingLevel((this.scale = value))
+      }
     }
   }
   private clearLocalShadow() {
@@ -1068,6 +1108,9 @@ export class View {
   dispose() {
     this.clearLocalShadow()
     window.removeEventListener('resize', this.resize)
+    window.removeEventListener('blur', this.resetLowFrameClock)
+    window.removeEventListener('focus', this.resetLowFrameClock)
+    document.removeEventListener('visibilitychange', this.resetLowFrameClock)
     this.water.release()
     this.lens.dispose()
     this.scene.dispose()

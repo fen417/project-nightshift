@@ -4,7 +4,7 @@ import { cityLinkStart } from '../shared/cityLinks'
 import { roadNames, roads } from '../shared/roads'
 import { roadSurfaceTag, PavementFamily } from '../src/rendering/roadSurface'
 import { Batch } from '../src/rendering/geometry'
-import { asphalt, vert, sky, city } from '../src/rendering/shaders'
+import { asphalt, vert, sky, city, vehicle } from '../src/rendering/shaders'
 import { fallingRainFragment, fallingRainVertex } from '../src/rendering/rain'
 import { fieldVertex, fieldFragment } from '../src/rendering/weatherField'
 
@@ -69,6 +69,11 @@ test(
         ],
         [vert, asphalt, ['roadTier', 'aggregateTex', 'probeTex', 'reflection', 'groundLight', 'overhangs']],
         [vert, '#define LITE_STREET\n' + asphalt, ['groundLight', 'overhangs']],
+        ['#define VEHICLE\n'+vert, vehicle, ['detailBlend','groundLight','livery','bayProbeOn','mirrorCut']],
+        ['#define VEHICLE\n#define LITE_STREET\n#define LITE_VEHICLE\n'+vert,
+          '#define LITE_STREET\n#define LITE_VEHICLE\n'+vehicle,
+          ['detailBlend','groundLight','livery','indoor','signals']],
+
         ['#define DISTRICT\n' + vert, '#define LITE_STREET\n' + city, ['streetRange', 'mirrorCut']],
         [vert, sky, ['weatherTier', 'climate']],
         [fallingRainVertex, fallingRainFragment, ['flow', 'viewport', 'overhangs']],
@@ -118,6 +123,11 @@ test(
           { vert: vertexSource, asphalt: fragmentSource },
         )
         for (const name of expected) assert.ok(active.includes(name), name)
+        if (fragmentSource.includes('#define LITE_VEHICLE'))
+          // The driver's linker may retain samplers referenced under constant-false
+          // branches (observed bayEnv on ANGLE); test the disabled gates, not handles.
+          for (const name of ['bayProbeOn','sideView','roadResidue','axleFrame','mirrorCut'])
+            assert.ok(!active.includes(name), 'Low vehicle retained unavailable feature: '+name)
         if (fragmentSource.startsWith('#define LITE_STREET'))
           for (const name of [
             'roadTier',

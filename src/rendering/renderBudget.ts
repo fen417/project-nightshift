@@ -39,9 +39,45 @@ export function sceneSamples(quality: number, pixels: number, supported: readonl
 export function adaptScale(quality: number, base: number, current: number, averageMs: number) {
   const slow = [32, 23, 19.5, 19.5][quality]
   const fast = [24, 17.5, 15, 15][quality]
-  const step = averageMs > slow ? 0.105 : averageMs < fast ? -0.0525 : 0
+  const step = averageMs > slow ? (quality === 0 && averageMs > 70 ? 0.21 : 0.105) : averageMs < fast ? -0.0525 : 0
   const limit = [1.39, 1.32, 1.26, 1.21][quality]
   return Math.max(base, Math.min(base * limit, current + base * step))
+}
+/** The simulator caps dt at 120 ms. That is appropriate for physics but
+ * unsuitable as a clock for adaptive rendering on a very slow desktop.
+ * Require actual advancing frames and a wall-time interval; reject a hidden
+ * tab, initial frame, focus/resize reset or a resumed pause. This controller
+ * is used only on automatic-resolution Low, never explicit/native settings. */
+export class LowFrameClock {
+  private last = -1
+  private checked = -1
+  private samples = 0
+  private mean = 16
+  reset() {
+    this.last = this.checked = -1
+    this.samples = 0
+    this.mean = 16
+  }
+  sample(now: number, dt: number, visible: boolean): number | undefined {
+    if (!visible || dt <= 0 || !Number.isFinite(now)) {
+      this.reset()
+      return
+    }
+    const ms = now - this.last
+    // A resume resets the game's dt, while a saturated renderer keeps
+    // sending the capped dt. Discard such pauses rather than downscale.
+    if (this.last < 0 || ms <= 0 || (ms > 250 && dt < 0.105)) {
+      this.reset()
+      this.last = this.checked = now
+      return
+    }
+    this.last = now
+    this.samples++
+    this.mean += (Math.min(500, ms) - this.mean) * 0.22
+    if (this.samples < 3 || now - this.checked < 1000) return
+    this.checked = now
+    return this.mean
+  }
 }
 export const resolutionNames = [
   'По профилю',

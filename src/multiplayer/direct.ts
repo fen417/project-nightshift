@@ -1,3 +1,4 @@
+import { endpoints, peerUnavailable, rtcAvailable } from './endpoints'
 import { shareSnapshotEncoding } from '../../shared/snapshotEncoder'
 import { packFrame } from '../../shared/raceWire'
 import { RacePipe } from './racePipe'
@@ -16,7 +17,11 @@ const label = 'nightshift-2'
 const channel = (code: string) => label + '-' + code
 export const findRooms = (report: Parameters<typeof browse>[1]) => browse(ticket, report)
 
-export const open: Open = (request, receiver) => openDirect(request, receiver)
+export const open: Open = (request, receiver) => {
+  if (!endpoints.peerEnabled) return Promise.reject(Error(peerUnavailable))
+  if (!rtcAvailable()) return Promise.reject(Error('WebRTC недоступен в этом браузере. Одиночная игра доступна.'))
+  return openDirect(request, receiver)
+}
 
 // The signaling constructor is the only seam in the in-process transport test;
 // production always uses PeerJS and its normal WebRTC data channel.
@@ -244,7 +249,9 @@ export function openDirect(
         fail(
           err.type === 'peer-unavailable'
             ? 'Комната не найдена. Проверьте код.'
-            : 'Не удалось подключиться к PeerServer. Доступен также сервер Colyseus.',
+            : endpoints.serverEnabled
+              ? 'Не удалось подключиться к PeerServer. Повторите попытку или выберите сервер Colyseus.'
+              : 'Не удалось подключиться к PeerServer. Повторите попытку или играйте в одиночку.',
         )
       else if (owner && !authority?.game && peer.disconnected) fail('Сервис приглашений недоступен')
     })

@@ -2,6 +2,7 @@ import * as peerjs from 'peerjs'
 import type { Peer, DataConnection } from 'peerjs'
 import { maxRaceEntrants, networkVersion, venues, type Lobby } from '../../shared/network'
 import { models } from '../../shared/catalog'
+import { endpoints, rtcAvailable } from './endpoints'
 
 // A signalling server can resolve a known Peer ID even when the server
 // does not expose a list of clients. One open lobby holds this ID. The
@@ -11,7 +12,7 @@ const indexId =
   networkVersion +
   (import.meta.env?.DEV && location.search === '?qa' ? '-qa' : '')
 const label = 'liora-list-2'
-export const options = { secure: true, debug: 0, referrerPolicy: 'no-referrer' as const }
+export const options = endpoints.peerOptions
 export const roomPattern = /^[A-HJ-NP-Z2-9]{8}$/
 export type Listing = { code: string; event: number; model: number; players: number; ready: number }
 export type Discovery = 'search' | 'online' | 'empty' | 'retry'
@@ -227,6 +228,10 @@ export function advertise(peer: Peer, room: Listing, visible: (online: boolean) 
 }
 
 export function browse(ticket: () => string, notify: (rows: Listing[], state: Discovery) => void) {
+  if (!endpoints.peerEnabled || !rtcAvailable()) {
+    notify([], 'retry')
+    return () => {}
+  }
   let client: Peer | undefined, conn: DataConnection | undefined
   let timer = 0,
     clock = 0,
