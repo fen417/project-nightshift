@@ -22,10 +22,10 @@ export function rosterImage(id: number, base: string) {
     '.webp'
   )
 }
-function modelRows() {
+function modelRows(stockOnly = false) {
   return models
     .map((m, id) => {
-      const build=freeBuild(id), spec=build?tune(build):m
+      const build=stockOnly ? undefined : freeBuild(id), spec=build?tune(build):m
       const cells = starterMetrics(id, ids)
         .map(
           (v, i) =>
@@ -59,6 +59,7 @@ export function lobbyShell(id: string, direct: boolean, visibility?: string, cod
       <label id="lobby-lap-row" hidden>Количество кругов<select id="lobby-laps">${Array.from({ length: maxCircuitLaps }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></label>
       <label>Боты на старте<select id="lobby-bots">${Array.from({ length: maxRaceEntrants }, (_, i) => `<option value="${i}">${i}</option>`).join('')}</select></label><button class="ghost" data-act="fillbots">Заполнить ботами</button></div>
       <label class="pit-police pit-common-car"><input type="checkbox" id="lobby-common-car" aria-describedby="lobby-common-car-note"> Одна модель для всех</label><p id="lobby-common-car-note"></p>
+      <label class="pit-police"><input type="checkbox" id="lobby-stock" aria-describedby="lobby-stock-note"> Только сток машины</label><p id="lobby-stock-note"></p>
       <label class="pit-police"><input type="checkbox" id="lobby-dry" aria-describedby="lobby-dry-note"> Без дождя</label><p id="lobby-dry-note"></p>
       <label class="pit-police"><input type="checkbox" id="lobby-police" aria-describedby="lobby-police-note"> Полиция в гонке</label><p id="lobby-police-note"></p>
     </section><section class="pit-field"><div class="pit-strip"><span>03　/　УЧАСТНИКИ</span><b class="pit-count"></b></div><ol>${Array.from({ length: maxRaceEntrants }, (_, i) => `<li><i style="--seat:${colors[i]}">${String(i + 1).padStart(2, '0')}</i><span></span><small></small></li>`).join('')}</ol>
@@ -101,11 +102,33 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
   const commonRule = el<HTMLInputElement>('#lobby-common-car')
   commonRule.disabled = !owner
   commonRule.checked = common
-  setText(el('#lobby-common-car-note'), common
+  const stockOnly = !!grid.stockOnly
+  const stockRule = el<HTMLInputElement>('#lobby-stock')
+  stockRule.disabled = !owner
+  stockRule.checked = stockOnly
+  setText(el('#lobby-stock-note'), stockOnly
+    ? 'Заводские характеристики и внешний вид. Ваш тюнинг сохранён в гараже.'
+    : 'Разрешён личный тюнинг.')
+  const fleet = el('.pit-models')
+  if ((fleet.dataset.stock === 'true') !== stockOnly) {
+    const scroll = fleet.scrollTop
+    fleet.innerHTML = modelRows(stockOnly)
+    fleet.scrollTop = scroll
+    fleet.dataset.stock = String(stockOnly)
+  }
+  const tuneButton = el<HTMLButtonElement>('[data-act="lobbytune"]')
+  tuneButton.disabled = stockOnly
+  setText(tuneButton, stockOnly ? 'Тюнинг отключён' : 'Тюнинг машины')
+  setText(el('.pit-note'), stockOnly
+    ? 'Все машины в заводской комплектации. Изменение маршрута или правил снимает готовность.'
+    : 'Шкалы показывают заводские замеры. Мощность и масса выбранной машины учитывают тюнинг. Изменение маршрута или правил снимает готовность.')
+  setText(el('#lobby-common-car-note'), common && stockOnly ? 'Хост выбирает одну заводскую модель для всех.' : common
     ? owner ? 'Вы выбираете общую модель. У пилотов свой сохранённый тюнинг, у ботов — заводской.' : 'Хост выбирает общую модель; ваш сохранённый тюнинг остаётся вашим.'
     : owner ? 'У всех свои машины. Включите правило, чтобы выбрать общую модель.' : 'Хост разрешил выбирать собственную машину.')
   setText(el('#pit-fleet-label'), common ? 'Модель всего лобби' : 'Твоя машина')
-  setText(el('.pit-car-rule'), locked
+  setText(el('.pit-car-rule'), stockOnly
+    ? (locked ? 'Модель выбрана хостом.' : 'Выбери модель в заводской комплектации.')
+    : locked
     ? 'Выбор модели заблокирован хостом. В заезде используется твой сохранённый тюнинг этой модели или заводская комплектация.'
     : common
       ? 'Все едут на выбранной модели, каждый со своим сохранённым тюнингом (или стоком). Боты — сток.'
@@ -141,7 +164,7 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
     row.setAttribute('aria-pressed', String(i === mine.model))
     row.disabled = locked
   }
-  setText(el('.pit-selected strong'), model.name + (common ? ' · ОБЩАЯ МОДЕЛЬ' : '') + (mine.build ? ' · ТЮНИНГ' : ''))
+  setText(el('.pit-selected strong'), model.name + (common ? ' · ОБЩАЯ МОДЕЛЬ' : '') + (stockOnly ? ' · СТОК' : mine.build ? ' · ТЮНИНГ' : ''))
   setText(el('.pit-selected small'), model.drive + ' · ' + fmt(model.hp) + ' л. с. · ' + fmt(Math.round(model.kg)) + ' кг')
   for (const [i, li] of [...root.querySelectorAll<HTMLElement>('.pit-field li')].entries()) {
     const d = grid.racers[i]
@@ -157,7 +180,7 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
         ? [
             d.id === self ? 'Вы' : '',
             d.bot ? 'Бот' : d.id === grid.owner ? 'Хост' : '',
-            d.build ? 'ТЮНИНГ' : '',
+            stockOnly ? 'СТОК' : d.build ? 'ТЮНИНГ' : '',
             d.editing ? 'В тюнинге' : d.ready || d.bot ? 'Готов' : 'Ожидает',
           ]
             .filter(Boolean)

@@ -453,7 +453,7 @@ export class Game {
                 now - (this.acc * 1000) / clockScale,
                 now - ((this.acc - step) * 1000) / clockScale,
               )
-        if (this.link) this.link.predict(fixedInput, this.acc < 2 * step)
+        if (this.link) this.link.predict(fixedInput, this.acc < 2 * step, now - (this.acc - step) * 1000 / clockScale)
         else {
           s.tick(fixedInput)
           this.tape?.record(s, fixedInput)

@@ -102,6 +102,8 @@ export class Link {
   private trafficModels: number[] = []
   private policeModels: number[] = []
   private replica?: Session
+  private travelX: number[] = []
+  private travelZ: number[] = []
   private applied = new Map<string, State>()
   private rttReady = false
   private steerAt = -Infinity
@@ -143,6 +145,9 @@ export class Link {
   }
   setCommonCar(enabled: boolean) {
     if (!this.s && !this.closed) this.connection?.setCommonCar(enabled)
+  }
+  setStockOnly(enabled: boolean) {
+    if (!this.s && !this.closed) this.connection?.setStockOnly(enabled)
   }
   setDry(enabled: boolean) {
     if (!this.s && !this.closed) this.connection?.setDry(enabled)
@@ -240,7 +245,7 @@ export class Link {
       this.localAuthority = this.direct && l.owner === self
       this.order = l.racers.map((d) => d.id)
       const i = this.order.indexOf(self)
-      const s = (this.s = Session.grid(l.event, l.racers, false, l.police ? true : undefined, false, !!l.commonCar, duelFirstLeader(l.race), l.laps, !!l.dry))
+      const s = (this.s = Session.grid(l.event, l.racers, false, l.police ? true : undefined, false, !!l.commonCar, duelFirstLeader(l.race), l.laps, !!l.dry, !!l.stockOnly))
       s.duelSeat=i
       rotateSeat(s.cars, i)
       // The camera/listener follows the locally controlled racer, not host seat 0.
@@ -434,7 +439,7 @@ export class Link {
     if (age < 0.65) for (let i = 1; i < this.s!.cars.length; i++) {
       const other = this.s!.cars[i]
       if (!other.body.isEnabled() || Math.abs(other.y - c.y) > 1.8 || Math.hypot(other.x-x,other.z-z)>6) continue
-      const guard = inwardGuard(footprint(c,x,z,yaw), footprint(other), x-startX,z-startZ)
+      const guard = inwardGuard(footprint(c,x,z,yaw), footprint(other), x-startX-(this.travelX[i] ?? 0), z-startZ-(this.travelZ[i] ?? 0))
       if (guard) { x += guard.x; z += guard.z }
     }
     if (!live && x===c.x && z===c.z) return
@@ -483,7 +488,7 @@ export class Link {
     this.connection?.drive({ ...idle, race:this.race, ...(this.s.duel?{leg:this.s.duel.phase}:{}), turnEpoch: this.intent.epoch, seq: ++this.seq, sent: now })
     this.last = now
   }
-  predict(input: Input, frameTail = true) {
+  predict(input: Input, frameTail = true, tickTime?: number) {
     if (!this.s || this.finished || this.reconnecting || this.loading) return
     const s = this.s!,
       now = this.now()
@@ -518,7 +523,9 @@ export class Link {
       if (frameTail) this.last = now
     }
     if (!this.latest) return
-    this.timeline.advance(now)
+    // A catch-up frame can contain several distinct 10 ms simulation ticks.
+    const sampleTime = tickTime ?? now
+    this.timeline.advance(sampleTime)
     if (this.latest.countdown) {
       // Rev prediction only; the authoritative launch RPM is corrected by snapshots.
       if(racing) s.run?.drag?.stage(s.player,input.gas,step)
@@ -533,13 +540,14 @@ export class Link {
       const c = s.cars[i],
         id = this.order[i],
         latest = f.states.find((p) => p.id === id)!
-      const near = clamp((20 - Math.hypot(latest.x - player.x, latest.z - player.z)) / 12)
+      const near = this.timeline.proximity(latest, player)
       const sample = this.timeline.sample(id, near)
       const cut = latest.done || (latest.tow !== undefined && latest.tow !== sample.source.tow)
       const b = cut ? latest : sample, v = cut ? latest : sample.source, old = this.applied.get(id)
       const towed = old && v !== old && discontinuity(old, v)
       if (towed) c.resetSerial++
       this.applied.set(id, v)
+      this.travelX[i] = this.travelZ[i] = 0
       if (old && !towed && !latest.done) {
         // On rebuffer the contact clock can briefly lead the regular one.
         // Bound the rendered displacement, preserving instant real cuts.
@@ -547,9 +555,15 @@ export class Link {
         let x=c.x+dx*k, z=c.z+dz*k
         const yaw = c.yaw + angle(b.yaw-c.yaw)*k
         if (Math.abs(player.y-b.y)<1.8 && Math.hypot(player.x-x,player.z-z)<6) {
-          const guard = inwardGuard(footprint(c,x,z,yaw),footprint(player),x-c.x,z-c.z)
+          // Only relative closing motion can deepen a contact. Blocking
+          // absolute travel makes two cars moving in tandem stick.
+          const v = player.body.linvel()
+          const px = v.x * step, pz = v.z * step
+          const guard = inwardGuard(footprint(c,x,z,yaw),footprint(player,player.x+px,player.z+pz,player.yaw),x-c.x-px,z-c.z-pz)
           if(guard) { x+=guard.x; z+=guard.z }
         }
+        this.travelX[i] = x - c.x
+        this.travelZ[i] = z - c.z
         c.x=x; c.z=z; c.y=mix(c.y,b.y,k); c.yaw=yaw
       } else {
         c.x = b.x
@@ -582,7 +596,7 @@ export class Link {
     }
     for (const [i,d] of (f.traffic ?? []).entries()) {
       const c=s.cars[this.order.length+i]
-      const near=clamp((20-Math.hypot(d.x-player.x,d.z-player.z))/12)
+      const near=this.timeline.proximity(d, player)
       const pose=this.timeline.sampleTraffic(i,near)
       const yawBefore=c.yaw
       Object.assign(c,pose)
@@ -598,7 +612,7 @@ export class Link {
     }
     for (const [i, d] of (f.police ?? []).entries()) {
       const c = s.racePolice!.cars[i]
-      const near = clamp((20 - Math.hypot(d.x - player.x, d.z - player.z)) / 12)
+      const near = this.timeline.proximity(d, player)
       const pose = this.timeline.samplePolice(i, near)
       const previousYaw = c.yaw
       Object.assign(c, pose)
@@ -629,7 +643,7 @@ export class Link {
         player.impact = Math.max(0,lastImpact-step*2.6)
         damage(player,state)
       }
-      const age = Math.max(0, (now - this.received) * 0.001)
+      const age = Math.max(0, (sampleTime - this.received) * 0.001)
       this.correct(state, age, now, startX, startZ)
     }
   }

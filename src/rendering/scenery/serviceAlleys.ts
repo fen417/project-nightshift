@@ -3,7 +3,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { sidewalkOffset, sidewalkReserved } from '../../../shared/sidewalks'
 import { alleyWalls, edge } from '../../../shared/curbs'
 import { alleyAt, alleyLift, type ServiceAlley } from '../../../shared/serviceAlleys'
-import { ground, random, roads } from '../../../shared/roads'
+import { ground, roads } from '../../../shared/roads'
 import { Batch, type Point } from '../geometry'
 import { PavementFamily } from '../roadSurface'
 import { duct, type Landscape } from './kit'
@@ -68,7 +68,7 @@ export function serviceFacadeSpan(wall: typeof alleyWalls[number][number]) {
   return {lo,hi}
 }
 export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWalls[number], l: Pick<Landscape,'far'|'light'>) {
-  const geo = new Batch(), glow = new Batch(), pick = random(a.id.length * 148 + a.origin.x * 7 | 0)
+  const geo = new Batch(), glow = new Batch()
   const iron = a.style === 'industry' || a.style === 'dock'
   const modern = a.style === 'lumen'
   const masonry = modern ? 0x777572 : iron ? 0x474b48 : 0x79584a
@@ -296,6 +296,12 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
           box(s-.7,side,1.13,.9,1.26,1.16,1.45,0x424e3a)
           box(s-.7,side,1.13,1.53,1.34,.14,1.53,0x262f2e)
           for (const w of [-1,1]) box(s-.7+w*.52,side,1.15,.31,.17,.29,.16,dark)
+          // Pressed ribs, reflective corners and lid catches on the street face.
+          for (const rib of [-.44,0,.44]) box(s-.7+rib,side,.49,.88,.056,.84,.07,0x57644c)
+          for (const end of [-1,1]) {
+            box(s-.7+end*.57,side,.48,1.32,.06,.11,.21,0xe6a558)
+            box(s-.7+end*.41,side,.439,1.52,.065,.09,.14,0x727a79)
+          }
           box(s+1.25,side,1.19,.83,1.06,1.04,1.01,0x755c42)
           box(s+1.25,side,1.19,1.44,.91,.24,.87,0x9a744d)
           for(const k of [-1,1]) box(s+1.25+k*.42,side,1.19,.81,1.1,1.06,.07,0x4e4435)
@@ -311,13 +317,6 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
       l.light.spot(pose(s,side,.1),5.3,8.9,lampColor,.77)
       // Short visible drainpipes and conduits end in the verge.
       if (i%2===0) duct(geo,at(s-pitch*.4,side,setback-.24,.43),at(s-pitch*.4,side,setback-.24,h-.4),.09,trim,7)
-      for (let j=0;j<3;j++) {
-        const x=side*(a.width-.16-pick()*.42), z=s+(pick()-.5)*pitch*.84
-        if(pick()>.47) {
-          const p=surface(a,z,x,.014)
-          geo.box(p,.16+pick()*.2,.018,.18+pick()*.24,0x6f6960,0,a.origin.yaw+pick()*3.14)
-        }
-      }
     }
   }
   // Distinct overhead service infrastructure, open ends and enough height for
@@ -347,7 +346,7 @@ export function registerServiceAlleys(l: Landscape, asphalt: ShaderMaterial, add
   for (const pair of alleyWalls) {
     const a = pair[0].alley
     const floor = new Batch(), n = Math.ceil(a.length/1.25), bands=6
-    const color = (Math.round(a.width*10)<<16) | ((a.style==='lumen'?125:211)<<8) | (PavementFamily.Service+128)
+    const color = (Math.round(a.width*10)<<16) | (({ lumen: 92, market: 137, brick: 167, dock: 207, industry: 231 }[a.style])<<8) | (PavementFamily.Service+128)
     for (let j=0;j<n;j++) {
       const s=a.length*j/n,t=a.length*(j+1)/n
       for(let k=0;k<bands;k++) {

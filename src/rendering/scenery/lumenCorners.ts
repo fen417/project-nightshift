@@ -28,7 +28,7 @@ export function lumenCorners(
     const rect = (x0: number, x1: number, z0: number, z1: number, finish: number) => {
       const u = (x: number, z: number): Point => [x, y, z]
       if (!alleyHitsRect({ x: (x0+x1)/2, z:z0, yaw:0 },x1-x0,z1-z0,0)) {
-        g.quad(u(x0, z0), u(x1, z0), u(x1, z1), u(x0, z1), finish, 10, x1 - x0, -(z1 - z0), 0.2, -1)
+        g.quad(u(x0, z0), u(x1, z0), u(x1, z1), u(x0, z1), finish, 10.25, x1 - x0, -(z1 - z0), 0.2, -1)
         return
       }
       // Subtract the actual service-lane opening from the sidewalk ring, so
@@ -66,7 +66,7 @@ export function lumenCorners(
       for(const poly of pieces) for(let j=1;j+1<poly.length;j++){
         const a=poly[0],b=poly[j],c=poly[j+1]
         if(Math.abs((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x))<1e-7)continue
-        g.quad(u(a.x,a.z),u(b.x,b.z),u(c.x,c.z),u(c.x,c.z),finish,10)
+        g.quad(u(a.x,a.z),u(b.x,b.z),u(c.x,c.z),u(c.x,c.z),finish,10.25)
         const start=g.uv.length-8
         for(const [i,p] of [a,b,c,c].entries()){g.uv[start+2*i]=p.x-x0+.2;g.uv[start+2*i+1]=-1-(p.z-z0)}
       }
@@ -127,7 +127,7 @@ export function lumenCorners(
         point(outerB, lumenWalkY),
         point(b, lumenWalkY),
         def.finish,
-        10,
+        10.25,
         6,
         -1.63,
         0.19,

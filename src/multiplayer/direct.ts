@@ -119,6 +119,9 @@ export function openDirect(
       setCommonCar: (enabled) => {
         if (authority) authority.setCommonCar(self, enabled)
       },
+      setStockOnly: (enabled) => {
+        if (authority) authority.setStockOnly(self, enabled)
+      },
       setDry: (enabled) => {
         if (authority) authority.setDry(self, enabled)
       },

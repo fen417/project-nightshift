@@ -14,7 +14,8 @@ export const courseVersion = 2
 // Protocol 20 adds two-leg network duels and rejects controls from the old leg.
 // Protocol 21 freezes the extended online race geometry and the host lap selection.
 // Protocol 24 requires matching drivable sidewalks and city collision contours.
-export const networkVersion = 24
+// Protocol 25 adds host-enforced factory builds and updated contact prediction.
+export const networkVersion = 25
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
@@ -59,6 +60,7 @@ export interface Lobby {
   revision?: number
   race?: number // Monotone race attempt in this room.
   racers: Driver[]
+  stockOnly?: true
   dry?: true // Owner-selected dry weather; all peers use the same road grip.
   police?: true // Owner-enabled race incident, frozen at start. Default off.
   commonCar?: true // Owner-selected model; each human keeps their own tune. Default off.

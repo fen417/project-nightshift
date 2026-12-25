@@ -49,6 +49,7 @@ import { RearView } from './rearView'
 import { Workshop } from './workshop'
 import { Vector2 } from '@babylonjs/core/Maths/math.vector'
 import { dimensions } from '../../shared/catalog'
+import { neonRails } from './neonKit'
 import { neonLight } from '../../shared/customization'
 import type { Car } from '../../shared/physics'
 import { green } from '../../shared/traffic'
@@ -121,6 +122,10 @@ export class View {
   private unlit = Vector4.Zero()
   private shadows = new Array<number>(32).fill(0)
   private neon = Vector3.Zero()
+  private neonFit = Vector4.Zero()
+  private neonModel = -1
+  private neonSkirt = -1
+  private neonAero?: number
   private groundLight
   private cover
   private bakedLight: GroundLight
@@ -344,7 +349,7 @@ export class View {
           'beamPeerA', 'beamPeerB', 'mountPeerA', 'mountPeerB',
           'streetLook', 'areaPractical', 'tailActivity', 'roadResidue', 'axleFrame',
           'bayProbeOn',
-          'trim',
+          'trim', 'neonFit',
           'damage',
           'finish',
           'sticker',
@@ -1065,9 +1070,24 @@ export class View {
     }
     this.trails.draw(t)
     this.road.setArray4('cars', shadows)
+    this.city.setArray4('cars', shadows)
     neonLight(c.build.neon, t, this.neon)
     const trim = this.neon
-    this.road.setVector3('trim', trim)
+    if (!c.build.neon) {
+      this.neonModel = -1
+      this.neonFit.set(0, 0, 0, 0)
+    } else if (c.build.id !== this.neonModel || c.build.skirts !== this.neonSkirt || c.build.aero !== this.neonAero) {
+      const [, side, rear, front] = neonRails(c.build)
+      if (side && rear && front) this.neonFit.set(
+        side.path[1][0] * sx, -side.path[0][2] * sz, -rear.path[2][2] * sz, front.path[2][2] * sz,
+      )
+      else this.neonFit.set(0, 0, 0, 0)
+      this.neonModel = c.build.id
+      this.neonSkirt = c.build.skirts
+      this.neonAero = c.build.aero
+    }
+    this.road.setVector3('trim', trim).setVector4('neonFit', this.neonFit)
+    this.city.setVector3('trim', trim).setVector4('neonFit', this.neonFit)
     if (garage && this.workshop) {
       this.workshop.setNight(this.night)
       for (const mat of [this.vehicles[0].mat, this.vehicles[0].pane])
@@ -1075,7 +1095,7 @@ export class View {
       const { walls, floor } = this.workshop
       walls.setVector3('eye', cam.position).setVector4('streetLook',this.streetLook)
       floor.setVector3('eye', cam.position)
-      floor.setVector3('trim', trim)
+      floor.setVector3('trim', trim).setVector4('neonFit', this.neonFit)
       floor.setVector4('streetLook', this.streetLook).setVector4('beamMount',this.beamMount).setVector4('driver',driver)
       floor.setFloat('mirrors', this.gfx.mirrors ? 1 : 0)
       floor.setVector2('stretch', new Vector2(sx, sz))

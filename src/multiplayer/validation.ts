@@ -39,6 +39,7 @@ export const validLobby = (l: Lobby, self: string) =>
   (l.revision === undefined || (Number.isSafeInteger(l.revision) && l.revision >= 0)) &&
   venues.includes(l.event) &&
   validCircuitLaps(l.event, l.laps) &&
+  (l.stockOnly === undefined || l.stockOnly === true) &&
   (l.dry === undefined || l.dry === true) &&
   (l.commonCar === undefined || l.commonCar === true) &&
   (l.police === undefined || (l.police === true && racePoliceEligible(events[l.event], true))) &&
@@ -48,6 +49,7 @@ export const validLobby = (l: Lobby, self: string) =>
     (d) =>
       d &&
       validId(d.id) &&
+      (!l.stockOnly || (d.build === undefined && d.plate === undefined && d.editing === undefined)) &&
       (d.bot === undefined || typeof d.bot === 'boolean') &&
       (d.editing === undefined || (d.editing === true && !d.bot)) &&
       (d.bot ? isBotId(d.id) && d.ready : !isBotId(d.id)) &&

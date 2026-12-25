@@ -1,7 +1,7 @@
 import { stopLine } from '../../shared/traffic/paths'
 import { roofLibrary } from './roofMap'
 import { carShadowSample } from './localCarShadow'
-import { pavementLibrary, wetPavementLibrary } from './roadSurface'
+import { neonReceiver, pavementLibrary, wetPavementLibrary } from './roadSurface'
 import { cityLifeVertex } from './scenery/urbanLifeMotion'
 import { vehicleFinish } from './vehicleFinish'
 import { policeLiveryLibrary } from './policeLivery'
@@ -259,7 +259,7 @@ void main(){
  gl_FragColor=vec4(mix(c,airGlow*.91+fillLight*.15,climate.z*(.24+.76*rim)),1.);
 }
 `
-export const city = lib + projectorLibrary + carShadowSample + lightLibrary + streetReflections + fixtureLibrary + probeLibrary + surfaceLighting + streetLight
+export const city = lib + projectorLibrary + carShadowSample + lightLibrary + streetReflections + fixtureLibrary + probeLibrary + surfaceLighting + neonReceiver + streetLight
 export const asphalt =
   lib +
   projectorLibrary +
@@ -267,6 +267,7 @@ export const asphalt =
   lightLibrary +
   pavementLibrary +
   wetPavementLibrary +
+  neonReceiver +
   carShadowSample +
   streetReflections +
   probeLibrary +
@@ -280,7 +281,6 @@ uniform float hasAggregate;
 #endif
 
 uniform vec4 cars[8];
-uniform vec3 trim;
 #ifdef LITE_STREET
 const float mirrors=0.;
 #else
@@ -629,6 +629,50 @@ void main(){
  if(streetLook.x>.5 && d<34.) c+=fixtureBounce(P,rn,poolLight)*(.19+aggregate*.55)*(1.-smoothstep(23.,34.,d));
  c+=vec3(.302,.317,.328)*beam*(.962+grit+.071*rubber)*mix(1.,dark,.52);
  c*=1.-(refinedWet?.24+.15*drain:.39)*gutter;
+ // Service courts use metric joints, recessed gratings and worn paint.
+ // Apply the relief after headlight accumulation so the seams stay legible.
+ bool service=familyIs(family,6.)>.5;
+ float intoBay=x-edge-1.14;
+ if((service || intoBay>0.) && d<85.){
+   float border=service ? edge+1.14-x : intoBay;
+   float u=service ? U.x : intoBay;
+   float size=service ? (grade<.6?1.28:1.94) : 2.8;
+   float course=service ? (grade<.6?1.62:3.7) : 3.2;
+   float jointX=repeatStroke(u,size,.017,footprint.x);
+   float jointZ=repeatStroke(s,course,.021,footprint.y);
+   float bevel=repeatStroke(s-.038,course,.018,footprint.y);
+   float panel=(hash(floor(vec2(u/size,s/course)))-.5)*(1.-smoothstep(.24,.78,pixel));
+   float track=service ? abs(x-.82) : abs(abs(intoBay-2.9)-.82);
+   float worn=1.-smoothstep(.08,.35,track+.065*mid);
+   vec3 concrete=service ? mix(vec3(.088,.121,.153),vec3(.147,.112,.079),grade) : vec3(.123,.132,.142);
+   vec3 slab=c*(1.16+.22*panel-.18*worn)+concrete*(.42+grit+.16*panel)*(1.-.42*wet);
+   float roughStone=pixel<.13?(noise(mineral*14.6)-.5)*(1.-smoothstep(.025,.13,pixel)):0.;
+   slab*=1.+roughStone*.32-.48*max(jointX,jointZ)+.19*bevel;
+   // Cast-iron inspection covers recessed between the wheel tracks.
+   if(service && abs(u)<.62){
+     float r=length(vec2(u,mod(s+5.,19.2)-9.6));
+     float cap=1.-smoothstep(.375,.40+pixel*.46,r);
+     float ring=stripe(r-.36,.023,pixel);
+     float knurl=repeatStroke(u+s,.127,.017,footprint.x+footprint.y)
+                +repeatStroke(u-s,.127,.017,footprint.x+footprint.y);
+     slab=mix(slab,slab*(.43+.18*knurl)+vec3(.042,.047,.051)*ring,cap);
+   }
+   float channel=stripe(border-.33,.158,footprint.x);
+   float slots=repeatStroke(s,.137,.037,footprint.y)*stripe(border-.33,.114,footprint.x);
+   slab=mix(slab,slab*.47+vec3(.045,.056,.061),channel);
+   slab*=1.-.78*slots;
+   float line=stripe(border-.72,.056,footprint.x);
+   float zone=repeatStroke(s,12.8,1.56,footprint.y);
+   float hatch=repeatStroke(s+border,.64,.115,footprint.x+footprint.y);
+   float paint=service ? line*(.48+.52*repeatStroke(s,3.2,1.08,footprint.y)) :
+        max(line,repeatStroke(s,3.2,.056,footprint.y)*stripe(border-2.82,1.89,footprint.x));
+   if(!service || grade>.74)
+     paint=max(paint,hatch*zone*stripe(border-1.12,.32,footprint.x));
+   vec3 ink=service && grade<.43?vec3(.46,.64,.69):vec3(.75,.49,.15);
+   slab=mix(slab,slab*1.28+ink*(.35+.23*low),paint*clamp(.73+grit+mid*.44,0.,1.));
+   float fade=(1.-smoothstep(50.,85.,d))*(service?1.:smoothstep(0.,.22,intoBay));
+   c=mix(c,slab,fade);
+ }
  float shade=0.;
  for(int i=0;i<8;i++){
  // View appends this exact, non-road sentinel only after its active
@@ -636,9 +680,12 @@ void main(){
  // entire road domain; stop rather than run six unused car receivers.
  if(all(equal(cars[i],vec4(-5000.,0.,0.,1.))))break;
  vec2 t=local(cars[i],P);
- float shape=exp(-pow(abs(t.x*.87),4.)-pow(abs(t.y*.43),4.));
- shade=max(shade,shape);
- if(wet>0.){
+ // Reject only sub-pixel contributions. Headlights below retain their full range.
+ if(abs(t.x)<2.6 && abs(t.y)<5.3){
+   vec2 q=t*vec2(.87,.43);
+   shade=max(shade,exp(-dot(q*q,q*q)));
+ }
+ if(wet>0. && abs(t.x)<2.1 && abs(t.y+2.32)<22.){
  float strip=exp(-sq((abs(t.x)-.72)*3.5));
  // A near car with the analytic tail emitter does not also paint a fixed
  // red strip onto the road. Distant/unselected traffic retains the cheap cue.
@@ -649,21 +696,13 @@ void main(){
  c+=vec3(1.,.014,.008)*strip*exp(-abs(t.y+2.32)*.65)*wet*(.15+variation*.52)*
     (emitter ? 1.-.83*(1.-smoothstep(17.,32.,d)) : 1.);
  }
- if(i==0){
- if(any(notEqual(trim,vec3(0.)))){
- #ifndef LITE_STREET
- if(refinedWet&&roadTier>1.5)c+=roadNeon(t,beamMount,trim,wet,runoff);
- else
- #endif
- c+=trim*exp(-sq((abs(t.x)-.98)*3.4)-sq(t.y*.7));
- }
- }
- else if(streetLook.x<.5 || (distance(cars[i].xy,beamPeerA.xy)>.15 && distance(cars[i].xy,beamPeerB.xy)>.15)) c+=vec3(.14,.22,.3)*head(t);
+ if(i!=0 && (streetLook.x<.5 || (distance(cars[i].xy,beamPeerA.xy)>.15 && distance(cars[i].xy,beamPeerB.xy)>.15))) c+=vec3(.14,.22,.3)*head(t);
  }
  c+=strobes()*(.29+wet*.48)*(1.04+grit);
  c*=1.-max(.94*shade,.54*roadCast(P));
  c*=1.-poolLight.a*.61;
  c*=.84+.16*onRoad;
+ c+=neonBounce(wet,max(runoff,pool),rough,grit+mid*.46+chip*.18)*(1.-.49*shade-.18*drain);
  // Postprocess can select exposed, wet asphalt without a new geometry pass.
  // The opaque shader still writes depth; reserve a band separate from glazing.
  float wetTag=1.;

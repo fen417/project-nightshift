@@ -380,6 +380,7 @@ ui.onchange = (e) => {
     if (field.id === 'lobby-laps') link.setLaps(Number(field.value))
   }
   if (page === 'lobby' && link && field instanceof HTMLInputElement && !field.disabled) {
+    if (field.id === 'lobby-stock') link.setStockOnly(field.checked)
     if (field.id === 'lobby-dry') link.setDry(field.checked)
     if (field.id === 'lobby-police') link.setPolice(field.checked)
     if (field.id === 'lobby-common-car') link.setCommonCar(field.checked)
@@ -661,6 +662,10 @@ async function connect(create: boolean, chosen?: string) {
         }
         lobbyState = { grid, self, render }
         const mine = r.racers.find(d => d.id === self)!
+        if (lobbyTune && r.stockOnly && lobbyTune.model === undefined) {
+          clearTimeout(lobbyTune.timeout)
+          lobbyTune = undefined
+        }
         if (lobbyTune) {
           if (lobbyTune.model === undefined) {
             if (!mine.editing) {
@@ -679,7 +684,7 @@ async function connect(create: boolean, chosen?: string) {
           }
           if (mine.model !== lobbyTune.model || !mine.editing) {
             lobbyTune.stale = true
-            if (page !== 'loading') returnFromLobbyTune('Модель в лобби изменилась. Откройте тюнинг заново.')
+            if (page !== 'loading') returnFromLobbyTune(r.stockOnly ? 'Хост включил заводские комплектации.' : 'Модель в лобби изменилась. Откройте тюнинг заново.')
           }
           // Do not replace the garage with a lobby redraw on every roster packet.
           return
@@ -793,7 +798,7 @@ function action(act: string, manual = false) {
   }
   if (page === 'lobby' && link) {
     if (act === 'lobbytune') {
-      if (lobbyTune || !lobbyState) return
+      if (lobbyTune || !lobbyState || lobbyState.grid.stockOnly) return
       const room = link
       lobbyTune = {}
       lobbyTune.timeout = setTimeout(() => {

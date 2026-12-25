@@ -96,10 +96,10 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
       B(walk, deck),
       B(0.19, deck),
       urban ? lumenRoads[ri - lumenFirstRoad].finish : (link?.finish ?? stoneFinish[ri]),
-      10,
+      shoulder ? 10.375 : urban ? 10.25 : 10,
       walk - 0.19,
       -ds,
-      shoulder ? 12.19 : 0.19,
+      0.19,
       -1 - start,
     )
     const y = (p: Pose) => {

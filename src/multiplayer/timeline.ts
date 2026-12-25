@@ -5,7 +5,7 @@ export const stamp = (f: Snapshot) => f.clock - f.countdown
 const extrapolation = 0.065
 const minimumDelay = 0.045,
   maximumDelay = 0.095,
-  contactDelay = 0.085
+  contactDelay = 0.014
 // Use the delivery clock only for relative timing. This also works for peers whose
 // clocks have unrelated origins, and does not treat a steady high RTT as jitter.
 const quantile = (a: number[], q: number) => a[Math.floor((a.length - 1) * q)]
@@ -32,6 +32,14 @@ export class RaceTimeline {
   private frames: Snapshot[] = []
   private cursor = 0
   private contactClock = 0
+  private projection = 0
+  // Compare both cars at the same instant. Raw packet positions move in
+  // 40 ms stairs and would modulate the playback delay even in formation.
+  proximity(a: Pick<State, 'x' | 'z' | 'vx' | 'vz'>, player: {x: number; z: number}) {
+    const dx = a.x + a.vx * this.projection - player.x
+    const dz = a.z + a.vz * this.projection - player.z
+    return clamp((20 - Math.hypot(dx, dz)) / 12)
+  }
   private phase: number[] = []
   private availability: number[] = []
   private origin = 0
@@ -49,6 +57,7 @@ export class RaceTimeline {
   private advanced = 0
   private received = 0
   clear() {
+    this.projection = 0
     this.frames.length = this.phase.length = this.availability.length = 0
     this.lastHole = 0
     this.lastBurst = -Infinity
@@ -120,16 +129,19 @@ export class RaceTimeline {
   }
   advance(now: number) {
     const f = this.frames.at(-1)
-    if (!f) return
+    if (!f || now <= this.advanced) return
     const dt = clamp((now - this.advanced) * 0.001, 0, 0.18)
     this.advanced = now
     const tail = stamp(f),
-      contactGoal = tail + clamp((now - this.received) * 0.001, 0, 0.17) - contactDelay
-    // This is the original short-range clock. A city-wide burst should not
-    // delay a close vehicle, its local guard, or the driver's controls.
+      hostTime = now * 0.001 - this.origin,
+      contactGoal = hostTime - contactDelay
+    this.projection = clamp(hostTime - tail, -extrapolation, extrapolation)
+    // Leave a small jitter reserve near contact. Use the filtered phase
+    // instead of retiming the car on each individual packet arrival.
+    const contactFade = now - this.received > 350 ? 0 : clamp((tail + extrapolation - this.contactClock) / .022)
     this.contactClock = Math.min(
       tail + extrapolation,
-      this.contactClock + dt * clamp(1 + (contactGoal - this.contactClock - dt) * 5, 0.75, 1.25),
+      this.contactClock + dt * contactFade * clamp(1 + (contactGoal - this.contactClock - dt) * 5, 0.75, 1.25),
     )
     this.delay += clamp(this.target - this.delay, -dt * 0.025, dt * 0.075)
     const goal = now * 0.001 - this.origin - this.delay
@@ -153,7 +165,7 @@ export class RaceTimeline {
   }
   private sampleCivil(kind: 'traffic' | 'police', slot: number, proximity: number) {
     const frames=this.frames
-    const time=mix(this.cursor,this.contactClock+contactDelay,proximity)
+    const time=mix(this.cursor,this.contactClock,proximity)
     let i=0
     while(i+1<frames.length && stamp(frames[i+1])<=time) i++
     const f=frames[i], g=frames[i+1], a=f[kind]![slot]
@@ -180,7 +192,7 @@ export class RaceTimeline {
   sample(id: string, proximity = 0) {
     const frames = this.frames
     let i = 0
-    const time = mix(this.cursor, this.contactClock + contactDelay, proximity)
+    const time = mix(this.cursor, this.contactClock, proximity)
     while (i + 1 < frames.length && stamp(frames[i + 1]) <= time) i++
     const f = frames[i],
       g = frames[i + 1]

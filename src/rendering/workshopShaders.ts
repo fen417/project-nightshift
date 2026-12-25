@@ -1,5 +1,6 @@
 import { projectorLibrary } from './streetOptics'
 import { lib } from './shaders'
+import { neonReceiver } from './roadSurface'
 import { boothDiffuse } from './boothLight'
 import { bayLight } from './nightBay'
 
@@ -64,10 +65,9 @@ void main(){
 }`
 
 export const workFloor =
-  lib + projectorLibrary + boothDiffuse +
+  lib + projectorLibrary + boothDiffuse + neonReceiver +
   `
 uniform sampler2D reflection;
-uniform vec3 trim;
 uniform vec2 stretch;
 uniform float mirrors;
 uniform float night;
@@ -121,17 +121,11 @@ void main(){
  vec2 s=q/stretch;
  float body=exp(-pow(s.x*.88,4.)-pow(s.y*.42,4.));
  float rim=exp(-sq((s.x-.87)*5.)-sq((s.y-1.34)*4.));
- float glow=exp(-sq((s.x-1.)*3.3)-sq(s.y*.68))*1.08;
- if(streetLook.z>.5){
-   float off=s.x-.93, end=max(0.,s.y-1.35);
-   glow=.76*exp(-sq(off*1.81)-sq(end*1.65))+
-     (.19+.32*pool*night)*exp(-sq(off*.91)-sq(end*.7));
- }
- color+=trim*glow;
  color+=vec3(.67,.021,.012)*exp(-sq((s.x-.68)*3.5)-sq((f.y/stretch.y+2.24)*1.75));
  color+=vec3(.175,.21,.27)*(streetLook.x>.5?dippedBeam(P,vec3(0.,1.,0.)):head(f));
  color*=1.-(.97-.28*night)*max(body,rim);
  color*=1.-.93*exp(-sq((s.x-.86)*6.9)-sq((s.y-1.34)*5.9));
+ color+=neonBounce(night,pool,.32,dust-.5)*(1.-.44*body);
  color*=.55+.45*(1.-smoothstep(4.5,11.,length(f)));
  gl_FragColor=vec4(color,1.);
 }`

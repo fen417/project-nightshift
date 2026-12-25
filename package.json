@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -17,6 +17,8 @@
     "deploy": "npm run build && node scripts/publish.mjs",
     "handling": "node --import tsx scripts/handling.ts",
     "render:starters": "node --import tsx scripts/render-starter-models.mjs",
+    "qa:network": "node --import tsx scripts/check-network.ts",
+    "qa:traffic": "node --import tsx scripts/check-traffic.ts",
     "qa:collisions": "node --import tsx scripts/check-collisions.ts",
     "qa:release": "node scripts/release.mjs",
     "models": "node scripts/models.mjs",

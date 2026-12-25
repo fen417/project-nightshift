@@ -28,6 +28,42 @@ export function roadSurfaceTag(road: number, drainEligible: boolean) {
   )
 }
 
+// Four finite emitters fitted to the active kit. xy = side offset and
+// half-length, zw = rear and front bumper offsets, all in world metres.
+export const neonReceiver = `
+uniform vec4 neonFit;
+uniform vec3 trim;
+float railDistance2(vec2 p){
+  vec2 q=abs(p);
+  float front=step(0.,p.y);
+  float end=mix(neonFit.z,neonFit.w,front);
+  float halfSpan=neonFit.x*mix(.61,.68,front);
+  float side=sq(q.x-neonFit.x)+sq(max(q.y-neonFit.y,0.));
+  float cap=sq(q.y-end+.042*sq(min(q.x/halfSpan,1.)))+sq(max(q.x-halfSpan,0.));
+  return min(side,cap);
+}
+vec3 neonBounce(float wet,float film,float rough,float grain){
+  if(neonFit.x<=0.)return vec3(0.);
+  vec2 p=local(driver,P);
+  if(abs(p.x)>3.7 || abs(p.y)>5.2)return vec3(0.);
+  float d2=railDistance2(p);
+  float diffuse=.57*exp(-d2*6.8)+.18*exp(-d2*1.76);
+  float spec=0.;
+  if(wet>.025){
+    // Intersect the reflected viewing ray with the low diffuser plane.
+    // A rough film scatters the line across the asphalt, a pool resolves it.
+    vec2 ray=p-local(driver,eye);
+    vec2 reflected=p+ray*(.135/max(.38,eye.y-P.y));
+    float width=.055+.19*rough;
+    reflected+=vec2(.074,.146)*grain;
+    float delta=railDistance2(reflected);
+    float lobe=width*width/(width*width+delta);
+    spec=wet*(.48+.65*film)*(.72*lobe*lobe+.23*exp(-delta*4.));
+  }
+  return trim*(diffuse*(.86+.26*grain)+spec)*(1.-smoothstep(2.9,4.9,d2));
+}
+`
+
 /** Render-only wet layer. Keep the broad, authoritative waterDepth harmonics in
  * shared/weather.ts. Subpixel widening, wheel depressions, drainage and aggregate
  * change the optical film, never the geometry, grip or spray. Inputs are in metres.
@@ -79,20 +115,6 @@ vec2 wetFresnel(float nv,float coverage,float pool,float rough){
   float a=1.-sat(nv), fres=.020+.980*(a*a*a*a*a);
   float weight=sat(.01+.025*fres+coverage*(.047+(.38+.42*pool)*fres)+.13*pool);
   return vec2(fres,min(.79,weight*(1.-.25*rough)));
-}
-
-// A neon tube emits laterally, not from a bright point at the wheel. Two
-// finite side strips spill over the sill, with a wider, reflected coloured
-// trace on a coherent wet film. The existing contact shadow still occludes
-// the area beneath the chassis. No light outside a few metres of the car.
-vec3 roadNeon(vec2 p,vec4 mount,vec3 trim,float wet,float runoff){
-  float side=mount.w*1.31, extent=mount.z;
-  float x=abs(p.x)-side;
-  float end=max(0.,abs(p.y)-.69*extent);
-  float tube=exp(-sq(x*1.85)-sq(end*1.8));
-  float halo=exp(-sq(x*.82)-sq(end*.92));
-  float fringe=exp(-sq(x*1.14)-sq(end*.58));
-  return trim*((.58+.14*wet)*tube+(.15+.07*wet)*halo+.34*runoff*fringe);
 }
 
 // Finite pair of actual front lamps. This is view-dependent local glint, not

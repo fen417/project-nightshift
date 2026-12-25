@@ -19,6 +19,7 @@ export interface Transport {
   setEvent(event: number): void
   setLaps(laps: number): void
   setBots(count: number): void
+  setStockOnly(enabled: boolean): void
   setDry(enabled: boolean): void
   setPolice(enabled: boolean): void
   setCommonCar(enabled: boolean): void

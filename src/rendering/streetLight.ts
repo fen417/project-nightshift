@@ -4,6 +4,7 @@ export const streetLight = `
 uniform sampler2D atlas;
 varying float detailRadius;
 uniform vec4 spray;
+uniform vec4 cars[8];
 uniform float streetRange;
 uniform vec4 signalMask;
 
@@ -126,6 +127,7 @@ vec3 shopWindow(vec3 n,float d){
 void main(){
  if(dot(vec4(P,1.),mirrorCut)<-.025)discard;
  float k=mod(C.a+.125,32.)-.125;
+ float pavingLight=1.;
  // NOS ribbons share the vehicle's existing additive effects material.
  if(k>6.125 && k<6.375){
    if(spray.z<.008){
@@ -220,26 +222,51 @@ void main(){
    float upper=fract(U.y*16./3.);
    c=leaf.rgb*(fillLight*.84+vec3(.15,.18,.067)+.24*upper+lamp*.21);
  }else if(k>9.5&&k<10.5){
-   float coast=step(P.x,-660.)*step(-490.,P.z);
-   bool along=U.y<0., kerb=along&&U.x<0., soil=along&&U.x>12.;
-   vec2 block=along?vec2(U.x,-U.y-1.):P.xz;
-   block*=kerb?vec2(.01,.75):mix(vec2(1.56,2.76),vec2(1.52),coast);
-   float aa=clamp(max(fwidth(block.x),fwidth(block.y)),.006,.43);
-   if(!kerb)block.x+=.5*mod(floor(block.y),2.)*(1.-coast);
-   vec2 grid=fract(block);
-   vec2 cut=min(grid,1.-grid);
-   float slab=mix(smoothstep(.0,.022+aa,kerb?cut.y:min(cut.x,cut.y)),.95,smoothstep(.06,.28,aa));
-   float irregular=d<66.?(hash(floor(block))-.5)*(1.-smoothstep(19.,66.,d)):0.;
-   c*=vec3(.98,1.,1.)+coast*vec3(.26,.071,-.055)+.13*irregular;
-   float border=smoothstep(.0,1.3,U.x)*(1.-smoothstep(4.6,6.6,U.x));
+   // Surface tags are independent of strip length. Lumen blocks and
+   // clipped corners share one world-space grid, including alley mouths.
+   bool island=k>10.125 && k<10.31, soil=k>10.31;
+   bool along=!island && U.y<0., kerb=along && U.x<0.;
+   vec2 m=along?vec2(U.x,-U.y-1.):P.xz;
+   vec2 fw=max(fwidth(m),vec2(.003));
+   float pixel=max(fw.x,fw.y);
+   float stone=(noise(P.xz*3.81)-.5)*(1.-smoothstep(.036,.22,pixel));
    if(soil){
-     float grit=d<48.?noise(P.xz*2.81)-.5:0.;
      float moss=noise(P.xz*.57);
-     c=mix(c*.76,vec3(.094,.115,.077),smoothstep(.24,.74,moss)*smoothstep(12.,14.,U.x));
-     c*=1.+grit*.26*(1.-smoothstep(15.,48.,d));
-   }else {
-     c*=mix(.67,1.,slab)*(kerb?.94:.70+.19*border);
-     c+=airGlow*.65*(.45+.55*lamp)*border*climate.x;
+     c=mix(c*.76,vec3(.094,.115,.077),smoothstep(.24,.74,moss)*smoothstep(.0,2.,U.x));
+     c*=1.+stone*.34;
+   }else{
+     float coast=step(P.x,-660.)*step(-490.,P.z);
+     vec2 pitch=kerb?vec2(1.,1.24):(island?vec2(.92,.72):mix(vec2(.64,.38),vec2(.76),coast));
+     vec2 cell=m/pitch;
+     if(!kerb && !island)cell.x+=.5*mod(floor(cell.y),2.)*(1.-coast);
+     vec2 uv=fract(cell);
+     vec2 gap=min(uv,1.-uv)*pitch;
+     vec2 edge=vec2(1.)-smoothstep(vec2(.004),.019+fw*.68,gap);
+     vec2 resolve=vec2(1.)-smoothstep(vec2(.10),vec2(.56),fw/pitch);
+     if(!kerb && !island)resolve.x*=mix(1.-smoothstep(.12,.42,fw.y),1.,coast);
+     edge*=resolve;
+     if(kerb)edge.x=0.;
+     float joint=max(edge.x,edge.y);
+     vec2 lip=(1.-smoothstep(vec2(.012),.032+.44*fw,uv*pitch))*resolve;
+     float bevel=(kerb?lip.y:max(lip.x,lip.y))*(1.-joint);
+     float seed=hash(floor(cell));
+     float salt=(seed-.5)*(1.-smoothstep(.12,.49,pixel));
+     c*=vec3(.99,1.,1.02)+coast*vec3(.19,.048,-.043);
+     c+=airGlow*.42*(.45+.55*lamp)*climate.x;
+     float grit=pixel<.085?(noise(P.xz*22.7)-.5)*(1.-smoothstep(.018,.085,pixel)):0.;
+     pavingLight=1.+stone*.21+grit*.32+salt*.24-.46*joint+.21*bevel;
+     if(island){
+       // Bond courses of dark granite and a narrow brass reveal.
+       float band=mod(floor(cell.x),6.)==0. || mod(floor(cell.y),8.)==0.?1.:0.;
+       pavingLight*=1.-.24*band*(1.-smoothstep(.21,.86,pixel));
+       float inlay=(1.-smoothstep(.009,.023+fw.x*.5,abs(uv.x-.5)*pitch.x))*resolve.x;
+       if(mod(floor(cell.x),6.)==0.)c=mix(c,vec3(.54,.40,.22),.65*inlay);
+     }else if(along && !kerb){
+       float band=1.-smoothstep(.117,.14+fw.x*.5,abs(m.x-.51));
+       float groove=cos(m.y*64.)*(1.-smoothstep(.016,.08,fw.y));
+       c=mix(c,c*vec3(1.32,.89,.39)+vec3(.088,.049,.014),band*.86);
+       pavingLight*=1.+band*groove*.13;
+     }
    }
  }else if(k>10.5&&k<11.5){
    float flutes=cos(U.x*25.)*(1.-smoothstep(.026,.18,fwidth(U.x)));
@@ -348,6 +375,19 @@ void main(){
  }
  if(streetLook.x>.5) c+=(dippedBeam(P,n)+.69*peerBeams(P,n))*(.18+.62*base)*vec3(.88,.94,1.);
  else c+=head(local(driver,P))*vec3(.81,.87,.95)*clamp(1.-abs(P.y-eye.y)*.16,0.,1.);
+ if(k>9.5 && k<10.5){
+   c*=pavingLight;
+   if(d<48.){
+     float shade=0.;
+     for(int i=0;i<8;i++){
+       if(cars[i].x==-5000.)break;
+       vec2 t=abs(local(cars[i],P));
+       shade=max(shade,(1.-smoothstep(.63,1.31,t.x))*(1.-smoothstep(1.58,2.65,t.y)));
+     }
+     c*=1.-.92*shade*(1.-smoothstep(36.,48.,d));
+     c+=neonBounce(climate.x,.22,.74,pavingLight-1.)*pavingLight*(1.-.52*shade);
+   }
+ }
  vec3 viewRay=(P-eye)/max(.001,d);
  gl_FragColor=vec4(mist(c,d)+shaftLight(viewRay,d)+airBeams(viewRay,d),1.);
 }

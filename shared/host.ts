@@ -143,7 +143,7 @@ export class RaceHost {
       ...(chosen ? { build: structuredClone(chosen) } : {}),
       ready: false,
     }
-    if (this.lobby.commonCar) this.individualCars.set(id, this.carChoice(driver))
+    this.individualCars.set(id, this.carChoice(driver))
     this.lobby.racers.splice(firstBot < 0 ? this.lobby.racers.length : firstBot, 0, driver)
     this.rosterChanged(undefined, false)
     return true
@@ -161,6 +161,12 @@ export class RaceHost {
   }
   private assignCar(d: Driver, choice: CarChoice) {
     d.model = choice.model
+    if (this.lobby.stockOnly) {
+      delete d.build
+      delete d.plate
+      delete d.editing
+      return
+    }
     if (choice.plate) d.plate = choice.plate
     else delete d.plate
     if (choice.build) d.build = structuredClone(choice.build)
@@ -185,9 +191,11 @@ export class RaceHost {
     } else {
       if (!owner) {
         delete this.lobby.commonCar
+        delete this.lobby.stockOnly
         this.individualCars.clear()
         this.workshops.clear()
       }
+      for (const d of humans) this.assignCar(d, this.individualCars.get(d.id)!)
       const picks = this.garage.picks(humans.map(d => d.model), count)
       this.lobby.racers = [...humans, ...picks.map((model, i) => ({ id: botId(i + 1), model, bot: true, ready: true }))]
     }
@@ -197,19 +205,16 @@ export class RaceHost {
     if (this.ended || this.game || !id || id !== this.lobby.owner ||
         typeof enabled !== 'boolean' || !this.lobby.racers.some(d => d.id === id && !d.bot)) return false
     if (!!this.lobby.commonCar === enabled) return true
-    if (enabled) {
-      this.individualCars.clear()
-      for (const d of this.lobby.racers) if (!d.bot)
-        this.individualCars.set(d.id, this.carChoice(d))
-      this.lobby.commonCar = true
-    } else {
-      for (const d of this.lobby.racers) {
-        const prior = this.individualCars.get(d.id)
-        if (!d.bot && prior) this.assignCar(d, prior)
-      }
-      this.individualCars.clear()
-      delete this.lobby.commonCar
-    }
+    if (enabled) this.lobby.commonCar = true
+    else delete this.lobby.commonCar
+    this.rosterChanged()
+    return true
+  }
+  setStockOnly(id: string, enabled: unknown) {
+    if (this.ended || this.game || !id || id !== this.lobby.owner || typeof enabled !== 'boolean') return false
+    if (!!this.lobby.stockOnly === enabled) return true
+    if (enabled) this.lobby.stockOnly = true
+    else delete this.lobby.stockOnly
     this.rosterChanged()
     return true
   }
@@ -235,7 +240,8 @@ export class RaceHost {
       // selected model's saved build, and may use a personal career plate.
       const value = build ? build.plate : payload ? plateText(payload.plate) : (model===d.model ? d.plate ?? '' : '')
       if (d.model === model && value === (d.plate ?? '') && sameRaceBuild(d.build, build)) return true
-      this.assignCar(d, { model, build, plate: value })
+      this.individualCars.set(id, { model, build, plate: value })
+      this.assignCar(d, this.individualCars.get(id)!)
     }
     this.rosterChanged(undefined, false)
     return true
@@ -337,6 +343,7 @@ export class RaceHost {
   setEditing(id: string, enabled: unknown) {
     const d = this.lobby.racers.find(r => r.id === id && !r.bot)
     if (!d || this.game || this.ended || typeof enabled !== 'boolean') return false
+    if (enabled && this.lobby.stockOnly) return false
     if (enabled) d.editing = true
     else delete d.editing
     // This is not a roster/rules change. Other seats keep their readiness.
@@ -361,7 +368,7 @@ export class RaceHost {
     const { racers, event } = this.lobby
     if (this.game || this.ended || racers.length < 2 || !racers.every(d => d.ready && !d.editing)) return
     this.lobby.race = ++this.raceNumber
-    this.game = Session.grid(event, racers, true, this.lobby.police ? (this.policeSeed + this.raceNumber - 1) >>> 0 : undefined, !!this.lobby.police, !!this.lobby.commonCar, duelFirstLeader(this.raceNumber), this.lobby.laps, !!this.lobby.dry)
+    this.game = Session.grid(event, racers, true, this.lobby.police ? (this.policeSeed + this.raceNumber - 1) >>> 0 : undefined, !!this.lobby.police, !!this.lobby.commonCar, duelFirstLeader(this.raceNumber), this.lobby.laps, !!this.lobby.dry, !!this.lobby.stockOnly)
     this.loading = true
     this.emit({ type: 'start', body: this.lobby })
   }
@@ -448,6 +455,8 @@ export class RaceHost {
     if (this.controls.has(id)) this.lastInput.set(id, -Infinity)
   }
   leave(id: string) {
+    // A transport may finish disconnecting seats after onDispose cleared the workshop.
+    if (this.ended && !this.game) return
     const { racers } = this.lobby
     const i = racers.findIndex((d) => d.id === id)
     if (i < 0 || racers[i].bot) return

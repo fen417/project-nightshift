@@ -39,12 +39,16 @@ export class CityContactWorld extends R.World {
         if(sweep<=distance)continue
         // Project the hulls across the relative path to reject parallel
         // close passes without subdividing the entire traffic field.
-        const nx=(a.vz-b.vz)*dt/sweep,nz=(b.vx-a.vx)*dt/sweep
-        const span=(c:Candidate)=>{
+        const dx=b.x-a.x,dz=b.z-a.z
+        const span=(c:Candidate,nx:number,nz:number)=>{
           const h=hullSize(c.car.spec.shape),s=Math.sin(c.car.yaw),co=Math.cos(c.car.yaw)
           return h.width*Math.abs(nx*co-nz*s)+Math.max(h.front,h.rear)*Math.abs(nx*s+nz*co)
         }
-        if(Math.abs((b.x-a.x)*nx+(b.z-a.z)*nz)<span(a)+span(b)+.23)distance=sweep
+        const nx=(a.vz-b.vz)*dt/sweep,nz=(b.vx-a.vx)*dt/sweep
+        if(Math.abs(dx*nx+dz*nz)>=span(a,nx,nz)+span(b,nx,nz)+.23)continue
+        // Even on the same line, bumpers may be beyond one tick of
+        // relative travel. Keep the same rounding and yaw allowance.
+        if(Math.abs(dx*nz-dz*nx)<=span(a,nz,-nx)+span(b,nz,-nx)+.23+sweep)distance=sweep
       }
       if(a.vx*a.vx+a.vz*a.vz<10*10)continue
       this.collidersWithAabbIntersectingAabb(a,searchRange,(q)=>{

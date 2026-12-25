@@ -198,11 +198,12 @@ export class Session {
     }
     return input
   }
-  static grid(id: number, drivers: Driver[], authority = false, policeSeed?: number | true, forcePolice = false, commonCar = false, firstLeader = 0, laps?: number, dry = false) {
+  static grid(id: number, drivers: Driver[], authority = false, policeSeed?: number | true, forcePolice = false, commonCar = false, firstLeader = 0, laps?: number, dry = false, stockOnly = false) {
     const authored = onlineEvent(id, laps)
     const event = authored?.kind === 'duel' ? duelLeg(authored) : authored
     if (!event || !drivers.length || drivers.length > raceCapacity(id)) throw Error('Invalid racing grid')
     const entrantBuild = (d: Driver, i: number) => {
+      if (stockOnly) return stock(d.model)
       const custom = raceBuild(d.build, d.model)
       if (custom && !d.bot) return custom
       const b = stock(d.model)

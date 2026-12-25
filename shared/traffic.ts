@@ -34,6 +34,7 @@ interface Driver {
   indicator: Indication
 }
 
+const trafficCell = (x: number) => Math.floor(x / 24)
 const indicators = new WeakMap<Car, Driver>()
 export function trafficIndicator(car: Car) {
   return indicators.get(car)?.indicator
@@ -166,10 +167,10 @@ export class Traffic {
     c.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
   }
   readonly obstacles: Car[] = []
-  // Two cars can use the junction at the same time only if they are going
-  // straight in opposite directions. Don't commit to a queue without room
-  // for the whole car on the far side of the box.
+  // Allow a spaced queue on one spline, plus opposing straight movements.
+  // Keep conflicting turns exclusive and reserve room past the exit.
   private free(a: Driver, path: Crossing) {
+    let aheadInBox = 0, exitRoom = Infinity
     for (const other of this.drivers) {
       if (other === a) continue
       if (other.ri === a.ri && other.dir === a.dir && !other.crossing) {
@@ -177,6 +178,11 @@ export class Traffic {
         if (head > 0 && head < aheadOf(a, path.input.s)) return false
       }
       const current = other.crossing?.path ?? other.approach
+      if (other.crossing && current === path) {
+        if (other.crossing.arc < 7.5 || other.c.speed < 1) return false
+        aheadInBox++
+        continue
+      }
       if (current && current.input.node === path.input.node) {
         if (
           current.input.ri !== path.input.ri ||
@@ -188,9 +194,9 @@ export class Traffic {
       }
       if (other.ri !== path.output.ri || other.dir !== path.output.dir) continue
       const gap = aheadOf(path.output, other.s) - stopLine
-      if (gap >= -0.01 && gap < 7.5 + (path.speed * path.speed) / 8.1) return false
+      if (gap >= -0.01) exitRoom = Math.min(exitRoom, gap + Math.min(path.speed, Math.max(0, other.c.speed)) ** 2 / 8.1)
     }
-    return true
+    return exitRoom >= 7.5 + aheadInBox * 6.5 + (path.speed * path.speed) / 8.1
   }
 
   private choose(a: Driver, node: number, player: Car) {
@@ -207,9 +213,46 @@ export class Traffic {
     return this.choices(a, node).find((other) => clear(other) && this.free(a, other))
   }
 
+  // A queue stops 6.4 m behind a wreck, so requiring 10 m of empty
+  // pavement at the exact impact pose could make recovery impossible.
+  // Search only out of view, on this lane and outside intersection boxes.
+  private recovery(a: Driver) {
+    const { road, dir, ri, c } = a
+    for (const offset of [0, 12, 24, 36, 48, 60, -12, -24, -36, -48, -60]) {
+      const raw = a.s + dir * offset
+      const s = road.loop ? mod(raw, road.length) : raw
+      if (s < 0 || s > road.length) continue
+      const loc = { s, ri, dir }
+      if (stops[ri].some(q => Math.abs(aheadOf(loc, q.s)) < stopLine + 1)) continue
+      const p = lanePose(loc, laneCentre(ri))
+      if (this.contacts.awayFromMovers(c, p) &&
+          this.drivers.every(o => o === a || !o.c.body.isEnabled() || distance(p, o.c) > 10))
+        return { p, s }
+    }
+  }
+
+  // Rebuild once per tick so patrol changes, impacts and tows enter at
+  // their current pose. Keep both indices live as drivers move in order.
+  private byRoad = roads.map((): Driver[] => [])
+  private byX = new Map<number, Driver[]>()
+  private bucket(x: number) {
+    const key = trafficCell(x)
+    let group = this.byX.get(key)
+    if (!group) this.byX.set(key, group = [])
+    return group
+  }
+  private occupied(a: Driver, p: Pose) {
+    // overlap() rejects everything beyond seven metres on either axis.
+    for (let k = trafficCell(p.x - 7); k <= trafficCell(p.x + 7); k++) {
+      const group = this.byX.get(k)
+      if (group) for (const o of group) if (o !== a && overlap(p, o.c)) return true
+    }
+    return false
+  }
+
   private laneTarget(a: Driver, target: number, player: Car, dt: number) {
     const { c, road, dir } = a
-    for (const other of this.drivers) {
+    for (const other of this.byRoad[a.ri]) {
       if (other === a || other.ri !== a.ri || other.dir !== a.dir || other.crossing) continue
       const ahead = aheadOf(a, other.s)
       if (ahead > 0 && ahead < 100) {
@@ -262,20 +305,25 @@ export class Traffic {
   }
   tick(t: number, dt: number, player: Car, wet = 0, nearby: readonly Car[] = [player]) {
     this.contacts.prepare(nearby)
+    for (const group of this.byRoad) group.length = 0
+    for (const group of this.byX.values()) group.length = 0
+    for (const d of this.drivers) {
+      this.byRoad[d.ri].push(d)
+      this.bucket(d.c.x).push(d)
+    }
     this.parked = Math.abs(player.speed) < 0.45 && Math.abs(player.lateral) < 0.45 ? this.parked + dt : 0
     for (const a of this.drivers) {
       const { c, road } = a
+      const initialX = c.x
       if (this.contacts.canResume(c)) {
-        const p = lanePose(a, laneCentre(a.ri))
         const parked = this.contacts.parked(c)
-        const safe = parked
-          ? this.contacts.awayFromMovers(c, p) && this.drivers.every(
-              (o) => o === a || !o.c.body.isEnabled() || distance(p, o.c) > 10,
-            )
-          : distance(c, p) < 0.08 && Math.abs(angle(c.yaw - p.yaw)) < 0.05
-        if (safe) {
+        const slot = parked ? this.recovery(a) : { s: a.s, p: lanePose(a, laneCentre(a.ri)) }
+        if (slot && (parked || (distance(c, slot.p) < .08 && Math.abs(angle(c.yaw - slot.p.yaw)) < .05))) {
           this.contacts.resume(c)
-          if (parked) c.reset(p)
+          if (parked) {
+            a.s = slot.s
+            c.reset(slot.p)
+          }
           a.lane = laneCentre(a.ri)
         }
       }
@@ -291,6 +339,12 @@ export class Traffic {
       a.indicator = 0
       if (a.crossing) {
         target = Math.min(target, a.crossing.path.speed)
+        const { path, arc } = a.crossing
+        for (const leader of this.byRoad[a.ri]) {
+          const next = leader.crossing
+          if (next?.path === path && next.arc > arc)
+            target = Math.min(target, stopSpeed(next.arc - arc - 6.4, leader.c.speed))
+        }
         a.indicator = a.crossing.path.signal
         a.wait = 0
       } else {
@@ -390,7 +444,7 @@ export class Traffic {
         const nearPlayer = overlap(p, player)
         const blocked =
           (nearPlayer && distance(p, player) < distance(c, player)) ||
-          this.drivers.some((o) => o !== a && overlap(p, o.c))
+          this.occupied(a, p)
         if (blocked) {
           c.speed = 0
           p = c
@@ -403,6 +457,11 @@ export class Traffic {
             a.crossing = travel
             if (finished) {
               const out = travel.path.output
+              if (a.ri !== out.ri) {
+                const group = this.byRoad[a.ri]
+                group.splice(group.indexOf(a), 1)
+                this.byRoad[out.ri].push(a)
+              }
               a.ri = out.ri
               a.road = roads[out.ri]
               a.dir = out.dir
@@ -422,6 +481,11 @@ export class Traffic {
       a.covered += covered
       c.braking = c.speed < oldSpeed - 0.25 * dt || c.speed < 0.35
       const steer = covered > 0.0001 ? Math.atan((2.68 * angle(p.yaw - c.yaw)) / covered) : 0
+      if (trafficCell(initialX) !== trafficCell(p.x)) {
+        const group = this.bucket(initialX)
+        group.splice(group.indexOf(a), 1)
+        this.bucket(p.x).push(a)
+      }
       c.yaw = p.yaw
       c.x = p.x
       c.z = p.z

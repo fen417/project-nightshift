@@ -573,7 +573,7 @@ body:has(.pit) #back::after {
   font-size: .85rem;
 }
 .pit-police input { accent-color: #ff627e; width: 1rem; height: 1rem; margin: 0; }
-#lobby-police-note, #lobby-common-car-note, #lobby-dry-note { color: #a9bdcb; margin: .25rem 0 0; }
+#lobby-stock-note, #lobby-police-note, #lobby-common-car-note, #lobby-dry-note { color: #a9bdcb; margin: .25rem 0 0; }
 
 .pit-common-car input { accent-color: var(--a); }
 .pit-model:disabled { cursor: default; opacity: .63; }

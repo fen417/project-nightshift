@@ -23,7 +23,7 @@ import { dressing, parking } from './pavement'
 import { axis, landmarks, trainBody, trainPose, viaduct } from './landmarks'
 import { Batch, pt, type Point } from './geometry'
 import { sidewalkOffset } from '../../shared/sidewalks'
-import { curbs, facilityAt, yardAt } from '../../shared/curbs'
+import { curbs, edge, facilityAt, yardAt } from '../../shared/curbs'
 import { alleyMouth } from '../../shared/serviceAlleys'
 import { cityLink, crossing, areaOf, ground, offset, roads, type Pose } from '../../shared/roads'
 
@@ -210,6 +210,14 @@ export function buildCity(
       for (let band = 0; band < 6; band++) {
         floor.quad(start[band], start[band + 1], end[band + 1], end[band],
           color, k, width / 3, b - a, (width * (band - 3)) / 3, a)
+        // Preserve metre spacing across flared service bays. Stretching the
+        // last lane also stretched the paint, gutters and aggregate.
+        if (band === 0 || band === 5) {
+          const side = band === 0 ? -1 : 1
+          const uv = floor.uv, j = uv.length - 8
+          uv[j + (side < 0 ? 0 : 2)] = edge(ri, a, side)
+          uv[j + (side < 0 ? 6 : 4)] = edge(ri, b, side)
+        }
       }
     })
     if (floor.idx.length) near.push(floor.mesh('tarmac', scene, asphalt, 'precise'))
