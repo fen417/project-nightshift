@@ -82,6 +82,29 @@ vec3 masonry(vec3 c,float d) {
  return c*(.97+weight*(.27*(clay-.5)-.21*joint))+.019*joint*weight;
 }
 
+ // At an individually modelled residential window, UV runs 0..1 over
+ // the entire opening. Distinct curtains/blinds reveal warmth, while the
+ // sky/road reflection responds to the physical viewing angle.
+vec3 dwellingPane(vec3 base,vec3 n,float d){
+ vec2 uv=clamp(U,0.,1.);
+ float key=hash(floor(P.xz*.29)+floor(P.y*.29)*vec2(19.,7.));
+ vec3 v=normalize(eye-P),r=reflect(-v,n);
+ float face=abs(dot(v,n)),fres=pow(1.-face,3.);
+ float daylight=smoothstep(.36,.67,base.r-base.b+.33);
+ float shift=dot(v,vec3(n.z,0.,-n.x))*.095;
+ float u=uv.x+shift;
+ float hem=smoothstep(.04,.12,min(u,1.-u));
+ float curtain=smoothstep(.15,.34,abs(u-.5)*2.)*(.64+.18*cos(u*72.));
+ float slats=(.67+.33*cos(uv.y*85.))*(1.-smoothstep(.012,.065,fwidth(uv.y)));
+ float blind=mix(curtain,.28+slats*.65,step(.72,key));
+ float ceiling=exp(-abs(uv.y-.83)*19.);
+ vec3 room=base*(.19+.59*daylight)*(1.-.56*blind)*hem*(.72+.28*uv.y);
+ room+=base*ceiling*.48*daylight;
+ float horizon=exp(-abs(r.y-.03)*8.);
+ vec3 reflection=airGlow*(.52+.91*horizon)*(.62+fres*.91)+vec3(.045,.065,.09)*fres;
+ float edge=smoothstep(.015,.08,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
+ return (room*(.52+.48*face)+reflection)*(.48+.52*edge);
+}
 vec3 shopWindow(vec3 n,float d){
  vec3 v=normalize(eye-P);
  float graz=1.-abs(dot(n,v));
@@ -257,7 +280,7 @@ void main(){
    c+=base*(vec3(.06,.21,.15)+.12*(1.-abs(dot(n,normalize(eye-P)))));
  }
  if(k>27.5 && k<28.5)c=base*(1.1+.9*smoothstep(.79,.97,cos(P.z*.05+time*4.2)));
- if(k>21.5 && k<22.5)c=curtain(base,n,d);
+ if(k>21.5 && k<22.5)c=abs(k-22.25)<.08?dwellingPane(base,n,d):curtain(base,n,d);
  if(k>22.5 && k<23.5)c=masonry(c,d);
  bool structural=k>14.5 && k<15.5 && abs(n.y)<.24;
  if(k<1.5 || k>8.5 && k<14.5 || k>21.5 && k<24.5 || structural){
