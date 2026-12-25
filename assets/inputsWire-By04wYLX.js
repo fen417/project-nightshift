@@ -1,0 +1,1 @@
+import{n as e}from"./turnSignal-BAVwaS_4.js";var t=class{side=0;shift=0;epoch=0;observe(t){let n=t.turnIntent??e(t.steer),r=t.shift??0;n!==this.side&&(this.side=n,++this.epoch);let i=r!==0&&r!==this.shift?r:0;return this.shift=r,i}};function n(e,t,n){let{reset:r,shift:i,...a}=e;(r||i)&&n({seq:e.seq,sent:e.sent,...r?{reset:!0}:{},...i?{shift:i}:{}}),t(a)}export{n,t};
