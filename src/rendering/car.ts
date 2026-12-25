@@ -375,14 +375,19 @@ export class CarView {
     const mechanical=!!(nearFx && graphics?.mechanicalFx)
     const h=this.surfaceHistory
     const blend=clamp((42-d)/12)
+    let filmWater=0
     if(film || mechanical){
       const rain=precipitation>0 ? precipitation*(1-shelter(c.x,c.z)) : 0
       const kinematic=c.body.isKinematic()
       h.step(dt,c.resetSerial,c.speed,c.rpm,c.braking,c.tires[0].fx+c.tires[1].fx,c.tires[2].fx+c.tires[3].fx,c.spec.kg,
              c.slip,wet,rain,Math.max(c.water[2],c.water[3]),kinematic || (c.loads[0]+c.loads[1]+c.loads[2]+c.loads[3])>1,kinematic)
+      // The first beads appear on contact with real precipitation, even on
+      // a just-spawned/towed vehicle; the slower persistent film still dries
+      // and builds through DriveFinish. No rain baseline in shelter or dry air.
+      filmWater=grade===3 && graphics?.base===3?Math.max(h.water,.46*rain):h.water
     }
     // Negative channels keep the legacy Low preview or disable new High/Ultra effects.
-    this.residue.set(film?h.water:-1,film?h.soil*blend:0,mechanical?h.front*blend:-1,mechanical?h.rear*blend:-1)
+    this.residue.set(film?filmWater:-1,film?h.soil*blend:0,mechanical?h.front*blend:-1,mechanical?h.rear*blend:-1)
     if(mechanical){
       this.axleFrame.set(pose.x,pose.z,Math.sin(pose.yaw),Math.cos(pose.yaw))
       this.mat.setVector4('axleFrame',this.axleFrame)

@@ -1,0 +1,281 @@
+// Live scene materials, not a baked picture of one camera. The projection is in
+// building-space metres, so camera cuts, mirrors and the distant block proxy agree.
+export const facadeRemaster = `
+#if defined(NIGHTSHIFT_ULTRA) && defined(FACADE_CAPTURE)
+uniform sampler2D facadeScan,facadeRooms;
+
+vec2 faceMetric(vec3 n){
+ return vec2(dot(P.xz,vec2(n.z,-n.x)),P.y);
+}
+float faceSeed(vec3 n){
+ return hash(vec2(floor(dot(n,P)*.22+.37),floor(n.x*19.+n.z*27.+.45)));
+}
+// Intersect the refracted sightline with a shallow room box, then sample the
+// panorama from its centre. Unlike an affine poster, the visible back wall
+// and side wall exchange at oblique angles. Closed blinds sit ON the pane.
+vec3 roomRadiance(vec2 uv,vec3 v,vec3 n,float seed,bool workshop){
+ vec2 halfSize=vec2(1.68,1.35),p=(uv*2.-1.)*halfSize;
+ vec3 dir=vec3(-dot(v,vec3(n.z,0.,-n.x)),-v.y,max(.085,abs(dot(v,n))));
+ vec2 exitXY=(halfSize-sign(dir.xy)*p)/max(vec2(.0001),abs(dir.xy));
+ float depth=2.55+seed*.86;
+ float hit=max(0.,min(depth/dir.z,min(exitXY.x,exitXY.y)));
+ vec3 r=normalize(vec3(p,-depth*.51)+dir*hit);
+ float u=atan(r.x,r.z+.00001)*.15915494+.5+seed;
+ float y=clamp(asin(clamp(r.y,-1.,1.))*.31830989+.5,.012,.988);
+ // A few extra mip levels soften the photo through imperfect glazing.
+ return texture2D(facadeRooms,vec2(u,(workshop?0.:.5)+y*.5),1.25).rgb;
+}
+
+vec3 builtWindow(vec3 current,vec3 n,float d,float k){
+ vec3 v=(eye-P)/max(d,.001);
+ if(dot(v,n)<0.)n=-n;
+ float seed=faceSeed(n);
+ bool chalet=abs(k-2.25)<.05||abs(k-.25)<.05;
+ bool pane=abs(k-22.25)<.05||chalet;
+ bool home=k>12.5&&k<13.5;
+ bool curtain=k>21.5&&!pane;
+ vec2 g=pane?(chalet?U/vec2(1.71,1.85):U):U*(home?vec2(.37,.2857):curtain?vec2(.58,.276):vec2(.54,.303));
+ vec2 aa=clamp(fwidth(g)*.55,vec2(.002),vec2(.28));
+ vec2 uv=pane?clamp(g,0.,1.):fract(g),id=floor(g);
+ // For unwrapped standalone panes, derive the centre of the EXACT window
+ // from the two tangent-plane derivatives, not a random value at each pixel.
+ if(pane){
+   float e=dFdx(g.x)*dFdy(g.y)-dFdy(g.x)*dFdx(g.y);
+   vec3 centre=P;
+   if(abs(e)>.00000001){
+    vec2 offset=vec2(.5)-g;
+    centre+=(dFdy(g.y)*offset.x-dFdy(g.x)*offset.y)/e*dFdx(P)
+           +(dFdx(g.x)*offset.y-dFdx(g.y)*offset.x)/e*dFdy(P);
+   }
+   id=floor(centre.xz*.31+.37)+vec2(floor(centre.y*.39+.27),0.);
+ }
+ vec2 lo=pane?vec2(.013):curtain?vec2(.033,.04):vec2(home?.22:.054,.28);
+ vec2 hi=pane?vec2(.987):curtain?vec2(.973,.958):vec2(.99,.91);
+ vec2 framed=smoothstep(lo-aa,lo+aa,uv)*(1.-smoothstep(hi-aa,hi+aa,uv));
+ float opening=framed.x*framed.y;
+ if(!pane){
+   // Vary reveals with facade construction. Floor stacks get a thin darker
+   // coping line and shadowed jamb; distance filtering avoids skyline moiré.
+   float reveal=1.-smoothstep(.016,.041+aa.y,abs(uv.y-lo.y-.052));
+   reveal*=1.-smoothstep(.08,.31,aa.y);
+   float jamb=1.-smoothstep(.011,.037+aa.x,abs(uv.x-lo.x+.018));
+   jamb*=1.-smoothstep(.08,.27,aa.x);
+   current*=1.-(.21*reveal+.14*jamb)*(.67+.33*seed)*(1.-opening);
+ }
+ if(opening<.002)return current;
+ uv=clamp((uv-lo)/(hi-lo),0.,1.);
+ float q=hash(id+vec2(seed*143.,27.));
+ float tenant=hash(vec2(floor(id.x*.34),id.y)+vec2(seed*91.,31.));
+ float occupied=smoothstep(.51,.75,q*.56+tenant*.44);
+ if(pane)occupied=chalet?step(1.,k):clamp((C.r-.21)*2.80,0.,1.);
+ float local=1.-smoothstep(42.,116.,d);
+ vec3 ray=reflect(-v,n);
+ float f=pow(1.-clamp(dot(n,v),0.,1.),3.);
+ vec3 reflected=airGlow*(.36+.83*smoothstep(-.18,.46,ray.y));
+ // Dim broad sheen, not a permanent cyan fill. Real local probe carries
+ // the hue of the street into nearby panes; distant rooms avoid the taps.
+ if(d<90.)reflected+=incidentProbe(P.xz,ray).rgb*(.17+.42*f)*(1.-smoothstep(59.,90.,d));
+ // The photographs provide broad depth and furnishing silhouettes, NOT
+ // the window's emitted light. Each room has its own tungsten or cool fixture,
+ // a shaded ceiling, a floor/bottom silhouette and different curtain treatment.
+ float scheme=hash(id*1.71+seed*80.);
+ vec3 tint=mix(vec3(1.,.69,.38),vec3(.66,.79,.93),step(.89,tenant));
+ float closed=step(.84,q);
+ float blind=(1.-smoothstep(.021,.11,aa.y))*(.5+.5*cos(uv.y*84.));
+ float slats=mix(1.,.21+.12*blind,closed*smoothstep(.11,.18,uv.y));
+ vec2 roomSight=uv+vec2(dot(v,vec3(n.z,0.,-n.x))*.115,v.y*.105);
+ vec2 lampPos=vec2(.19+.62*hash(id+vec2(4.,11.)+seed),.65+.22*scheme);
+ vec2 centre=(roomSight-lampPos);
+ float wash=exp(-dot(centre*vec2(2.55,3.8),centre*vec2(2.55,3.8)));
+ float bulb=exp(-dot(centre*vec2(28.,37.),centre*vec2(28.,37.)));
+ bulb*=1.-smoothstep(.055,.23,max(aa.x,aa.y));
+ float roof=1.-.76*smoothstep(.86,.99,roomSight.y);
+ float floorShade=.31+.69*smoothstep(.03,.39,roomSight.y);
+ float room=.19+.07*scheme;
+ if(local>.001 && occupied>.035){
+   vec3 photo=roomRadiance(uv,v,n,q*.52+seed*.43,!chalet&&tenant>.68);
+   float photographic=dot(photo,vec3(.2126,.7152,.0722));
+   // Limited tonal range prevents high-contrast posters and repeating
+   // architectural motifs, while retaining furniture/partition silhouettes.
+   room=mix(room,.075+.29*smoothstep(.045,.79,photographic),local*.86);
+ }
+ float drape=(1.-smoothstep(.14,.23,uv.x))*.50+smoothstep(.79,.89,uv.x)*.50;
+ float edge=smoothstep(0.,.084,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
+ float mult=(.69+.59*q)*floorShade*roof*(1.-drape*step(.39,scheme));
+ vec3 inside=tint*((.055+room+.22*wash)*mult+bulb*.86*step(.23,scheme));
+ vec3 layer=reflected*(.61+f*.94)+inside*occupied*slats*(1.-f*.71);
+ float frame=1.-smoothstep(.009,.021+aa.x*.55,abs(uv.x-.56));
+ if(!pane)layer*=1.-frame*.76*(1.-smoothstep(.05,.25,aa.x));
+ return mix(current,layer*(.67+.33*edge),opening*.98);
+}
+
+void masonryFinish(inout vec3 c,inout vec3 n,float d,float k){
+ float fade=1.-smoothstep(60.,148.,d);
+ // Vegetation reuses nearby fractional base classes, not masonry or timber.
+ if(fade<=0.||abs(n.y)>.34||abs(k-.0625)<.012||abs(k-12.0625)<.012)return;
+ bool timber=abs(k-.375)<.022||abs(k-.3125)<.022||abs(k-12.375)<.05;
+ bool brick=k>22.5&&k<23.5;
+ bool concrete=(k>14.5&&k<15.5);
+ bool metal=k>10.5&&k<12.5;
+ if(!(timber||brick||concrete||metal||k<.50))return;
+ if(abs(k-.25)<.05)return;
+ vec2 p=faceMetric(n);float seed=faceSeed(n);
+ vec3 s=texture2D(facadeScan,p*.25+vec2(2.7,4.1)*seed).rgb;
+ float mineral=(s.r-.5)*2.;
+ vec2 relief=(s.gb-.5)*2.;
+ float run=noise(p*vec2(.69,.11)+seed*37.);
+ float oxide=smoothstep(.39,.74,run);
+ // The large pale concrete/plaster hotel shells use the generic wall
+ // material. Warm-white painted plaster needs dirt and depth, not a uniformly
+ // pastel billboard. Existing foliage subtags and trim remain excluded.
+ float pale=smoothstep(.44,.78,dot(C.rgb,vec3(.23,.64,.13)))*float(k<.50||concrete);
+ float weight=(brick?.86:concrete?1.:metal?.54:.44+pale*.38)*fade;
+ if(timber){
+   // Fascia and posts share the same wood species but read end/long grain
+   // along their actual principal direction, not vertical rings on a beam.
+   bool upright=abs(k-.375)<.05;
+   vec2 fiber=(upright?p:p.yx)*vec2(8.2,.28);
+   float knot=run;
+   float ring=sin(fiber.x*5.3+11.*knot+mineral*1.3);
+   float resolve=1.-smoothstep(.27,1.20,fwidth(fiber.x));
+   c*=mix(vec3(1.),vec3(.83,.84,.87)*(.82+.19*knot+.15*oxide+.13*ring*resolve+.17*mineral),fade);
+   n=normalize(n+fade*.10*(relief.x*vec3(n.z,0.,-n.x)+vec3(0.,relief.y,0.)));
+   return;
+ }
+ float tile=brick?1.:.55;
+ float joint=0.;
+ if(concrete){
+   vec2 b=fract(p/vec2(2.8,3.05)+seed)-.5;
+   vec2 edge=(.5-abs(b))*vec2(2.8,3.05);
+   vec2 aa=clamp(fwidth(p),vec2(.003),vec2(.17));
+   vec2 seams=(1.-smoothstep(vec2(.012),aa*.7+.025,edge))*(1.-smoothstep(vec2(.045),vec2(.22),aa));
+   joint=max(seams.x,seams.y);
+ }
+ float damp=climate.x*(.18+.58*oxide);
+ float weather=run*.76+.24*mineral;
+ c*=1.+weight*(.66*mineral*tile+.29*(run-.5)-.33*joint-.16*damp);
+ c*=1.-pale*fade*(.12+.30*smoothstep(.38,.76,weather)+.12*climate.x);
+
+ c=mix(c,vec3(dot(c,vec3(.23,.64,.13)))*vec3(1.035,1.,.963),weight*(concrete?.32:.15));
+ n=normalize(n+weight*(metal?.24:.52)*(relief.x*vec3(n.z,0.,-n.x)+vec3(0.,relief.y,0.)));
+}
+// Real gallery window returns, lit rear walls and the coastal glazed door
+// panels already use tag 20. Replace their former full-panel emissive wash
+// with a bounded material response, leaving the authored lights/frames alone.
+vec3 retailWash(vec3 c,vec3 base,vec3 n,float d){
+ if(abs(n.y)>.42||d>178.)return c;
+ float fade=1.-smoothstep(94.,178.,d);
+ vec2 metric=faceMetric(n);
+ float seed=faceSeed(n);
+ vec2 cell=vec2(metric.x*.42+seed*3.4,U.y*.51);
+ float id=floor(cell.x);
+ float rand=hash(vec2(id,seed*98.));
+ vec2 uv=vec2(fract(cell.x),clamp(cell.y+.13,.0,1.));
+ vec2 delta=uv-vec2(.26+.48*rand,.83);
+ float wash=exp(-dot(delta*vec2(3.8,2.5),delta*vec2(3.8,2.5)));
+ float hot=exp(-dot(delta*vec2(13.,8.5),delta*vec2(13.,8.5)));
+ float trim=1.-smoothstep(.018,.077+fwidth(cell.x),min(uv.x,1.-uv.x));
+ float cool=step(base.r+.035,base.b);
+ vec3 tint=mix(vec3(1.,.72,.43),vec3(.68,.84,1.),cool*.73);
+ vec3 v=(eye-P)/max(.001,d);
+ if(dot(n,v)<0.)n=-n;
+ float fres=pow(1.-abs(dot(n,v)),3.);
+ vec3 reflection=airGlow*(.09+.27*fres);
+ vec3 result=(base*(.17+.49*wash)+base*tint*hot*.15)*(1.-.38*trim)
+             +reflection+airGlow*(.15+fres*.21);
+ result*=.88+.12*rand;
+ return mix(c,result,fade*.95);
+}
+vec3 wetFlagstone(vec3 c,vec3 base,vec3 n,float d,float k,inout float paving){
+ // Curbs are two-sided; mirrored verge strips and box tops have the
+ // opposite winding. Orient the visible normal BEFORE any reflection,
+ // rather than omitting those entire stretches of sidewalk.
+ bool forecourt=abs(k-14.375)<.02;
+ bool kerb=!forecourt&&k<10.31&&U.y<0.&&U.x<0.;
+ bool gravel=k>10.31&&k<10.40;
+ if(!forecourt&&!kerb&&abs(n.y)<.32)return c;
+ if(forecourt&&abs(n.y)<.55)return c;
+ if(n.y<-.32)n=-n;
+ else if(dot(n,eye-P)<0.)n=-n;
+
+ float wet=clamp(climate.x,0.,1.);
+ float mottling=noise(P.xz*.63);
+ float damp=wet*(.59+.37*mottling);
+ float normalFade=1.-smoothstep(38.,112.,d);
+ float close=1.-smoothstep(70.,142.,d);
+ float stone=dot(base,vec3(.23,.64,.13));
+ vec3 stoneTone=mix(base,vec3(stone)*vec3(1.035,1.,.965),gravel?.76:.62);
+ vec2 plane=kerb?vec2(-U.y-1.,P.y+U.x*.19):P.xz;
+ vec2 grain=plane*.88+vec2(.05,.09)*mottling;
+ vec3 relief=vec3(.5);
+ if(normalFade>.001)relief=texture2D(facadeScan,grain).rgb;
+ // The shared facade concrete scan contains large wall cracks. On paving
+ // it is only a fine mineral-grain source, never a second network of black
+ // joints. The independent rectangular bond below defines the actual slabs.
+ float bed=clamp((relief.r-.5)*2.,-.23,.26);
+ float detail=1.+normalFade*(.22*bed+.12*(mottling-.5));
+ // Smaller bonded slabs, including the apron and the previously bare chalet
+ // slab. Grooves are world-metric and mipped; dark mortar separates each stone
+ // instead of treating the sidewalk as a series of giant pale plates.
+ float joint=0., lip=0., slabVariation=0.;
+ if(!gravel){
+   vec2 metric=forecourt?U*vec2(21.13,15.34):U.y<0.?vec2(U.x,-U.y-1.):P.xz;
+   vec2 pitch=kerb?vec2(1.,1.08):k>10.125&&k<10.31?vec2(.92,1.05):vec2(.82,1.06);
+   vec2 cell=metric/pitch;
+   if(!kerb)cell.x+=.5*mod(floor(cell.y),2.);
+   vec2 uv=fract(cell),fw=clamp(fwidth(metric),vec2(.002),vec2(.3));
+   vec2 gap=min(uv,1.-uv)*pitch;
+   vec2 resolved=1.-smoothstep(.055,.39,fw/pitch);
+   vec2 edges=(1.-smoothstep(vec2(.002),vec2(.0085)+fw*.34,gap))*resolved;
+   if(kerb)edges.x=0.;
+   joint=max(edges.x,edges.y);
+   vec2 bevel=(1.-smoothstep(vec2(.009),vec2(.022)+fw*.32,gap))*resolved;
+   lip=max(kerb?0.:bevel.x,bevel.y)*(1.-joint);
+   slabVariation=(hash(floor(cell))-.5)*.115*max(resolved.x,resolved.y);
+ }
+ vec3 normal=normalize(n+normalFade*mix(.14,.055,damp)*clamp(vec3(relief.g-.5,0.,relief.b-.5),vec3(-.105),vec3(.105)));
+ vec4 incident=irradiance(P);
+ // Diffuse stone remains dark after rain. The actual light atlas and practical
+ // emitters restore local illumination; no continuous yellow verge stripe.
+ float occ=1.-incident.a*.81;
+ vec3 view=(eye-P)/max(.001,d),ray=reflect(-view,normal);
+ float fres=pow(1.-max(.0,dot(normal,view)),3.);
+ vec3 localLight=vec3(.16,.157,.161)+incident.rgb*(.40+.25*wet);
+ vec3 reflected=airGlow*.22+incident.rgb*(.10+.09*mottling);
+ if(d<58.&&streetLook.x>.5){
+   // The nearest two existing local emitters provide diffuse AND specular
+   // energy from the same segment. No duplicate six-light reflection or
+   // diffuse loops in the fragment program.
+   float fade=1.-smoothstep(36.,58.,d);
+   for(int j=0;j<6;j+=3){
+     vec4 power=lightBars[j+2],origin=lightBars[j],axis=lightBars[j+1];
+     if(power.w<=0.)continue;
+     vec3 toLight=origin.xyz-P;
+     float slide=clamp(-dot(axis.xyz,toLight),-origin.w,origin.w);
+     vec3 point=toLight+axis.xyz*slide;
+     float r2=max(.02,dot(point,point));
+     vec3 energy=power.rgb*power.w*fade;
+     localLight+=energy*max(0.,dot(normal,point))*inversesqrt(r2)*(1.45/(1.+r2*.095));
+     float align=dot(ray,axis.xyz);
+     float along=clamp((align*dot(ray,toLight)-dot(axis.xyz,toLight))/max(.001,1.-align*align),-origin.w,origin.w);
+     vec3 delta=toLight+axis.xyz*along;
+     float depth=max(0.,dot(delta,ray));
+     vec3 err=delta-ray*depth;
+     float span=axis.w+depth*(gravel?.045:.036);
+     float gloss=span*span/max(.001,span*span+dot(err,err));
+     reflected+=energy*gloss*(.50+gloss*4.75);
+   }
+ }
+ paving=1.+slabVariation-.35*joint+.11*lip;
+ vec3 grounded=stoneTone*localLight*detail*(.91-damp*.49)*paving*occ;
+ // Keep the original distant and headlamp cues, without importing its pale
+ // or yellow strip into the wet material.
+ grounded+=c*(gravel?.10:.085)*(.68-.35*damp)*occ;
+ float film=damp*(gravel?.39:1.)*(1.-.49*joint)*(.88+.24*bed)*(.32+.68*fres);
+ grounded+=reflected*film*occ;
+ // The shader stays coherent in dry/distant street shots and on both sides.
+ float use=forecourt?close:mix(.82,1.,wet);
+ return mix(c,grounded,use);
+}
+#endif
+`

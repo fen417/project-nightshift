@@ -1,0 +1,12 @@
+NIGHTSHIFT Ultra optical cloud atlas (src/rendering/night-clouds.webp)
+
+"Evening Road 01 (Pure Sky)" and "Industrial Sunset (Pure Sky)" HDR panoramas.
+Sergej Majboroda (original photography), Jarod Guest (sky edits), via Poly Haven.
+https://polyhaven.com/a/evening_road_01_puresky
+https://polyhaven.com/a/industrial_sunset_puresky
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+https://polyhaven.com/license
+
+Derivative: upper hemispheres only, direct solar/low frequency illumination
+removed, local density and cloud transmission normalized and packed into RGB
+channels of a 2048 x 512 image. Liora's atmosphere and moon provide the lighting.

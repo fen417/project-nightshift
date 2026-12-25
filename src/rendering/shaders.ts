@@ -1,3 +1,4 @@
+import { cloudBank } from './photographicAir'
 import { stopLine } from '../../shared/traffic/paths'
 import { roofLibrary } from './roofMap'
 import { carShadowSample } from './localCarShadow'
@@ -45,7 +46,11 @@ void main(){
  ${cityLifeVertex}
  // The material code is foliage only; roofs, props and collisions stay
  // immobile. Attenuate toward the root of each branch card.
- if(weatherTier>.5 && (abs(C.a-30.)<.02 || abs(C.a-62.)<.02 || abs(C.a-9.)<.02 || abs(C.a-41.)<.02)){
+ if(weatherTier>.5 && (abs(C.a-30.)<.02 || abs(C.a-62.)<.02 || abs(C.a-9.)<.02 || abs(C.a-41.)<.02
+ #ifdef NIGHTSHIFT_PALMS
+   || abs(C.a-30.125)<.006
+ #endif
+ )){
     float phase=.36*time+dot(position.xz,vec2(.026,.017));
     float gust=.048*sin(phase)+.029*sin(phase*2.34+position.y*.33);
     float height=mod(C.a,32.)<10.?clamp(uv.y*5.333,0.,1.):clamp(uv.y,0.,1.);
@@ -169,6 +174,28 @@ vec3 mist(vec3 base,float d){
  // Covered sections suppress local aerosol without hard-clipping the haze
  // visible outside. Clear, close objects remain untouched.
  optical*=1.-.80*covered*(1.-smoothstep(24.,120.,d));
+ #ifdef NIGHTSHIFT_ULTRA
+ if(airTier>1.5 && d>10.){
+   float horizon=1.-smoothstep(.035,.45,abs(P.y-eye.y)/max(1.,d));
+   float gray=dot(haze,vec3(.2126,.7152,.0722));
+   haze=mix(vec3(gray*.67,gray*.82,gray*.98),haze,.24)+vec3(.018,.017,.014)*horizon*humidity;
+   float cloud=smoothstep(.28,.74,climate.w+climate.y*.22);
+   haze+=vec3(.021,.025,.029)*cloud*horizon*smoothstep(28.,110.,d);
+   if(d>260.){
+     // On the coast the three actual outer ridges used to collapse to one
+     // flat strip when transmittance approached zero. The above-roof optical
+     // path shares the cloudy horizon's light, cooling/lifting the far ridge;
+     // valleys keep more local humidity. No geometry or range is hidden.
+     float longRay=smoothstep(260.,1100.,d);
+     float altitude=smoothstep(13.,188.,P.y-eye.y);
+     float layer=.88+.11*noise(P.xz*.0036)-.078*altitude;
+     vec3 outer=mix(vec3(.107,.123,.140),vec3(.185,.204,.216),cloud)*layer;
+     haze=mix(haze,outer,longRay*(.30+.63*cloud));
+     optical*=1.-.30*longRay*altitude;
+   }
+   optical*=mix(.77,1.14,horizon*humidity);
+ }
+ #endif
  float transmission=exp(-optical);
  base=max(base,vec3(0.));
  return sqrt(base*base*transmission+haze*haze*(1.-transmission));
@@ -199,8 +226,13 @@ float stars(vec2 pos) {
  float spark=1.-smoothstep(max(0.,r-footprint),r+footprint,length(point));
  return spark*r/(footprint+r)*smoothstep(.973,.9999,seed);
 }
+${cloudBank}
 void main(){
  vec3 d=normalize(P-eye);
+ #ifdef NIGHTSHIFT_CLOUD_PLATE
+ vec3 lunar=normalize(vec3(.39,.38,.9));
+ gl_FragColor=vec4(nightBank(d,lunar,length(d-lunar)),1.);
+ #else
  float elevation=max(0.,d.y);
  float rim=exp(-elevation*6.);
  vec3 lunar=normalize(vec3(.39,.38,.9));
@@ -257,6 +289,7 @@ void main(){
    c+=airGlow*cloudLight*rim*.29*depth;
  }
  gl_FragColor=vec4(mix(c,airGlow*.91+fillLight*.15,climate.z*(.24+.76*rim)),1.);
+ #endif
 }
 `
 export const city = lib + projectorLibrary + carShadowSample + lightLibrary + streetReflections + fixtureLibrary + probeLibrary + surfaceLighting + neonReceiver + streetLight
@@ -297,6 +330,33 @@ float repeatStroke(float x,float spacing,float radius,float span){
  float offset=mod(x+spacing*.5,spacing)-spacing*.5;
  return mix(stripe(offset,radius,span),2.*radius/spacing,smoothstep(.34,.8,span/spacing));
 }
+#ifdef NIGHTSHIFT_ULTRA
+// A lamp reflected by a damp rough dielectric is an ellipse in perspective,
+// not a copy of a flat facade. Use the actual nearest finite lamp strips.
+// Distribution is normalized to a bounded peak, so a sub-pixel light cannot
+// explode when the view ray, film normal and fixture line up while driving.
+vec3 roadLampLobes(vec3 p,vec3 n,vec3 viewDir,float rough,float pool,float film){
+ vec3 flux=vec3(0.);
+ for(int j=0;j<18;j+=3){
+   vec4 bar=lightBars[j],axis=lightBars[j+1],lamp=lightBars[j+2];
+   if(lamp.w<=.001 || bar.y<=p.y+.08)continue;
+   vec3 ray=reflect(-viewDir,n),center=bar.xyz-p;
+   float along=dot(ray,axis.xyz);
+   float t=(along*dot(ray,center)-dot(axis.xyz,center))/max(.04,1.-along*along);
+   vec3 delta=center+axis.xyz*clamp(t,-bar.w,bar.w);
+   float r2=max(.12,dot(delta,delta));
+   vec3 l=delta*inversesqrt(r2), h=normalize(l+viewDir+vec3(0.,.0001,0.));
+   float ndh=max(0.,dot(n,h)),nl=max(0.,dot(n,l));
+   float width=mix(.043,.152,rough)*(1.-.26*pool)+axis.w*inversesqrt(r2)*.44;
+   float ax=width*width;
+   float q=ax/max(ax,1.+(ax-1.)*ndh*ndh);
+   float broad=min(1.,ax*4.9/max(ax*4.9,1.+(ax*4.9-1.)*ndh*ndh));
+   float sheen=(4.15*q*q+.35*broad*broad)*(.35+.65*film);
+   flux+=lamp.rgb*(lamp.w*sheen*sqrt(nl)/(1.+.0008*r2));
+ }
+ return flux;
+}
+#endif
 void main(){
  vec2 screen=clip.xy/clip.w*.5+.5;
  float d=distance(P,eye);
@@ -345,6 +405,27 @@ void main(){
  }
  // Two independently oriented scales, seamless across triangle/chunk boundaries.
  vec4 gravel=vec4(0.);
+#ifdef NIGHTSHIFT_ULTRA
+ bool heroRoad=roadTier>2.5;
+ float scanned=heroRoad && hasAggregate>1.5 ? 1. : 0.;
+ float mineralFlecks=0.;
+ if(scanned>.5){
+   // Two differently oriented 4 m scan footprints. The photographed pores at
+   // the wheel are allowed to mip-filter away; large stains persist at speed.
+   float balance=.12+.68*smoothstep(.26,.79,macro);
+   vec4 a=texture2D(aggregateTex,P.xz*.249+vec2(.17,.61))-.502;
+   vec4 b=texture2D(aggregateTex,mineral*.318+vec2(.62,.23))-.502;
+   float fade=1.-smoothstep(.24,1.18,pixel);
+   gravel=mix(a,b,balance)*fade;
+   vec2 n=mix(a.xy,toAx*b.x+toAz*b.y,balance);
+   worldSlope=n*1.71*fade;
+   slope=vec2(dot(worldSlope,dx/max(length(dx),.00001)),dot(worldSlope,dy/max(length(dy),.00001)));
+   // Use the small resolved slope differences for exposed mineral facets,
+   // not broad pale albedo stains. Mip gradients suppress distant flakes.
+   float exposed=length(a.xy-b.xy)+.055*max(0.,fine);
+   mineralFlecks=smoothstep(.036,.087,exposed)*(1.-smoothstep(.047,.17,pixel));
+ } else
+#endif
  if(hasAggregate>.5){
    vec4 large=texture2D(aggregateTex,P.xz*.115);
    vec4 small=texture2D(aggregateTex,mineral*.457);
@@ -376,6 +457,17 @@ void main(){
  float aa=max(.024,max(footprint.x,footprint.y));
  float repair=(1.-smoothstep(-aa,aa,joint))*openRoad;
  float bitumen=stripe(joint,.023,aa)*openRoad;
+#ifdef NIGHTSHIFT_ULTRA
+ if(heroRoad){
+   // A paving machine leaves a thin, intermittent cold joint. Placed once
+   // in signed road coordinates; no hovering decal, collider or repeated mesh.
+   float stripSide=sign(grade-.51);
+   float seam=U.x-stripSide*edge*.51-.075*(low-.5)-.045*mid;
+   float fresh=1.-smoothstep(.28,.62,patches+.12*mid);
+   bitumen=max(bitumen,stripe(seam,.024+.015*fresh,footprint.x+.018*footprint.y)*
+                         smoothstep(.24,.58,macro)*fresh*openRoad);
+ }
+#endif
  float course=smoothstep(.48,.60,patches+.18*mid)*grade*.115*openRoad;
  // Unbound stone near rural edges, pale expansion seams only on the airport
  // apron, and an older strip of ballast at quarry shoulders.
@@ -432,6 +524,20 @@ void main(){
  aggregate=mix(aggregate,vec3(.106,.111,.121),apron*smoothstep(edge*.53,edge*.57,x)*.65);
  vec3 c=aggregate*(.93+grit-.081*rubber+course)+lid*(vec3(.016,.010,.008)+castRibs*vec3(.042,.035,.027));
  c*=(1.-wet*.32)*dark*(vec3(.46,.51,.54)+fillLight*vec3(1.,.89,.7));
+#ifdef NIGHTSHIFT_ULTRA
+ // A photographed wet aggregate is still a diffuse substrate below an
+ // optically separate water film. Neutral mineral avoids coloured rubber.
+ float stoneTone=clamp(2.83*gravel.a+.21*mid+.14*chip+.15*fine,-.54,.72);
+ if(heroRoad){
+   float binder=(1.-.33*rubber)*(1.-.40*repair)*(1.-.70*lid);
+   c*=1.+stoneTone*.85*binder;
+   c+=(vec3(.016,.017,.018)+.029*fillLight)*binder*(1.-.40*wet)*
+      (.91+stoneTone+.28*(low-.5))*dark;
+   // Mineral peaks scatter through the binder even away from a direct
+   // lamp's reflection. Make their small resolved fraction distinct.
+   c+=mineralFlecks*vec3(.014,.016,.018)*binder*dark*(1.-.16*wet);
+ }
+#endif
  // Service alleys have no public-road paint in any tier; their previous
  // final family mask was zero, including intersections.
  float white=0.,yellow=0.;
@@ -470,8 +576,26 @@ void main(){
  }
  // Chip only the paint, never its authority/position. Keep silhouettes legible
  // ahead of the car, where antipixel stripe integration already handles distance.
+#ifdef NIGHTSHIFT_ULTRA
+ if(heroRoad){
+   // Abrasion follows mineral peaks and tyre tracks. Fade the individual
+   // flecks to mean coverage at distance; all legal stripe extents stay true.
+   float nearInk=1.-smoothstep(.05,.41,pixel);
+   float chips=smoothstep(.036,.195,gravel.a*1.85+chip*.35+mid*.20+.26*(patches-.5));
+   float age=.09+.091*grade+.055*rubber;
+   float integrity=1.-age-nearInk*(.64-.13*grade)*chips;
+   white*=integrity; yellow*=integrity;
+ }
+#endif
  float wear=(.11+.16*grade)*smoothstep(.04,.29,chip+.33*mid)*openRoad;
  float coat=(.74+grit*.27+.09*mid-wear)*(1.-smoothstep(109.,280.,d));
+#ifdef NIGHTSHIFT_ULTRA
+ if(heroRoad){
+   // Dull ochre/ivory at rest. Retroreflective beads return headlamp
+   // illumination below, rather than making unlit lane paint self-luminous.
+   c+=(white*vec3(.55,.56,.53)+yellow*vec3(.89,.59,.21))*coat*(.82-.10*wet);
+ } else
+#endif
  c+=(white*vec3(.51,.62,.69)+yellow*vec3(.96,.61,.19))*coat*(1.-.136*wet);
  vec4 poolLight=irradiance(P);
  // The local pools and shadowed intervals have the same emitters as the
@@ -501,11 +625,26 @@ void main(){
  if(rn.y<0.)rn=-rn;
  vec3 rnWet=rn;
  float reflectWeight=0.;
+#ifdef NIGHTSHIFT_ULTRA
+ vec3 lampEnergy=vec3(0.),tailEnergy=vec3(0.);
+#endif
  if(refinedWet){
    float paint=sat(white+yellow);
    float dryRough=clamp(.62+.31*(low-.5)+.17*rural+.12*grade+.29*gravel.b-.11*rubber+.10*repair-.09*leak,.34,.95);
    vec4 layer=wetPavement(wet,basin,poolDepth,gutter,ruts,plumbed,rubber,repair,drain,lid,paint,dryRough,pixel,low);
    pool=layer.x; coverage=layer.y; rough=layer.z; runoff=layer.w;
+#ifdef NIGHTSHIFT_ULTRA
+   if(heroRoad && wet>.001){
+     // Water collects first in the low, porous binder between chips and
+     // along compressed tracks. Geometric depth / grip remain authoritative.
+     float hollow=sat(.53-.56*(low-.5)-gravel.a*2.28-gravel.b*.44+.16*ruts);
+     float gaps=smoothstep(.19,.80,hollow);
+     pool*=mix(.57,1.,gaps);
+     coverage=max(pool,coverage*(.41+.59*gaps));
+     rough=clamp(rough+.19*(1.-pool)*(1.-gaps)+gravel.b*.29-.052*rubber,.105,.94);
+     runoff=sat(coverage*(.23+.77*coverage)*(1.-.54*rough)*(.58+.42*gaps));
+   }
+#endif
    // Mip-filtered aggregate changes the world normal here, not just the
    // screen-noise offset. Standing water suppresses exposed micro relief.
    // Keep the geometric normal for shadows and projected headlamp receivers.
@@ -513,9 +652,21 @@ void main(){
      vec3 detail=vec3(worldSlope.x,0.,worldSlope.y);
      detail-=rn*dot(rn,detail);
      rnWet=normalize(rn-detail*.026*(1.-.87*pool)*mix(.96,.52,coverage));
+#ifdef NIGHTSHIFT_ULTRA
+     if(scanned>.5){
+       // Shallow water conforms to exposed aggregate. Deep standing water
+       // damps microfacets instead of randomly offsetting the whole mirror.
+       rnWet=normalize(rn-detail*mix(.89,.13,pool)*mix(1.,.68,coverage));
+     }
+#endif
    }
    vec2 optics=wetFresnel(dot(rnWet,toward),coverage,pool,rough);
    fres=optics.x; reflectWeight=optics.y;
+#ifdef NIGHTSHIFT_ULTRA
+   // Standing water can retain a coherent image. Damp aggregate reflects
+   // principally finite lights; soften the large-scale facade imprint.
+   if(heroRoad)reflectWeight*=mix(.48,1.02,smoothstep(.18,.79,pool+.32*coverage));
+#endif
    c*=1.-.12*pool;
  }else {
    // Preserve the inexpensive existing Low/Medium and custom-off finish.
@@ -539,6 +690,13 @@ void main(){
    float jitter=(weave*.13+fine*.16)*(.82-.57*pool);
    vec2 uv=screen+(ripples+vec2(jitter,-jitter))*vec2(.009,.033)*rough+
       slope*vec2(.0009,.0023)*(1.-pool*.71)*rough+vec2(.0021,.0072)*pool*drops;
+#ifdef NIGHTSHIFT_ULTRA
+   if(scanned>.5){
+     // Perspective elongation and normal-driven breakup hide hard building
+     // silhouettes in damp grit while coherent pools still hold their image.
+     uv+=slope*vec2(.070,.122)*(1.-.84*pool)*(.40+.60*rough);
+   }
+#endif
    // A ripple is a short expanding ring inside a world-anchored puddle.
    // Stationary seeds don't skate with the driver. Safe margins around each
    // centre and a subpixel fade prevent grid seams and far-away moire.
@@ -598,6 +756,18 @@ void main(){
    float nearLight=(1.-smoothstep(17.,32.,d))*(.46+.54*(1.-reliability*step(.5,mirrors)));
    if(roadTier>1.5 && wet>.04 && d<32.){
      if(lightBars[0].w>.0)
+#ifdef NIGHTSHIFT_ULTRA
+       if(heroRoad){
+         // Independent analytic light energy. The small coherent planar
+         // fraction must not suppress the visible glint of a point source
+         // in a porous film. Fresnel and actual wetness still bound it.
+         vec3 glint=min(roadLampLobes(P,rnWet,toward,rough,pool,coverage),vec3(2.2));
+         float power=wet*(.28+.72*coverage)*(.105+.64*fres)*(1.-.67*drain)*
+                (.67+.33*nearLight)*(1.-smoothstep(25.,32.,d));
+         lampEnergy=glint*glint*power;
+       }
+       else
+#endif
        mir+=min(paintLights(P,rnWet,reflected,vec3(0.),rough),vec3(1.7))*.95*nearLight;
      if(streetLook.x>.5 && coverage>.06){
        float glow=roadHeadlight(driver,beamMount,P,reflected,rough)+
@@ -605,13 +775,32 @@ void main(){
           roadHeadlight(beamPeerB,mountPeerB,P,reflected,rough);
        mir+=vec3(.80,.91,1.)*min(1.6,glow)*nearLight*1.16;
      }
+#ifdef NIGHTSHIFT_ULTRA
+     if(areaPractical.w>.5 && (heroRoad?coverage>.025:runoff>.045)){
+       // Reuse the proven three-car finite reflector evaluation. No duplicate
+       // unrolled pair loops in the high-end road program.
+       vec3 ruby=localTailMirrors(P,reflected,rough);
+       if(heroRoad){
+         float amount=wet*(.29+.71*coverage)*(.20+.38*fres)*(1.-.72*drain)*
+                    (1.-smoothstep(17.,32.,d))*(.60+.40*max(mineralFlecks,pool));
+         tailEnergy=min(ruby*ruby*17.,vec3(3.0))*amount;
+       } else mir+=ruby*nearLight*.96;
+     }
+#else
      if(areaPractical.w>.5 && runoff>.045)
        mir+=localTailMirrors(P,reflected,rough)*nearLight*.96;
+#endif
    }
    // Existing source colours are display referred. Approximate linear energy
    // with squares; never multiply the source colour by itself *after* adding
    // diffuse colour. Take energy from the substrate for the reflected layer.
    float R=reflectWeight*(1.-.24*repair-.67*drain);
+#ifdef NIGHTSHIFT_ULTRA
+   if(heroRoad){
+     float neutral=dot(mir,vec3(.22,.64,.14));
+     mir=mix(vec3(neutral),mir,mix(.79,.98,pool));
+   }
+#endif
    c=sqrt(max(vec3(0.),c*c*(1.-R)+min(mir*mir,vec3(4.))*R));
  }
  }
@@ -628,6 +817,19 @@ void main(){
  float beam=streetLook.x>.5?dippedBeam(P,rn)+peerBeams(P,rn)*.69:head(local(driver,P));
  if(streetLook.x>.5 && d<34.) c+=fixtureBounce(P,rn,poolLight)*(.19+aggregate*.55)*(1.-smoothstep(23.,34.,d));
  c+=vec3(.302,.317,.328)*beam*(.962+grit+.071*rubber)*mix(1.,dark,.52);
+#ifdef NIGHTSHIFT_ULTRA
+ if(heroRoad){
+   // Grit modulates real incident light, not an unlit noise overlay. Keep
+   // it present in rough damp areas and let standing water mask it smoothly.
+   float relief=stoneTone*(1.-.80*pool)*(1.-.48*repair)*(1.-.65*lid);
+   c+=relief*(vec3(.036,.039,.042)+poolLight.rgb*.195+vec3(.20)*beam);
+   c+=mineralFlecks*(1.-.72*pool)*(vec3(.005,.006,.007)+poolLight.rgb*.17+vec3(.08)*beam);
+   float beads=(.42+.58*sat(beam*1.6+.48*dot(poolLight.rgb,vec3(.24,.55,.21))))*(1.-.36*pool);
+   c+=(white*vec3(.61,.63,.63)+yellow*vec3(.98,.71,.30))*coat*beads*
+      (beam*.81+.22*dot(poolLight.rgb,vec3(.24,.55,.21)));
+   c=max(c,vec3(0.));
+ }
+#endif
  c*=1.-(refinedWet?.24+.15*drain:.39)*gutter;
  // Service courts use metric joints, recessed gratings and worn paint.
  // Apply the relief after headlight accumulation so the seams stay legible.
@@ -693,6 +895,11 @@ void main(){
     (distance(cars[i].xy,driver.xy)<.15 ||
     (mountPeerA.w>0. && distance(cars[i].xy,beamPeerA.xy)<.15) ||
     (mountPeerB.w>0. && distance(cars[i].xy,beamPeerB.xy)<.15));
+#ifdef NIGHTSHIFT_ULTRA
+ if(heroRoad && emitter)
+   c+=vec3(1.,.014,.008)*strip*exp(-abs(t.y+2.32)*.65)*wet*(.15+variation*.52)*smoothstep(17.,32.,d);
+ else
+#endif
  c+=vec3(1.,.014,.008)*strip*exp(-abs(t.y+2.32)*.65)*wet*(.15+variation*.52)*
     (emitter ? 1.-.83*(1.-smoothstep(17.,32.,d)) : 1.);
  }
@@ -701,6 +908,15 @@ void main(){
  c+=strobes()*(.29+wet*.48)*(1.04+grit);
  c*=1.-max(.94*shade,.54*roadCast(P));
  c*=1.-poolLight.a*.61;
+#ifdef NIGHTSHIFT_ULTRA
+ // Radiance from finite lamps is separate from the ambient car contact
+ // shadow. Source visibility tests in the pair reject the car's footprint.
+ // Keep street light occlusion under the car and cap the brightest glints.
+ if(heroRoad && wet>.04){
+   vec3 light=lampEnergy*(1.-.91*shade)*(1.-.61*poolLight.a)+tailEnergy*(1.-.46*shade);
+   c=sqrt(max(vec3(0.),c*c+light));
+ }
+#endif
  c*=.84+.16*onRoad;
  c+=neonBounce(wet,max(runoff,pool),rough,grit+mid*.46+chip*.18)*(1.-.49*shade-.18*drain);
  // Postprocess can select exposed, wet asphalt without a new geometry pass.
@@ -971,7 +1187,11 @@ void main(){
  if(unitPaint.a>.5)c=policeLivery(c,localPoint,normalize(sheetNormal),unitPaint,nl,env,d);
  c+=C.rgb*vec3(.033,.041,.062)*pow(sat(n.y),3.)*(1.-sat(finish-.5));
  }else if(C.a<2.5){
-   if(finishHQ)c=vfGlazing(C.rgb,env,facing,nl,nh,wet);
+   if(finishHQ)c=vfGlazing(C.rgb,env,facing,nl,nh,wet
+   #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+       ,vfTier,indoor
+   #endif
+   );
    else{
      c=c+env*((indoor>.5?.165:.27)+fres*.46)+spec*.58;
      c+=vec3(.008,.029,.034)*smoothstep(.92,1.47,localPoint.y);
@@ -979,8 +1199,16 @@ void main(){
  }
  else if(C.a<3.5)c=c*(1.38+.69*facing)+env*.27;
  else if(C.a<4.5){
+   #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+   if(finishHQ && vfTier>2.5 && indoor<.5)
+     c=vfTailGuide(C.rgb,env,localPoint,facing,signals.x);
+   else{
+   #endif
    float facet=.5+.5*sin(localPoint.x*315.)*sin(localPoint.y*376.);
    c=c*(1.03+.27*facet+signals.x*1.75)+env*.066+signals.x*vec3(.0,.16,.07);
+   #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+   }
+   #endif
  }
  else if(C.a<5.5)c=c*(.31+signals.y*1.65)+env*.31;
  else if(C.a<6.5)c=c*(.37+signals.z*1.67)+env*.21;
@@ -1140,6 +1368,25 @@ void main(){
  }
  float alpha=C.a>1.5&&C.a<2.5?
    sat(.54+tint*.18+(finishHQ?vfEdge(facing,.043)*.43:fres*.41)):1.;
+ #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+ // Night glazing absorbs more cabin bounce at glancing angles but keeps
+ // its clearcoat reflection. Never darken the cockpit, garage or far LOD.
+ if(finishHQ && vfTier>2.5 && indoor<.5 && C.a>1.5 && C.a<2.5)
+   alpha=mix(alpha,.94,.28+.14*(1.-facing));
+ #endif
+ #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+ // Compile one finite-source loop, not three in mutually exclusive material
+ // branches. ANGLE can otherwise expand three copies of the six strips into
+ // the already large driver programme. Re-use precisely the same arguments.
+ bool coated=C.a>.5 && C.a<2.5;
+ bool optical=finishHQ && d<12. && (C.a>7.5 && C.a<8.5 || C.a>12.5 && C.a<14.5 || C.a>15.5 && C.a<16.5 || C.a>23.5 && C.a<25.5);
+ vec3 sharedStrip=vec3(0.);
+ if(indoor<.5 && d<24. && lightBars[0].w>.0 && (coated || optical)){
+   vec3 base=coated?C.rgb*(finishHQ?1.-vfEdge(facing,.043):1.):vec3(0.);
+   float width=coated && !finishHQ?(C.a>1.5?.28:lacquer):reflectionWidth;
+   sharedStrip=paintLights(P,n,r,base,width);
+ }
+ #endif
  if(indoor<.5 && C.a>.5 && C.a<2.5){
    vec4 light=irradiance(P);
    if(streetLook.x>.5 && d<45.){
@@ -1166,12 +1413,25 @@ void main(){
        c+=light.rgb*(.32+.68*C.rgb)*groundKick;
      }
      if(d<24. && lightBars[0].w>.0){
+       #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+       vec3 highlight=sharedStrip;
+       #else
        vec3 highlight=paintLights(P,n,r,C.rgb*(1.-F),reflectionWidth);
+       #endif
        float response=(.91+.55*sqrt(F))/(1.+.30*reflectionWidth);
        vec3 strip=highlight*response*(1.-smoothstep(13.,24.,d));
        // The neutral top coat and tinted flake lobe share actual strip
        // radiance. Accumulate bounded energy rather than whitening pigment.
        vec3 flake=strip*C.rgb*(C.a<1.5 && finish<.5?.25:0.);
+       #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+       // The actual six-strip response already has a smooth spatial fade.
+       // In Ultra use it for both clearcoat and pigment pearl, not another
+       // nearest-source search and two separate specular lobes.
+       if(vfTier>2.5){
+         strip*=1.+.19*wet;
+         flake*=1.48;
+       }
+       #endif
        c=sqrt(max(vec3(0.),c*c+min(strip*strip+flake*flake,vec3(2.7))))+strip*.13;
      }
    }else{
@@ -1180,7 +1440,11 @@ void main(){
      #ifndef LITE_VEHICLE
      if(d<24. && lightBars[0].w>.0){
        float blur=C.a>1.5?.28:lacquer;
+       #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+       vec3 highlight=sharedStrip;
+       #else
        vec3 highlight=paintLights(P,n,r,C.rgb,blur);
+       #endif
        c+=highlight*(.72+fres*.37)*(1.-smoothstep(13.,24.,d));
      }
      #endif
@@ -1194,7 +1458,11 @@ void main(){
    // The mesh count, render targets and six-light bound are unchanged.
    float metal=(1.-step(13.5,C.a))+step(15.5,C.a)*(1.-step(16.5,C.a));
    float response=mix(.32,.63,clamp(metal,0.,1.))*(.49+.51*sqrt(vfEdge(facing,.043)));
+   #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+   c+=sharedStrip*response*(1.-smoothstep(7.,12.,d));
+   #else
    c+=paintLights(P,n,r,vec3(0.),reflectionWidth)*response*(1.-smoothstep(7.,12.,d));
+   #endif
  }
  if(filmed && roadResidue.y>.001 && C.a>.5 && C.a<1.5 && d<42.){
    // Dust sticks to the sills and curls up immediately BEHIND each wheel. Coordinates
@@ -1212,6 +1480,14 @@ void main(){
    c=mix(c,silt,clamp(mask*1.6,0.,.78));
  }
  if(indoor<.5 && C.a<2.5)c+=strobes()*(.067+.36*fres+.09*nl);
+ #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+ if(finishHQ && vfTier>2.5 && indoor<.5){
+   // Both paint and glass already evaluated the one footprint-filtered,
+   // object-space bead field. Its resolved cap reflects the sampled sky
+   // and actual lamps rather than adding a second independent rain field.
+   c=c*(1.-.24*bead)+(.17*vec3(.58,.78,1.)+.91*env)*glint*2.0;
+ }else
+ #endif
  c=c*(1.-.22*bead)+vec3(.58,.78,1.)*glint*1.2;
  gl_FragColor=vec4(mist(c,d),alpha);
 }`

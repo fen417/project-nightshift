@@ -1,3 +1,4 @@
+import { lampColour } from './nightPhotometry'
 import type { Pose } from '../../shared/roads'
 import { clamp } from '../../shared/roads'
 import { FootprintGrid } from './spatialVisibility'
@@ -22,8 +23,11 @@ const limit = 6,
 export class StreetLights {
   private grid = new FootprintGrid<Bar>(48)
   private emitters: number[] = []
-  snapshot() {
-    return Float32Array.from(this.emitters)
+  photographic = false
+  snapshot(photographic = this.photographic) {
+    const data = Float32Array.from(this.emitters)
+    for (let i = 2; i < data.length; i += 4) data[i] = lampColour(data[i], photographic)
+    return data
   }
   private nearest: Bar[] = []
   readonly data = new Array<number>(limit * 12).fill(0)
@@ -73,9 +77,10 @@ export class StreetLights {
       out[j + 4] = b.axisX
       out[j + 6] = b.axisZ
       out[j + 7] = b.radius
-      out[j + 8] = (b.color >> 16) / 255
-      out[j + 9] = ((b.color >> 8) & 255) / 255
-      out[j + 10] = (b.color & 255) / 255
+      const color = lampColour(b.color, this.photographic)
+      out[j + 8] = (color >> 16) / 255
+      out[j + 9] = ((color >> 8) & 255) / 255
+      out[j + 10] = (color & 255) / 255
       out[j + 11] = (k * k * (3 - 2 * k)) / (1 + 0.0043 * b.d2)
     }
   }

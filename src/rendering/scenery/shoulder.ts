@@ -8,6 +8,8 @@ import { cityLink, crossing, angle, ground, offset, roads } from '../../../share
 import { brass, bulb, circle, night, rail, steel } from './kit'
 import { facilityAt, yardAt } from '../../../shared/curbs'
 import { sculptFir, sculptPalm } from './vergeVegetation'
+import { palmBark, strapBlade, palmStub } from './foliageFinish'
+import type { AddPalm } from './palmRemaster'
 import { pineAllowed } from './uplands'
 
 const apricot = 0xffad52,
@@ -15,9 +17,9 @@ const apricot = 0xffad52,
 function palm(a: Front, i: number) {
   const h = 9.6 + Math.sin(i * 1.76) * 1.95
   const lean = 0.84 * Math.sin(i * 0.273)
-  a.b.beam(a.at(0, 0, 0), a.at(0.28 * lean, h * 0.61, 0), 0.38, 0x896047, 12)
-  a.b.beam(a.at(0.28 * lean, h * 0.61, 0), a.at(lean, h, 0), 0.285, 0x9e6b46, 12)
-  a.box(lean, h - 0.51, 0, 0.85, 1.46, 0.91, 0x735436)
+  a.b.beam(a.at(0, 0, 0), a.at(0.28 * lean, h * 0.61, 0), 0.38, 0x896047, palmBark)
+  a.b.beam(a.at(0.28 * lean, h * 0.61, 0), a.at(lean, h, 0), 0.285, 0x9e6b46, palmBark)
+  a.box(lean, h - 0.51, 0, 0.85, 1.46, 0.91, 0x735436, palmStub)
   for (let j = 0; j < 13; j++) {
     const t = (j * circle) / 13 + i * 0.79
     const length = 2.9 + 0.91 * Math.sin(j * 31.77 + i * 0.12)
@@ -37,7 +39,7 @@ function palm(a: Front, i: number) {
     for (let k = 1; k < spine.length; k++) {
       const [u, w, y] = spine[k - 1],
         [v, r, z] = spine[k]
-      a.b.quad(p(u, -w, y), p(u, w, y), p(v, r, z), p(v, -r, z), [0x586f33, 0x94a14f, 0x374e28][(j + k) % 3])
+      a.b.quad(p(u, -w, y), p(u, w, y), p(v, r, z), p(v, -r, z), [0x586f33, 0x94a14f, 0x374e28][(j + k) % 3], strapBlade, 1, v - u, 0, u)
     }
   }
 }
@@ -138,7 +140,7 @@ function lamp(a: Front, halo: Batch, light: GroundLight, side: number, ri: numbe
   light.lamps.add(offset(a.p, x), a.y + y - 0.31, coast ? 2.6 : 1.55, 0.28, chroma)
   light.spot(offset(a.p, x - side * 3.32), coast ? 13 : 17, 17.43, chroma, coast ? 0.87 : 0.74)
 }
-export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, s: number, side: number, lod?: VergeLods) {
+export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, s: number, side: number, lod?: VergeLods, remaster?:AddPalm) {
   if (cityLink(ri)) return // Municipal streets use pavement and street lights, not highway barriers.
   // Keep the builder itself mouth-safe, not only the city caller, so each
   // individually reconstructed fixture has the same physical reservation.
@@ -184,6 +186,8 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
         const f = new Front(b, tree)
         f.box(0, 0.443, 0, 2.51, 0.8, 3.5, 0xc8aba2)
         f.box(0, 0.87, 0, 2.22, 0.21, 3.27, 0x364c2a)
+        const seed=s+side
+        remaster?.({foot:f.at(0,0,0),height:9.6+Math.sin(seed*1.76)*1.95,crown:.96+Math.sin(seed*.183)*.10,seed,yaw:f.p.yaw})
         if(lod && coast){
           palm(new Front(lod.low,tree),s+side)
           sculptPalm(new Front(lod.high,tree),s+side)

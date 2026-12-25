@@ -1,12 +1,22 @@
+import { facadeRemaster } from './scenery/facadeRemaster'
+import { photometricFixtures } from './nightPhotometry'
+import { foliageFinish } from './scenery/foliageFinish'
 // City surface tags come from Batch.col.a. The upper bit marks distant terrain
 // and skyline. Buildings and props use one material for the main and mirror views.
 export const streetLight = `
+${photometricFixtures}
 uniform sampler2D atlas;
 varying float detailRadius;
 uniform vec4 spray;
 uniform vec4 cars[8];
 uniform float streetRange;
 uniform vec4 signalMask;
+#ifdef NIGHTSHIFT_PALMS
+uniform float palmReady;
+#endif
+
+${facadeRemaster}
+${foliageFinish}
 
 vec3 glazing(vec3 c,vec3 n,float d,bool home){
  vec2 grid = U*(home?vec2(.37,.2857):vec2(.54,.303));
@@ -127,6 +137,13 @@ vec3 shopWindow(vec3 n,float d){
 void main(){
  if(dot(vec4(P,1.),mirrorCut)<-.025)discard;
  float k=mod(C.a+.125,32.)-.125;
+ #ifdef NIGHTSHIFT_PALMS
+ // Keep the original palm visible until all currently needed replacement
+ // effects are actually drawable. Reflections use the same readiness flag.
+ if(palmReady>.5){
+   if(abs(k-.0625)<.005 || abs(k-.125)<.005 || abs(k-12.0625)<.005 || abs(k-29.984375)<.005 || abs(k-30.015625)<.005)discard;
+ }else if(abs(k-30.125)<.005 || abs(k-12.125)<.005)discard;
+ #endif
  float pavingLight=1.;
  // NOS ribbons share the vehicle's existing additive effects material.
  if(k>6.125 && k<6.375){
@@ -197,9 +214,36 @@ void main(){
  float lamp=pow(max(0.,sin(P.z*.19+P.x*.14)),8.);
  vec3 light=fillLight+vec3(.29,.15,.07)*lamp;
  vec3 c=base*light*(.62+.42*abs(n.y)+.17*abs(n.z));
+ #ifdef NIGHTSHIFT_ULTRA
+ if(environmentTier>2.5){
+   // Two-sided sheets face their visible side for the sky/ground split. A
+   // horizontal soffit should not receive the same sky as the roof above.
+   vec3 visibleN=dot(n,eye-P)<0.?-n:n;
+   float hemi=.5+.5*visibleN.y;
+   float key=max(0.,dot(visibleN,vec3(.352,.351,.867)));
+   float pigment=dot(base,vec3(.2126,.7152,.0722));
+   vec3 diffuse=mix(vec3(pigment),base,.81);
+   vec3 skyFill=mix(vec3(.265,.308,.355),fillLight,.13)*(.52+.79*hemi);
+   light=skyFill+vec3(.194,.205,.237)*key*(1.-.56*climate.w);
+   c=diffuse*light;
+ }
+ #endif
  if(k>.5&&k<1.5 || k>12.5&&k<13.5){
+#if !defined(NIGHTSHIFT_ULTRA) || !defined(FACADE_CAPTURE)
    c=glazing(c,n,d,k>12.5);
+#endif
+ #ifdef NIGHTSHIFT_ULTRA
+ }else if(k>1.5&&k<2.5){
+   if(abs(k-2.0625)<.016){
+     // The underside is the luminous aperture. Its sidewall transmits
+     // less than the lens; don't bloom the entire fixture as a fat tube.
+     float aperture=smoothstep(.16,.84,abs(n.y));
+     c=bulbSpectrum(base)*mix(vec3(.79,.85,.94),vec3(3.15,3.42,3.74),aperture);
+   }else c=base*1.53;
+ }
+ #else
  }else if(k>1.5&&k<2.5)c=base*1.53;
+ #endif
  else if(k>2.5&&k<3.5){
    c=texture2D(atlas,U).rgb*1.22;
  }else if(k>3.5&&k<6.5){
@@ -213,6 +257,26 @@ void main(){
     }
     return;
   }
+  #ifdef NIGHTSHIFT_ULTRA
+  if(abs(k-4.0625)<.016){
+    // Only the fixture's existing translucent quad: a compact lamp filament
+    // near the source and soft, moisture-dependent optical scatter. No
+    // starburst painted across dry sky/buildings, no new draw or screen pass.
+    float core=exp(-r*38.)*.29;
+    float humid=clamp(.10+climate.y*.77+climate.z*.59,0.,1.);
+    float air=exp(-r*14.)*(.025+.095*humid);
+    // A shallow, downward scattering lobe, lit by the fixture that owns
+    // this quad. Only falling rain/fog reveals it; air stays clear above
+    // the lamp and no cone geometry is added to the city.
+    float drop=-f.y;
+    float spread=.023+.36*max(0.,drop);
+    float through=exp(-f.x*f.x/(spread*spread))*smoothstep(-.004,.038,drop)*(1.-smoothstep(.07,.48,drop));
+    float ripple=.63+.37*noise(vec2(P.x*.53+P.z*.71,P.y*.58+time*.39));
+    air+=through*ripple*(.16*climate.y+.075*climate.z);
+    gl_FragColor=vec4(bulbSpectrum(base)*(core+air)*exp(-d*.0044),1.);
+    return;
+  }
+  #endif
   gl_FragColor=vec4(base*(.62*exp(-9.*r)+.54*exp(-180.*abs(f.y)-5.*abs(f.x)))*exp(-d*.007),1.);
   return;
  }else if(k>7.5&&k<8.5)c=shopWindow(n,d);
@@ -221,7 +285,16 @@ void main(){
    if(leaf.a<.41)discard;
    float upper=fract(U.y*16./3.);
    c=leaf.rgb*(fillLight*.84+vec3(.15,.18,.067)+.24*upper+lamp*.21);
+   #ifdef NIGHTSHIFT_ULTRA
+   if(environmentTier>2.5){
+     // Photographic alpha crowns retain light/shadow within the canopy.
+     // Use real leaf albedo, not the white carrier card, for lamp bounce.
+     base=clamp(leaf.rgb*1.05,vec3(.014),vec3(.76));
+     c=base*(.69*fillLight+vec3(.15,.18,.16)+.19*upper+lamp*.16);
+   }
+   #endif
  }else if(k>9.5&&k<10.5){
+#if !defined(NIGHTSHIFT_ULTRA) || !defined(FACADE_CAPTURE)
    // Surface tags are independent of strip length. Lumen blocks and
    // clipped corners share one world-space grid, including alley mouths.
    bool island=k>10.125 && k<10.31, soil=k>10.31;
@@ -268,6 +341,7 @@ void main(){
        pavingLight*=1.+band*groove*.13;
      }
    }
+#endif
  }else if(k>10.5&&k<11.5){
    float flutes=cos(U.x*25.)*(1.-smoothstep(.026,.18,fwidth(U.x)));
    c*=(1.31+.27*flutes)*(.66+.34*smoothstep(0.,.62,U.y));
@@ -287,6 +361,22 @@ void main(){
  if(k>29.5 && k<30.5){
    c=base*(fillLight+.053)*(1.22-.49*noise(P.xz*.77+P.y*1.6));
  }
+ #ifdef NIGHTSHIFT_ULTRA
+ if(environmentTier>2.5){
+   #ifdef NIGHTSHIFT_PALMS
+   if(abs(k-30.125)<.006)c=palmPinnaLight(base,n,d,lamp);
+   else if(abs(k-12.125)<.006)c=palmScarsLight(c);
+   #else
+   if(abs(k-.0625)<.006 || abs(k-30.015625)<.006)c=finishFrond(c,n,k,d);
+   else if(abs(k-12.0625)<.006)c=palmTrunkFinish(c);
+   #endif
+   else if(abs(k-30.)<.006){
+     // Alpine crowns, boughs and small plants share the foliage tag.
+     float soft=.5+.5*dot(n,vec3(-.53,.74,.41));
+     c*=vec3(.90,.98,.88)*(.86+.28*soft);
+   }
+ }
+ #endif
  if(k>17.5 && k<18.5)c=base*(.29+2.6*pow(max(0.,cos(time*4.3+P.y*.04)),7.));
  if(k>18.5 && k<19.5){
    float flicker=noise(U*vec2(5.5,2.6)-vec2(0.,time*2.2));
@@ -295,6 +385,7 @@ void main(){
    c=mix(vec3(.25,.036,.009),base*1.46,smoothstep(.23,.86,temp));
    c+=smoothstep(.84,1.62,temp)*vec3(1.,.71,.22);
  }
+#if !defined(NIGHTSHIFT_ULTRA) || !defined(FACADE_CAPTURE)
  if(k>19.5 && k<20.5){
    vec3 e=normalize(eye-P);
    float grazing=pow(1.-abs(dot(n,e)),3.);
@@ -303,12 +394,30 @@ void main(){
    c=base*(.53+.85*window+.17*cos(u*2.7+P.y*.2));
    c+=airGlow*.72+vec3(.22,.29,.41)*grazing;
  }
+#endif
  if(k>20.5 && k<21.5){
    c+=base*(vec3(.06,.21,.15)+.12*(1.-abs(dot(n,normalize(eye-P)))));
  }
  if(k>27.5 && k<28.5)c=base*(1.1+.9*smoothstep(.79,.97,cos(P.z*.05+time*4.2)));
+#if !defined(NIGHTSHIFT_ULTRA) || !defined(FACADE_CAPTURE)
  if(k>21.5 && k<22.5)c=abs(k-22.25)<.08?dwellingPane(base,n,d):curtain(base,n,d);
+#endif
  if(k>22.5 && k<23.5)c=masonry(c,d);
+#if defined(NIGHTSHIFT_ULTRA) && defined(FACADE_CAPTURE)
+ if(k>19.5&&k<20.5)c=retailWash(c,base,n,d);
+ // The chalet eave is reflected brass edging, not a continuous neon tube.
+ if(abs(k-2.375)<.021){
+   vec3 toEye=(eye-P)/max(.001,d);
+   float edge=pow(1.-abs(dot(n,toEye)),2.);
+   c=base*(light*.54+.026)+airGlow*edge*.16;
+   if(d<58.)c+=irradiance(P).rgb*base*.25*(1.-smoothstep(38.,58.,d));
+ }
+ if(abs(n.y)<.32){
+   if((k>.5&&k<1.5)||(k>12.5&&k<13.5)||(k>21.5&&k<22.5)||abs(k-.25)<.05||abs(k-2.25)<.05)
+     c=builtWindow(c,n,d,k);
+   else if(abs(k-12.125)>.006)masonryFinish(c,n,d,k);
+ }
+#endif
  bool structural=k>14.5 && k<15.5 && abs(n.y)<.24;
  if(k<1.5 || k>8.5 && k<14.5 || k>21.5 && k<24.5 || structural){
    vec4 incident=irradiance(P);
@@ -323,7 +432,11 @@ void main(){
    // Sample the EXISTING local key shadow only on lit faces, not on active windows.
    // Offset the receiver to avoid streaks from its own near-coplanar wall caster.
    if(streetLook.y>.5 && environmentTier>1.5 && shadowOrigin.w>.0 && d<34. && (k<.5 || k>10.5 && k<12.5 || k>22.5 || structural)){
+     #ifdef NIGHTSHIFT_ULTRA
+     c*=1.-.49*roadCast(P+n*.13+vec3(0.,.11,0.))*(1.-smoothstep(23.,34.,d));
+     #else
      c*=1.-.34*roadCast(P+n*.13+vec3(0.,.11,0.))*(1.-smoothstep(23.,34.,d));
+     #endif
    }
    if(streetLook.x>.5 && d<34.)c+=fixtureBounce(P,n,incident)*(.11+base*.70)*(1.-smoothstep(23.,34.,d));
    // Close architectural surfaces: two filtered mineral scales, anchored in
@@ -375,8 +488,16 @@ void main(){
  }
  if(streetLook.x>.5) c+=(dippedBeam(P,n)+.69*peerBeams(P,n))*(.18+.62*base)*vec3(.88,.94,1.);
  else c+=head(local(driver,P))*vec3(.81,.87,.95)*clamp(1.-abs(P.y-eye.y)*.16,0.,1.);
+#if defined(NIGHTSHIFT_ULTRA) && defined(FACADE_CAPTURE)
+ // A SINGLE call site matters on ANGLE/D3D11, which inlines the whole
+ // fragment function at each invocation. Apply the same finish to curb,
+ // walk, forecourt and shoulder, then preserve the existing traffic shade.
+ if((k>9.5 && k<10.5)||abs(k-14.375)<.02)c=wetFlagstone(c,base,n,d,k,pavingLight);
+#endif
  if(k>9.5 && k<10.5){
+#if !defined(NIGHTSHIFT_ULTRA) || !defined(FACADE_CAPTURE)
    c*=pavingLight;
+#endif
    if(d<48.){
      float shade=0.;
      for(int i=0;i<8;i++){
@@ -388,6 +509,7 @@ void main(){
      c+=neonBounce(climate.x,.22,.74,pavingLight-1.)*pavingLight*(1.-.52*shade);
    }
  }
+
  vec3 viewRay=(P-eye)/max(.001,d);
  gl_FragColor=vec4(mist(c,d)+shaftLight(viewRay,d)+airBeams(viewRay,d),1.);
 }

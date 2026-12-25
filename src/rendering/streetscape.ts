@@ -181,6 +181,12 @@ function planLots() {
 }
 let plan: ReturnType<typeof planLots> | undefined
 const layout = () => (plan ??= planLots())
+// Road-facing material variants must agree with the same approved parcel
+// inventory rather than relying on an address whose lot was rejected.
+export const hasFrontageLot = (ri: number, station: number, side: number) =>
+  layout().lots.has(key(ri, station, side)) &&
+  !yardAt(ri, station, side, 0.1) &&
+  !facilityAt(ri, station, side, 0.1)
 
 // All roadside content is laid out once from the shared road graph. A block can
 // always be rebuilt alone: its random sequence does not depend on previous ones.

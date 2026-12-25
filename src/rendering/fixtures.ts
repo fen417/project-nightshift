@@ -1,3 +1,4 @@
+import { roadLuminaire } from './nightPhotometry'
 import { sidewalkOffset, walkLane } from '../../shared/sidewalks'
 import { isLumenRoad } from '../../shared/lumen'
 import { areaOf, crossing, offset, roads, type Pose } from '../../shared/roads'
@@ -11,14 +12,14 @@ import { clearance } from './streetscape'
 const steel = 0x556a80,
   iron = 0x273541,
   brass = 0xb28053
-function glow(b: Batch, p: Pose, y: number, w: number, color: number) {
+function glow(b: Batch, p: Pose, y: number, w: number, color: number, road = false) {
   b.quad(
     pt(p, y - w * 0.5, -w * 0.5),
     pt(p, y - w * 0.5, w * 0.5),
     pt(p, y + w * 0.5, w * 0.5),
     pt(p, y + w * 0.5, -w * 0.5),
     color,
-    4,
+    road ? 4.0625 : 4,
   )
 }
 
@@ -49,7 +50,7 @@ function globe(a: Front, x: number, y: number, z: number, r: number, color: numb
         ring(j + 1, r * hi, r * t),
         ring(j, r * hi, r * t),
         cap ? iron : color,
-        cap ? 0 : 2,
+        cap ? 0 : shade ? 2 : 2.0625,
       )
     }
   a.box(x, y - r * 1.12, z, r * 1.11, 0.109, r * 1.14, shade ? iron : brass)
@@ -63,15 +64,15 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
   const a = new Front(b, p),
     district = areaOf(ri, i)
   const lamp = (x: number, y: number, z: number, color: number, size: number, power: number) => {
-    glow(halo, offset(p, x, z), a.y + y, size, color)
+    glow(halo, offset(p, x, z), a.y + y, size, color, true)
     light.lamps.add(
       offset(p, x, z),
       a.y + y,
       ri === 5 || ri === 6 || ri === 11 ? 0.62 : 1.9,
       ri === 5 || ri === 6 || ri === 11 ? 0.38 : 0.23,
-      color,
+      roadLuminaire(color),
     )
-    light.spot(offset(p, x - side * 1.69, z), size * 1.26, size * 1.63, color, power)
+    light.spot(offset(p, x - side * 1.69, z), size * 1.26, size * 1.63, roadLuminaire(color), power)
   }
   light.spot(p, 2.72, 2.55, 0, 0, 0.78)
   if (isLumenRoad(ri)) {
@@ -87,15 +88,15 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
     if (avenue) {
       a.b.beam(a.at(0, h - 0.34, 0), a.at(x, h + 0.16, 0), 0.095, steel)
       a.box(x, h + 0.14, 0, 1.34, 0.15, 0.56, iron)
-      a.box(x, h + 0.048, 0, 1.08, 0.047, 0.4, ink, 2)
+      a.box(x, h + 0.048, 0, 1.08, 0.047, 0.4, ink, 2.0625)
       // A lower warm pedestrian arm gives the pavement a separate pool of light.
       a.b.beam(a.at(0, h - 2.9, 0), a.at(side * 0.89, h - 2.61, 0), 0.071, iron)
       a.box(side * 0.93, h - 2.63, 0, 0.61, 0.16, 0.3, brass)
-      a.box(side * 0.93, h - 2.735, 0, 0.43, 0.051, 0.22, 0xffd39a, 2)
-      light.spot(offset(p, side * 3.2), 4, 7, 0xffbb76, 0.25)
+      a.box(side * 0.93, h - 2.735, 0, 0.43, 0.051, 0.22, 0xffd39a, 2.0625)
+      light.spot(offset(p, side * 3.2), 4, 7, roadLuminaire(0xffbb76), 0.25)
     } else {
       a.box(x, h, 0, 0.74, 0.075, 0.74, iron)
-      a.box(x, h - 0.2, 0, 0.32, 0.36, 0.32, ink, 2)
+      a.box(x, h - 0.2, 0, 0.32, 0.36, 0.32, ink, 2.0625)
       a.box(x, h - 0.42, 0, 0.49, 0.075, 0.49, iron)
     }
     lamp(x, h - (avenue ? 0 : 0.21), 0, ink, avenue ? 10.5 : 7.5, avenue ? 0.56 : 0.48)
@@ -118,7 +119,7 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
     a.box(0, 12.56, 0, 0.34, 0.29, 3.92, steel)
     for (const s of [-1, 1]) {
       a.box(0, 12.58, 1.13 * s, 1.39, 0.47, 1.53, iron)
-      a.box(-side * 0.314, 12.294, 1.13 * s, 0.98, 0.132, 1.36, 0xaaffdf, 2)
+      a.box(-side * 0.314, 12.294, 1.13 * s, 0.98, 0.132, 1.36, 0xaaffdf, 2.0625)
     }
     lamp(-side * 1.79, 12.14, 0, i % 96 === 0 ? 0xff9035 : 0x65e3ca, 12.8, 0.69)
   } else if (district === 2) {
@@ -126,20 +127,20 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
     a.b.beam(a.at(0, 5.42, 0), a.at(-side * 1.73, 6.66, 0), 0.075, steel)
     a.box(-side * 1.18, 6.69, 0, 2.81, 0.151, 0.25, steel)
     a.box(-side * 2.24, 6.54, 0, 1.39, 0.34, 0.79, iron)
-    a.box(-side * 2.28, 6.34, 0, 1.14, 0.12, 0.6, 0xccefc3, 2)
+    a.box(-side * 2.28, 6.34, 0, 1.14, 0.12, 0.6, 0xccefc3, 2.0625)
     lamp(-side * 2.27, 6.31, 0, i % 96 ? 0x76deb0 : 0xffa65c, 9.3, 0.66)
   } else if (district === 1) {
     a.box(0, 4.45, 0, 0.18, 9.03, 0.18, steel)
     a.b.beam(a.at(0, 8.58, 0), a.at(-side * 2.3, 9.47, 0), 0.14, steel)
     a.box(-side * 2.71, 9.46, 0, 1.9, 0.19, 0.63, 0x555d6a)
-    a.box(-side * 2.73, 9.33, 0, 1.7, 0.16, 0.59, 0xffe6bd, 2)
+    a.box(-side * 2.73, 9.33, 0, 1.7, 0.16, 0.59, 0xffe6bd, 2.0625)
     lamp(-side * 2.73, 9.27, 0, 0xffa651, 10, 0.77)
   } else {
     a.box(0, 4.19, 0, 0.18, 8.49, 0.204, iron)
     a.box(0, 0.78, 0, 0.321, 1.57, 0.314, steel)
     a.b.beam(a.at(0, 7.29, 0), a.at(-1.73 * side, 8.32, 0), 0.078, steel)
     a.box(-side * 1.51, 8.36, 0, 3.53, 0.223, 0.263, steel)
-    a.box(-side * 2.13, 8.21, 0, 2.13, 0.085, 0.291, ri === 10 ? 0xffcaa1 : ri === 9 ? 0xe0cfff : i % 96 ? 0xffd9ad : 0xa2e4ef, 2)
+    a.box(-side * 2.13, 8.21, 0, 2.13, 0.085, 0.291, ri === 10 ? 0xffcaa1 : ri === 9 ? 0xe0cfff : i % 96 ? 0xffd9ad : 0xa2e4ef, 2.0625)
     a.box(-side * 0.096, 5.67, 0, 0.052, 4.98, 0.101, ri === 10 ? 0xff8c5b : 0xf14e91, 2)
     lamp(
       -side * 2.13,

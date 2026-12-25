@@ -3,6 +3,7 @@ import { sign } from '../cityAtlas'
 import type { Front } from '../frontage'
 import type { Point } from '../geometry'
 import { circle } from './kit'
+import { palmBark, featherBlade, palmRachis, palmStub } from './foliageFinish'
 
 // Keep the same seed, ground point, trunk height and crown envelope as the
 // inexpensive shoulder silhouettes. These are substitutions, not giant extra
@@ -29,7 +30,7 @@ export function sculptPalm(a: Front, seed: number) {
         ring(j + 1, v, ((k + 1) % 2) * 0.022),
         ring(j, v, ((k + 1) % 2) * 0.022),
         pigment,
-        12,
+        palmBark,
       )
     }
   }
@@ -54,7 +55,7 @@ export function sculptPalm(a: Front, seed: number) {
       const u = k / 6,
         v = (k + 1) / 6,
         w = 0.04 * (1 - u) + 0.011
-      a.b.quad(p(u, -w), p(u, w), p(v, w * 0.8), p(v, -w * 0.8), 0x80934b, 30)
+      a.b.quad(p(u, -w), p(u, w), p(v, w * 0.8), p(v, -w * 0.8), 0x80934b, palmRachis)
     }
     for (let k = 1; k <= 8; k++) {
       const s = k / 9
@@ -65,7 +66,7 @@ export function sculptPalm(a: Front, seed: number) {
         const foot = p(Math.min(1.01, s + 0.065), side * 0.032, -0.025)
         const shoulder = p(s + 0.055, side * span * 0.48, 0.024)
         const color = colors[(j + k + (side > 0 ? 2 : 0)) % colors.length]
-        a.b.quad(root, shoulder, tip, foot, color, 30)
+        a.b.quad(root, shoulder, tip, foot, color, featherBlade, 1, 1, 4, 0)
       }
     }
   }
@@ -78,6 +79,7 @@ export function sculptPalm(a: Front, seed: number) {
       a.at(lean + 0.45 * Math.cos(t + 0.34), h + 0.04, 0.45 * Math.sin(t + 0.34)),
       a.at(lean + 0.45 * Math.cos(t), h + 0.04, 0.45 * Math.sin(t)),
       0x6e603d,
+      palmStub,
     )
   }
   // A narrow coping with drainage slots, confined to the existing planter cap.

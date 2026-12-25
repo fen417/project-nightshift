@@ -23,10 +23,10 @@ export function bakeSurfaceFiles(version: string) {
     // Only the authored light placements matter, not the ground atlas pixels.
     const light = new GroundLight(1)
     buildCity(scene, materials[0], materials[1], materials[2], materials[3], light, materials[4])
-    const lamps = light.lamps.snapshot(), walls = worldProbeWalls(scene)
+    const walls = worldProbeWalls(scene)
     let bytes = 0
     for (const cells of [48, 96, 192]) {
-      const job = { size: 0, cells, lamps, ...walls }
+      const job = { size: 0, cells, lamps: light.lamps.snapshot(cells === 192), ...walls }
       const maps = bakeSurface(job), pack = packSurfaceProbes(job, maps)
       const restored = unpackSurfaceProbes(pack.buffer, job)
       if (Buffer.compare(Buffer.from(restored.probes!), Buffer.from(maps.probes!)) ||
@@ -35,7 +35,7 @@ export function bakeSurfaceFiles(version: string) {
       writeFileSync(resolve(dir, cells + '.nsg'), zipped)
       bytes += zipped.length
     }
-    console.log(JSON.stringify({ surfacePacks: 3, compressed: bytes, lamps: lamps.length / 4, wallSegments: walls.facades.length }))
+    console.log(JSON.stringify({ surfacePacks: 3, compressed: bytes, lamps: light.lamps.snapshot().length / 4, wallSegments: walls.facades.length }))
   } finally {
     scene.dispose()
     engine.dispose()

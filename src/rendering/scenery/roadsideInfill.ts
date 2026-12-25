@@ -1,3 +1,5 @@
+import { palmBark, featherBlade } from './foliageFinish'
+import type { AddPalm } from './palmRemaster'
 import { edge, facilityAt, yardAt } from '../../../shared/curbs'
 import { isLumenRoad } from '../../../shared/lumen'
 import { atLayBy } from '../../../shared/sidewalks'
@@ -107,18 +109,19 @@ function leafy(a: Front, x: number, z: number, h: number, seed: number, small = 
 function deciduous(a: Front, x: number, z: number, h: number, seed: number) {
   leafy(a, x, z, h, seed)
 }
-function palm(a: Front, x: number, z: number, seed: number) {
+function palm(a: Front, x: number, z: number, seed: number, remaster?:AddPalm) {
   const h = 5.6 + (seed % 5) * 0.54,
     f = new Front(a.b, offset(a.p, x, z), a.y),
     lean = 0.31 * Math.sin(seed)
-  f.b.beam(f.at(0, 0, 0), f.at(lean, h, 0), 0.24, 0x826147, 12)
+  remaster?.({foot:f.at(0,0,0),height:h,crown:.64+Math.sin(seed*.173)*.07,seed,yaw:f.p.yaw})
+  f.b.beam(f.at(0, 0, 0), f.at(lean, h, 0), 0.24, 0x826147, palmBark)
   for (let i = 0; i < 9; i++) {
     const phi = (i * circle) / 9 + seed * 0.01,
       l = 2.1 + 0.46 * Math.sin(i * 3.2 + seed)
     const leaf = (u: number, v: number, y: number) =>
       f.at(lean + Math.cos(phi) * l * u - Math.sin(phi) * v, h + y, Math.sin(phi) * l * u + Math.cos(phi) * v)
-    f.b.quad(leaf(0, -0.07, 0), leaf(0.45, -0.32, 0.9), leaf(0.45, 0.32, 0.9), leaf(0, 0.07, 0), 0x657d45, 30)
-    f.b.quad(leaf(0.45, -0.32, 0.9), leaf(1, 0, -0.8), leaf(1, 0, -0.8), leaf(0.45, 0.32, 0.9), 0x7b8d4a, 30)
+    f.b.quad(leaf(0, -0.07, 0), leaf(0.45, -0.32, 0.9), leaf(0.45, 0.32, 0.9), leaf(0, 0.07, 0), 0x657d45, featherBlade, 0.45, 1, 2, 0)
+    f.b.quad(leaf(0.45, -0.32, 0.9), leaf(1, 0, -0.8), leaf(1, 0, -0.8), leaf(0.45, 0.32, 0.9), 0x7b8d4a, featherBlade, 0.55, 1, 2.45, 0)
   }
 }
 function bench(a: Front, x: number, z: number, seed: number) {
@@ -133,7 +136,7 @@ function lamp(a: Front, x: number, z: number, ink: number) {
   a.box(x, 3.18, z, 0.29, 0.24, 0.28, ink, 2)
   a.box(x, 3.48, z, 0.28, 0.13, 0.28, iron)
 }
-function garden(a: Front, w: number, d: number, seed: number, coast = false) {
+function garden(a: Front, w: number, d: number, seed: number, coast = false, remaster?:AddPalm) {
   const r = random(seed),
     ink = coast ? 0xffc18a : 0xc2d3b2
   panelGround(a, 0, d * 0.48, w * 0.89, d * 0.83, 0x58634e)
@@ -143,7 +146,7 @@ function garden(a: Front, w: number, d: number, seed: number, coast = false) {
       z = d * 0.56
     // Trees grow from the landscaped bed; no second raised slab.
     const t = new Front(a.b, offset(a.p, x, z), a.y + 0.46)
-    if (coast) palm(t, 0, 0, seed % 997)
+    if (coast) palm(t, 0, 0, seed % 997, remaster)
     else deciduous(t, 0, 0, 5.1 + r() * 1.85, (seed % 10000) + side + 4)
     bench(a, side * w * 0.23, d * 0.22, seed)
     lamp(a, x, d * 0.82, ink)
@@ -255,6 +258,7 @@ export function roadsideLot(
   ri: number,
   s: number,
   side: number,
+  remaster?:AddPalm,
 ): RoadsideBuilt | undefined {
   const spec = byAddress.get(key(ri, s, side))
   if (!spec) return
@@ -284,7 +288,7 @@ export function roadsideLot(
   if (family === 0) ink = finishedTownhouse(a, w, d, seed, lumen)
   else if (family === 1) ink = finishedArcade(a, w, d, seed, false)
   else if (family === 2) {
-    garden(a, w, d, seed, ri === 45)
+    garden(a, w, d, seed, ri === 45, remaster)
     ink = 0xd3e0c0
   } else if (family === 3 || family === 4) ink = finishedFreight(a, w, d, seed, family === 4, lumen)
   else if (family === 5) ink = yardFinish(a, w, d, seed, ri === 16)

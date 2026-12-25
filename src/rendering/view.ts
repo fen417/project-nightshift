@@ -1,3 +1,4 @@
+import { FacadeResources } from './scenery/facadeResources'
 import type { Session } from '../../shared/session'
 import { routeClosureMesh } from './routeClosures'
 import { nextPaint, warmGrid, type WarmStage } from '../multiplayer/gridWarmup'
@@ -23,13 +24,14 @@ import { velocityShutter } from './streetOptics'
 import { Lens } from './lens'
 import type { PhotoCamera } from './photoCamera'
 import { liteStreet, liteVehicle, effectiveGraphics } from '../graphicsProfile'
-import { displayScale, firstRunTier, AdaptiveScaleClock, surfaceWarmupMs, StreetWarmupTimeout } from './renderBudget'
+import { displayScale, firstRunTier, AdaptiveScaleClock, surfaceWarmupMs, StreetWarmupTimeout, UltraStreetWarmup } from './renderBudget'
 import { LocalCarShadow } from './localCarShadow'
 import { worldBudgets } from './detailStream'
 import '@babylonjs/core/Rendering/renderingManager'
 import { city, vehicle, vert, sky, asphalt } from './shaders'
 import { buildCity, addLights } from './city'
 import { cityAtlas, sign } from './cityAtlas'
+import { setFoliageTier } from './scenery/foliageAtlas'
 import { Atmosphere } from './atmosphere'
 import { SurfaceResources } from './surfaceResources'
 import { HarbourWater } from './harbourWater'
@@ -102,6 +104,9 @@ export class View {
   private arrows
   private atlas
   private skyLight = new Atmosphere()
+  private cloudPlate?: Texture
+  private cloudFailed = false
+  private facadeResources = new FacadeResources()
   private bayCoat?: Texture
   private bayFailed = false
   private areaPractical = Vector4.Zero()
@@ -210,7 +215,7 @@ export class View {
     addLights(this.glow)
     this.gfx = effectiveGraphics(settings)
     const limit = this.engine.getCaps().maxTextureSize
-    const light = (this.bakedLight = new GroundLight(atlasSize(this.gfx.environment, limit)))
+    const light = (this.bakedLight = new GroundLight(atlasSize(this.gfx.environment, limit), this.gfx.base === 3))
     this.water = new HarbourWater(scene, atlas, (target) => this.bindMirror(target))
     this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome, light, this.water.material)
     this.surfaceMaps = new SurfaceResources(scene, this.road, this.city, light.lamps, atlas)
@@ -392,6 +397,7 @@ export class View {
       m.onDisposeObservable.addOnce(() => group.delete(m))
       const street = group === this.streetMaterials
       const lite = street ? liteStreet(this.gfx) : liteVehicle(this.gfx)
+      m.setDefine('NIGHTSHIFT_ULTRA', this.gfx.base === 3)
       m.setDefine('LITE_STREET', lite)
       if (!street) m.setDefine('LITE_VEHICLE', lite)
     }
@@ -481,14 +487,14 @@ export class View {
     else this.engine.resize()
     this.lens.configure(settings.quality, photo)
   }
-  private rebindLight(tier: number) {
+  private rebindLight(tier: number, photographic: boolean) {
     const limit = this.engine.getCaps().maxTextureSize
     const light = atlasSize(tier, limit),
       cover = roofTextureSize(tier, limit)
     const oldLight = this.groundLight,
       oldCover = this.cover
-    if (this.bakedLight.size !== light) {
-      this.bakedLight.resize(light)
+    if (this.bakedLight.size !== light || this.bakedLight.photographic !== photographic) {
+      this.bakedLight.resize(light, photographic)
       this.groundLight = this.bakedLight.texture(this.scene)
       // Quality transitions are rare. Rebind all car variants including
       // the dashboard, spray and the currently hidden garage in one pass.
@@ -513,15 +519,21 @@ export class View {
     // Compile out branches that are identically disabled, rather than paying their
     // register pressure on an entry-level iGPU. Any custom override uses the full shader.
     const street = liteStreet(g), cars = liteVehicle(g)
-    for (const material of this.streetMaterials) material.setDefine('LITE_STREET',street)
+    const photographic = g.base === 3
+    for (const material of this.streetMaterials) material.setDefine('LITE_STREET',street).setDefine('NIGHTSHIFT_ULTRA', photographic)
     for (const material of this.vehicleMaterials)
-      material.setDefine('LITE_STREET',cars).setDefine('LITE_VEHICLE',cars)
-    this.rebindLight(g.environment)
+      material.setDefine('LITE_STREET',cars).setDefine('LITE_VEHICLE',cars).setDefine('NIGHTSHIFT_ULTRA', photographic)
+    this.dome.setDefine('NIGHTSHIFT_ULTRA', photographic)
+    this.syncCloudPlate(photographic && g.particles >= 2)
+    this.rebindLight(g.environment, photographic)
     this.rear.quality(q)
     this.surfaceMaps.set(g)
     this.streetLook.set(+g.fixtureLight, +g.surfacePbr, +g.wetFinish, +g.lightHaze)
     this.syncBooth()
     if (g.mirrors < 2) this.water.release()
+    setFoliageTier(this.atlas, g.base === 3 && g.environment === 3)
+    this.stream.configurePalms(g.base === 3 && g.environment === 3)
+    this.facadeResources.configure(this.scene, this.city, g.base === 3 && g.environment === 3)
     this.city.setFloat('environmentTier', g.environment)
     this.road.setFloat('roadTier', g.asphalt)
     this.road.setFloat('wetSSR', Number(g.ssr))
@@ -537,6 +549,36 @@ export class View {
     if (this.mirror.getSize().width !== width || this.mirror.getSize().height !== height)
       this.mirror.resize({ width, height })
     this.road.setFloat('mirrors', q ? 1 : 0)
+  }
+  // Keep the analytic sky compiling while an Ultra-only optional plate loads.
+  // A cold Low boot must not create a GPU texture or download this asset.
+  private syncCloudPlate(on: boolean) {
+    if (!on) {
+      this.dome.setDefine('NIGHTSHIFT_CLOUD_PLATE', false)
+      if (this.cloudPlate) {
+        this.dome.removeTexture('weatherBank')
+        this.cloudPlate.dispose()
+        this.cloudPlate = undefined
+      }
+      return
+    }
+    if (this.cloudFailed || this.cloudPlate) return
+    const t = new Texture(new URL('./night-clouds.webp', import.meta.url).href, this.scene, false, false,
+      Texture.TRILINEAR_SAMPLINGMODE,
+      () => {
+        if (this.cloudPlate === t && !this.scene.isDisposed)
+          this.dome.setTexture('weatherBank', t).setDefine('NIGHTSHIFT_CLOUD_PLATE', true)
+      },
+      () => {
+        if (this.cloudPlate !== t) return
+        this.cloudFailed = true
+        this.cloudPlate = undefined
+        t.dispose()
+      })
+    t.name = 'Liora · cloud transmission'
+    t.wrapU = Texture.WRAP_ADDRESSMODE
+    t.wrapV = Texture.CLAMP_ADDRESSMODE
+    this.cloudPlate = t
   }
   private syncBooth() {
     // The reflection data is loaded only on request. A pending/failed texture
@@ -711,12 +753,25 @@ export class View {
   async prepare(cars: Car[], weather: Weather, run: Run | undefined, garage: boolean, current = () => true) {
     const budget = surfaceWarmupMs(this.gfx, garage)
     const advanced = budget > 4000
-    const until = performance.now() + budget
+    const started = performance.now(), until = started + budget
     const surface = garage ? this.workshop!.floor : this.road
+    // Only Ultra solo street loading may grant the bounded cold-driver grace.
+    // Keep the ordinary Low/High/garage short-circuit readiness path intact.
+    const primaryReady = () =>
+      Number(!!this.vehicles[0].mat.getEffect()?.isReady()) |
+      (Number(!!surface.getEffect()?.isReady()) << 1) |
+      (Number(!!this.city.getEffect()?.isReady()) << 2) |
+      (Number(this.lens.ready) << 3)
+    const grace = !garage && this.gfx.base === 3 ? new UltraStreetWarmup(started, primaryReady()) : undefined
     do {
       if (!current() || this.scene.isDisposed) return
       this.render(0, cars, weather, run, garage)
-      if (
+      if (grace) {
+        const ready = primaryReady()
+        grace.observe(performance.now(), ready)
+        if (ready === 15 && this.roadDrawn() && performance.now() < grace.hardUntil) return
+        if (performance.now() >= grace.until) break
+      } else if (
         this.vehicles[0].mat.getEffect()?.isReady() &&
         surface.getEffect()?.isReady() &&
         (garage || this.city.getEffect()?.isReady()) &&
@@ -725,7 +780,7 @@ export class View {
       )
         return
       await new Promise(requestAnimationFrame)
-    } while (performance.now() < until)
+    } while (performance.now() < (grace?.until ?? until))
     // Preserve the cheap profile/garage behavior. Advanced solo scenes must
     // not uncover the HUD with a missing street; return to the menu with a
     // recoverable notice instead. Network grids have their own warmup path.

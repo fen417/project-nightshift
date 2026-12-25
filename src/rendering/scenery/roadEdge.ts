@@ -3,7 +3,8 @@ import { cityLink, areaOf, crossing, ground, roadLayer, offset, type Pose } from
 import { atLayBy, pavingWidth, sidewalkDeck, sidewalkOffset, sidewalkRamp } from '../../../shared/sidewalks'
 import { facilityAt, type curbs } from '../../../shared/curbs'
 import { pt, type Batch } from '../geometry'
-import { onBridge } from '../streetscape'
+import { hasFrontageLot, onBridge } from '../streetscape'
+import { blockUse } from '../blocks'
 
 // One finish per road. Swatches are unlit colours, not screen-space tints.
 // The pavement shader lays blocks and kerbstones in metres along the verge.
@@ -90,13 +91,18 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
   }
   if (island) return
   if (hasWalk) {
+    // The same geometric shoulder is a stone entrance across the breadth
+    // of each existing chalet. Its subtag still enters the original soil
+    // shader on Low, including all collision/sidewalk data.
+    const station = Math.round(mid / 24) * 24
+    const lodgeApron = shoulder && blockUse(ri, station, side, areaOf(ri, station)) === 'chalet' && hasFrontageLot(ri, station, side)
     geo.quad(
       A(0.19, deck),
       A(walk, deck),
       B(walk, deck),
       B(0.19, deck),
       urban ? lumenRoads[ri - lumenFirstRoad].finish : (link?.finish ?? stoneFinish[ri]),
-      shoulder ? 10.375 : urban ? 10.25 : 10,
+      shoulder ? (lodgeApron ? 10.4375 : 10.375) : urban ? 10.25 : 10,
       walk - 0.19,
       -ds,
       0.19,

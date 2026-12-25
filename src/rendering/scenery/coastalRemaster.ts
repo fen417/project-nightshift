@@ -1,6 +1,8 @@
-import { random, roads } from '../../../shared/roads'
+import { palmBark, featherBlade, palmRachis } from './foliageFinish'
+import type { AddPalm } from './palmRemaster'
+import { ground, random, roads } from '../../../shared/roads'
 import { Front } from '../frontage'
-import type { Batch, Point } from '../geometry'
+import { pt, type Batch, type Point } from '../geometry'
 import { Print } from '../prints'
 import { base, brass, bulb, circle, duct, lathe, plaque, rail, steel, type Landscape } from './kit'
 import { registerLittoralStops } from './coastalConnectors'
@@ -76,8 +78,8 @@ function balconyPalm(a: Front, x: number, id: number) {
     z = -4.5,
     lean = 0.78 * Math.sin(id * 1.7)
   const p = (v: number): Point => a.at(x + lean * v * v, 0.93 + h * v, z + 0.18 * v)
-  duct(a.b, p(-0.08), p(0.58), 0.235, 0x80664f, 7, 12)
-  duct(a.b, p(0.58), p(1), 0.19, 0x967858, 7, 12)
+  duct(a.b, p(-0.08), p(0.58), 0.235, 0x80664f, 7, palmBark)
+  duct(a.b, p(0.58), p(1), 0.19, 0x967858, 7, palmBark)
   const tip = p(1)
   for (let j = 0; j < 16; j++) {
     const theta = j * 2.39996 + id * 0.81
@@ -96,7 +98,7 @@ function balconyPalm(a: Front, x: number, id: number) {
       const u = k / 5,
         v = (k + 1) / 5,
         w = 0.09 * (1 - u) + 0.012
-      a.b.quad(at(u, -w), at(u, w), at(v, w * 0.85), at(v, -w * 0.85), col, 30, 1, v - u, 0, u)
+      a.b.quad(at(u, -w), at(u, w), at(v, w * 0.85), at(v, -w * 0.85), col, palmRachis, 1, v - u, 0, u)
       for (const s of [-1, 1]) {
         const width = (0.35 + 0.22 * Math.sin((u + 0.11) * Math.PI)) * (1 - u * 0.6)
         a.b.quad(
@@ -105,10 +107,10 @@ function balconyPalm(a: Front, x: number, id: number) {
           at(Math.min(1.03, v + 0.08), s * width, -width * 0.6),
           at(u + 0.12, s * width * 0.49, -0.08),
           s < 0 ? col : 0x3b5741,
-          30,
+          featherBlade,
           1,
           v - u,
-          0,
+          6 + 2 * k,
           u,
         )
       }
@@ -283,9 +285,14 @@ function sagLine(b: Batch, p: Point, q: Point, sag: number, width: number, color
     last = next
   }
 }
-export function registerCoast(ctx: Pick<Landscape, 'detail'>) {
+export function registerCoast(ctx: Pick<Landscape, 'detail'>, remaster?:AddPalm) {
   for (const lot of resortLots) {
     const { id: i, z, width: w } = lot
+    const x=w*.31*(i%2?-1:1)
+    if(remaster){
+      const h=7.54+Math.sin(i*1.1)*.66,lean=.78*Math.sin(i*1.7)
+      remaster({foot:pt({x:-1100,z,yaw:Math.PI/2},ground(-1100,z)+.93-.08*h,x+lean*.0064,-4.5-.0144),height:h*1.08,crown:.77+Math.sin(i*.82)*.06,seed:110+i,yaw:Math.PI/2})
+    }
     ctx.detail({
       id: 'mirage-foyer-' + i,
       x: -1101,
@@ -308,7 +315,7 @@ export function registerCoast(ctx: Pick<Landscape, 'detail'>) {
       reach: 122,
       build(b) {
         const a = base(b, -1100, z, Math.PI / 2)
-        balconyPalm(a, w * 0.31 * (i % 2 ? -1 : 1), i)
+        balconyPalm(a, x, i)
         bench(a, -w * 0.31 * (i % 2 ? -1 : 1), -6.34)
         if (i % 3 && !lot.main) {
           const x = (i % 2 ? -1 : 1) * (w * 0.5 - 2.96)

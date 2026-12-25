@@ -120,7 +120,8 @@ export function lodge(a: Front, w: number) {
     light = 0xffbe60
   const span = w * 0.452
   a.box(0, 1.09, 6.71, span * 2, 4.13, 12.71, 0x5d5864, 14)
-  a.box(0, 4.68, 6.74, span * 2, 3.33, 12.68, timber, 12)
+  // Subtags preserve 0.40 shading on Low; only Ultra resolves timber grain and room depth.
+  a.box(0, 4.68, 6.74, span * 2, 3.33, 12.68, timber, 12.375)
   for (const side of [-1, 1]) {
     const ridge = (x: number, y: number, z: number) => a.at(x * side, y, z)
     a.b.quad(
@@ -137,24 +138,24 @@ export function lodge(a: Front, w: number) {
       ridge(0, 10.19, 15),
       0x344456,
     )
-    a.b.beam(ridge(0, 10.22, -2.23), ridge(span + 1, 5.91, -2.23), 0.224, fascia)
-    a.b.beam(ridge(0, 9.9, -2.23), ridge(span + 1, 5.59, -2.23), 0.061, light, 2)
-    a.b.beam(ridge(0, 9.95, -1.72), ridge(0, 6.11, -1.72), 0.168, fascia)
-    a.box(side * span * 0.888, 3.4, -1.38, 0.45, 6.65, 0.45, fascia)
+    a.b.beam(ridge(0, 10.22, -2.23), ridge(span + 1, 5.91, -2.23), 0.224, fascia, .3125)
+    a.b.beam(ridge(0, 9.9, -2.23), ridge(span + 1, 5.59, -2.23), 0.061, light, 2.375)
+    a.b.beam(ridge(0, 9.95, -1.72), ridge(0, 6.11, -1.72), 0.168, fascia, .375)
+    a.box(side * span * 0.888, 3.4, -1.38, 0.45, 6.65, 0.45, fascia, .375)
     for (let j = 0; j < 3; j++) {
       const x = side * (2.62 + j * 2.27)
       a.panel(x, 4.62, 0.16, 1.94, 2.06, iron)
-      a.panel(x, 4.62, 0.11, 1.71, 1.85, j === 1 ? 0x694f46 : 0xe38542, j === 1 ? 0 : 2)
+      a.panel(x, 4.62, 0.11, 1.71, 1.85, j === 1 ? 0x694f46 : 0xe38542, j === 1 ? .25 : 2.25)
       a.panel(x, 4.62, 0.05, 0.13, 1.93, fascia)
     }
     a.label(side * (span * 0.51), 1.63, 0.26, span * 0.91, 2.51, 36 + (side === 1 ? 12 : 0), 8)
     a.tree(side * (span + 1.34), 0.38, 7.15, 0, a.p.yaw + 0.41)
   }
-  a.box(0, 3.07, -0.81, w, 0.34, 2.95, fascia)
-  a.box(0, 6.13, -1.68, span * 2, 0.39, 0.36, fascia)
+  a.box(0, 3.07, -0.81, w, 0.34, 2.95, fascia, .3125)
+  a.box(0, 6.13, -1.68, span * 2, 0.39, 0.36, fascia, .3125)
   a.box(0, 6.36, -1.92, 7.27, 2.07, 0.41, iron)
   a.label(0, 6.36, -2.17, 7.12, 1.92, Print.Peak)
   a.box(span * 0.43, 7.52, 3.63, 1.37, 6.37, 1.39, brick, 23)
   a.box(span * 0.43, 10.79, 3.63, 1.61, 0.37, 1.72, steel)
-  a.box(0, -0.63, 4.01, w + 1.83, 1.43, 15.34, 0x455269, 14)
+  a.box(0, -0.63, 4.01, w + 1.83, 1.43, 15.34, 0x455269, 14.375)
 }

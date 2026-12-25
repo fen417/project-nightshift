@@ -18,13 +18,44 @@ export const pixelBudgets = [1280 * 720, 1920 * 1080, 2560 * 1440, 6300000]
 // deadline on entry-level GPUs. Keep loading rather than exposing an incomplete
 // street; return as soon as the real road, vehicle and lens are ready. Preserve
 // the short cap for the garage and modest profiles, including a custom Low.
+const advancedStreetWarmupMs = 24_000
+const ultraWarmupGraceMs = 8_000
 export function surfaceWarmupMs(
   gfx: { base: number; asphalt: number; environment: number; lightHaze: boolean },
   garage: boolean,
 ) {
   return !garage && (gfx.base >= 2 || gfx.asphalt >= 2 || gfx.environment >= 2 || gfx.lightHaze)
-    ? 24000
+    ? advancedStreetWarmupMs
     : 4000
+}
+
+/** Ultra cold-start window. Only first-time readiness of a primary program
+ * in the final eight seconds of the normal window can earn one extension.
+ * Repeated effect churn cannot renew it. The caller still verifies all effects
+ * and the actual bound road submeshes before exposing the game. */
+export class UltraStreetWarmup {
+  readonly normalUntil: number
+  readonly hardUntil: number
+  until: number
+  private seen: number
+  constructor(started: number, initialReady: number) {
+    this.normalUntil = started + advancedStreetWarmupMs
+    this.hardUntil = this.normalUntil + ultraWarmupGraceMs
+    this.until = this.normalUntil
+    this.seen = initialReady
+  }
+  observe(now: number, ready: number) {
+    const gained = ready & ~this.seen
+    this.seen |= ready
+    // A driver call begun inside the normal window can return just after it.
+    // Count confirmed progress in that call, but never beyond the hard cap.
+    if (
+      gained &&
+      this.until === this.normalUntil &&
+      now >= this.normalUntil - ultraWarmupGraceMs &&
+      now < this.hardUntil
+    ) this.until = this.hardUntil
+  }
 }
 
 // Advanced street preparation exceeded the bounded driver warmup. The

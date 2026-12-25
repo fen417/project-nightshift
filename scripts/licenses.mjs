@@ -46,5 +46,13 @@ const text = packages.map((name) => {
   )
 })
 text.push(readFileSync('assets/sounds/CREDITS.txt', 'utf8'))
+for (const file of [
+  'assets/asphalt-credits.txt',
+  'assets/foliage-credits.txt',
+  'assets/sky-credits.txt',
+  'assets/materials/facade-credits.txt',
+]) {
+  text.push(readFileSync(file, 'utf8'))
+}
 writeFileSync('dist/THIRD_PARTY.txt', text.join('\n\n'))
 writeFileSync('dist/.nojekyll', '')

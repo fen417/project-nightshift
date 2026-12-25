@@ -1,3 +1,4 @@
+import { lampColour } from './nightPhotometry'
 import { StreetLights } from './streetLights'
 import type { Scene } from '@babylonjs/core/scene'
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
@@ -20,11 +21,13 @@ export class GroundLight {
   readonly lamps = new StreetLights()
   pixels: Uint8Array
   private stamps: number[] = []
-  constructor(public size = lightSize) {
+  constructor(public size = lightSize, public photographic = false) {
+    this.lamps.photographic = photographic
     this.pixels = new Uint8Array(size * size * 4)
   }
-  resize(size: number) {
-    if (size === this.size) return
+  resize(size: number, photographic = this.photographic) {
+    if (size === this.size && photographic === this.photographic) return
+    this.lamps.photographic = this.photographic = photographic
     this.size = size
     this.pixels = new Uint8Array(size * size * 4)
     const data = this.stamps
@@ -50,6 +53,11 @@ export class GroundLight {
     const max = Math.max(width, depth) * scale
     const c = Math.cos(p.yaw),
       s = Math.sin(p.yaw)
+    // A real street luminaire has a bright near pool and a softer outer falloff.
+    // Stamps are recalculated only on quality changes, never per frame.
+    const lamp = this.photographic && color < 0
+    color = lampColour(color, this.photographic)
+    if (lamp) power *= 1.47
     const r = (color >> 16) * power,
       g = ((color >> 8) & 255) * power,
       b = (color & 255) * power
@@ -61,7 +69,7 @@ export class GroundLight {
           v = (dx * s + dz * c) / (depth * scale)
         const f = 1 - u * u - v * v
         if (f <= 0) continue
-        const k = f * f * f,
+        const k = lamp ? f * f * f * (.085 + .915 * f * f * f) : f * f * f,
           idx = (i * size + j) * 4
         this.pixels[idx] = Math.min(255, this.pixels[idx] + r * k + 0.5)
         this.pixels[idx + 1] = Math.min(255, this.pixels[idx + 1] + g * k + 0.5)

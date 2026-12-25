@@ -1,0 +1,21 @@
+NIGHTSHIFT 0.41.0 | Urban and mountain foliage
+
+src/rendering/scenery/canopy-041.webp: original synthetic tree cutouts generated for
+this project with OpenAI ImageGen, then packed as four alpha tiles. No third-party
+tree photographs, branded game assets, or downloaded models were used.
+Species order: Douglas fir, Scots pine, London plane and copper beech.
+The original city atlas remains the Low/Medium/High source. Ultra swaps only its
+canopy row; all existing city and forest tree cards in that atlas keep their
+placements, sampler, draw calls and mesh envelopes.
+
+Palm leaf and trunk surface response: original procedural GLSL for every existing
+palm family: Boulevard Mirage verge including its detailed coastal section,
+West Pier pocket gardens, and resort balcony gardens. Underlying geometry and
+Low detail/motion remain sourced from the existing NIGHTSHIFT palm generators.
+
+Second-pass Ultra palm models: original procedural geometry authored in
+src/rendering/scenery/palmRemaster.ts. Four variants use tapered scarred trunks,
+overlapping arching rachises and independently modelled folded/tapered pinnae.
+All 235 original sites (190 roadside, 30 pocket gardens and 15 balcony garden
+sites) retain their positions and shared material; only Ultra allocates shared-geometry
+mesh clones and substitutes these meshes. No third-party plant models.

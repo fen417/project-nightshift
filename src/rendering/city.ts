@@ -44,6 +44,7 @@ import { forestLine } from './scenery/treeLine'
 import { StaticVisibility } from './spatialVisibility'
 import { CityMeshCandidates } from './meshCandidates'
 import { roadsideLot } from './scenery/roadsideInfill'
+import { PalmRemaster, type PalmSite } from './scenery/palmRemaster'
 const base = (p: Pose) => ground(p.x, p.z)
 export function buildCity(
   scene: Scene,
@@ -61,6 +62,8 @@ export function buildCity(
   const dome = horizon.mesh('sky', scene, sky)
   dome.infiniteDistance = true
   const near: ReturnType<Batch['mesh']>[] = []
+  const palmSites: PalmSite[] = []
+  const addPalm=(site:PalmSite)=>palmSites.push(site)
   // Paired small verge chunks: one visual LOD is enabled at a time.
   const plants = new Map<Mesh, { high: Mesh; visible: boolean }>()
   let plantHigh = false
@@ -177,7 +180,7 @@ export function buildCity(
   const urbanLot = registerCityDetail(landscape)
   registerLumen(landscape)
   registerServiceAlleys(landscape, asphalt, (m) => near.push(m))
-  registerCoast(landscape)
+  registerCoast(landscape, addPalm)
   const wheelAtPier = mirage(landscape)
   observatory(landscape)
   const takeoff = airfield(landscape)
@@ -263,7 +266,7 @@ export function buildCity(
         if (ri < 14 && !alleyMouth(ri, i, undefined, 3)) streetDetail(geo, light, ri, i)
         for (const side of [-1, 1]) {
           const safe = !alleyMouth(ri, i, side, 3) && !atJunction && !yardAt(ri, i, side) && !facilityAt(ri, i, side, 27)
-          if (safe && ri >= 14 && !isLumenRoad(ri)) shoulder(geo, bloom, light, ri, i, side, vegetation)
+          if (safe && ri >= 14 && !isLumenRoad(ri)) shoulder(geo, bloom, light, ri, i, side, vegetation, addPalm)
           if (safe && ri < 14 && i % 16 === 0) dressing(geo, ri, i, side, light)
           const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
           if (((ri < 14 && i % 32 === 0) || ((isLumenRoad(ri) || cityLink(ri)) && (i + (side > 0 ? 24 : 0)) % 64 === 0)) && !tunnel && !yardAt(ri, i, side))
@@ -273,7 +276,7 @@ export function buildCity(
             const kind = lot(geo, ri, i, side, urbanLot)
             if (kind && kind !== 'forest') shells.collect(geo, start)
             const infillStart=geo.pos.length
-            if(roadsideLot(geo,light,ri,i,side)?.shell)shells.collect(geo,infillStart)
+            if(roadsideLot(geo,light,ri,i,side,addPalm)?.shell)shells.collect(geo,infillStart)
             if ((ri === 4 || ri === 8) && (kind === 'crane' || kind === 'port'))
               registerQuayLot(landscape, ri, i, side, kind)
             const front = offset(p, side * (width + 2.77))
@@ -408,6 +411,11 @@ export function buildCity(
       },
     })
   }
+  const palmRemaster=new PalmRemaster(palmSites,scene,city,
+    (m)=>{candidates.register(m);reflectionChange?.(m,true)},
+    (m)=>{reflectionChange?.(m,false)},
+    (m,on)=>candidates.visible(m,on))
+  scene.onDisposeObservable.addOnce(()=>palmRemaster.release())
   let trainSkin: Array<ReturnType<Batch['mesh']> | ReturnType<typeof train.createInstance>> = []
   const releaseTrain = () => {
     for (const m of trainSkin.slice().reverse()) m.dispose()
@@ -442,6 +450,7 @@ export function buildCity(
       }
     }
     visibility.update(p.x, p.z, range)
+    palmRemaster.update(p.x,p.z,range)
     if (!quality && lastGrade) tileCache.clear()
     lastGrade = quality
     detail.update(p.x, p.z, quality)
@@ -454,7 +463,9 @@ export function buildCity(
     onReflectionChange: (fn: (mesh: Mesh, add: boolean) => void) => {
       reflectionChange = fn
     },
+    configurePalms: (on:boolean)=>city.setDefine('NIGHTSHIFT_PALMS',palmRemaster.configure(on)),
     reset: () => {
+      palmRemaster.hide()
       visibility.reset()
       detail.clear()
       tileCache.clear()
@@ -464,6 +475,7 @@ export function buildCity(
     stats: () => ({
       ...detail.stats(),
       ...tileCache.stats(),
+      ...palmRemaster.stats(),
       staticCandidates: visibility.candidates,
       staticVisible: visibility.activeCount,
       mainMeshCandidates: candidates.count,

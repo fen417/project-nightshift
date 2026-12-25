@@ -74,7 +74,10 @@ export class SurfaceResources {
     // Pack two pages in the existing skyline sampler, downsample gracefully
     // on limited hardware rather than exceeding the supported texture height.
     const cells = coat ? Math.min(requested, Math.floor(this.caps.maxTextureSize / (directions * skylinePages))) : requested
-    const key = size + '/' + cells + '/' + +coat
+    // The Ultra emitter palette also changes the environment probes, even for a
+    // custom recipe using a lower asphalt tier. Refresh on either transition.
+    const ultra = g.base === 3, photo = ultra && size === 1024
+    const key = size + '/' + cells + '/' + +coat + '/' + +ultra
     if (key === this.key) return
     this.key = key
     this.cancel()
@@ -91,7 +94,7 @@ export class SurfaceResources {
       w.onerror = () => {
         if (this.worker === w) this.cancel()
       }
-      w.onmessage = ({ data }: MessageEvent<SurfaceMaps & { probeSource?: string }>) => {
+      w.onmessage = ({ data }: MessageEvent<SurfaceMaps & { probeSource?: string; photographed?: boolean }>) => {
         if (this.worker !== w || this.scene.isDisposed) return
         w.terminate()
         this.worker = undefined
@@ -107,12 +110,12 @@ export class SurfaceResources {
             Constants.TEXTURE_TRILINEAR_SAMPLINGMODE,
           ))
           t.wrapU = t.wrapV = Constants.TEXTURE_WRAP_ADDRESSMODE
-          t.name = 'Liora · crushed stone'
+          t.name = data.photographed ? 'Liora · scanned asphalt' : 'Liora · crushed stone'
           t.anisotropicFilteringLevel = Math.max(
             1,
             Math.min(this.caps.maxAnisotropy || 1, [1, 4, 8, 16][g.asphalt]),
           )
-          this.road.setTexture('aggregateTex', t).setFloat('hasAggregate', 1)
+          this.road.setTexture('aggregateTex', t).setFloat('hasAggregate', data.photographed ? 2 : 1)
         }
         if (data.skyline) {
           const h = (this.skyline = RawTexture.CreateRGBATexture(
@@ -152,7 +155,7 @@ export class SurfaceResources {
       const baked = import.meta.env?.PROD && cells
         ? bakedSurfaceURL(cells, document.querySelector('meta[name="application-version"]')?.getAttribute('content') ?? undefined, document.baseURI)
         : undefined
-      w.postMessage({ ...job, baked: baked && new URL(baked).origin === location.origin ? baked : undefined }, transfer)
+      w.postMessage({ ...job, photo, baked: baked && new URL(baked).origin === location.origin ? baked : undefined }, transfer)
     } catch {
       this.cancel()
     }

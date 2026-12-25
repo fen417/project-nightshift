@@ -1,0 +1,13 @@
+Asphalt 04 (4 m photogrammetric asphalt material)
+Photography: Sergej Majboroda; processing: Jenelle van Heerden; Poly Haven.
+Asset: https://polyhaven.com/a/asphalt_04
+License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+Policy and redistribution: https://polyhaven.com/license
+Packed derivative for Nightshift: a 1024 px diffuse luminance page and 512 px pages of signed tangent slopes and linear roughness. All four channels are locally sourced; no production requests to Poly Haven.
+Sources (Poly Haven, JPEG 1K):
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_diff_1k.jpg
+SHA256 837a78bb1e94864c221f847c85480484e953a9ee958772481dd2c501e18def2e
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_nor_gl_1k.jpg
+SHA256 18b91c2a6d83a8fbaa8d7fe84e80a66bd6451e4ec2774a09bf4429498c8f3912
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_rough_1k.jpg
+SHA256 0e91a8117a8ec8c89e210dcd680186e66058b92028e89a858cc2fbde4bbfe6da

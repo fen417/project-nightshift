@@ -1,0 +1,18 @@
+NIGHTSHIFT 0.41.0 · architecture materials
+
+facade-scan.webp (512×512, lossless)
+Derived from Preconcrete Wall 001, Dimitrios Savva (photography) and Rico Cilliers (processing).
+https://polyhaven.com/a/preconcrete_wall_001
+Source: 1k diffuse, AO and OpenGL normal. RGB packs de-lit luminance/AO, tangent normal X and Y.
+
+rooms.webp (1024×1024)
+Upper panorama: Comfy Café by Sergej Majboroda.
+https://polyhaven.com/a/comfy_cafe
+Lower panorama: Small Workshop by Dimitrios Savva (photography) and Jarod Guest (processing).
+https://polyhaven.com/a/small_workshop
+Two tonemapped, resized equirectangular panoramas arranged as a two-row, locally shipped atlas.
+No runtime network or external image service.
+
+All three original assets are CC0 1.0 Universal.
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
