@@ -1,6 +1,6 @@
 // Exact half-float tags preserve the original solid/wood/foliage material
-// bands on Low/Medium/High. 30 + 1/64 still satisfies the vertex wind mask.
-// No extra vertices, draw calls, shadow samples or textures for palm fronds.
+// bands on Low. 30 + 1/64 still satisfies the vertex wind mask.
+// Medium/High/Ultra substitute shared models; Low keeps its original batches.
 export const palmBark = 12 + 1 / 16
 export const strapBlade = 1 / 16
 export const featherBlade = 30 + 1 / 64
@@ -10,7 +10,7 @@ export const palmLeaf = 30 + 1 / 8
 export const palmScars = 12 + 1 / 8
 
 export const foliageFinish = `
-#ifdef NIGHTSHIFT_ULTRA
+#if defined(NIGHTSHIFT_REMASTER) || defined(NIGHTSHIFT_ULTRA)
 // Do not compile the obsolete ribbon fallback into the modeled palm shader.
 #ifndef NIGHTSHIFT_PALMS
 vec3 finishFrond(vec3 col, vec3 n, float k, float d) {
@@ -58,7 +58,12 @@ vec3 palmPinnaLight(vec3 base,vec3 n,float d,float lamp) {
   float hemi=.5+.5*f.y;
   float diffuse=.16+.28*hemi+.17*max(0.,dot(f,normalize(vec3(.31,.64,.7))));
   float glint=pow(1.-abs(dot(f,(eye-P)/max(d,.01))),3.);
+  #ifdef NIGHTSHIFT_ULTRA
   float vein=.92+.08*cos(U.y*79.+U.x*17.)*(1.-smoothstep(.1,.65,fwidth(U.x*17.+U.y*79.)));
+  #else
+  // The folded geometry supplies the pinna detail without fine vein taps.
+  float vein=.96;
+  #endif
   vec3 warm=vec3(.22,.15,.08)*lamp;
   if(d<80.)warm+=irradiance(P).rgb*(.22+.16*glint)*(1.-smoothstep(54.,80.,d));
   return base*(vec3(diffuse)*vec3(.94,1.,.93)+warm)*vein
@@ -70,7 +75,11 @@ vec3 palmScarsLight(vec3 c) {
   float resol=1.-smoothstep(.12,.67,fwidth(z));
   float scar=1.-smoothstep(.025,.11,abs(strata-.27));
   float rim=1.-smoothstep(.02,.14,abs(strata-.41));
+  #ifdef NIGHTSHIFT_ULTRA
   float fiber=noise(vec2(U.x*290.,P.y*31.))*.60+noise(P.xz*14.+P.y*5.3)*.40;
+  #else
+  float fiber=noise(vec2(U.x*230.,P.y*23.));
+  #endif
   return c*(.66+.34*fiber + resol*(-.22*scar+.15*rim));
 }
 #endif

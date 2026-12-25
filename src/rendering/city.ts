@@ -463,7 +463,7 @@ export function buildCity(
     onReflectionChange: (fn: (mesh: Mesh, add: boolean) => void) => {
       reflectionChange = fn
     },
-    configurePalms: (on:boolean)=>city.setDefine('NIGHTSHIFT_PALMS',palmRemaster.configure(on)),
+    configurePalms: (tier:number)=>city.setDefine('NIGHTSHIFT_PALMS',palmRemaster.configure(tier)),
     reset: () => {
       palmRemaster.hide()
       visibility.reset()

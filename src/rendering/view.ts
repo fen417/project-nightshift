@@ -215,7 +215,7 @@ export class View {
     addLights(this.glow)
     this.gfx = effectiveGraphics(settings)
     const limit = this.engine.getCaps().maxTextureSize
-    const light = (this.bakedLight = new GroundLight(atlasSize(this.gfx.environment, limit), this.gfx.base === 3))
+    const light = (this.bakedLight = new GroundLight(atlasSize(this.gfx.environment, limit), this.gfx.base >= 1))
     this.water = new HarbourWater(scene, atlas, (target) => this.bindMirror(target))
     this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome, light, this.water.material)
     this.surfaceMaps = new SurfaceResources(scene, this.road, this.city, light.lamps, atlas)
@@ -392,12 +392,13 @@ export class View {
     // Low compiling the complete HQ vehicle and city programs.
     const group = fragment === city || fragment === asphalt ? this.streetMaterials
       : fragment === vehicle ? this.vehicleMaterials : undefined
+    if (group || fragment === sky) m.setDefine('NIGHTSHIFT_REMASTER', this.gfx.base >= 1)
+      .setDefine('NIGHTSHIFT_HIGH', this.gfx.base >= 2).setDefine('NIGHTSHIFT_ULTRA', this.gfx.base === 3)
     if (group) {
       group.add(m)
       m.onDisposeObservable.addOnce(() => group.delete(m))
       const street = group === this.streetMaterials
       const lite = street ? liteStreet(this.gfx) : liteVehicle(this.gfx)
-      m.setDefine('NIGHTSHIFT_ULTRA', this.gfx.base === 3)
       m.setDefine('LITE_STREET', lite)
       if (!street) m.setDefine('LITE_VEHICLE', lite)
     }
@@ -519,21 +520,22 @@ export class View {
     // Compile out branches that are identically disabled, rather than paying their
     // register pressure on an entry-level iGPU. Any custom override uses the full shader.
     const street = liteStreet(g), cars = liteVehicle(g)
-    const photographic = g.base === 3
-    for (const material of this.streetMaterials) material.setDefine('LITE_STREET',street).setDefine('NIGHTSHIFT_ULTRA', photographic)
-    for (const material of this.vehicleMaterials)
-      material.setDefine('LITE_STREET',cars).setDefine('LITE_VEHICLE',cars).setDefine('NIGHTSHIFT_ULTRA', photographic)
-    this.dome.setDefine('NIGHTSHIFT_ULTRA', photographic)
-    this.syncCloudPlate(photographic && g.particles >= 2)
+    const photographic = g.base >= 1, high = g.base >= 2, ultra = g.base === 3
+    const remaster = (m: ShaderMaterial) =>
+      m.setDefine('NIGHTSHIFT_REMASTER', photographic).setDefine('NIGHTSHIFT_HIGH', high).setDefine('NIGHTSHIFT_ULTRA', ultra)
+    for (const material of this.streetMaterials) remaster(material.setDefine('LITE_STREET',street))
+    for (const material of this.vehicleMaterials) remaster(material.setDefine('LITE_STREET',cars).setDefine('LITE_VEHICLE',cars))
+    remaster(this.dome)
+    this.syncCloudPlate(photographic && g.particles >= 1)
     this.rebindLight(g.environment, photographic)
     this.rear.quality(q)
     this.surfaceMaps.set(g)
     this.streetLook.set(+g.fixtureLight, +g.surfacePbr, +g.wetFinish, +g.lightHaze)
     this.syncBooth()
     if (g.mirrors < 2) this.water.release()
-    setFoliageTier(this.atlas, g.base === 3 && g.environment === 3)
-    this.stream.configurePalms(g.base === 3 && g.environment === 3)
-    this.facadeResources.configure(this.scene, this.city, g.base === 3 && g.environment === 3)
+    setFoliageTier(this.atlas, photographic && g.environment >= 1)
+    this.stream.configurePalms(photographic && g.environment >= 1 ? Math.min(g.base,g.environment) : 0)
+    this.facadeResources.configure(this.scene, this.city, photographic && g.environment >= 1)
     this.city.setFloat('environmentTier', g.environment)
     this.road.setFloat('roadTier', g.asphalt)
     this.road.setFloat('wetSSR', Number(g.ssr))
@@ -550,7 +552,7 @@ export class View {
       this.mirror.resize({ width, height })
     this.road.setFloat('mirrors', q ? 1 : 0)
   }
-  // Keep the analytic sky compiling while an Ultra-only optional plate loads.
+  // Keep the analytic sky compiling while a remastered optional plate loads.
   // A cold Low boot must not create a GPU texture or download this asset.
   private syncCloudPlate(on: boolean) {
     if (!on) {
@@ -1097,8 +1099,13 @@ export class View {
     const off = this.unlit
     this.renderEye.copyFrom(cam.position)
     const covered = garage ? 0 : shelter(cam.position.x, cam.position.z)
+    // Named Medium gets a single inexpensive height layer. Full-strength haze
+    // retains the user's independently selected lightHaze switch, and Ultra's
+    // extra spatial taps still run only at its existing highest particle tier.
+    const airTier = garage ? 0 : this.gfx.lightHaze ? Math.max(2,this.gfx.particles)
+      : this.gfx.base >= 1 && this.gfx.particles >= 1 && !settings.customActive ? 1 : 0
     const illuminate = (m: ShaderMaterial) => {
-      m.setFloat('airTier', garage || !this.gfx.lightHaze ? 0 : Math.max(2,this.gfx.particles))
+      m.setFloat('airTier', airTier)
       m.setFloat('covered', covered)
       m.setVector4('beaconA', lamps?.[0] ?? off)
       m.setVector4('beaconB', lamps?.[1] ?? off)

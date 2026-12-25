@@ -1,4 +1,4 @@
-NIGHTSHIFT Ultra optical cloud atlas (src/rendering/night-clouds.webp)
+NIGHTSHIFT Medium/High/Ultra optical cloud atlas (src/rendering/night-clouds.webp)
 
 "Evening Road 01 (Pure Sky)" and "Industrial Sunset (Pure Sky)" HDR panoramas.
 Sergej Majboroda (original photography), Jarod Guest (sky edits), via Poly Haven.

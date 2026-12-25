@@ -74,10 +74,11 @@ export class SurfaceResources {
     // Pack two pages in the existing skyline sampler, downsample gracefully
     // on limited hardware rather than exceeding the supported texture height.
     const cells = coat ? Math.min(requested, Math.floor(this.caps.maxTextureSize / (directions * skylinePages))) : requested
-    // The Ultra emitter palette also changes the environment probes, even for a
-    // custom recipe using a lower asphalt tier. Refresh on either transition.
-    const ultra = g.base === 3, photo = ultra && size === 1024
-    const key = size + '/' + cells + '/' + +coat + '/' + +ultra
+    // The remastered emitter palette also changes the environment probes,
+    // even for a custom recipe without asphalt. Refresh on a palette change.
+    // Same texture footprint as the existing Medium/High/Ultra aggregate.
+    const remaster = g.base >= 1, ultra = g.base === 3, photo = remaster && size > 0
+    const key = size + '/' + cells + '/' + +coat + '/' + +remaster + '/' + +ultra
     if (key === this.key) return
     this.key = key
     this.cancel()

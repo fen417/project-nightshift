@@ -79,7 +79,7 @@ vec3 fixtureBounce(vec3 p,vec3 n,vec4 incident){
    vec3 nearest=origin.xyz+axis.xyz*clamp(dot(p-origin.xyz,axis.xyz),-origin.w,origin.w)-p;
    float r2=max(.02,dot(nearest,nearest));
    float lambert=max(0.,dot(n,nearest)*inversesqrt(r2));
-   #ifdef NIGHTSHIFT_ULTRA
+   #ifdef NIGHTSHIFT_HIGH
    // Very near, a long area emitter broadens its pool. Normal-dependent
    // incident radiance falls off smoothly; no free additive green ambient.
    float front=lambert*.86+.14*lambert*lambert;

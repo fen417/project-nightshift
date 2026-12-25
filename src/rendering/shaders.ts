@@ -165,8 +165,10 @@ vec3 mist(vec3 base,float d){
    float below=clamp(-low/max(.001,high-low),0.,1.);
    layer=mix(layer,1.,below);
    float gust=noise(mid.xz*.009+vec2(.012,-.005)*time);
+   #if !defined(NIGHTSHIFT_REMASTER) || defined(NIGHTSHIFT_ULTRA)
    if(airTier>2.5)gust=.56*gust+.22*noise((eye.xz+.27*ray.xz)*.018-time*.008)
                                 +.22*noise((eye.xz+.76*ray.xz)*.014+time*.01);
+   #endif
    float density=layer*(.56+.44*gust)*(.0019+.0028*valley+.0061*humidity);
    optical+=density*path;
    haze+=vec3(.024,.034,.044)*valley*layer*gust;
@@ -174,13 +176,14 @@ vec3 mist(vec3 base,float d){
  // Covered sections suppress local aerosol without hard-clipping the haze
  // visible outside. Clear, close objects remain untouched.
  optical*=1.-.80*covered*(1.-smoothstep(24.,120.,d));
- #ifdef NIGHTSHIFT_ULTRA
- if(airTier>1.5 && d>10.){
+ #ifdef NIGHTSHIFT_REMASTER
+ if(airTier>.5 && d>10.){
    float horizon=1.-smoothstep(.035,.45,abs(P.y-eye.y)/max(1.,d));
    float gray=dot(haze,vec3(.2126,.7152,.0722));
    haze=mix(vec3(gray*.67,gray*.82,gray*.98),haze,.24)+vec3(.018,.017,.014)*horizon*humidity;
    float cloud=smoothstep(.28,.74,climate.w+climate.y*.22);
    haze+=vec3(.021,.025,.029)*cloud*horizon*smoothstep(28.,110.,d);
+   #ifdef NIGHTSHIFT_HIGH
    if(d>260.){
      // On the coast the three actual outer ridges used to collapse to one
      // flat strip when transmittance approached zero. The above-roof optical
@@ -193,6 +196,7 @@ vec3 mist(vec3 base,float d){
      haze=mix(haze,outer,longRay*(.30+.63*cloud));
      optical*=1.-.30*longRay*altitude;
    }
+   #endif
    optical*=mix(.77,1.14,horizon*humidity);
  }
  #endif
@@ -405,8 +409,8 @@ void main(){
  }
  // Two independently oriented scales, seamless across triangle/chunk boundaries.
  vec4 gravel=vec4(0.);
-#ifdef NIGHTSHIFT_ULTRA
- bool heroRoad=roadTier>2.5;
+#ifdef NIGHTSHIFT_REMASTER
+ bool heroRoad=roadTier>.5;
  float scanned=heroRoad && hasAggregate>1.5 ? 1. : 0.;
  float mineralFlecks=0.;
  if(scanned>.5){
@@ -457,7 +461,7 @@ void main(){
  float aa=max(.024,max(footprint.x,footprint.y));
  float repair=(1.-smoothstep(-aa,aa,joint))*openRoad;
  float bitumen=stripe(joint,.023,aa)*openRoad;
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
  if(heroRoad){
    // A paving machine leaves a thin, intermittent cold joint. Placed once
    // in signed road coordinates; no hovering decal, collider or repeated mesh.
@@ -524,7 +528,7 @@ void main(){
  aggregate=mix(aggregate,vec3(.106,.111,.121),apron*smoothstep(edge*.53,edge*.57,x)*.65);
  vec3 c=aggregate*(.93+grit-.081*rubber+course)+lid*(vec3(.016,.010,.008)+castRibs*vec3(.042,.035,.027));
  c*=(1.-wet*.32)*dark*(vec3(.46,.51,.54)+fillLight*vec3(1.,.89,.7));
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
  // A photographed wet aggregate is still a diffuse substrate below an
  // optically separate water film. Neutral mineral avoids coloured rubber.
  float stoneTone=clamp(2.83*gravel.a+.21*mid+.14*chip+.15*fine,-.54,.72);
@@ -576,7 +580,7 @@ void main(){
  }
  // Chip only the paint, never its authority/position. Keep silhouettes legible
  // ahead of the car, where antipixel stripe integration already handles distance.
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
  if(heroRoad){
    // Abrasion follows mineral peaks and tyre tracks. Fade the individual
    // flecks to mean coverage at distance; all legal stripe extents stay true.
@@ -589,7 +593,7 @@ void main(){
 #endif
  float wear=(.11+.16*grade)*smoothstep(.04,.29,chip+.33*mid)*openRoad;
  float coat=(.74+grit*.27+.09*mid-wear)*(1.-smoothstep(109.,280.,d));
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
  if(heroRoad){
    // Dull ochre/ivory at rest. Retroreflective beads return headlamp
    // illumination below, rather than making unlit lane paint self-luminous.
@@ -625,7 +629,7 @@ void main(){
  if(rn.y<0.)rn=-rn;
  vec3 rnWet=rn;
  float reflectWeight=0.;
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
  vec3 lampEnergy=vec3(0.),tailEnergy=vec3(0.);
 #endif
  if(refinedWet){
@@ -633,7 +637,7 @@ void main(){
    float dryRough=clamp(.62+.31*(low-.5)+.17*rural+.12*grade+.29*gravel.b-.11*rubber+.10*repair-.09*leak,.34,.95);
    vec4 layer=wetPavement(wet,basin,poolDepth,gutter,ruts,plumbed,rubber,repair,drain,lid,paint,dryRough,pixel,low);
    pool=layer.x; coverage=layer.y; rough=layer.z; runoff=layer.w;
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
    if(heroRoad && wet>.001){
      // Water collects first in the low, porous binder between chips and
      // along compressed tracks. Geometric depth / grip remain authoritative.
@@ -652,7 +656,7 @@ void main(){
      vec3 detail=vec3(worldSlope.x,0.,worldSlope.y);
      detail-=rn*dot(rn,detail);
      rnWet=normalize(rn-detail*.026*(1.-.87*pool)*mix(.96,.52,coverage));
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
      if(scanned>.5){
        // Shallow water conforms to exposed aggregate. Deep standing water
        // damps microfacets instead of randomly offsetting the whole mirror.
@@ -662,18 +666,31 @@ void main(){
    }
    vec2 optics=wetFresnel(dot(rnWet,toward),coverage,pool,rough);
    fres=optics.x; reflectWeight=optics.y;
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
    // Standing water can retain a coherent image. Damp aggregate reflects
    // principally finite lights; soften the large-scale facade imprint.
    if(heroRoad)reflectWeight*=mix(.48,1.02,smoothstep(.18,.79,pool+.32*coverage));
 #endif
    c*=1.-.12*pool;
  }else {
-   // Preserve the inexpensive existing Low/Medium and custom-off finish.
+   // Preserve the inexpensive existing Low/Medium and custom-off path.
    pool=max(poolDepth,.53*wet*gutter*smoothstep(.48,.7,basin));
    rough=clamp(.59+.31*(low-.5)+.17*rural+.12*grade+.29*gravel.b-.13*rubber-.43*pool+.10*repair-.17*lid-.09*leak,.12,.94);
    fres=pow(1.-sat((eye.y-P.y)/max(.1,d)),3.);
    film=(.006+.017*fres+runoff*(.401+.298*fres)+pool*.351)*(1.-.45*(white+yellow));
+#ifdef NIGHTSHIFT_REMASTER
+   if(heroRoad && wet>.001){
+     // Medium retains its single planar tap, without SSR or finite-light
+     // receiver loops. Porosity and puddle depth separate the dark damp
+     // aggregate from the coherent wet highlights in that existing capture.
+     float gaps=smoothstep(.16,.83,.56-.48*(low-.5)-gravel.a*2.14-gravel.b*.25);
+     float smoothFilm=smoothstep(.13,.58,pool);
+     rough=clamp(rough+.10*(1.-smoothFilm)+gravel.b*.17,.12,.94);
+     runoff=wet*(.33+.67*max(smoothFilm,.68*gaps));
+     film=(.006+.017*fres+runoff*(.401+.298*fres)+pool*.351)*
+          (1.-.45*(white+yellow))*mix(.68,1.,smoothFilm);
+   }
+#endif
  }
  vec3 mir=vec3(0.);
  float captureEdge=1.;
@@ -690,7 +707,7 @@ void main(){
    float jitter=(weave*.13+fine*.16)*(.82-.57*pool);
    vec2 uv=screen+(ripples+vec2(jitter,-jitter))*vec2(.009,.033)*rough+
       slope*vec2(.0009,.0023)*(1.-pool*.71)*rough+vec2(.0021,.0072)*pool*drops;
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
    if(scanned>.5){
      // Perspective elongation and normal-driven breakup hide hard building
      // silhouettes in damp grit while coherent pools still hold their image.
@@ -756,7 +773,7 @@ void main(){
    float nearLight=(1.-smoothstep(17.,32.,d))*(.46+.54*(1.-reliability*step(.5,mirrors)));
    if(roadTier>1.5 && wet>.04 && d<32.){
      if(lightBars[0].w>.0)
-#ifdef NIGHTSHIFT_ULTRA
+#if defined(NIGHTSHIFT_REMASTER) && defined(NIGHTSHIFT_ULTRA)
        if(heroRoad){
          // Independent analytic light energy. The small coherent planar
          // fraction must not suppress the visible glint of a point source
@@ -767,15 +784,27 @@ void main(){
          lampEnergy=glint*glint*power;
        }
        else
-#endif
+         mir+=min(paintLights(P,rnWet,reflected,vec3(0.),rough),vec3(1.7))*.95*nearLight;
+#elif defined(NIGHTSHIFT_REMASTER)
+       {
+         // High already evaluates these same six finite sources. Keep its
+         // existing receiver and allocate the energy to the wet film. This
+         // branch is unreachable in the named Medium (refinedWet=false).
+         vec3 glint=min(paintLights(P,rnWet,reflected,vec3(0.),rough)*1.85,vec3(2.2));
+         float power=wet*(.28+.72*coverage)*(.105+.64*fres)*(1.-.67*drain)*
+                (.67+.33*nearLight)*(1.-smoothstep(25.,32.,d));
+         lampEnergy=glint*glint*power;
+       }
+#else
        mir+=min(paintLights(P,rnWet,reflected,vec3(0.),rough),vec3(1.7))*.95*nearLight;
+#endif
      if(streetLook.x>.5 && coverage>.06){
        float glow=roadHeadlight(driver,beamMount,P,reflected,rough)+
           roadHeadlight(beamPeerA,mountPeerA,P,reflected,rough)+
           roadHeadlight(beamPeerB,mountPeerB,P,reflected,rough);
        mir+=vec3(.80,.91,1.)*min(1.6,glow)*nearLight*1.16;
      }
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
      if(areaPractical.w>.5 && (heroRoad?coverage>.025:runoff>.045)){
        // Reuse the proven three-car finite reflector evaluation. No duplicate
        // unrolled pair loops in the high-end road program.
@@ -795,7 +824,7 @@ void main(){
    // with squares; never multiply the source colour by itself *after* adding
    // diffuse colour. Take energy from the substrate for the reflected layer.
    float R=reflectWeight*(1.-.24*repair-.67*drain);
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
    if(heroRoad){
      float neutral=dot(mir,vec3(.22,.64,.14));
      mir=mix(vec3(neutral),mir,mix(.79,.98,pool));
@@ -817,7 +846,7 @@ void main(){
  float beam=streetLook.x>.5?dippedBeam(P,rn)+peerBeams(P,rn)*.69:head(local(driver,P));
  if(streetLook.x>.5 && d<34.) c+=fixtureBounce(P,rn,poolLight)*(.19+aggregate*.55)*(1.-smoothstep(23.,34.,d));
  c+=vec3(.302,.317,.328)*beam*(.962+grit+.071*rubber)*mix(1.,dark,.52);
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
  if(heroRoad){
    // Grit modulates real incident light, not an unlit noise overlay. Keep
    // it present in rough damp areas and let standing water mask it smoothly.
@@ -895,7 +924,7 @@ void main(){
     (distance(cars[i].xy,driver.xy)<.15 ||
     (mountPeerA.w>0. && distance(cars[i].xy,beamPeerA.xy)<.15) ||
     (mountPeerB.w>0. && distance(cars[i].xy,beamPeerB.xy)<.15));
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
  if(heroRoad && emitter)
    c+=vec3(1.,.014,.008)*strip*exp(-abs(t.y+2.32)*.65)*wet*(.15+variation*.52)*smoothstep(17.,32.,d);
  else
@@ -908,7 +937,7 @@ void main(){
  c+=strobes()*(.29+wet*.48)*(1.04+grit);
  c*=1.-max(.94*shade,.54*roadCast(P));
  c*=1.-poolLight.a*.61;
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
  // Radiance from finite lamps is separate from the ambient car contact
  // shadow. Source visibility tests in the pair reject the car's footprint.
  // Keep street light occlusion under the car and cap the brightest glints.
@@ -1162,6 +1191,14 @@ void main(){
    c=vfCoachwork(C.rgb,env,n,facing,nl,nh,finish,wet,indoor,vfTier,localPoint,lift);
  }else{
  c=c*(vec3(.28,.35,.44)*(.67+.33*n.y)+vec3(.23,.205,.18)*nl)+env*(.17+fres*.31)+spec*.61;
+ #if defined(NIGHTSHIFT_REMASTER) && !defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+ // Medium's existing analytic reflection and direct specular already
+ // describe the street. Recover the layered contrast with only arithmetic.
+ if(vfTier>.5 && indoor<.5 && detailLevel<2.5){
+   float up=sat(.40+.60*n.y);
+   c=c*(.64+.20*up)+env*(.036+.20*fres)+spec*.16;
+ }
+ #endif
  if(indoor>.5){
    float bounce=sat(.1+n.y*.54+.41*smoothstep(.06,.87,P.y));
    vec3 base=pow(max(C.rgb,vec3(.001)),vec3(1.26));
@@ -1188,25 +1225,35 @@ void main(){
  c+=C.rgb*vec3(.033,.041,.062)*pow(sat(n.y),3.)*(1.-sat(finish-.5));
  }else if(C.a<2.5){
    if(finishHQ)c=vfGlazing(C.rgb,env,facing,nl,nh,wet
-   #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+   #if defined(NIGHTSHIFT_HIGH) && !defined(LITE_VEHICLE)
        ,vfTier,indoor
    #endif
    );
    else{
      c=c+env*((indoor>.5?.165:.27)+fres*.46)+spec*.58;
+     #if defined(NIGHTSHIFT_REMASTER) && !defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+     // Cheap Medium laminated glass: darker transmitted cabin, reflect
+     // rather than emit a fake blue band. Uses the same env, fres and spec.
+     if(indoor<.5 && vfTier>.5 && detailLevel<2.5)
+       c=c*.64+env*(.09+.25*fres)+spec*.13;
+     #endif
      c+=vec3(.008,.029,.034)*smoothstep(.92,1.47,localPoint.y);
    }
  }
  else if(C.a<3.5)c=c*(1.38+.69*facing)+env*.27;
  else if(C.a<4.5){
-   #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+   #if defined(NIGHTSHIFT_REMASTER) && !defined(LITE_VEHICLE)
+   #ifdef NIGHTSHIFT_ULTRA
    if(finishHQ && vfTier>2.5 && indoor<.5)
+   #else
+   if(vfTier>.5 && indoor<.5 && detailLevel<2.5)
+   #endif
      c=vfTailGuide(C.rgb,env,localPoint,facing,signals.x);
    else{
    #endif
    float facet=.5+.5*sin(localPoint.x*315.)*sin(localPoint.y*376.);
    c=c*(1.03+.27*facet+signals.x*1.75)+env*.066+signals.x*vec3(.0,.16,.07);
-   #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+   #if defined(NIGHTSHIFT_REMASTER) && !defined(LITE_VEHICLE)
    }
    #endif
  }
@@ -1368,13 +1415,18 @@ void main(){
  }
  float alpha=C.a>1.5&&C.a<2.5?
    sat(.54+tint*.18+(finishHQ?vfEdge(facing,.043)*.43:fres*.41)):1.;
- #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+ #if defined(NIGHTSHIFT_REMASTER) && !defined(LITE_VEHICLE)
  // Night glazing absorbs more cabin bounce at glancing angles but keeps
  // its clearcoat reflection. Never darken the cockpit, garage or far LOD.
+ #ifdef NIGHTSHIFT_ULTRA
  if(finishHQ && vfTier>2.5 && indoor<.5 && C.a>1.5 && C.a<2.5)
    alpha=mix(alpha,.94,.28+.14*(1.-facing));
+ #else
+ if(vfTier>.5 && indoor<.5 && detailLevel<2.5 && C.a>1.5 && C.a<2.5)
+   alpha=mix(alpha,.91,.15+.10*(1.-facing));
  #endif
- #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+ #endif
+ #if defined(NIGHTSHIFT_REMASTER) && !defined(LITE_VEHICLE)
  // Compile one finite-source loop, not three in mutually exclusive material
  // branches. ANGLE can otherwise expand three copies of the six strips into
  // the already large driver programme. Re-use precisely the same arguments.
@@ -1413,7 +1465,7 @@ void main(){
        c+=light.rgb*(.32+.68*C.rgb)*groundKick;
      }
      if(d<24. && lightBars[0].w>.0){
-       #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+       #if defined(NIGHTSHIFT_REMASTER) && !defined(LITE_VEHICLE)
        vec3 highlight=sharedStrip;
        #else
        vec3 highlight=paintLights(P,n,r,C.rgb*(1.-F),reflectionWidth);
@@ -1423,24 +1475,34 @@ void main(){
        // The neutral top coat and tinted flake lobe share actual strip
        // radiance. Accumulate bounded energy rather than whitening pigment.
        vec3 flake=strip*C.rgb*(C.a<1.5 && finish<.5?.25:0.);
-       #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
-       // The actual six-strip response already has a smooth spatial fade.
-       // In Ultra use it for both clearcoat and pigment pearl, not another
-       // nearest-source search and two separate specular lobes.
+       #if defined(NIGHTSHIFT_HIGH) && !defined(LITE_VEHICLE)
+       // One real six-strip response yields both clearcoat and tinted pearl.
+       #ifdef NIGHTSHIFT_ULTRA
        if(vfTier>2.5){
          strip*=1.+.19*wet;
          flake*=1.48;
        }
+       #else
+       if(vfTier>1.5){
+         strip*=1.+.12*wet;
+         flake*=1.25;
+       }
+       #endif
        #endif
        c=sqrt(max(vec3(0.),c*c+min(strip*strip+flake*flake,vec3(2.7))))+strip*.13;
      }
    }else{
      float gloss=exp(-abs(r.y-.72)*16.)*max(0.,n.y);
      c+=light.rgb*(.057+C.rgb*.18+gloss*.29)*(.44+.56*sat(n.y+.42));
+     #if defined(NIGHTSHIFT_REMASTER) && !defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+     // Low-frequency clearcoat on the inexpensive body/glass path still
+     // sees the real baked RGB practicals, without a second light lookup.
+     if(vfTier>.5 && detailLevel<2.5)c+=light.rgb*(.045+.12*fres)*(.50+.50*sat(n.y+.25));
+     #endif
      #ifndef LITE_VEHICLE
      if(d<24. && lightBars[0].w>.0){
        float blur=C.a>1.5?.28:lacquer;
-       #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+       #if defined(NIGHTSHIFT_REMASTER) && !defined(LITE_VEHICLE)
        vec3 highlight=sharedStrip;
        #else
        vec3 highlight=paintLights(P,n,r,C.rgb,blur);
@@ -1458,7 +1520,7 @@ void main(){
    // The mesh count, render targets and six-light bound are unchanged.
    float metal=(1.-step(13.5,C.a))+step(15.5,C.a)*(1.-step(16.5,C.a));
    float response=mix(.32,.63,clamp(metal,0.,1.))*(.49+.51*sqrt(vfEdge(facing,.043)));
-   #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+   #if defined(NIGHTSHIFT_REMASTER) && !defined(LITE_VEHICLE)
    c+=sharedStrip*response*(1.-smoothstep(7.,12.,d));
    #else
    c+=paintLights(P,n,r,vec3(0.),reflectionWidth)*response*(1.-smoothstep(7.,12.,d));
@@ -1480,13 +1542,17 @@ void main(){
    c=mix(c,silt,clamp(mask*1.6,0.,.78));
  }
  if(indoor<.5 && C.a<2.5)c+=strobes()*(.067+.36*fres+.09*nl);
- #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+ #if defined(NIGHTSHIFT_HIGH) && !defined(LITE_VEHICLE)
+ // One existing bead field, reflecting the same surroundings as coachwork.
+ #ifdef NIGHTSHIFT_ULTRA
  if(finishHQ && vfTier>2.5 && indoor<.5){
-   // Both paint and glass already evaluated the one footprint-filtered,
-   // object-space bead field. Its resolved cap reflects the sampled sky
-   // and actual lamps rather than adding a second independent rain field.
    c=c*(1.-.24*bead)+(.17*vec3(.58,.78,1.)+.91*env)*glint*2.0;
  }else
+ #else
+ if(finishHQ && vfTier>1.5 && indoor<.5){
+   c=c*(1.-.23*bead)+(.26*vec3(.58,.78,1.)+.78*env)*glint*1.55;
+ }else
+ #endif
  #endif
  c=c*(1.-.22*bead)+vec3(.58,.78,1.)*glint*1.2;
  gl_FragColor=vec4(mist(c,d),alpha);

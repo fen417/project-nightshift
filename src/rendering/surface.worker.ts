@@ -7,7 +7,7 @@ self.onmessage = async ({ data }: MessageEvent<BakeJob & { baked?: string; photo
   // the fetch first, while the gravel is baking. If unsupported, stale or
   // slow, the fallback remains the original pure worker calculation.
   const pending = data.baked ? loadSurfaceProbes(data.baked, data) : undefined
-  const scan = data.size === 1024 && data.photo ? await photoAggregate() : undefined
+  const scan = data.size && data.photo ? await photoAggregate(data.size) : undefined
   const aggregate = scan ?? (data.size ? aggregateMap(data.size) : undefined)
   const baked = await pending
   const maps = { ...(baked ?? bakeSurface({ ...data, size: 0 })), aggregate }

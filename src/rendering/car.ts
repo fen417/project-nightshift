@@ -384,7 +384,9 @@ export class CarView {
       // The first beads appear on contact with real precipitation, even on
       // a just-spawned/towed vehicle; the slower persistent film still dries
       // and builds through DriveFinish. No rain baseline in shelter or dry air.
-      filmWater=grade===3 && graphics?.base===3?Math.max(h.water,.46*rain):h.water
+      filmWater=grade>=2 && (graphics?.base ?? 0)>=2
+        ? Math.max(h.water,grade===3 && graphics?.base===3?.46*rain:.28*rain)
+        : h.water
     }
     // Negative channels keep the legacy Low preview or disable new High/Ultra effects.
     this.residue.set(film?filmWater:-1,film?h.soil*blend:0,mechanical?h.front*blend:-1,mechanical?h.rear*blend:-1)

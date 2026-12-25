@@ -1,7 +1,7 @@
 // Live scene materials, not a baked picture of one camera. The projection is in
 // building-space metres, so camera cuts, mirrors and the distant block proxy agree.
 export const facadeRemaster = `
-#if defined(NIGHTSHIFT_ULTRA) && defined(FACADE_CAPTURE)
+#if defined(NIGHTSHIFT_REMASTER) && defined(FACADE_CAPTURE)
 uniform sampler2D facadeScan,facadeRooms;
 
 vec2 faceMetric(vec3 n){
@@ -14,6 +14,7 @@ float faceSeed(vec3 n){
 // panorama from its centre. Unlike an affine poster, the visible back wall
 // and side wall exchange at oblique angles. Closed blinds sit ON the pane.
 vec3 roomRadiance(vec2 uv,vec3 v,vec3 n,float seed,bool workshop){
+#ifdef NIGHTSHIFT_HIGH
  vec2 halfSize=vec2(1.68,1.35),p=(uv*2.-1.)*halfSize;
  vec3 dir=vec3(-dot(v,vec3(n.z,0.,-n.x)),-v.y,max(.085,abs(dot(v,n))));
  vec2 exitXY=(halfSize-sign(dir.xy)*p)/max(vec2(.0001),abs(dir.xy));
@@ -24,6 +25,15 @@ vec3 roomRadiance(vec2 uv,vec3 v,vec3 n,float seed,bool workshop){
  float y=clamp(asin(clamp(r.y,-1.,1.))*.31830989+.5,.012,.988);
  // A few extra mip levels soften the photo through imperfect glazing.
  return texture2D(facadeRooms,vec2(u,(workshop?0.:.5)+y*.5),1.25).rgb;
+#else
+ // Medium keeps the same actual furnishing/radiance atlas, but uses one
+ // softly filtered pane-space projection rather than ray-box intersection
+ // and spherical trig. A small view shift still reads as glass depth.
+ vec2 shift=vec2(dot(v,vec3(n.z,0.,-n.x))*.085,v.y*.07);
+ vec2 pane=clamp(uv+shift,vec2(.018),vec2(.982));
+ vec2 sampleUV=vec2(seed+.18*(pane.x-.5),(workshop?0.:.5)+(.28+.49*pane.y)*.5);
+ return texture2D(facadeRooms,sampleUV,1.65).rgb;
+#endif
 }
 
 vec3 builtWindow(vec3 current,vec3 n,float d,float k){
@@ -68,13 +78,22 @@ vec3 builtWindow(vec3 current,vec3 n,float d,float k){
  float tenant=hash(vec2(floor(id.x*.34),id.y)+vec2(seed*91.,31.));
  float occupied=smoothstep(.51,.75,q*.56+tenant*.44);
  if(pane)occupied=chalet?step(1.,k):clamp((C.r-.21)*2.80,0.,1.);
+#ifdef NIGHTSHIFT_HIGH
  float local=1.-smoothstep(42.,116.,d);
+#else
+ float local=1.-smoothstep(27.,70.,d);
+#endif
  vec3 ray=reflect(-v,n);
  float f=pow(1.-clamp(dot(n,v),0.,1.),3.);
  vec3 reflected=airGlow*(.36+.83*smoothstep(-.18,.46,ray.y));
  // Dim broad sheen, not a permanent cyan fill. Real local probe carries
  // the hue of the street into nearby panes; distant rooms avoid the taps.
+#ifdef NIGHTSHIFT_HIGH
  if(d<90.)reflected+=incidentProbe(P.xz,ray).rgb*(.17+.42*f)*(1.-smoothstep(59.,90.,d));
+#else
+ // No auxiliary skyline/probe lookup on Medium window fragments.
+ reflected+=airGlow*.19*f;
+#endif
  // The photographs provide broad depth and furnishing silhouettes, NOT
  // the window's emitted light. Each room has its own tungsten or cool fixture,
  // a shaded ceiling, a floor/bottom silhouette and different curtain treatment.
@@ -110,7 +129,11 @@ vec3 builtWindow(vec3 current,vec3 n,float d,float k){
 }
 
 void masonryFinish(inout vec3 c,inout vec3 n,float d,float k){
+#ifdef NIGHTSHIFT_HIGH
  float fade=1.-smoothstep(60.,148.,d);
+#else
+ float fade=1.-smoothstep(42.,82.,d);
+#endif
  // Vegetation reuses nearby fractional base classes, not masonry or timber.
  if(fade<=0.||abs(n.y)>.34||abs(k-.0625)<.012||abs(k-12.0625)<.012)return;
  bool timber=abs(k-.375)<.022||abs(k-.3125)<.022||abs(k-12.375)<.05;
@@ -201,7 +224,11 @@ vec3 wetFlagstone(vec3 c,vec3 base,vec3 n,float d,float k,inout float paving){
  float wet=clamp(climate.x,0.,1.);
  float mottling=noise(P.xz*.63);
  float damp=wet*(.59+.37*mottling);
+#ifdef NIGHTSHIFT_HIGH
  float normalFade=1.-smoothstep(38.,112.,d);
+#else
+ float normalFade=1.-smoothstep(28.,64.,d);
+#endif
  float close=1.-smoothstep(70.,142.,d);
  float stone=dot(base,vec3(.23,.64,.13));
  vec3 stoneTone=mix(base,vec3(stone)*vec3(1.035,1.,.965),gravel?.76:.62);
@@ -233,7 +260,13 @@ vec3 wetFlagstone(vec3 c,vec3 base,vec3 n,float d,float k,inout float paving){
    lip=max(kerb?0.:bevel.x,bevel.y)*(1.-joint);
    slabVariation=(hash(floor(cell))-.5)*.115*max(resolved.x,resolved.y);
  }
+#ifdef NIGHTSHIFT_HIGH
  vec3 normal=normalize(n+normalFade*mix(.14,.055,damp)*clamp(vec3(relief.g-.5,0.,relief.b-.5),vec3(-.105),vec3(.105)));
+#else
+ // Read scanned grain and slab joints on Medium, with a cheaper planar
+ // specular lobe instead of perturbing the ray per sampled normal.
+ vec3 normal=n;
+#endif
  vec4 incident=irradiance(P);
  // Diffuse stone remains dark after rain. The actual light atlas and practical
  // emitters restore local illumination; no continuous yellow verge stripe.
@@ -242,6 +275,7 @@ vec3 wetFlagstone(vec3 c,vec3 base,vec3 n,float d,float k,inout float paving){
  float fres=pow(1.-max(.0,dot(normal,view)),3.);
  vec3 localLight=vec3(.16,.157,.161)+incident.rgb*(.40+.25*wet);
  vec3 reflected=airGlow*.22+incident.rgb*(.10+.09*mottling);
+#ifdef NIGHTSHIFT_HIGH
  if(d<58.&&streetLook.x>.5){
    // The nearest two existing local emitters provide diffuse AND specular
    // energy from the same segment. No duplicate six-light reflection or
@@ -266,6 +300,22 @@ vec3 wetFlagstone(vec3 c,vec3 base,vec3 n,float d,float k,inout float paving){
      reflected+=energy*gloss*(.50+gloss*4.75);
    }
  }
+#else
+ // Named Medium retains the real baked fixture colour and one inexpensive
+ // directional highlight even without the optional multi-light setting.
+ // This is deliberately NOT a second specular-light loop.
+ if(d<42.&&lightBars[2].w>.001){
+   vec3 delta=lightBars[0].xyz-P;
+   float r2=max(.02,dot(delta,delta));
+   vec3 direction=delta*inversesqrt(r2);
+   vec3 energy=lightBars[2].rgb*lightBars[2].w*(1.-smoothstep(27.,42.,d));
+   localLight+=energy*max(0.,dot(normal,direction))*(1.12/(1.+.12*r2));
+   float alignment=clamp(dot(ray,direction),0.,1.);
+   float sheen=alignment*alignment; // four multiplications, no exponent/loop
+   sheen*=sheen;sheen*=sheen;sheen*=sheen;
+   reflected+=energy*sheen*2.2;
+ }
+#endif
  paving=1.+slabVariation-.35*joint+.11*lip;
  vec3 grounded=stoneTone*localLight*detail*(.91-damp*.49)*paving*occ;
  // Keep the original distant and headlamp cues, without importing its pale

@@ -26,7 +26,7 @@ export function bakeSurfaceFiles(version: string) {
     const walls = worldProbeWalls(scene)
     let bytes = 0
     for (const cells of [48, 96, 192]) {
-      const job = { size: 0, cells, lamps: light.lamps.snapshot(cells === 192), ...walls }
+      const job = { size: 0, cells, lamps: light.lamps.snapshot(true), ...walls }
       const maps = bakeSurface(job), pack = packSurfaceProbes(job, maps)
       const restored = unpackSurfaceProbes(pack.buffer, job)
       if (Buffer.compare(Buffer.from(restored.probes!), Buffer.from(maps.probes!)) ||

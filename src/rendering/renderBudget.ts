@@ -14,17 +14,17 @@ export function hdrAvailable(quality: number, caps: HDRCaps) {
 // ultrawide or rotated displays. Dimensions are CSS pixels in this engine.
 export const pixelBudgets = [1280 * 720, 1920 * 1080, 2560 * 1440, 6300000]
 
-// Cold driver compilation of the full wet road can outlast the old four-second
-// deadline on entry-level GPUs. Keep loading rather than exposing an incomplete
-// street; return as soon as the real road, vehicle and lens are ready. Preserve
-// the short cap for the garage and modest profiles, including a custom Low.
+// Cold driver compilation of the remastered street can outlast the old
+// four-second deadline even on Medium. All non-Low street profiles must wait
+// for the actual road, city, vehicle and lens; the loader returns as soon as
+// these are ready. Keep garage and base-Low/custom override budgets unchanged.
 const advancedStreetWarmupMs = 24_000
 const ultraWarmupGraceMs = 8_000
 export function surfaceWarmupMs(
   gfx: { base: number; asphalt: number; environment: number; lightHaze: boolean },
   garage: boolean,
 ) {
-  return !garage && (gfx.base >= 2 || gfx.asphalt >= 2 || gfx.environment >= 2 || gfx.lightHaze)
+  return !garage && (gfx.base >= 1 || gfx.asphalt >= 2 || gfx.environment >= 2 || gfx.lightHaze)
     ? advancedStreetWarmupMs
     : 4000
 }

@@ -12,7 +12,7 @@ export function lampColour(encoded: number, photo: boolean) {
   return 0xff0000 + (g << 8) + b
 }
 export const photometricFixtures = `
-#ifdef NIGHTSHIFT_ULTRA
+#ifdef NIGHTSHIFT_REMASTER
 // Display-referred 2900K sodium / 4300K composite corresponding to lampColour.
 // Full source radiance, halo and ground pool all inherit a road fixture tag;
 // no hue identification on general city surfaces or emissive signs.

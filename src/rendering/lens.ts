@@ -33,12 +33,16 @@ vec3 hot(vec2 d){
  // Shoulder the halo towards the lamp itself; pavement and shop fronts
  // should not glow as broad sheets just because their midtones are visible.
  float share=mix(smoothstep(.38,.92,peak),smoothstep(.49,1.03,peak),streetHalo);
- #ifdef NIGHTSHIFT_ULTRA
+ #ifdef NIGHTSHIFT_HIGH
  if(streetHalo>.5){
    // Neutral display whites and diffusely lit sidewalk tiles should not
    // make a ghost image. Lamp cores, signs and wet speculars still do.
    share=smoothstep(.77,1.48,peak);
  }
+ #elif defined(NIGHTSHIFT_REMASTER)
+ // Medium's existing SDR target clips at white; isolate hot practicals
+ // before the established blur without requiring an HDR render target.
+ if(streetHalo>.5)share=smoothstep(.64,.97,peak);
  #endif
  vec3 energy=c*c;
  float mean=dot(energy,vec3(.2126,.7152,.0722));
@@ -214,7 +218,7 @@ void main(){
  c=compress(develop(c,edge)*optics.y);
  #else
  if(nightOptics.x>.5 && filmAir.x>.5){
-   #ifdef NIGHTSHIFT_ULTRA
+   #ifdef NIGHTSHIFT_HIGH
    // Output is display-referred, not linear: a second sRGB/ACES transform
    // would lift the night. Anchor the toe and shoulder to the same hue,
    // letting genuinely bright bulb filaments develop toward warm white.
@@ -228,6 +232,15 @@ void main(){
    float neutral=smoothstep(.43,.82,min(c.r,min(c.g,c.b))/peak);
    float bleach=neutral*smoothstep(.83,2.2,peak)*.56;
    c=mix(dye,vec3(peak),bleach)*(mapped/peak)*toe;
+   #elif defined(NIGHTSHIFT_REMASTER)
+   // A simpler hue-preserving toe and shoulder on Medium's existing SDR
+   // scene buffer. No extra full-screen pass or high precision target.
+   c*=optics.y*(1.025-.285*edge);
+   float lum=dot(c,vec3(.2126,.7152,.0722));
+   float peak=max(.00001,max(c.r,max(c.g,c.b)));
+   float h=max(0.,peak-.57);
+   float mapped=min(peak,.57)+h/(1.+h/.72);
+   c*=mapped/peak*mix(.88,1.035,smoothstep(.015,.33,lum));
    #else
    c=streetFilm(c,filmAir.y,edge,optics.y);
    #endif
@@ -401,8 +414,10 @@ export class Lens {
     // first input alive while the next three passes work at quarter size.
     // The player can select bloom independently of world detail.
     const ratio = bloomRatio
+    const remasterDefines = (g.base >= 1 ? '#define NIGHTSHIFT_REMASTER\n' : '') +
+      (g.base >= 2 ? '#define NIGHTSHIFT_HIGH\n' : '') + (g.base === 3 ? '#define NIGHTSHIFT_ULTRA\n' : '')
     if (bloom) {
-      const city = pass('Scene', 'lioraExtract', 1, ['pixel', 'streetHalo'], [], grade === 3 ? '#define NIGHTSHIFT_ULTRA' : null)
+      const city = pass('Scene', 'lioraExtract', 1, ['pixel', 'streetHalo'], [], remasterDefines || null)
       city.onApply = (e) => {
         e.setFloat2('pixel', 1 / city.width, 1 / city.height)
         e.setFloat('streetHalo', Number(this.film && this.streetEnabled && !this.photo))
@@ -431,7 +446,7 @@ export class Lens {
         ...(bloom ? ['street', 'backView'] : ['backView']),
         ...(photo || this.screenDepth ? ['sceneDepth'] : []),
       ],
-      (grade === 3 ? '#define NIGHTSHIFT_ULTRA\n' : '') +
+      remasterDefines +
       (bloom ? '#define BLOOM\n' : '') +
         (this.screenDepth
           ? '#define STREET_DEPTH\n' +

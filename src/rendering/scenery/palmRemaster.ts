@@ -16,20 +16,25 @@ const mix = (a:Point,b:Point,t:number):Point=>add(mul(a,1-t),mul(b,t))
 // leaf scars, and curved, physically separate pinnae with a folded midrib.
 // No billboard crown or full triangular frond. Dimensions are metres for the
 // 10m species prototype; instance transforms preserve existing local sites.
-export function palmModel(variant: number) {
+export type PalmTier=1|2|3
+// Distribute lower-LOD pinnae and fronds evenly over the original seeded
+// crown rather than shrinking the tree. Ultra retains every authored facet.
+const keep=(i:number,n:number,wanted:number)=>Math.floor((i+1)*wanted/n)>Math.floor(i*wanted/n)
+export function palmModel(variant: number, detail: PalmTier = 3) {
   const b = new Batch(), r = random(4101 + variant * 923),
     lean = .18 + .46 * r(), offset = r() * tau
   const centre = (t:number):Point=>[lean*t*t+.09*Math.sin(t*6),t*10,.14*t*t*Math.cos(offset)]
   const radius = (t:number)=>.32-.13*t+.024*Math.sin(t*17)+.10*Math.exp(-t*24)
+  const ringSides=detail===3?12:detail===2?10:8,ringSteps=detail===3?28:detail===2?20:12
   const ring = (t:number,j:number):Point=>{
-    const a=j*tau/12
+    const a=j*tau/ringSides
     const w=radius(t)*(1+.044*Math.sin(a*7+t*19))
     return add(centre(t),[w*Math.sin(a),0,w*Math.cos(a)])
   }
   const bark=[0x514b3f,0x5a5043,0x655b4c,0x51493e,0x6a6150]
-  for(let k=0;k<28;k++) {
-    const u=k/28,v=(k+1)/28
-    for(let j=0;j<12;j++) b.quad(ring(u,j),ring(u,j+1),ring(v,j+1),ring(v,j),bark[(j+2*k+variant)%bark.length],palmScars,1/12,v-u,j/12,u)
+  for(let k=0;k<ringSteps;k++) {
+    const u=k/ringSteps,v=(k+1)/ringSteps
+    for(let j=0;j<ringSides;j++) b.quad(ring(u,j),ring(u,j+1),ring(v,j+1),ring(v,j),bark[(j+2*k+variant)%bark.length],palmScars,1/ringSides,v-u,j/ringSides,u)
   }
   const top=centre(1)
   // A small textured skirt of weathered persistent leaf bases around the
@@ -37,7 +42,7 @@ export function palmModel(variant: number) {
   for(let i=0;i<22;i++) {
     const a=i*2.39996+offset,t=1-.065*r(),c=centre(t),rr=.21+.12*r(),
       point=(d:number,y:number,angle:number):Point=>add(c,[d*Math.cos(angle),y,d*Math.sin(angle)])
-    b.quad(point(rr,-.20,a-.2),point(rr,-.20,a+.2),point(rr+.14,.26,a+.11),point(rr+.14,.26,a-.11),i%4?0x554a39:0x776248,palmScars,1,.06,0,t)
+    if(keep(i,22,detail===3?22:detail===2?16:10))b.quad(point(rr,-.20,a-.2),point(rr,-.20,a+.2),point(rr+.14,.26,a+.11),point(rr+.14,.26,a-.11),i%4?0x554a39:0x776248,palmScars,1,.06,0,t)
   }
   const leaves=[0x3a502e,0x485d36,0x566a3e,0x344c31,0x657846,0x4b6137]
   const fronds=15+variant%2
@@ -48,36 +53,54 @@ export function palmModel(variant: number) {
     const rise=(tier===0?1.88:tier===1?1.42:.84)*(.84+.27*r())
     const fall=(tier===0?.32:tier===1?2.05:2.65)*(.86+.28*r())
     const curve=(t:number,w=0,lift=0):Point=>add(top,add(mul(dir,length*t),add(mul(cross,w),[0,rise*Math.sin(t*Math.PI*.83)-fall*t*t*t+lift,0])))
+    const first=tier===0?0:tier===1?3:11,total=tier===0?3:tier===1?8:fronds-11
+    const wanted=detail===3?total:detail===2?(tier===0?3:tier===1?6:total-1):(tier===0?2:tier===1?4:total-2)
+    const frond=keep(j-first,total,wanted)
     // Tapered continuous rachis; around it the true curved pinnae alternate
     // and overlap in depth but never create a solid silhouette.
-    for(let k=0;k<12;k++) {
-      const u=k/12,v=(k+1)/12, w=.034*(1-u)+.009, q=w*.87
+    const segments=detail===3?12:detail===2?10:8
+    if(frond)for(let k=0;k<segments;k++) {
+      const u=k/segments,v=(k+1)/segments, w=.034*(1-u)+.009, q=w*.87
       b.quad(curve(u,-w),curve(u,w),curve(v,q),curve(v,-q),0x69744a,palmLeaf,1,v-u,0,u)
     }
     const n=tier===0?16:23
+    const pinnae=detail===3?n:detail===2?(tier===0?11:16):(tier===0?8:10)
     for(let k=0;k<n;k++) for(const side of [-1,1]) {
+      // Consume the same four random samples even for omitted pinnae so all
+      // qualities retain the positions, lengths and arch curvature of Ultra.
       const s=.07+.85*(k+(side===1?.32:0))/n
       const taper=Math.sin(s*Math.PI)**.69
       const span=(tier===0?.46:.83)*(0.13+.87*taper)*(.86+.25*r())
+      const drop=-span*(.33+.29*r()),lift=.027+.019*r()
+      const originalWidth=(.037+.036*taper)*(.88+.22*r())
+      if(!frond||!keep(k,n,pinnae))continue
       const sweep=.11+.13*s
       const start=curve(s,side*.012)
-      // Each leaflet begins narrow, broadens into two folded facets, then
-      // arches and sweeps into a tapered sharp tip with slight random torsion.
-      const end=curve(Math.min(1.09,s+sweep),side*span,-span*(.33+.29*r()))
+      const end=curve(Math.min(1.09,s+sweep),side*span,drop)
       const mid=mix(start,end,.48)
-      const ridge=add(mid,[0,.027+.019*r(),0])
-      const endRidge=add(mix(mid,end,.62),[0,.008,0])
-      const width=(.037+.036*taper)*(.88+.22*r()),
-        l=add(mid,mul(dir,-width)),rt=add(mid,mul(dir,width)),
-        l2=add(mix(mid,end,.62),mul(dir,-width*.45)),r2=add(mix(mid,end,.62),mul(dir,width*.43))
+      const ridge=add(mid,[0,lift,0])
+      const width=originalWidth*(detail===3?1:detail===2?1.22:1.48),
+        l=add(mid,mul(dir,-width)),rt=add(mid,mul(dir,width))
       const pigment=leaves[(k+2*j+variant+(side>0?1:0))%leaves.length]
       const dark=leaves[(k+2*j+variant+(side>0?4:3))%leaves.length]
-      b.quad(start,l,ridge,ridge,pigment,palmLeaf,1,.45,0,s*.65)
-      b.quad(start,ridge,rt,rt,dark,palmLeaf,1,.45,0,s*.65)
-      b.quad(l,ridge,endRidge,l2,pigment,palmLeaf,1,.28,0,.55)
-      b.quad(ridge,rt,r2,endRidge,dark,palmLeaf,1,.28,0,.55)
-      b.quad(l2,endRidge,end,end,pigment,palmLeaf,1,.18,0,.82)
-      b.quad(endRidge,r2,end,end,dark,palmLeaf,1,.18,0,.82)
+      if(detail===1){
+        b.quad(start,l,end,ridge,pigment,palmLeaf,1,.82,0,s*.65)
+        b.quad(start,ridge,end,rt,dark,palmLeaf,1,.82,0,s*.65)
+      }else{
+        b.quad(start,l,ridge,ridge,pigment,palmLeaf,1,.45,0,s*.65)
+        b.quad(start,ridge,rt,rt,dark,palmLeaf,1,.45,0,s*.65)
+        if(detail===2){
+          b.quad(l,ridge,end,end,pigment,palmLeaf,1,.46,0,.55)
+          b.quad(ridge,rt,end,end,dark,palmLeaf,1,.46,0,.55)
+        }else{
+          const endRidge=add(mix(mid,end,.62),[0,.008,0]),
+            l2=add(mix(mid,end,.62),mul(dir,-width*.45)),r2=add(mix(mid,end,.62),mul(dir,width*.43))
+          b.quad(l,ridge,endRidge,l2,pigment,palmLeaf,1,.28,0,.55)
+          b.quad(ridge,rt,r2,endRidge,dark,palmLeaf,1,.28,0,.55)
+          b.quad(l2,endRidge,end,end,pigment,palmLeaf,1,.18,0,.82)
+          b.quad(endRidge,r2,end,end,dark,palmLeaf,1,.18,0,.82)
+        }
+      }
     }
   }
   return b
@@ -103,12 +126,12 @@ export function groupPalms(sites: readonly PalmSite[]) {
   return [...groups.values()]
 }
 
-/** Lazy Ultra-only instances: no prototype, vertex buffers, matrix buffers
- * or draw call on Low; existing world recipes supply ~235 compact addresses.
+/** Lazy non-Low palm LODs: no prototype, vertex buffers or draw call on
+ * Low; existing world recipes supply ~235 compact addresses.
  * Four shared geometries supply all ordinary meshes; sector and frustum culling keep only nearby visible trees. */
 export class PalmRemaster {
   private live:{ mesh:Mesh; x:number; z:number; group:number; visible:boolean }[]=[]
-  private state=false
+  private state:0|PalmTier=0
   private ready=false
   private defines=''
   private setReady(ready:boolean) {
@@ -118,9 +141,11 @@ export class PalmRemaster {
   }
   constructor(private sites:readonly PalmSite[],private scene:Scene,private city:ShaderMaterial,
       private onAdd:(m:Mesh)=>void,private onRemove:(m:Mesh)=>void,private onVisible:(m:Mesh,on:boolean)=>void){}
-  configure(on:boolean) {
-    if(!this.sites.length || on===this.state) return this.state
-    if(!on){this.release();return false}
+  configure(tier:number) {
+    const detail=Math.max(0,Math.min(3,Math.round(tier))) as 0|PalmTier
+    if(detail===this.state)return this.state>0
+    if(this.state)this.release()
+    if(!this.sites.length||detail===0)return false
     this.city.setFloat('palmReady',0)
     const models:Mesh[]=[]
     const owned:Mesh[]=[]
@@ -135,7 +160,7 @@ export class PalmRemaster {
           let mesh:Mesh
           const prior=models[group.variant]
           if(!prior){
-            mesh=palmModel(group.variant).mesh('Ultra palm canopy',this.scene,this.city,'static')
+            mesh=palmModel(group.variant,detail).mesh('Ultra palm canopy',this.scene,this.city,'static')
             models[group.variant]=mesh
           }else mesh=prior.clone('Ultra palm canopy',null,true)
           owned.push(mesh)
@@ -155,13 +180,13 @@ export class PalmRemaster {
           this.live.push({mesh,x:group.x,z:group.z,group:g,visible:false})
         }
       }
-      this.state=true
+      this.state=detail
     }catch(err){
-      console.warn('Ultra palm model unavailable; retaining original foliage',err)
+      console.warn('Palm model unavailable; retaining original foliage',err)
       this.release()
       for(const m of owned) if(!m.isDisposed())m.dispose(false,false)
     }
-    return this.state
+    return this.state>0
   }
   update(x:number,z:number,range:number) {
     if(!this.state)return
@@ -201,7 +226,7 @@ export class PalmRemaster {
     this.hide()
     for(const item of this.live){this.onRemove(item.mesh);if(!item.mesh.isDisposed())item.mesh.dispose(false,false)}
     this.live=[]
-    this.state=false
+    this.state=0
   }
-  stats(){return {palmSites:this.sites.length,palmGroups:new Set(this.live.map(x=>x.group)).size,palmGroupsVisible:new Set(this.live.filter(x=>x.visible).map(x=>x.group)).size,palmMeshes:this.live.length,palmMeshesVisible:this.live.filter(x=>x.visible).length,palmReady:this.ready}}
+  stats(){return {palmSites:this.sites.length,palmGroups:new Set(this.live.map(x=>x.group)).size,palmGroupsVisible:new Set(this.live.filter(x=>x.visible).map(x=>x.group)).size,palmMeshes:this.live.length,palmMeshesVisible:this.live.filter(x=>x.visible).length,palmReady:this.ready,palmTier:this.state}}
 }

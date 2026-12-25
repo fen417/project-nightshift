@@ -175,18 +175,31 @@ vec3 vfCoachwork(vec3 rgb,vec3 env,vec3 n,float nv,float nl,float nh,float finis
   vec3 coatEnv=spread*spread*varnish*mix(1.16,.74,satin);
   float topLobe=vfLobe(rough,nv,nl,nh);
   vec3 directCoat=keyColor*keyColor*(.034+.018*damp)*topLobe;
-  #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+  #if defined(NIGHTSHIFT_HIGH) && !defined(LITE_VEHICLE)
+  #ifdef NIGHTSHIFT_ULTRA
   if(tier>2.5 && booth<.5){
+  #else
+  if(tier>1.5 && booth<.5){
+  #endif
     // Night paint has a dark absorbing base, not an unlit flat swatch. The
     // neutral varnish still sees the actual angular street probe: bright
     // windows roll over shoulders while downward normals see a dark road.
     float skyFacing=sat(.44+.56*n.y);
     float ambientY=dot(broadEnv,vec3(.2126,.7152,.0722));
     float openSky=smoothstep(.045,.43,ambientY);
+    #ifdef NIGHTSHIFT_ULTRA
     diffuse*=.295+.191*skyFacing+.103*openSky;
     flakes*=.79+.15*skyFacing;
     vec3 luminous=max(vec3(0.),spread-vec3(.115));
     coatEnv+=luminous*luminous*(.047+.33*edge)*(.65+.55*damp)*(1.-.69*satin);
+    #else
+    // The same two existing material lobes at High: preserve more broad
+    // pigment light, with a restrained clearcoat boost over bright probes.
+    diffuse*=.49+.25*skyFacing+.15*openSky;
+    flakes*=.86+.13*skyFacing;
+    vec3 luminous=max(vec3(0.),spread-vec3(.115));
+    coatEnv+=luminous*luminous*(.039+.25*edge)*(.70+.40*damp)*(1.-.66*satin);
+    #endif
     // The shared street probe and world-light strip reflection already supply
     // the broad pearl and sharp dielectric glints. No second light lobe, no
     // independent wetness noise or light-search shader at this material.
@@ -200,7 +213,7 @@ vec3 vfCoachwork(vec3 rgb,vec3 env,vec3 n,float nv,float nl,float nh,float finis
 }
 
 vec3 vfGlazing(vec3 pigment,vec3 env,float nv,float nl,float nh,float damp
-#if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+#if defined(NIGHTSHIFT_HIGH) && !defined(LITE_VEHICLE)
                ,float tier,float booth
 #endif
                ){
@@ -209,19 +222,26 @@ vec3 vfGlazing(vec3 pigment,vec3 env,float nv,float nl,float nh,float damp
   float f=vfEdge(nv,.043);
   vec3 transmitted=pigment*(.69+.31*nl)*(1.-f);
   vec3 reflected=env*sqrt(f)*(.77+.14*damp);
-  #if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+  #if defined(NIGHTSHIFT_HIGH) && !defined(LITE_VEHICLE)
+  // One laminated glazing evaluation, with dark cabin transmission and
+  // reflected window luminance surviving at grazing angles.
+  #ifdef NIGHTSHIFT_ULTRA
   if(tier>2.5 && booth<.5){
-    // One laminated glazing evaluation, with dark cabin transmission and
-    // reflected window luminance surviving at grazing angles.
     transmitted*=mix(vec3(.29,.36,.39),vec3(.46),nv);
     reflected*=1.20+.25*smoothstep(.16,.79,dot(env,vec3(.2126,.7152,.0722)))+.02*damp;
   }
+  #else
+  if(tier>1.5 && booth<.5){
+    transmitted*=mix(vec3(.49,.57,.60),vec3(.71),nv);
+    reflected*=1.12+.17*smoothstep(.16,.79,dot(env,vec3(.2126,.7152,.0722)))+.02*damp;
+  }
+  #endif
   #endif
   vec3 edgeHighlight=vec3(.86,.94,1.)*.105*vfLobe(.13+.035*damp,nv,nl,nh);
   return sqrt(transmitted*transmitted+reflected*reflected)+edgeHighlight;
 }
 
-#if defined(NIGHTSHIFT_ULTRA) && !defined(LITE_VEHICLE)
+#if defined(NIGHTSHIFT_REMASTER) && !defined(LITE_VEHICLE)
 // Pressed ruby running-light lens: fluted optical guides resolve into a
 // continuous luminous ribbon at distance. Braking boosts the warm core
 // rather than flattening the whole red cover to uniform white.

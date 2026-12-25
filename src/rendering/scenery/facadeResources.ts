@@ -4,6 +4,8 @@ import type { Scene } from '@babylonjs/core/scene'
 
 // The existing city shader is drawable immediately. Enable the optical pass only once
 // BOTH images are resident: fetching a texture must never turn the city black.
+// Medium, High and Ultra share the small packed assets and do not re-fetch
+// them when moving between those named tiers. Low always disposes/unbinds.
 export class FacadeResources {
   private scan?: Texture
   private rooms?: Texture
