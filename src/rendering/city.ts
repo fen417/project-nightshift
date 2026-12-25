@@ -40,11 +40,16 @@ import { roadEdge } from './scenery/roadEdge'
 import { horizon as outerHills } from './scenery/horizon'
 import { registerServiceAlleys } from './scenery/serviceAlleys'
 import { registerLumen } from './scenery/lumenQuarter'
+import { registerOuterFacadeProfiles } from './scenery/facadeDistricts'
 import { forestLine } from './scenery/treeLine'
 import { StaticVisibility } from './spatialVisibility'
 import { CityMeshCandidates } from './meshCandidates'
 import { roadsideLot } from './scenery/roadsideInfill'
+import { registerRoadsideHardware } from './scenery/roadsideHardware'
+import { frontageLotSeed } from './streetscape'
 import { PalmRemaster, type PalmSite } from './scenery/palmRemaster'
+import { takeCanopies, type CanopySite } from './scenery/canopySites'
+import { TreeVolume } from './scenery/treeVolume'
 const base = (p: Pose) => ground(p.x, p.z)
 export function buildCity(
   scene: Scene,
@@ -62,6 +67,8 @@ export function buildCity(
   const dome = horizon.mesh('sky', scene, sky)
   dome.infiniteDistance = true
   const near: ReturnType<Batch['mesh']>[] = []
+  const canopies:CanopySite[]=[]
+  const collectCanopies=(b:Batch)=>{for(const s of takeCanopies(b))canopies.push(s)}
   const palmSites: PalmSite[] = []
   const addPalm=(site:PalmSite)=>palmSites.push(site)
   // Paired small verge chunks: one visual LOD is enabled at a time.
@@ -69,6 +76,7 @@ export function buildCity(
   let plantHigh = false
   const distant = new Map<ReturnType<Batch['mesh']>, number>()
   const farMesh = (b: Batch, name: string, glow = false, reach = 660) => {
+    collectCanopies(b)
     const m = visible(b).mesh(name, scene, glow ? lights : city, 'static')
     distant.set(m, reach)
     near.push(m)
@@ -175,12 +183,14 @@ export function buildCity(
     detail.clear()
     tileCache.clear()
   })
-  const landscape: Landscape = { scene, city, lights, light, far: farMesh, detail: (r) => detail.register(r) }
+  const landscape: Landscape = { scene, city, lights, light, far: farMesh, detail: (r) => detail.register(r),canopy:(s)=>canopies.push(s) }
   outerHills(landscape)
   const urbanLot = registerCityDetail(landscape)
   registerLumen(landscape)
+  registerOuterFacadeProfiles(landscape)
   registerServiceAlleys(landscape, asphalt, (m) => near.push(m))
   registerCoast(landscape, addPalm)
+  registerRoadsideHardware(landscape)
   const wheelAtPier = mirage(landscape)
   observatory(landscape)
   const takeoff = airfield(landscape)
@@ -277,8 +287,8 @@ export function buildCity(
             if (kind && kind !== 'forest') shells.collect(geo, start)
             const infillStart=geo.pos.length
             if(roadsideLot(geo,light,ri,i,side,addPalm)?.shell)shells.collect(geo,infillStart)
-            if ((ri === 4 || ri === 8) && (kind === 'crane' || kind === 'port'))
-              registerQuayLot(landscape, ri, i, side, kind)
+            if (kind === 'crane' || kind === 'port')
+              registerQuayLot(landscape, ri, i, side, kind, frontageLotSeed(ri, i, side))
             const front = offset(p, side * (width + 2.77))
             if (kind === 'yard') {
               light.lamps.add(front, base(p) + 5.67, 10, 0.48, 0x4bf3ae)
@@ -371,6 +381,8 @@ export function buildCity(
           overpass(geo, p, i, area, tint)
         }
       }
+      collectCanopies(geo)
+      if(vegetation){collectCanopies(vegetation.low);collectCanopies(vegetation.high)}
       if (vegetation?.low.idx.length && vegetation.high.idx.length) {
         const low = vegetation.low.mesh('verge foliage', scene, city, 'static')
         const high = vegetation.high.mesh('verge foliage · feathered', scene, city, 'static')
@@ -415,7 +427,10 @@ export function buildCity(
     (m)=>{candidates.register(m);reflectionChange?.(m,true)},
     (m)=>{reflectionChange?.(m,false)},
     (m,on)=>candidates.visible(m,on))
-  scene.onDisposeObservable.addOnce(()=>palmRemaster.release())
+  const treeVolume=new TreeVolume(canopies,scene,city,
+    (m)=>{candidates.register(m);candidates.visible(m,true);reflectionChange?.(m,true)},
+    (m)=>{candidates.visible(m,false);reflectionChange?.(m,false)})
+  scene.onDisposeObservable.addOnce(()=>{treeVolume.reset();palmRemaster.release()})
   let trainSkin: Array<ReturnType<Batch['mesh']> | ReturnType<typeof train.createInstance>> = []
   const releaseTrain = () => {
     for (const m of trainSkin.slice().reverse()) m.dispose()
@@ -451,6 +466,7 @@ export function buildCity(
     }
     visibility.update(p.x, p.z, range)
     palmRemaster.update(p.x,p.z,range)
+    if(treeVolume.active&&city.getEffect()?.isReady())treeVolume.update(p.x,p.z)
     if (!quality && lastGrade) tileCache.clear()
     lastGrade = quality
     detail.update(p.x, p.z, quality)
@@ -463,9 +479,10 @@ export function buildCity(
     onReflectionChange: (fn: (mesh: Mesh, add: boolean) => void) => {
       reflectionChange = fn
     },
-    configurePalms: (tier:number)=>city.setDefine('NIGHTSHIFT_PALMS',palmRemaster.configure(tier)),
+    configurePalms: (tier:number)=>{treeVolume.configure(tier);return city.setDefine('NIGHTSHIFT_PALMS',palmRemaster.configure(tier))},
     reset: () => {
       palmRemaster.hide()
+      treeVolume.reset()
       visibility.reset()
       detail.clear()
       tileCache.clear()
@@ -476,6 +493,7 @@ export function buildCity(
       ...detail.stats(),
       ...tileCache.stats(),
       ...palmRemaster.stats(),
+      ...treeVolume.stats(),
       staticCandidates: visibility.candidates,
       staticVisible: visibility.activeCount,
       mainMeshCandidates: candidates.count,

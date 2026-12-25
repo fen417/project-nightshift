@@ -40,6 +40,20 @@ export class Game {
   }
   private platformPaused = false
   private freshAudio = false
+  private preparedQualityRevision = -1
+  get needsQualityResume() {
+    return this.state === 'pause' && !!this.session && !this.link &&
+      this.preparedQualityRevision !== this.view.qualityRevision
+  }
+  async warmQualityResume(current = () => true) {
+    const s = this.session, revision = this.view.qualityRevision
+    const valid = () => current() && !!s && s === this.session && this.state === 'pause' &&
+      !this.link && !this.platformPaused && revision === this.view.qualityRevision
+    if (!s || !this.needsQualityResume || !valid()) return false
+    if (!await this.view.prepareQualityResume(s, this.roam, valid) || !valid()) return false
+    this.preparedQualityRevision = revision
+    return true
+  }
   /** Freeze only this client. A live room keeps its authority and seat.
    * Do not change the player's own pause/menu state or accumulate hidden dt. */
   platformPause(paused: boolean) {
@@ -223,6 +237,7 @@ export class Game {
     this.view.use(s.cars, garage, s.pursuit ?? s.racePolice, s.runs.length, s)
     await this.view.prepare(s.cars, s.weather, s.run, garage, () => this.session === s)
     if (this.session !== s) return
+    this.preparedQualityRevision = this.view.qualityRevision
     if (!garage) this.view.cityStage.bind(s,arrival?.hotRun ? undefined : arrival?.event)
     if (event && !garage && !s.hotRun) this.tape = new Tape(s)
     this.previousModel = JSON.stringify({ ...build, plate: '' })

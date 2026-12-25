@@ -5,6 +5,7 @@ import { random, type Pose } from '../../shared/roads'
 import { Batch, pt } from './geometry'
 import { paintPrint, Print, shortTiles, upright } from './prints'
 import { drawCanopy, drawWindow } from './shopWindows'
+import { noteCanopy } from './scenery/canopySites'
 
 // Four columns. Nine rows of signs, four of window dioramas, one deep row of trees.
 // Border pixels are reserved for mip filtering, even on the smallest road signs.
@@ -239,6 +240,9 @@ export function sign(
     l = h * 0.5
   const extra = id >= Print.Astra
   const tile = atlasTile(id)
+  // Preserve exact original cards/UVs; only note their physical site for
+  // the optional High/Ultra near canopy layer. Crossed copies deduplicate.
+  if(kind===9 && id>=52 && id<=55)noteCanopy(b,{foot:[p.x,y-h*.475,p.z],height:h,width:w,species:id-52,yaw:p.yaw},b.pos.length)
   const width = extra || shortTiles.includes(tile) ? 0.125 : 0.25
   const rows = tile >= 52 ? 3 : 1
   const bleed = 3 / 2048

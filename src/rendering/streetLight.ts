@@ -292,6 +292,15 @@ void main(){
  else if(k>8.5&&k<9.5){
    vec4 leaf=texture2D(atlas,U);
    if(leaf.a<.41)discard;
+   #if defined(NIGHTSHIFT_HIGH) || defined(NIGHTSHIFT_ULTRA)
+   if(abs(k-9.125)<.006){
+     // Slanted clustered boughs reuse a leafy side crop of the existing
+     // photographic atlas. Clip only this compact patch to a ragged oval.
+     vec2 q=((vec2(fract(U.x*4.),U.y)-vec2(.12,.066))/vec2(.32,.061)-.5)*2.;
+     float edge=.11*sin(q.x*16.+q.y*13.)+.17*(noise(q*9.)-.5);
+     if(dot(q,q)>1.+edge)discard;
+   }
+   #endif
    float upper=fract(U.y*16./3.);
    c=leaf.rgb*(fillLight*.84+vec3(.15,.18,.067)+.24*upper+lamp*.21);
    #if defined(NIGHTSHIFT_REMASTER) || defined(NIGHTSHIFT_ULTRA)
@@ -358,6 +367,13 @@ void main(){
  }else if(k>11.5&&k<12.5){
    c*=1.+.19*cos(P.y*31.)*(1.-smoothstep(.023,.155,fwidth(P.y)));
    c+=vec3(.026,.037,.05)*(1.-smoothstep(0.,.21,fract(P.y*4.7)));
+   #if defined(NIGHTSHIFT_HIGH) || defined(NIGHTSHIFT_ULTRA)
+   if(abs(k-12.1875)<.006){
+     // Narrow shaded ridges and irregular bark grain on real nearby trunks.
+     float grain=noise(P.xz*24.+vec2(P.y*1.7,P.y*3.8));
+     c*=.65+.39*grain;
+   }
+   #endif
  }else if(k>13.5&&k<14.5){
    c*=.43+.76*noise(P.xz*.21+P.y*.28)+.32*noise(P.xz*2.1+P.y*1.3);
  }else if(k>15.5&&k<16.5)c=texture2D(atlas,U).rgb*light;
@@ -424,7 +440,7 @@ void main(){
  if(abs(n.y)<.32){
    if((k>.5&&k<1.5)||(k>12.5&&k<13.5)||(k>21.5&&k<22.5)||abs(k-.25)<.05||abs(k-2.25)<.05)
      c=builtWindow(c,n,d,k);
-   else if(abs(k-12.125)>.006)masonryFinish(c,n,d,k);
+   else if(abs(k-12.125)>.006&&abs(k-12.1875)>.006)masonryFinish(c,n,d,k);
  }
 #endif
  bool structural=k>14.5 && k<15.5 && abs(n.y)<.24;

@@ -4,6 +4,7 @@ import type { Batch, Point } from '../geometry'
 import { base, bulb, circle, duct, lathe, rail, steel, type Landscape } from './kit'
 import { gantryEquipment, lifeboats, liftTruck } from './coastalLogistics'
 import { serviceCabinet, serviceLamp } from './serviceStreets'
+import { craneFrame, craneGear, freightFrame, freightRelief } from './portHardware'
 
 const oxide = 0xb06543,
   ivory = 0xd5c9ac,
@@ -129,6 +130,21 @@ function deckhouse(b: Batch) {
       }
       a.box(xx - 0.81, y, -10.27, 0.075, 2.48, 0.14, 0xa8977f)
       if ((j + h) % 3 === 0) a.label(xx + 1.91, y + 0.28, -10.32, 3.81, 1.11, (j + h) % 2 ? 34 : 35, 16)
+      // The stock ship models eight transverse container lanes as one row
+      // volume. Give all 21 real rows a visible perimeter, corner castings
+      // and end seams; retain its hull, texture flutes and actual load height.
+      for (const side of [-1,1]) {
+        const z=side*10.265
+        for(const t of [-1,1]){
+          a.box(xx,y+t*1.44,z,11.91,.112,.12,0x696b66,88)
+          for(const e of [-1,1])
+            a.box(xx+e*5.8,y+t*1.42,z+side*.052,.22,.18,.14,0x8d8c7c,88)
+        }
+      }
+      for(const side of [-1,1])for(let k=1;k<8;k++)
+        a.box(xx+side*6.015,y,-10.205+20.41*k/8,.073,2.79,.084,basalt,88)
+      if(h===levels-1)for(let k=1;k<8;k++)
+        a.box(xx,y+1.51,-10.205+20.41*k/8,11.87,.045,.075,basalt,88)
     }
   }
   // Deck edge below container loads: framed portholes, red/green nav lights,
@@ -151,6 +167,23 @@ function deckhouse(b: Batch) {
         a.b.beam(a.at(x0, h0 + 0.49 + k * 0.53, s * z0), a.at(x1, h1 + 0.49 + k * 0.53, s * z1), 0.09, ivory)
       a.b.beam(a.at(x0, h0, s * z0), a.at(x0, h0 + 1.05, s * z0), 0.079, rail)
     }
+}
+function harbourGallery(b: Batch) {
+  // Existing Onyx lighthouse: radius 5m gallery, 3m lantern cylinder.
+  // Fine dark mullions divide the original warm glazing rather than
+  // replacing its lamp; the rail follows the existing lookout platform.
+  const a=base(b,55,-546,0,-2.96),n=12
+  const at=(j:number,r:number,h:number): Point =>
+    a.at(Math.cos(j*circle/n)*r,h,Math.sin(j*circle/n)*r)
+  for(let j=0;j<n;j++){
+    b.beam(at(j,4.61,32.03),at(j,4.61,33.13),.057,steel,88)
+    for(const h of [32.53,33.12])
+      b.beam(at(j,4.61,h),at(j+1,4.61,h),.052,steel,88)
+    b.beam(at(j,3.025,32.02),at(j,3.025,35.51),.072,basalt,88)
+    for(const h of [32.21,35.34])
+      b.beam(at(j,3.025,h),at(j+1,3.025,h),.061,ivory,88)
+    if(!(j%2))b.beam(at(j,2.89,30.31),at(j,4.56,31.71),.095,steel,88)
+  }
 }
 function capstan(b: Batch) {
   const a = base(b, 247, -581, Math.PI, -3.4)
@@ -193,6 +226,7 @@ export function registerHarbour(ctx: Pick<Landscape, 'detail'>) {
     build: quay,
   })
   ctx.detail({ id: 'onyx-deck-gear', x: 247, z: -581, radius: 77, minTier: 3, reach: 211, build: capstan })
+  ctx.detail({ id: 'onyx-lighthouse-gallery', x: 55, z: -546, radius: 6, minTier: 1, reach: 235, build: harbourGallery })
 }
 function craneWorks(a: Front, bloom: Batch) {
   // Center lines and elevations match the original quay crane factory.
@@ -247,12 +281,22 @@ export function registerQuayLot(
   i: number,
   side: number,
   kind: string | undefined,
+  seed?: number,
 ) {
-  if ((ri !== 4 && ri !== 8) || (kind !== 'crane' && kind !== 'port')) return
+  if ((kind !== 'crane' && kind !== 'port') || seed === undefined) return
   const road = roads[ri],
     p: Pose = road.at(i, side * (road.halfWidth + 18.5))
   p.yaw += (side * Math.PI) / 2
-  if (kind === 'crane')
+  if (kind === 'crane') {
+    ctx.detail({
+      id: 'port-gantry-frame-' + ri + '-' + i + '-' + side,
+      x: p.x,
+      z: p.z,
+      radius: 25,
+      minTier: 1,
+      reach: 205,
+      build(b) { craneFrame(new Front(b, p)) },
+    })
     ctx.detail({
       id: 'onyx-gantry-' + ri + '-' + i + '-' + side,
       x: p.x,
@@ -262,12 +306,38 @@ export function registerQuayLot(
       reach: 225,
       build(b, g) {
         const plot = new Front(b, p)
-        craneWorks(plot, g)
-        const serial = i / 48 + ri + side
-        gantryEquipment(plot, serial % 3 !== 0, serial)
+        // Original large on-quay equipment is site-specific. The new
+        // structural fittings below are common to every stock crane.
+        if (ri === 4 || ri === 8) {
+          craneWorks(plot, g)
+          const serial = i / 48 + ri + side
+          gantryEquipment(plot, serial % 3 !== 0, serial)
+        }
+        craneGear(plot)
       },
     })
-  else
+  } else {
+    ctx.detail({
+      id: 'port-freight-frame-' + ri + '-' + i + '-' + side,
+      x: p.x,
+      z: p.z,
+      radius: 14,
+      minTier: 1,
+      reach: 132,
+      build(b) { freightFrame(new Front(b,p), seed) },
+    })
+    ctx.detail({
+      id: 'port-freight-relief-' + ri + '-' + i + '-' + side,
+      x: p.x,
+      z: p.z,
+      radius: 14,
+      minTier: 2,
+      reach: 106,
+      build(b) { freightRelief(new Front(b,p), seed) },
+    })
+    // Existing forklift/service cabinet layout is validated only for the
+    // original Onyx coastal sites. All other additions sit on the boxes.
+    if (ri !== 4 && ri !== 8) return
     ctx.detail({
       id: 'onyx-pods-' + ri + '-' + i + '-' + side,
       x: p.x,
@@ -290,4 +360,5 @@ export function registerQuayLot(
         if (serial % 4 === 1) liftTruck(plot, serial % 8 === 1)
       },
     })
+  }
 }

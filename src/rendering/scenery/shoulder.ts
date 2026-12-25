@@ -10,6 +10,7 @@ import { facilityAt, yardAt } from '../../../shared/curbs'
 import { sculptFir, sculptPalm } from './vergeVegetation'
 import { palmBark, strapBlade, palmStub } from './foliageFinish'
 import type { AddPalm } from './palmRemaster'
+import { noteCanopy } from './canopySites'
 import { pineAllowed } from './uplands'
 
 const apricot = 0xffad52,
@@ -44,6 +45,7 @@ function palm(a: Front, i: number) {
   }
 }
 function fir(a: Front, h: number, t: number) {
+  noteCanopy(a.b,{foot:a.at(0,0,0),height:h,width:h*.452,species:Math.abs(t)%2|0,yaw:a.p.yaw,solid:true})
   const tint = [0x233e38, 0x213a32, 0x1c3130, 0x385049][t % 4]
   a.b.beam(a.at(0, -2, 0), a.at(0, h * 0.49, 0), 0.163, 0x583e2e)
   for (let k = 0; k < 3; k++) {

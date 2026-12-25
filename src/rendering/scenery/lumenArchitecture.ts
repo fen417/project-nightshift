@@ -7,6 +7,7 @@ import { Front } from '../frontage'
 import { Batch } from '../geometry'
 import type { Landscape } from './kit'
 import { lumenFacadeDetail } from './lumenMasonry'
+import { addFacadeProfiles } from './facadeProfiles'
 import { galleryStreet } from './facadeGallery'
 import { articulatedWall, roofTriangles } from './facadeVolumes'
 
@@ -435,7 +436,14 @@ export function registerLumenArchitecture(ctx: District, parcels: readonly Lumen
         minTier: t,
         reach: [0, 156, 99, 58][t],
         build(batch) {
-          for (const p of lots) lumenFacadeDetail(new Front(batch, p.front, p.baseY), p, t)
+          for (const p of lots) {
+            lumenFacadeDetail(new Front(batch, p.front, p.baseY), p, t)
+            if (t < 3) {
+              const shell = new Batch()
+              buildLumenShell(shell, p)
+              addFacadeProfiles(batch, shell, p.front, p.depth, t === 1 ? 1 : 2)
+            }
+          }
         },
       })
     }

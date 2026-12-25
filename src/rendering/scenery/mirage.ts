@@ -227,8 +227,8 @@ function pier(ctx: Landscape) {
     const show = distance2 < 810 ** 2
     // Reuse the original animated instances. The hysteresis avoids buffer
     // swaps while idling exactly at the high-detail threshold.
-    detailed = quality >= 2 && distance2 < (detailed ? 228 : 188) ** 2
-    finishCabins(detailed)
+    detailed = quality >= 1 && distance2 < (quality>=2 ? detailed ? 228 : 188 : detailed ? 176 : 146) ** 2
+    finishCabins(detailed ? quality>=2 ? 2 : 1 : 0)
     wheel.setEnabled(show)
     if (cab.isEnabled() !== show) for (const m of buckets) m.setEnabled(show)
     if (!show) return

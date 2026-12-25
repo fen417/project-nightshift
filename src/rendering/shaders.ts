@@ -50,6 +50,9 @@ void main(){
  #ifdef NIGHTSHIFT_PALMS
    || abs(C.a-30.125)<.006
  #endif
+ #if defined(NIGHTSHIFT_HIGH) || defined(NIGHTSHIFT_ULTRA)
+   || abs(C.a-9.125)<.006
+ #endif
  )){
     float phase=.36*time+dot(position.xz,vec2(.026,.017));
     float gust=.048*sin(phase)+.029*sin(phase*2.34+position.y*.33);

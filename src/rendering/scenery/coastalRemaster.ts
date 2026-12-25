@@ -2,12 +2,15 @@ import { palmBark, featherBlade, palmRachis } from './foliageFinish'
 import type { AddPalm } from './palmRemaster'
 import { ground, random, roads } from '../../../shared/roads'
 import { Front } from '../frontage'
-import { pt, type Batch, type Point } from '../geometry'
+import { pt, Batch, type Point } from '../geometry'
 import { Print } from '../prints'
 import { base, brass, bulb, circle, duct, lathe, plaque, rail, steel, type Landscape } from './kit'
 import { registerLittoralStops } from './coastalConnectors'
 import { registerHarbour } from './coastalPort'
 import { balconies, resortLots, veranda } from './coastalResort'
+import { mirageHotel } from './mirage'
+import { addFacadeProfiles } from './facadeProfiles'
+import { galleryProfiles } from './facadeGallery'
 import { gatehouse, registerPromenade } from './coastalPromenade'
 import { lanternRoom, seawall } from './coastalHeadland'
 export { registerQuayLot } from './coastalPort'
@@ -304,6 +307,13 @@ export function registerCoast(ctx: Pick<Landscape, 'detail'>, remaster?:AddPalm)
         const a = base(b, -1100, z, Math.PI / 2)
         portal(a, i)
         balconies(a, lot)
+        const shell = new Batch()
+        mirageHotel(base(shell,-1100,z,Math.PI/2),lot)
+        addFacadeProfiles(b,shell,a.p,28,1,'resort')
+        for(const side of [-1,1]){
+          const inner=lot.main?5.81:4.52,pane=w*.5-inner-4
+          galleryProfiles(a,'mirage',side*(inner+pane*.5),pane,.22,4.48,.035,1)
+        }
       },
     })
     ctx.detail({
@@ -317,6 +327,13 @@ export function registerCoast(ctx: Pick<Landscape, 'detail'>, remaster?:AddPalm)
         const a = base(b, -1100, z, Math.PI / 2)
         balconyPalm(a, x, i)
         bench(a, -w * 0.31 * (i % 2 ? -1 : 1), -6.34)
+        const shell=new Batch()
+        mirageHotel(base(shell,-1100,z,Math.PI/2),lot)
+        addFacadeProfiles(b,shell,a.p,28,2,'resort')
+        for(const side of [-1,1]){
+          const inner=lot.main?5.81:4.52,pane=w*.5-inner-4
+          galleryProfiles(a,'mirage',side*(inner+pane*.5),pane,.22,4.48,.035,2)
+        }
         if (i % 3 && !lot.main) {
           const x = (i % 2 ? -1 : 1) * (w * 0.5 - 2.96)
           a.box(x, 7.18, -1.81, 0.18, 0.19, 1.78, brass, 88)

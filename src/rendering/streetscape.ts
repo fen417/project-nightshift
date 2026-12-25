@@ -187,6 +187,10 @@ export const hasFrontageLot = (ri: number, station: number, side: number) =>
   layout().lots.has(key(ri, station, side)) &&
   !yardAt(ri, station, side, 0.1) &&
   !facilityAt(ri, station, side, 0.1)
+// Optional freight detailing consumes exactly the same approved lot seed.
+// The original base mesh/random sequence is not touched.
+export const frontageLotSeed = (ri: number, station: number, side: number) =>
+  layout().lots.get(key(ri, station, side))?.seed
 
 // All roadside content is laid out once from the shared road graph. A block can
 // always be rebuilt alone: its random sequence does not depend on previous ones.

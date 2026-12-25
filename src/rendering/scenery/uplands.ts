@@ -555,7 +555,7 @@ function loader(b: Batch, s: Site) {
     0x80683b,
   )
 }
-export function uplands(ctx: Pick<Landscape, 'detail' | 'far'>) {
+export function uplands(ctx: Pick<Landscape, 'detail' | 'far' | 'canopy'>) {
   ridgeSilhouettes(ctx)
   roadsideGroundCover(ctx, pineAllowed)
   for (const s of uplandSites()) {
@@ -570,6 +570,16 @@ export function uplands(ctx: Pick<Landscape, 'detail' | 'far'>) {
         build,
       })
     if (s.kind === 'wood') {
+      // The packed grove recipe retains its original geometry. Exact same
+      // seed/positions also drive the High/Ultra-only nearby crown layer.
+      if(ctx.canopy){
+        const r=random(s.seed),count=s.ri===19?3:5
+        for(let i=0;i<count;i++){
+          const x=(i-(count-1)/2)*4.35+(r()-.5)*1.2,z=(i%2?2.9:-2.9)+r()*2,h=7.8+r()*8.4
+          const p=offset(s.p,x,z),leaf=i%3===0
+          ctx.canopy({foot:[p.x,bed(p.x,p.z),p.z],height:h,width:h*(leaf?.54:.46),species:leaf?2:0,yaw:s.p.yaw,solid:true})
+        }
+      }
       register('canopy', 1, 230, (b) => grove(b, s))
       register('understory', 3, 98, (b) => herbs(b, s))
     } else if (s.kind === 'cut' || s.kind === 'quarry') {

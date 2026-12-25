@@ -8,9 +8,11 @@ import { sign } from '../cityAtlas'
 import type { Print } from '../prints'
 
 import type { DetailRecipe } from '../detailStream'
+import type { CanopySite } from './canopySites'
 export interface Landscape {
   /** Register small optional detail in world coordinates. Low never invokes build(). */
   detail: (recipe: DetailRecipe) => void
+  canopy?: (site:CanopySite)=>void
   scene: Scene
   city: ShaderMaterial
   lights: ShaderMaterial

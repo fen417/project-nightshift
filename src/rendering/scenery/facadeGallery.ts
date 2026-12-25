@@ -106,6 +106,32 @@ export function galleryReveal(
   if (key % 4 !== 0) a.panel(x, top - 0.1, z + 0.19, w - reveal * 2 - 0.18, 0.045, p.lit, 2)
 }
 
+/** Glazing beads and sill edge belong to the existing recessed gallery.
+ * Actual extrusion remains within the open original frame; the room is
+ * never covered by a new opaque plane. Only optional detail recipes call it. */
+export function galleryProfiles(
+  a: Front, g: Gallery, x: number, w: number, y: number, h: number, z: number, tier: 1 | 2,
+) {
+  const p=palettes[g], reveal=Math.min(.31,w*.075), half=w*.5, top=y+h, recess=.36
+  const l=x-half+reveal+.044,r=x+half-reveal-.044, rail=top-.46
+  if(r-l<.62)return
+  if(tier===1){
+    // Two-stage limestone/metal sill, anchored in the stock sill's return.
+    a.box(x,y+.019,z+.102,r-l+.085,.045,.17,p.sill)
+    a.box(x,top-.188,z+recess-.043,r-l,.053,.105,p.metal,11)
+    for(const q of [l,r])a.box(q,(y+rail-.12)*.5,z+recess-.028,.045,rail-.12-y,.085,p.metal,11)
+  }else{
+    // High adds recessed gaskets on the REAL mullions, not invented extra
+    // mullion spacing. Ground-floor displays retain their interior sightline.
+    const n=g==='exchange'?Math.max(2,Math.min(4,Math.round(w/2.7))):g==='theatre'?2:3
+    for(let i=1;i<n;i++){
+      const q=x-half+reveal+(w-2*reveal)*i/n
+      a.box(q,(y+rail-.12)*.5,z+recess-.026,.034,rail-.12-y,.067,p.metal,11)
+    }
+    a.box(x,rail-.124,z+recess-.026,r-l,.039,.069,p.metal,11)
+  }
+}
+
 /** Far-stage interior architecture. Broad, real planes provide parallax in
  * Low. High adds merchandise via the shared streamed shopFittings layers. */
 export function galleryRoom(

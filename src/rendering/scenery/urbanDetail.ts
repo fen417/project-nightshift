@@ -8,7 +8,8 @@ import { Front } from '../frontage'
 import { Batch, pt, type Point } from '../geometry'
 import { Print } from '../prints'
 import type { Landscape } from './kit'
-import { clearance } from '../streetscape'
+import { clearance, lot as buildLot } from '../streetscape'
+import { addFacadeProfiles } from './facadeProfiles'
 import { urbanServiceDetail, sidewalkRailing } from './serviceStreets'
 import { sidewalkReserved } from '../../../shared/sidewalks'
 import { alleyClearance } from '../../../shared/serviceAlleys'
@@ -604,6 +605,14 @@ export function registerCityDetail(l: District) {
               }
             }
             lot.parcel?.conform(b, start)
+            // Rebuild only the original shell in this optional recipe. Its
+            // positions already include parcel conform(), so the matching
+            // physical joinery must not be conformed a second time.
+            if (tier < 3 && lot.kind !== 'worksite') {
+              const shell = new Batch()
+              buildLot(shell, lot.road, lot.station, lot.side)
+              addFacadeProfiles(b, shell, lot.p, 24, tier === 1 ? 1 : 2)
+            }
           }
         },
       })

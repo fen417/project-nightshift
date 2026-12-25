@@ -7,6 +7,7 @@ import type { DetailRecipe } from '../src/rendering/detailStream'
 import { detailTile, unpackTile } from '../src/rendering/detailPack'
 import { roads } from '../shared/roads'
 import { registerLumen } from '../src/rendering/scenery/lumenQuarter'
+import { registerOuterFacadeProfiles } from '../src/rendering/scenery/facadeDistricts'
 import { isLumenRoad } from '../shared/lumen'
 import { registerCityDetail } from '../src/rendering/scenery/urbanDetail'
 import { registerCoast, registerQuayLot } from '../src/rendering/scenery/coastalRemaster'
@@ -15,13 +16,16 @@ import { registerFoundryDetail } from '../src/rendering/scenery/foundryDetail'
 import { observatory } from '../src/rendering/scenery/observatory'
 import { registerWindDetail } from '../src/rendering/scenery/windViaduct'
 import { quarryDetail } from '../src/rendering/scenery/worksQuarry'
-import { lot } from '../src/rendering/streetscape'
+import { lot, frontageLotSeed } from '../src/rendering/streetscape'
+import { registerRoadsideHardware } from '../src/rendering/scenery/roadsideHardware'
 export function collectRecipes() {
   const all: DetailRecipe[] = [],
     ctx = { detail: (r: DetailRecipe) => all.push(r), far: () => {} }
   const urban = registerCityDetail(ctx)
   registerLumen({ detail: ctx.detail })
+  registerOuterFacadeProfiles(ctx)
   registerCoast(ctx)
+  registerRoadsideHardware(ctx)
   registerVectorDetail(ctx)
   registerFoundryDetail(ctx)
   observatory(ctx)
@@ -33,8 +37,8 @@ export function collectRecipes() {
     for (let s = 0; s < r.length; s += 24)
       for (const side of [-1, 1]) {
         const kind = lot(new Batch(), ri, s, side, urban)
-        if ((ri === 4 || ri === 8) && (kind === 'crane' || kind === 'port'))
-          registerQuayLot(ctx, ri, s, side, kind)
+        if (kind === 'crane' || kind === 'port')
+          registerQuayLot(ctx, ri, s, side, kind, frontageLotSeed(ri, s, side))
       }
   }
   return all

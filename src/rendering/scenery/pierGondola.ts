@@ -5,7 +5,7 @@ import { duct, visible } from './kit'
 
 // One source mesh is instanced for all 24 moving cars. Switching its packed
 // buffers retains the independent level cabins and the existing ride motor.
-function capsule() {
+function capsule(fine: boolean) {
   const b = new Batch(),
     shell = 0xb95c59,
     ivory = 0xffd3aa,
@@ -52,16 +52,29 @@ function capsule() {
     b.box([0, -1.23, side * 1.66], 2.42, 0.085, 0.09, 0xffb586, 2)
   }
   duct(b, [0, -0.04, -1.77], [0, -0.04, 1.77], 0.18, iron, 8)
+  if(fine){
+    // Rounded pivot-end caps, boarding latches and roof lightning bond.
+    // All hardware rides the same shared animated capsule geometry.
+    for(const side of [-1,1]){
+      duct(b,[0,-.04,side*1.77],[0,-.04,side*1.9],.27,iron,8)
+      b.box([0,-.04,side*1.905],.25,.25,.048,0xb09876)
+      b.box([side*1.925,-2.15,.17],.067,.38,.081,iron)
+      b.box([side*1.91,-2.17,-.2],.084,.09,.42,0xb6a08a)
+      for(const z of [-.86,.86])
+        b.beam([side*.41,-1.005,z],[side*.9,-1.09,z],.043,iron)
+    }
+    b.box([0,-.95,0],.45,.095,1.3,iron)
+  }
   return visible(b)
 }
 export function gondolaFinish(mesh: Mesh) {
-  let close = false
+  let close = 0
   let base: VertexData | undefined
-  return (next: boolean) => {
+  return (next: number) => {
     if (next === close) return
     if (next) {
       base ??= VertexData.ExtractFromMesh(mesh, true, true)
-      const batch = capsule(),
+      const batch = capsule(next>1),
         data = new VertexData()
       data.positions = new Float32Array(batch.pos)
       data.normals = new Float32Array(batch.norm)

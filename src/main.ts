@@ -1132,11 +1132,33 @@ function action(act: string, manual = false) {
     case 'pause':
       pause()
       break
-    case 'resume':
+    case 'resume': {
       street.close()
-      game?.resume()
-      page = 'drive'
+      const g = game
+      if (g?.needsQualityResume) {
+        const s = g.session
+        page = 'loading'
+        ui.innerHTML = '<div class="loading">ПОДГОТОВКА ГРАФИКИ　//　ЛИОРА</div>'
+        const current = () => game === g && g.session === s && page === 'loading'
+        void (async () => {
+          let ready = false
+          try { ready = await g.warmQualityResume(current) }
+          catch (error) { console.error(error) }
+          if (!current()) return
+          if (ready) {
+            g.resume()
+            page = 'drive'
+          } else {
+            pauseMenu()
+            toast('Графика не успела подготовиться. Повторите вход или снизьте качество.')
+          }
+        })()
+      } else {
+        g?.resume()
+        page = 'drive'
+      }
       break
+    }
     case 'retry':
       save()
       if (game?.session?.hotRun && !game.session.hotRun.resolved) break

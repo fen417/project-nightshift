@@ -10,6 +10,7 @@ import { lumenServiceDetail, shelterEnd } from './serviceStreets'
 import {
   galleryStreet,
   galleryReveal,
+  galleryProfiles,
   galleryRoom,
   recessedEntry,
   galleryCanopy,
@@ -163,6 +164,17 @@ function streetside(a: Front, b: Bay, tier: 1 | 2 | 3) {
           ring(i, 0.08, 0.09, h + 0.24),
           c,
         )
+      }
+      // This tier-2 planter already has a clipped crown. Give every one a
+      // readable leaf silhouette above the six-sided core, without moving
+      // the planter or adding collision. Varied short waxy leaf sprays.
+      for(let k=0;k<13;k++){
+        const t=k*2.399963+j*.71+b.key*.019
+        const level=(k%3)/2, rr=.17+.10*(1-level)
+        const cy=.73+.35*level, reach=.075+.035*(k%4)
+        const p=(along:number,side:number,dy:number)=>a.at(xx+(rr+along)*Math.cos(t)-side*Math.sin(t),cy+dy,z+(rr+along)*Math.sin(t)+side*Math.cos(t))
+        const col=[0x435936,0x526940,0x65784b,0x6d8150][(j+k)%4]
+        a.b.quad(p(0,0,-.05),p(reach*.45,-.048,.018),p(reach,0,.067),p(reach*.45,.048,.018),col,30)
       }
     }
   }
@@ -401,6 +413,8 @@ export function registerDistrictRetail(ctx: District, parcels: readonly RetailPa
         build(b) {
           for (const slot of bs) {
             const a = pFront(b, slot)
+            if(tier<3&&!slot.service)
+              galleryProfiles(a,displayStyle(slot),-slot.w*.14,slot.w*.68,.31,2.99,.04,tier===1?1:2)
             shopFittings(a, slot, tier)
             furniture(a, slot, tier)
             lumenServiceDetail(a, slot, tier)

@@ -92,6 +92,69 @@ function arcade(a: Front) {
   for (const z of [1.45, 2.55]) a.box(0, 0.645, z, 0.257, 0.486, 0.159, cream)
 }
 
+function pilaster(a: Front) {
+  a.box(0,.19,0,.56,.21,.57,0xaa9280,23)
+  a.box(0,.79,0,.43,1.19,.44,0xc2a98e,23)
+  a.box(0,1.45,0,.61,.15,.62,0xc8b399,23)
+}
+function arcadeTrim(a: Front) {
+  // Shallow moulded coping and plinth, facing both sides. The original
+  // structural stone is still directly behind these small folded surfaces.
+  const lip=(side:number,y:number,z:number,width:number,h:number,face=.198)=>{
+    const x=side*face
+    a.b.quad(a.at(x,y-h/2,z-width/2),a.at(x,y-h/2,z+width/2),
+             a.at(x+side*.027,y+h/2,z+width/2),a.at(x+side*.027,y+h/2,z-width/2),
+             y>.9?0xc7b19a:0xb5a18a,23,width,h)
+  }
+  for(const side of [-1,1]){
+    lip(side,1.397,2,3.43,.074)
+    lip(side,.128,2,3.45,.071)
+    for(const z of [1.45,2.55]){
+      lip(side,.441,z,.25,.11,.136)
+      lip(side,.871,z,.24,.084,.136)
+    }
+  }
+}
+
+function pierSupport(b: Batch) {
+  const a=base(b,-1210,137,0,2.1)
+  for(const side of [-1,1]){
+    for(const s of [-1,1]){
+      const x=25*s,z=13*side
+      // Bolt plate and load-spreading shoe sit on the original steel
+      // foundation block; both A-frame legs terminate in real hardware.
+      a.box(x,2.09,z,4.68,.24,4.65,0x55595c,metal)
+      a.box(x,2.37,z,3.19,.37,3.16,0x858077,metal)
+      for(const dx of [-1.74,1.74])for(const dz of [-1.74,1.74])
+        a.box(x+dx,2.25,z+dz,.25,.15,.25,0x928b7d,metal)
+      // A longitudinal support flange follows the existing sloped tube.
+      // Its lower section cannot intersect a moving cabin at the wheel plane.
+      for(const e of [-1,1])
+        b.beam(a.at(x,2.55,z+e*.82),a.at(s*9.51,39.2,side*7.36+e*.82),.12,0x7e7770,metal)
+    }
+    // Stiffener between the two feet on this face of the A-frame. Keep the
+    // middle of the gondola sweep clear on the other side of the platform.
+    b.beam(a.at(-17.9,18.3,side*10.42),a.at(17.9,18.3,side*10.42),.28,0x595962,metal)
+  }
+}
+function pierSupportGear(b: Batch) {
+  const a=base(b,-1210,137,0,2.1)
+  for(const side of [-1,1]){
+    const z=7.06*side
+    // Fixed axle flange outside the rotating rim and existing warm hub cap.
+    duct(b,a.at(0,63,z),a.at(0,63,z+.22*side),2.63,0x77746e,16,metal)
+    for(let j=0;j<12;j++){
+      const t=j*circle/12
+      a.box(2.22*Math.cos(t),63+2.22*Math.sin(t),z+.25*side,.17,.17,.13,0x5b5c5c,metal)
+    }
+    for(const s of [-1,1]){
+      const x=25*s
+      for(const e of [-1,1])
+        b.beam(a.at(x+e*1.2,2.05,side*13),a.at(x+s*.33,5.27,side*12.6),.14,0x686568,metal)
+    }
+  }
+}
+
 export function registerPromenade(ctx: Pick<Landscape, 'detail'>) {
   for (let start = first; start < last; start += spacing) {
     const { p } = wall(start + spacing / 2)
@@ -100,7 +163,7 @@ export function registerPromenade(ctx: Pick<Landscape, 'detail'>) {
       x: p.x,
       z: p.z,
       radius: 47,
-      minTier: 2,
+      minTier: 1,
       reach: 144,
       build(b) {
         for (let s = start; s < Math.min(start + spacing, last); s += 4) {
@@ -108,11 +171,24 @@ export function registerPromenade(ctx: Pick<Landscape, 'detail'>) {
           const { p, y } = wall(s)
           const a = new Front(b, p, y)
           arcade(a)
-          if (s % 16 === 0) globe(a)
+          if (s % 16 === 0) { pilaster(a); globe(a) }
+        }
+      },
+    })
+    ctx.detail({
+      id:'mirage-arcade-trim-'+start,
+      x:p.x,z:p.z,radius:47,minTier:2,reach:105,
+      build(b){
+        for(let s=start;s<Math.min(start+spacing,last);s+=4){
+          if(s>=1340&&s<1376)continue
+          const {p,y}=wall(s)
+          arcadeTrim(new Front(b,p,y))
         }
       },
     })
   }
+  ctx.detail({id:'mirage-wheel-support',x:-1210,z:137,radius:33,minTier:1,reach:240,build:pierSupport})
+  ctx.detail({id:'mirage-wheel-axle',x:-1210,z:137,radius:31,minTier:2,reach:175,build:pierSupportGear})
 }
 
 export function landing(b: Batch) {

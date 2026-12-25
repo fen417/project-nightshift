@@ -163,6 +163,9 @@ export class View {
   private adaptiveScale = new AdaptiveScaleClock()
   private resetLowFrameClock = () => this.adaptiveScale.reset(this.time)
   private gfx = effectiveGraphics(settings)
+  private qualityRecipe = JSON.stringify(this.gfx)
+  private _qualityRevision = 0
+  get qualityRevision() { return this._qualityRevision }
   private streetMaterials = new Set<ShaderMaterial>()
   private vehicleMaterials = new Set<ShaderMaterial>()
   private scale = 1
@@ -516,6 +519,11 @@ export class View {
   quality() {
     const g = (this.gfx = effectiveGraphics(settings)),
       q = g.mirrors
+    const recipe = JSON.stringify(g)
+    if (recipe !== this.qualityRecipe) {
+      this.qualityRecipe = recipe
+      this._qualityRevision++
+    }
     if (this.localShadow && this.localShadow.quality !== g.shadow + 1) this.clearLocalShadow()
     // Compile out branches that are identically disabled, rather than paying their
     // register pressure on an entry-level iGPU. Any custom override uses the full shader.
@@ -787,6 +795,53 @@ export class View {
     // not uncover the HUD with a missing street; return to the menu with a
     // recoverable notice instead. Network grids have their own warmup path.
     if (advanced && current() && !this.scene.isDisposed) throw new StreetWarmupTimeout()
+  }
+  // Settings can change while the solo simulation is paused, when the ordinary
+  // game loop does not render. Prepare only on a changed-recipe resume, with
+  // the existing camera and frozen session; never tick physics/countdown.
+  async prepareQualityResume(s: Session, roam: Roam | undefined, current: () => boolean) {
+    const until = performance.now() + 24_000
+    let consecutive = 0
+    try {
+      do {
+        if (!current() || this.scene.isDisposed) return false
+        this.render(0, s.cars, s.weather, s.run, false, s.time, roam?.gps.guide, undefined, roam)
+        if (!current() || this.scene.isDisposed) return false
+        consecutive = this.qualityResumeDrawn() ? consecutive + 1 : 0
+        // An explicitly checked mesh can start compiling just in time for
+        // its next actual draw. Require two complete frames before the HUD.
+        if (consecutive >= 2 && performance.now() < until) return true
+        if (performance.now() >= until) return false
+        await nextPaint()
+      } while (performance.now() < until)
+      return false
+    } finally {
+      this.resetLowFrameClock()
+    }
+  }
+  private qualityResumeDrawn() {
+    const hero = this.vehicles[0]
+    if (!hero || !hero.mat.getEffect()?.isReady() || !this.road.getEffect()?.isReady() ||
+      !this.city.getEffect()?.isReady() || !this.lens.ready || this.surfaceMaps.pending ||
+      !hero.shadowBody().isReady(true)) return false
+    const active = this.scene.getActiveMeshes()
+    let road = false, city = false
+    for (let i = 0; i < active.length; i++) {
+      const m = active.data[i]
+      if (!m.isEnabled() || !m.isVisible || !m.getTotalVertices() || !m.subMeshes?.length) continue
+      const heroExterior = (m.material === hero.mat || (!!hero.pane && m.material === hero.pane)) &&
+        (m.name === 'panels' || m.name === 'coachwork' || m.name === 'windows' || m.name === 'glazing')
+      const isRoad = m.material === this.road, isCity = m.material === this.city
+      if (!isRoad && !isCity && !heroExterior) continue
+      // A shared ShaderMaterial effect can be ready while a visible submesh
+      // is still linking the new variant. Check real road and exterior draws.
+      const attached = m.subMeshes.filter(sub => sub.effect)
+      if (attached.some(sub => !sub.effect!.isReady())) return false
+      if ((isRoad || heroExterior) && attached.length !== m.subMeshes.length) return false
+      road ||= isRoad && attached.length > 0
+      city ||= isCity && attached.length > 0
+    }
+    return road && city
   }
   async prepareGrid(
     cars: Car[],

@@ -16,3 +16,8 @@ No runtime network or external image service.
 All three original assets are CC0 1.0 Universal.
 https://polyhaven.com/license
 https://creativecommons.org/publicdomain/zero/1.0/
+
+Volume profiles and port/street detailing: original procedural geometry created
+for NIGHTSHIFT 0.41.0 from the game's existing building planes and authored
+asset positions. No external building, crane, container, railing or ship
+models were downloaded or incorporated.
