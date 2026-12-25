@@ -4,10 +4,10 @@ import type { Input } from './physics'
 import type { Pose } from './roads'
 import { events } from './race'
 // Course geometry/record IDs are unchanged for existing profiles.
-// Protocol 15 adds authoritative mode scoring, drag staging and race-specific grids.
+// Protocol 16 adds owner-controlled common builds, including tuned bot replicas.
 // Existing centreline routes, course IDs and saved record keys are unchanged.
 export const courseVersion = 2
-export const networkVersion = 15
+export const networkVersion = 16
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
 export const maxCivilianCars = 4
@@ -47,6 +47,7 @@ export interface Lobby {
   revision?: number
   racers: Driver[]
   police?: true // Owner-enabled race incident, frozen at start. Default off.
+  commonCar?: true // Owner-selected identical stock or tuned setup. Default off.
 }
 // Ready commands are absolute, not toggles. A delayed packet cannot approve
 // a newer race configuration than the one the pilot actually saw.

@@ -69,6 +69,7 @@ class Street extends Room {
     this.onMessage('model', (client, model: unknown) => this.host.changeModel(client.sessionId, model))
     this.onMessage('bots', (client, count: unknown) => this.host.setBots(client.sessionId, count))
     this.onMessage('police', (client, enabled: unknown) => this.host.setPolice(client.sessionId, enabled))
+    this.onMessage('common-car', (client, enabled: unknown) => this.host.setCommonCar(client.sessionId, enabled))
     this.onMessage('event', (client, event: unknown) => this.host.setEvent(client.sessionId, event))
     this.onMessage('loaded', (client) => this.host.loaded(client.sessionId))
     this.onMessage('pulse', (client, p: unknown) => this.host.pulse(client.sessionId, p))

@@ -29,15 +29,21 @@ import type { Session } from '../../shared/session'
 import { clock, icon, pad } from './icons'
 import type { View } from '../rendering/view'
 import { drawStreets } from './mapStreets'
+import { RadarZoom, hudRadarRange, dashRadarRange } from './radarZoom'
 let districtsOnRadar: Path2D[] | undefined
-export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: Roam, cars?: Car[], hotSession?: Session, raceCount?: number) {
+export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: Roam, cars?: Car[], hotSession?: Session, raceCount?: number, range = cars ? hudRadarRange : dashRadarRange) {
   const gps = hotSession?.hotRun?.gps.guide ?? roam?.gps.guide
   const start = gps?.progress ?? (run?.event.start ?? 0) + (run?.progress ?? 0)
   const len = gps?.remaining ?? (run?.event.length ?? 0) - (run?.progress ?? 0)
   const path = gps?.path ?? run?.route ?? ring
   const size = g.canvas.width,
-    scale = size / (cars ? 275 : 385),
+    scale = size / range,
+    zoom = range / (cars ? hudRadarRange : dashRadarRange),
     center = size / 2
+  // Retain the original pixel sizes for icons. Roads and patrol sensor
+  // cones still represent actual world widths and ranges.
+  const label = String(Math.round(range))
+  if (g.canvas.dataset.range !== label) g.canvas.dataset.range = label
   g.clearRect(0, 0, size, size)
   g.save()
   g.translate(center, size * 0.65)
@@ -57,36 +63,41 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
       const ink = ownerColor(roam.career, i)
       g.fillStyle = ink + '39'
       g.fill(poly)
-      g.lineWidth = 1.46
+      g.lineWidth = 1.46 * zoom
       g.strokeStyle = ink + 'bd'
       g.stroke(poly)
     }
   }
   drawStreets(g)
-  if (run?.fork && !run.alternate && run.forkDistance < 220 && run.forkDistance > -16) {
+  if (run?.fork && !run.alternate && run.forkDistance < 220 * zoom && run.forkDistance > -16) {
     g.beginPath()
-    for (let d = 0; d <= 240; d += 3) {
-      const p = run.fork.bypass.at(run.fork.from + d)
+    const reach = Math.max(240, Math.min(240 * zoom, run.fork.to - run.fork.from))
+    const step = Math.min(9, 3 * zoom)
+    for (let d = 0; d <= reach + step; d += step) {
+      const p = run.fork.bypass.at(run.fork.from + Math.min(d, reach))
       g.lineTo(p.x, p.z)
     }
     g.strokeStyle = '#ffd166'
-    g.lineWidth = 5
+    g.lineWidth = Math.max(5, 3.5 / scale)
     g.stroke()
   }
   if (len > 0) {
     g.beginPath()
-    const reach = Math.min(len, 355)
-    for (let a = 0; a <= reach + 4; a += 4) {
+    // The route must reach beyond the enlarged preview, including winding
+    // approaches. Adaptive sampling keeps the number of points bounded.
+    const reach = Math.min(len, 355 * zoom)
+    const step = Math.min(12, 4 * zoom)
+    for (let a = 0; a <= reach + step; a += step) {
       const p = path.at(start + Math.min(a, reach))
       g.lineTo(p.x, p.z)
     }
     g.strokeStyle = '#43f9e7'
-    g.lineWidth = cars ? 5 : 7
+    g.lineWidth = Math.max(cars ? 5 : 7, 3.5 / scale)
     g.stroke()
     if (reach === len) {
       const p = path.at(start + len)
       g.beginPath()
-      g.arc(p.x, p.z, cars ? 7 : 10, 0, 7)
+      g.arc(p.x, p.z, (cars ? 7 : 10) * zoom, 0, 7)
       g.fillStyle = '#ff5249'
       g.fill()
     }
@@ -97,7 +108,7 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
         (p.kind === 'job' && roam.destination !== p) ||
         (roam.pursuit?.active && !escapePlace(p) && roam.destination !== p) ||
         (p.kind === 'breaker' && !roam.pursuit?.active && roam.destination !== p) ||
-        distance(s, p.point) > size / scale ||
+        distance(s, p.point) > range ||
         !roam.available(p)
       )
         continue
@@ -105,50 +116,50 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
       if (escapePlace(p)) {
         const { x, z } = p.point
         if (p.kind === 'breaker') {
-          g.moveTo(x, z + 7)
-          g.lineTo(x + 7, z - 6)
-          g.lineTo(x - 7, z - 6)
+          g.moveTo(x, z + 7 * zoom)
+          g.lineTo(x + 7 * zoom, z - 6 * zoom)
+          g.lineTo(x - 7 * zoom, z - 6 * zoom)
         } else {
-          g.moveTo(x, z + 9)
-          g.lineTo(x + 8, z + 2)
-          g.lineTo(x + 8, z - 6)
-          g.lineTo(x - 8, z - 6)
-          g.lineTo(x - 8, z + 2)
+          g.moveTo(x, z + 9 * zoom)
+          g.lineTo(x + 8 * zoom, z + 2 * zoom)
+          g.lineTo(x + 8 * zoom, z - 6 * zoom)
+          g.lineTo(x - 8 * zoom, z - 6 * zoom)
+          g.lineTo(x - 8 * zoom, z + 2 * zoom)
         }
         g.closePath()
       } else if (p.kind === 'race') {
         const { x, z } = p.point
-        const a = p === roam.destination ? 10 : 6.7
+        const a = (p === roam.destination ? 10 : 6.7) * zoom
         g.moveTo(x - a, z)
         g.lineTo(x, z + a)
         g.lineTo(x + a, z)
         g.lineTo(x, z - a)
         g.closePath()
-      } else g.arc(p.point.x, p.point.z, p === roam.destination ? 9 : 5, 0, Math.PI * 2)
+      } else g.arc(p.point.x, p.point.z, (p === roam.destination ? 9 : 5) * zoom, 0, Math.PI * 2)
       g.fillStyle = pointColor(roam, p)
       g.fill()
       g.strokeStyle = '#061124'
-      g.lineWidth = 1.6
+      g.lineWidth = 1.6 * zoom
       g.stroke()
     }
   cars?.slice(1).forEach((p, i) => {
     if (policeUnit(p) || !p.body.isEnabled()) return
     g.beginPath()
-    g.arc(p.x, p.z, 5, 0, 7)
+    g.arc(p.x, p.z, 5 * zoom, 0, 7)
     g.fillStyle = run && (raceCount === undefined ? p.body.isKinematic() : i + 1 >= raceCount) ? '#b9c5d8' : '#ff7747'
     g.fill()
   })
   if (hotSession?.hotRun?.postFinish) for (const yard of hideouts) {
     g.beginPath()
-    g.arc(yard.point.x, yard.point.z, 5.5, 0, Math.PI * 2)
+    g.arc(yard.point.x, yard.point.z, 5.5 * zoom, 0, Math.PI * 2)
     g.fillStyle = '#62ff9c'
     g.fill()
   }
   const police = hotSession?.pursuit ?? roam?.pursuit
-  if (police) drawPatrol(g, police, scale)
+  if (police) drawPatrol(g, police, scale, false, zoom)
   for (const u of hotSession?.racePolice?.units ?? []) {
     if (!u.siren || !u.car.body.isEnabled()) continue
-    g.beginPath(); g.arc(u.car.x, u.car.z, 6, 0, 2 * Math.PI)
+    g.beginPath(); g.arc(u.car.x, u.car.z, 6 * zoom, 0, 2 * Math.PI)
     g.fillStyle = Math.sin(hotSession!.time * 11 + u.id) > 0 ? '#ff405f' : '#52b5ff'
     g.fill()
   }
@@ -175,6 +186,7 @@ export class HUD {
   private watch: HTMLElement | null
   private stats: DriveStats
   private standings?: RaceStandings
+  private radarZoom = new RadarZoom()
   private district = ''
   private gridSkip?: HTMLButtonElement
   private instructions = ''
@@ -504,7 +516,8 @@ export class HUD {
       'КУЗОВ　' + (100 - Math.round(c.build.wear.reduce((a, b) => a + b) * 25)) + '%'
     if (v) this.stats.update(wall, settings.stats, v, link)
     if (now - this.prev > 0.045 || !now) {
-      drawMap(this.map, session.player, r, this.roam, session.cars, session.hotRun || session.racePolice ? session : undefined, session.runs.length)
+      const range = this.radarZoom.update(c.groundSpeed, wall / 1000)
+      drawMap(this.map, session.player, r, this.roam, session.cars, session.hotRun || session.racePolice ? session : undefined, session.runs.length, range)
       this.prev = now
     }
   }

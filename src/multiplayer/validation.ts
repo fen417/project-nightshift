@@ -1,4 +1,4 @@
-import { validRaceBuild } from '../../shared/buildCodec'
+import { sameRaceBuild, validRaceBuild } from '../../shared/buildCodec'
 import { validTurnSide } from '../../shared/vehicle/turnSignal'
 import { divisions } from '../../shared/police/fleet'
 import { racePoliceEligible } from '../../shared/police/racePolice'
@@ -32,6 +32,7 @@ export const validLobby = (l: Lobby, self: string) =>
   l.courseVersion === networkVersion &&
   (l.revision === undefined || (Number.isSafeInteger(l.revision) && l.revision >= 0)) &&
   venues.includes(l.event) &&
+  (l.commonCar === undefined || l.commonCar === true) &&
   (l.police === undefined || (l.police === true && racePoliceEligible(events[l.event]))) &&
   Array.isArray(l.racers) &&
   seat(l.racers.length) && l.racers.length<=raceCapacity(l.event) &&
@@ -45,12 +46,17 @@ export const validLobby = (l: Lobby, self: string) =>
       (d.name === undefined || (!!driverName(d.name) && d.name === driverName(d.name))) &&
       Number.isInteger(d.model) &&
       !!models[d.model] &&
-      (d.build === undefined || (!d.bot && validRaceBuild(d.build, d.model) && (d.plate ?? '') === d.build.plate)) &&
+      (d.build === undefined || ((!d.bot || l.commonCar) && validRaceBuild(d.build, d.model) && (d.plate ?? '') === d.build.plate)) &&
       typeof d.ready === 'boolean',
   ) &&
   unique(l.racers) &&
   l.racers.some((d) => d.id === l.owner && !d.bot) &&
-  l.racers.some((d) => d.id === self && !d.bot)
+  l.racers.some((d) => d.id === self && !d.bot) &&
+  (!l.commonCar || (() => {
+    const owner = l.racers.find(d => d.id === l.owner)!
+    return l.racers.every(d => d.model === owner.model && (d.plate ?? '') === (owner.plate ?? '') &&
+      sameRaceBuild(d.build, owner.build))
+  })())
 const validMode = (m: ModeState) => m && modeFields.every(k=>ok(m[k])) &&
   m.score>=0 && m.limit>=0 && m.split>=0 && m.trap>=0 && m.chain>=0 && m.driftDistance>=0 &&
   m.remaining>=0 && m.remaining<=2.5 && m.heat>=0 && m.heat<=1 &&

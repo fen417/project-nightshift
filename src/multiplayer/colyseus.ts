@@ -59,6 +59,7 @@ export const open: Open = async ({ server, code, model, build, plate, name, even
     changeModel: (model) => room.send('model', model),
     setBots: (count) => room.send('bots', count),
     setPolice: (enabled) => room.send('police', enabled),
+    setCommonCar: (enabled) => room.send('common-car', enabled),
     setEvent: (event) => room.send('event', event),
     loaded: () => {
       if (room.connection.isOpen && !room.reconnection.isReconnecting) room.send('loaded')

@@ -26,13 +26,13 @@ export const chaseMarkup = () => `
   <button id="skip-collapse" data-act="skip">Пропустить　${keyText('hand')}</button>
 `
 // Both the cockpit repeater and the street map use actual trigger locations.
-export function drawPatrol(g: CanvasRenderingContext2D, s: Pursuit, scale: number, full = false) {
-  const size = full ? 4.6 / scale : 7.1
+export function drawPatrol(g: CanvasRenderingContext2D, s: Pursuit, scale: number, full = false, radarZoom = 1) {
+  const size = full ? 4.6 / scale : 7.1 * radarZoom
   g.save()
   g.lineWidth = size * 0.34
   for (const u of s.units) {
     const d = distance(s.player, u.car)
-    if ((!u.siren && u.duty !== 'patrol') || (!full && d > 250)) continue
+    if ((!u.siren && u.duty !== 'patrol') || (!full && d > 250 * radarZoom)) continue
     const c = u.car
     g.save()
     g.translate(c.x, c.z)

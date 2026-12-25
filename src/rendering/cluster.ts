@@ -9,6 +9,7 @@ import type { Car } from '../../shared/physics'
 import type { Run } from '../../shared/race'
 import type { Roam } from '../world/roam'
 import { drawMap } from '../ui/hud'
+import { RadarZoom, dashRadarRange } from '../ui/radarZoom'
 import { clock } from '../ui/icons'
 export class Instruments {
   private texture
@@ -16,6 +17,7 @@ export class Instruments {
   private mat
   private keys
   private next = -Infinity
+  private radarZoom = new RadarZoom(dashRadarRange)
   constructor(frame: TransformNode, mat: ShaderMaterial, raised: number, shape: Shape, legends: Legend[]) {
     const scene = frame.getScene()
     this.texture = new DynamicTexture('dashboard', { width: 1024, height: atlasHeight }, scene, false)
@@ -53,6 +55,7 @@ export class Instruments {
   }
   refresh() {
     this.next = -Infinity
+    this.radarZoom = new RadarZoom(dashRadarRange)
   }
   update(car: Car, t: number, run?: Run, track = '', parked = false, roam?: Roam) {
     if (t < this.next) return
@@ -71,7 +74,7 @@ export class Instruments {
     g.fillStyle = '#0a1928'
     g.fillRect(571, 0, 453, 256)
     const map = this.map.getContext('2d')!
-    drawMap(map, car, run, roam)
+    drawMap(map, car, run, roam, undefined, undefined, undefined, this.radarZoom.update(car.groundSpeed, t))
     g.drawImage(this.map, 568, 0)
     g.fillStyle = illumination[car.spec.shape]
     g.font = 'italic 900 29px Arial'

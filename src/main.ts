@@ -292,8 +292,10 @@ ui.onchange = (e) => {
     if (field.id === 'lobby-event') link.setEvent(Number(field.value))
     if (field.id === 'lobby-bots') link.setBots(Number(field.value))
   }
-  if (page === 'lobby' && link && field instanceof HTMLInputElement && field.id === 'lobby-police' && !field.disabled)
-    link.setPolice(field.checked)
+  if (page === 'lobby' && link && field instanceof HTMLInputElement && !field.disabled) {
+    if (field.id === 'lobby-police') link.setPolice(field.checked)
+    if (field.id === 'lobby-common-car') link.setCommonCar(field.checked)
+  }
   if ((e.target as HTMLElement).dataset.color) showGarage()
 }
 const status = () =>
@@ -628,6 +630,7 @@ function action(act: string, manual = false) {
       return
     }
     if (/^lobbymodel\.\d+$/.test(act)) {
+      if (ui.querySelector<HTMLButtonElement>('[data-act="' + act + '"]')?.disabled) return
       const model = Number(act.split('.')[1]), build = freeBuild(model)
       link.changeModel({ model, build, plate: build?.plate ?? career.p.cars.find(c=>c.id===model)?.plate })
       return

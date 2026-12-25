@@ -8,6 +8,8 @@ import { listing, validListing } from '../src/multiplayer/directory'
 import type { Notice } from '../shared/host'
 import type { Transport } from '../src/multiplayer/transport'
 import type { Lobby } from '../shared/network'
+import { stock } from '../shared/catalog'
+import { validLobby } from '../src/multiplayer/validation'
 const sleep = (ms = 0) => new Promise<void>((ok) => setTimeout(ok, ms))
 const waitFor = async (ok: () => boolean) => {
   const until = performance.now() + 4000
@@ -190,15 +192,51 @@ for (const native of [false, true])
         assert.equal(grid(a).event, 12)
         assert.equal(grid(a).racers[0].model, 0)
         host.ready()
+        await waitFor(() => grid(b).racers[0].ready)
+        const staleReady = grid(b).revision
+        host.setCommonCar(true)
+        await waitFor(() => grid(b).commonCar === true)
+        assert.ok(grid(b).racers.every(d => d.model === 0))
+        assert.ok(grid(b).racers.slice(0,2).every(d => !d.ready))
+        const equalBuild = stock(6)
+        equalBuild.paint = '#ff0077'
+        equalBuild.mods.engine = 3
+        equalBuild.neon = 4
+        equalBuild.plate = 'EQUAL16'
+        host.changeModel({model: 6, build: equalBuild})
+        await waitFor(() => grid(b).racers.every(d => d.build?.mods.engine === 3))
+        assert.ok(validLobby(grid(b),b[0].self))
+        assert.deepEqual(grid(b).racers.map(d=>d.build),Array(6).fill(equalBuild))
+        guest.changeModel(1)
+        guest.setCommonCar(false)
+        connections[0].send({type:'common-car',body:false})
+        connections[0].send({type:'ready',body:{revision:staleReady,ready:true}})
+        await sleep()
+        assert.ok(grid(b).commonCar)
+        assert.ok(grid(a).racers.every(d=>d.model===6))
+        assert.ok(grid(a).racers.slice(0,2).every(d=>!d.ready))
+        host.setCommonCar(false)
+        await waitFor(() => !grid(b).commonCar)
+        assert.equal(grid(b).racers[0].model,0)
+        assert.equal(grid(b).racers[1].model,7)
+        assert.deepEqual(picks(b),middle)
+        if (native) {
+          host.setCommonCar(true)
+          host.changeModel({model:6,build:equalBuild})
+          await waitFor(()=>grid(b).racers.every(d=>d.model===6))
+        }
+        host.ready()
         guest.ready()
         await waitFor(() => a.some((n) => n.body.type === 'frame' && !!n.body.body.loading))
         assert.ok(a.some((n) => n.body.type === 'start'))
         assert.ok(b.some((n) => n.body.type === 'start'))
         for (const log of [a, b]) {
           const start = log.find((n) => n.body.type === 'start')!.body.body as Lobby
+          assert.ok(validLobby(start, log[0].self))
+          if (native) assert.deepEqual(start.racers.map(d => d.build),Array(6).fill(equalBuild))
           assert.deepEqual(
             start.racers.filter((d) => d.bot).map((d) => d.model),
-            middle,
+            native ? [6,6,6,6] : middle,
           )
         }
         assert.ok(a.some((n) => n.body.type === 'frame' && n.body.body.loading))

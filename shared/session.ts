@@ -190,14 +190,14 @@ export class Session {
     }
     return input
   }
-  static grid(id: number, drivers: Driver[], authority = false, policeSeed?: number | true, forcePolice = false) {
+  static grid(id: number, drivers: Driver[], authority = false, policeSeed?: number | true, forcePolice = false, commonCar = false) {
     const event = events[id]
     if (!event || !drivers.length || drivers.length > raceCapacity(id)) throw Error('Invalid racing grid')
     const entrantBuild = (d: Driver, i: number) => {
       const custom = raceBuild(d.build, d.model)
-      if (custom && !d.bot) return custom
+      if (custom && (!d.bot || commonCar)) return custom
       const b = stock(d.model)
-      b.paint = colors[i]
+      if (!commonCar) b.paint = colors[i]
       b.plate = plateText(d.plate)
       return b
     }

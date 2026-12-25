@@ -91,6 +91,9 @@ export function openDirect(
       setBots: (count) => {
         if (authority) authority.setBots(self, count)
       },
+      setCommonCar: (enabled) => {
+        if (authority) authority.setCommonCar(self, enabled)
+      },
       setPolice: (enabled) => {
         if (authority) authority.setPolice(self, enabled)
       },
@@ -253,6 +256,7 @@ export function openDirect(
             lastReadyRevision = authority.lobby.revision ?? -1
           }
         }
+        if (raw.type === 'common-car' && 'body' in raw) authority.setCommonCar(conn.peer, raw.body)
         if (raw.type === 'model' && 'body' in raw) authority.changeModel(conn.peer, raw.body)
         if (raw.type === 'loaded') authority.loaded(conn.peer)
         if (raw.type === 'drive' && 'body' in raw) authority.drive(conn.peer, raw.body)

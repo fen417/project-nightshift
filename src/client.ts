@@ -110,6 +110,9 @@ export class Link {
   changeModel(model: number | CarChoice) {
     if (!this.s && !this.closed) this.connection?.changeModel(model)
   }
+  setCommonCar(enabled: boolean) {
+    if (!this.s && !this.closed) this.connection?.setCommonCar(enabled)
+  }
   setPolice(enabled: boolean) {
     if (!this.s && !this.closed) this.connection?.setPolice(enabled)
   }
@@ -167,7 +170,7 @@ export class Link {
       this.localAuthority = this.direct && l.owner === self
       this.order = l.racers.map((d) => d.id)
       const i = this.order.indexOf(self)
-      const s = (this.s = Session.grid(l.event, l.racers, false, l.police ? true : undefined))
+      const s = (this.s = Session.grid(l.event, l.racers, false, l.police ? true : undefined, false, !!l.commonCar))
       rotateSeat(s.cars, i)
       // The camera/listener follows the locally controlled racer, not host seat 0.
       if (s.racePolice) s.racePolice.player = s.player

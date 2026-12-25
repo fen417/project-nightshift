@@ -17,6 +17,7 @@ export interface Transport {
   setEvent(event: number): void
   setBots(count: number): void
   setPolice(enabled: boolean): void
+  setCommonCar(enabled: boolean): void
   loaded(): void
   drive(input: Command): void
   close(): void

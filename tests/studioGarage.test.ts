@@ -47,7 +47,7 @@ test('legacy stock + modified appearance migrate untouched; design books bounded
   assert.equal(c.designs?.[0]?.[1], null)
   assert.equal(c.designs?.[0]?.[0]?.paint, stock(0).paint)
   assert.equal(c.cars[0].mods.engine, 0)
-  assert.equal(networkVersion, 15)
+  assert.equal(networkVersion, 16)
 })
 test('drafts, affordability, sorting, three independent look slots; no accidental free purchases or stat resets', () => {
   const c = new Career(),

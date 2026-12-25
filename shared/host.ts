@@ -21,6 +21,8 @@ import {
   type Command,
   type Snapshot,
   type Lobby,
+  type Driver,
+  type CarChoice,
   type ReadyIntent,
   type Result,
 } from './network'
@@ -62,6 +64,9 @@ export class RaceHost {
   readonly lobby: Lobby
   private readonly policeSeed: number
   private readonly garage: BotGarage
+  // Each human keeps their last independent selection while the common
+  // setup is active. Never alias a mutable Build across seats.
+  private individualCars = new Map<string, CarChoice>()
   game?: Session
   private controls = new Map<string, Command>()
   private lastReset = new Map<string, number>()
@@ -105,38 +110,88 @@ export class RaceHost {
     if (!this.lobby.owner) this.lobby.owner = id
     // Humans first so that the first view and owner metadata are never a bot.
     const firstBot = this.lobby.racers.findIndex((d) => d.bot)
-    this.lobby.racers.splice(firstBot < 0 ? this.lobby.racers.length : firstBot, 0, {
+    const driver: Driver = {
       id,
       ...(value ? { plate: value } : {}),
       ...(cleanName ? { name: cleanName } : {}),
       model: selected,
       ...(build ? { build } : {}),
       ready: false,
-    })
+    }
+    if (this.lobby.commonCar) this.individualCars.set(id, this.carChoice(driver))
+    this.lobby.racers.splice(firstBot < 0 ? this.lobby.racers.length : firstBot, 0, driver)
     this.rosterChanged()
     return true
+  }
+  private carChoice(d: Driver): CarChoice {
+    return {
+      model: d.model,
+      ...(d.plate ? { plate: d.plate } : {}),
+      ...(d.build ? { build: structuredClone(d.build) } : {}),
+    }
+  }
+  private assignCar(d: Driver, choice: CarChoice) {
+    d.model = choice.model
+    if (choice.plate) d.plate = choice.plate
+    else delete d.plate
+    if (choice.build) d.build = structuredClone(choice.build)
+    else delete d.build
   }
   private rosterChanged(count = this.lobby.racers.filter((d) => d.bot).length) {
     this.lobby.revision = (this.lobby.revision ?? 0) + 1
     const humans = this.lobby.racers.filter((d) => !d.bot)
-    count=Math.min(count, raceCapacity(this.lobby.event)-humans.length)
+    count = Math.max(0, Math.min(count, raceCapacity(this.lobby.event) - humans.length))
     for (const d of humans) d.ready = false
-    const picks = this.garage.picks(
-      humans.map((d) => d.model),
-      count,
-    )
-    this.lobby.racers = [
-      ...humans,
-      ...picks.map((model, i) => ({ id: botId(i + 1), model, bot: true, ready: true })),
-    ]
+    const owner = humans.find(d => d.id === this.lobby.owner)
+    if (this.lobby.commonCar && owner) {
+      // The owner's validated selection is the single source of truth, also
+      // for new entrants and bots. Names and seat IDs stay independent.
+      const common = this.carChoice(owner)
+      for (const d of humans) this.assignCar(d, common)
+      this.lobby.racers = [
+        ...humans,
+        ...Array.from({ length: count }, (_, i) => {
+          const d: Driver = { id: botId(i + 1), model: common.model, bot: true, ready: true }
+          this.assignCar(d, common)
+          return d
+        }),
+      ]
+    } else {
+      if (!owner) {
+        delete this.lobby.commonCar
+        this.individualCars.clear()
+      }
+      const picks = this.garage.picks(humans.map(d => d.model), count)
+      this.lobby.racers = [...humans, ...picks.map((model, i) => ({ id: botId(i + 1), model, bot: true, ready: true }))]
+    }
     this.emit({ type: 'grid', body: this.lobby })
+  }
+  setCommonCar(id: string, enabled: unknown) {
+    if (this.ended || this.game || !id || id !== this.lobby.owner ||
+        typeof enabled !== 'boolean' || !this.lobby.racers.some(d => d.id === id && !d.bot)) return false
+    if (!!this.lobby.commonCar === enabled) return true
+    if (enabled) {
+      this.individualCars.clear()
+      for (const d of this.lobby.racers) if (!d.bot)
+        this.individualCars.set(d.id, this.carChoice(d))
+      this.lobby.commonCar = true
+    } else {
+      for (const d of this.lobby.racers) {
+        const prior = this.individualCars.get(d.id)
+        if (!d.bot && prior) this.assignCar(d, prior)
+      }
+      this.individualCars.clear()
+      delete this.lobby.commonCar
+    }
+    this.rosterChanged()
+    return true
   }
   changeModel(id: string, choice: unknown) {
     const d = this.lobby.racers.find(s => s.id === id && !s.bot)
     const payload = buildObject(choice) ? choice : undefined
     if (payload && Object.keys(payload).some(k=>!['model','build','plate'].includes(k))) return false
     const model = payload ? payload.model : choice
-    if (this.ended || this.game || !d || typeof model !== 'number' ||
+    if (this.ended || this.game || !d || (this.lobby.commonCar && id !== this.lobby.owner) || typeof model !== 'number' ||
         !Number.isInteger(model) || !models[model]) return false
     if (payload?.build !== undefined && !validRaceBuild(payload.build, model)) return false
     const build = raceBuild(payload?.build, model)
@@ -238,7 +293,7 @@ export class RaceHost {
     d.ready = command.ready
     this.emit({ type: 'grid', body: this.lobby })
     if (racers.length >= 2 && racers.every((d) => d.ready)) {
-      this.game = Session.grid(event, racers, true, this.lobby.police ? this.policeSeed : undefined, !!this.lobby.police)
+      this.game = Session.grid(event, racers, true, this.lobby.police ? this.policeSeed : undefined, !!this.lobby.police, !!this.lobby.commonCar)
       this.loading = true
       this.emit({ type: 'start', body: this.lobby })
     }
@@ -314,6 +369,7 @@ export class RaceHost {
     const i = racers.findIndex((d) => d.id === id)
     if (i < 0 || racers[i].bot || this.ended) return
     if (!this.game) {
+      this.individualCars.delete(id)
       racers.splice(i, 1)
       if (id === this.lobby.owner) {
         this.lobby.owner = racers.find((d) => !d.bot)?.id ?? ''
