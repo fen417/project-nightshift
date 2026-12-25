@@ -2,6 +2,7 @@ import './network.css'
 import type { Discovery, Listing } from '../multiplayer/directory'
 import { venues, raceCapacity, rematchSeconds, type Lobby, type Result } from '../../shared/network'
 import { events } from '../../shared/race'
+import { onlineEvent } from '../../shared/onlineCourses'
 import { duelReasons } from '../../shared/duel'
 import { raceOptions } from './raceOptions'
 import { models, tune } from '../../shared/catalog'
@@ -87,7 +88,7 @@ export function showRooms(rows: Listing[], state: Discovery) {
   list.innerHTML = newList
     .map(
       (r) =>
-        `<article class="public-room"><div><strong>${events[r.event].title}</strong><small>${Math.round(events[r.event].length)} м　·　${models[r.model].name}　·　${r.code}</small></div><span>${r.players} / ${raceCapacity(r.event)}<small>Готовы ${r.ready}</small></span><button data-act="room.${r.code}" class="${r.players < raceCapacity(r.event) ? 'primary' : 'ghost'}" ${r.players < raceCapacity(r.event) ? '' : 'disabled'}>${r.players < raceCapacity(r.event) ? 'Войти' : 'Заполнена'}</button></article>`,
+        `<article class="public-room"><div><strong>${events[r.event].title}</strong><small>${Math.round(onlineEvent(r.event,r.laps).length)} м　·　${models[r.model].name}　·　${r.code}</small></div><span>${r.players} / ${raceCapacity(r.event)}<small>Готовы ${r.ready}</small></span><button data-act="room.${r.code}" class="${r.players < raceCapacity(r.event) ? 'primary' : 'ghost'}" ${r.players < raceCapacity(r.event) ? '' : 'disabled'}>${r.players < raceCapacity(r.event) ? 'Войти' : 'Заполнена'}</button></article>`,
     )
     .join('')
 }

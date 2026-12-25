@@ -3,6 +3,7 @@ import { warmAuthorityPhysics } from './authorityWarmup'
 import { BotGarage } from './botGarage'
 import { racePoliceEligible } from './police/racePolice'
 import { events } from './race'
+import { defaultCircuitLaps, validCircuitLaps } from './onlineCourses'
 import { duelFirstLeader } from './duel'
 import { historyTicks, unpackAxes, validSamples, type Pulse } from './inputsWire'
 import { validTurnSide } from './vehicle/turnSignal'
@@ -217,7 +218,7 @@ export class RaceHost {
     const payload = buildObject(choice) ? choice : undefined
     if (payload && Object.keys(payload).some(k=>!['model','build','plate'].includes(k))) return false
     const model = payload ? payload.model : choice
-    if (this.ended || this.game || !d || (this.lobby.commonCar && id !== this.lobby.owner) || typeof model !== 'number' ||
+    if (this.ended || this.game || !d || (this.lobby.commonCar && id !== this.lobby.owner && (!payload?.build || model !== d.model)) || typeof model !== 'number' ||
         !Number.isInteger(model) || !models[model]) return false
     if (payload?.build !== undefined && !validRaceBuild(payload.build, model)) return false
     const build = raceBuild(payload?.build, model)
@@ -226,6 +227,7 @@ export class RaceHost {
     if (build) this.workshops.get(id)?.set(model, build)
     if (this.lobby.commonCar) {
       const choice = this.commonChoice(id, model)
+      if (build && this.individualCars.get(id)?.model === model) this.individualCars.set(id, choice)
       if (d.model === model && (choice.plate ?? '') === (d.plate ?? '') && sameRaceBuild(d.build, choice.build)) return true
       this.assignCar(d, choice)
     } else {
@@ -251,7 +253,17 @@ export class RaceHost {
       return false
     if (this.lobby.event === event) return true
     this.lobby.event = event
+    delete this.lobby.laps
     if (!racePoliceEligible(events[event], true)) delete this.lobby.police
+    this.rosterChanged()
+    return true
+  }
+  setLaps(id: string, laps: unknown) {
+    if (this.ended || this.game || !id || id !== this.lobby.owner ||
+        events[this.lobby.event]?.kind !== 'circuit' ||
+        typeof laps !== 'number' || !validCircuitLaps(this.lobby.event, laps)) return false
+    if ((this.lobby.laps ?? defaultCircuitLaps(this.lobby.event)) === laps) return true
+    this.lobby.laps = laps
     this.rosterChanged()
     return true
   }
@@ -314,11 +326,21 @@ export class RaceHost {
     const d = this.lobby.racers.find((r) => r.id === id)
     if (d) this.setReady(id, { revision: this.lobby.revision, ready: !d.ready })
   }
+  setEditing(id: string, enabled: unknown) {
+    const d = this.lobby.racers.find(r => r.id === id && !r.bot)
+    if (!d || this.game || this.ended || typeof enabled !== 'boolean') return false
+    if (enabled) d.editing = true
+    else delete d.editing
+    // This is not a roster/rules change. Other seats keep their readiness.
+    this.emit({ type: 'grid', body: this.lobby })
+    if (!enabled) this.startIfReady()
+    return true
+  }
   setReady(id: string, intent: unknown) {
     const { racers, revision } = this.lobby
     const d = racers.find((d) => d.id === id)
     const command = intent as ReadyIntent | null
-    if (!d || d.bot || this.game || this.ended || !command || typeof command !== 'object' ||
+    if (!d || d.bot || d.editing || this.game || this.ended || !command || typeof command !== 'object' ||
         !Number.isSafeInteger(command.revision) || command.revision !== revision ||
         typeof command.ready !== 'boolean') return false
     if (d.ready === command.ready) return true
@@ -329,9 +351,9 @@ export class RaceHost {
   }
   private startIfReady() {
     const { racers, event } = this.lobby
-    if (this.game || this.ended || racers.length < 2 || !racers.every(d => d.ready)) return
+    if (this.game || this.ended || racers.length < 2 || !racers.every(d => d.ready && !d.editing)) return
     this.lobby.race = ++this.raceNumber
-    this.game = Session.grid(event, racers, true, this.lobby.police ? (this.policeSeed + this.raceNumber - 1) >>> 0 : undefined, !!this.lobby.police, !!this.lobby.commonCar, duelFirstLeader(this.raceNumber))
+    this.game = Session.grid(event, racers, true, this.lobby.police ? (this.policeSeed + this.raceNumber - 1) >>> 0 : undefined, !!this.lobby.police, !!this.lobby.commonCar, duelFirstLeader(this.raceNumber), this.lobby.laps)
     this.loading = true
     this.emit({ type: 'start', body: this.lobby })
   }

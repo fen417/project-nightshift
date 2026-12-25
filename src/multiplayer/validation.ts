@@ -3,6 +3,7 @@ import { validTurnSide } from '../../shared/vehicle/turnSignal'
 import { divisions } from '../../shared/police/fleet'
 import { racePoliceEligible } from '../../shared/police/racePolice'
 import { events } from '../../shared/race'
+import { validCircuitLaps } from '../../shared/onlineCourses'
 import { validDuel, duelReasons } from '../../shared/duel'
 import { nitroRules } from '../../shared/vehicle/nitro'
 import { models, plateText } from '../../shared/catalog'
@@ -37,6 +38,7 @@ export const validLobby = (l: Lobby, self: string) =>
   (l.race === undefined || (Number.isSafeInteger(l.race) && l.race >= 0 && l.race <= 0xffffffff)) &&
   (l.revision === undefined || (Number.isSafeInteger(l.revision) && l.revision >= 0)) &&
   venues.includes(l.event) &&
+  validCircuitLaps(l.event, l.laps) &&
   (l.commonCar === undefined || l.commonCar === true) &&
   (l.police === undefined || (l.police === true && racePoliceEligible(events[l.event], true))) &&
   Array.isArray(l.racers) &&
@@ -46,6 +48,7 @@ export const validLobby = (l: Lobby, self: string) =>
       d &&
       validId(d.id) &&
       (d.bot === undefined || typeof d.bot === 'boolean') &&
+      (d.editing === undefined || (d.editing === true && !d.bot)) &&
       (d.bot ? isBotId(d.id) && d.ready : !isBotId(d.id)) &&
       (d.plate === undefined || d.plate === plateText(d.plate)) &&
       (d.name === undefined || (!!driverName(d.name) && d.name === driverName(d.name))) &&

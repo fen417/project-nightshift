@@ -26,6 +26,8 @@ export const kinds = {
 }
 export type Kind = keyof typeof kinds
 export interface Event {
+  /** A versioned network-only course; career physics and records are unchanged. */
+  networkEdition?: true
   /** Local career district match, never a network event ID. */
   crown?: true
   /** An optional street meeting, never a district qualification win. */
@@ -49,13 +51,15 @@ export function rivalCount(event: Event) {
   if (event.kind === 'duel') return 1
   return ['drag', 'sprint', 'circuit', 'knockout', 'highway'].includes(event.kind) ? 3 : 0
 }
-type Segment = [number, number, number]
+export type Segment = [number, number, number]
+const authoredSegments = new WeakMap<Road, readonly Segment[]>()
+export const courseSegments = (road: Road): readonly Segment[] | undefined => authoredSegments.get(road)
 const k = (id: number, knot: number) => roads[id].knots[knot]
 const end = (id: number) => roads[id].length
 
 // Round junctions on the road surface, including the seam of a closed lap.
 // One route is used for the atlas, gates, opponents, GPS and replay.
-function course(loop: boolean, ...segments: Segment[]) {
+export function course(loop: boolean, ...segments: Segment[]) {
   const path: [number, number][] = []
   const corners: number[] = []
   const arm: number[] = []
@@ -79,7 +83,9 @@ function course(loop: boolean, ...segments: Segment[]) {
       c = path[(j + 1) % path.length]
     path[j] = [(a[0] + 2 * b[0] + c[0]) / 4, (a[1] + 2 * b[1] + c[1]) / 4]
   }
-  return bindCourse(new Road(path, loop, 8), arm, 8)
+  const built = bindCourse(new Road(path, loop, 8), arm, 8)
+  authoredSegments.set(built, segments.map(s => [...s] as Segment))
+  return built
 }
 const route = (...parts: Segment[]) => course(false, ...parts)
 const circuit = (...parts: Segment[]) => course(true, ...parts)

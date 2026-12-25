@@ -2,6 +2,7 @@ import * as peerjs from 'peerjs'
 import type { Peer, DataConnection } from 'peerjs'
 import { raceCapacity, networkVersion, venues, type Lobby } from '../../shared/network'
 import { models } from '../../shared/catalog'
+import { validCircuitLaps } from '../../shared/onlineCourses'
 import { endpoints, rtcAvailable } from './endpoints'
 
 // A signalling server can resolve a known Peer ID even when the server
@@ -14,12 +15,13 @@ const indexId =
 const label = 'liora-list-2'
 export const options = endpoints.peerOptions
 export const roomPattern = /^[A-HJ-NP-Z2-9]{8}$/
-export type Listing = { code: string; event: number; model: number; players: number; ready: number }
+export type Listing = { code: string; event: number; model: number; players: number; ready: number; laps?: number }
 export type Discovery = 'search' | 'online' | 'empty' | 'retry'
 export function listing(code: string, grid: Lobby): Listing {
   return {
     code,
     event: grid.event,
+    ...(grid.laps !== undefined ? {laps:grid.laps} : {}),
     model: grid.racers[0]?.model ?? 0,
     players: grid.racers.length,
     ready: grid.racers.filter((r) => r.ready).length,
@@ -32,6 +34,7 @@ export function validListing(raw: unknown): raw is Listing {
     typeof r.code === 'string' &&
     roomPattern.test(r.code) &&
     venues.includes(r.event) &&
+    validCircuitLaps(r.event, r.laps) &&
     Number.isInteger(r.model) &&
     !!models[r.model] &&
     Number.isInteger(r.players) &&

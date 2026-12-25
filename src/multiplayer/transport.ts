@@ -15,7 +15,9 @@ export interface Transport {
   ready(): void
   nextRace(): void
   changeModel(model: number | CarChoice): void
+  setEditing(enabled: boolean): void
   setEvent(event: number): void
+  setLaps(laps: number): void
   setBots(count: number): void
   setPolice(enabled: boolean): void
   setCommonCar(enabled: boolean): void

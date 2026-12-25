@@ -12,7 +12,8 @@ export const courseVersion = 2
 // Protocol 18 tags each attempt in a persistent room to reject prior-race traffic.
 // Protocol 19 carries cumulative zone damage and a durable contact sequence.
 // Protocol 20 adds two-leg network duels and rejects controls from the old leg.
-export const networkVersion = 20
+// Protocol 21 freezes the extended online race geometry and the host lap selection.
+export const networkVersion = 21
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
@@ -45,12 +46,14 @@ export interface Driver {
   build?: Build
   ready: boolean
   bot?: boolean
+  editing?: true // Seat is in the room workshop; blocks automatic start.
 }
 export interface CarChoice { model: number; build?: Build; plate?: string }
 export interface Lobby {
   owner: string
   courseVersion: number
   event: number
+  laps?: number // Optional circuit override; undefined uses the versioned default.
   // Incremented only when the confirmed roster/car/course changes.
   revision?: number
   race?: number // Monotone race attempt in this room.
@@ -66,7 +69,7 @@ export interface ReadyIntent {
 }
 export function readyIntent(lobby: Lobby, self: string): ReadyIntent | undefined {
   const d = lobby.racers.find((r) => r?.id === self && !r.bot)
-  if (!d || !Number.isSafeInteger(lobby.revision)) return undefined
+  if (!d || d.editing || !Number.isSafeInteger(lobby.revision)) return undefined
   return {revision: lobby.revision!, ready: !d.ready}
 }
 export interface Command extends Input {

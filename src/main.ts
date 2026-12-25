@@ -55,6 +55,8 @@ const ui = document.querySelector<HTMLElement>('#ui')!,
   back = document.querySelector<HTMLElement>('#back')!
 const alert = document.querySelector<HTMLElement>('#alert')!
 let link: Link | undefined
+let lobbyState: { grid: import('../shared/network').Lobby; self: string; render: () => void } | undefined
+let lobbyTune: { model?: number; timeout?: ReturnType<typeof setTimeout>; stale?: boolean } | undefined
 let direct = endpoints.yandex && !endpoints.peerEnabled && endpoints.serverEnabled ? false : !!invite() || !local
 let attempt = 0
 let stopSearch: (() => void) | undefined
@@ -418,6 +420,7 @@ function showDriverName() {
 }
 let podiumTimer: ReturnType<typeof setInterval> | undefined
 function home() {
+  clearTimeout(lobbyTune?.timeout); lobbyTune = undefined; lobbyState = undefined
   clearInterval(podiumTimer); podiumTimer=undefined
   endHold?.()
   endCountdown?.()
@@ -533,8 +536,23 @@ function pauseMenu() {
     true,
   )
 }
+function returnFromLobbyTune(message?: string) {
+  const room = link, state = lobbyState
+  if (!room || !state || !lobbyTune) return
+  clearTimeout(lobbyTune.timeout)
+  lobbyTune = undefined
+  game?.stop(true)
+  backgroundMusic.scene('menu')
+  canvas.hidden = true; back.hidden = false
+  page = 'lobby'
+  state.render()
+  room.setEditing(false)
+  if (message) toast(message)
+}
 async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, mapAt?: Place, hotRun = false) {
   if (page === 'loading') return
+  const editor = garage ? lobbyTune : undefined
+  const live = () => !editor || lobbyTune === editor
   const handoff = garage ? undefined : backgroundMusic.leaveForDrive()
   if (garage) {
     game?.audio?.silence()
@@ -550,6 +568,7 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, m
   try {
     if (!game) {
       const { Game } = await import('./game')
+      if (!live()) return
       game = new Game(ui, canvas, finish, pause, toast, action, playing => platform?.gameplay(playing))
       game.platformPause(!!platform?.blocked)
     }
@@ -558,12 +577,17 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, m
     const roam = !event && !garage ? new Roam(career, toast, save, story) : undefined
     if (dest) roam?.set(dest)
     if (handoff) await handoff
+    if (!live()) return
     await game.start(garage ? activeGarageBuild() : career.build, event, garage, garage ? undefined : career.p, roam, spawn, hotRun)
+    if (!live()) return
+    if (editor?.stale) return returnFromLobbyTune('Модель в лобби изменилась. Откройте тюнинг заново.')
     back.hidden = true
     page = garage ? 'garage' : 'drive'
     if (garage) showGarage()
     else if (mapAt && roam) street.show(game, mapAt)
   } catch (error) {
+    if (!live()) return
+    if (editor) return returnFromLobbyTune('Не удалось открыть тюнинг. Попробуйте ещё раз.')
     if (error instanceof StreetWarmupTimeout) {
       home()
       toast('Дорожные шейдеры не успели загрузиться. Повторите вход или выберите Medium/Low.')
@@ -619,25 +643,57 @@ async function connect(create: boolean, chosen?: string) {
     const l: Link = (link = new Link({
       grid: (id, r, self) => {
         if (attempt !== ticket) return
-        if (page !== 'lobby') {
+        grid = r
+        const render = () => {
           clearInterval(podiumTimer); podiumTimer=undefined
           backgroundMusic.scene('menu')
           back.hidden=false; canvas.hidden=true
           screen(lobbyShell(id, direct, visibility, endpoints.yandex), true)
+          page = 'lobby'
+          updateLobby(ui, grid, self, import.meta.env.BASE_URL)
         }
-        page = 'lobby'
-        grid = r
-        updateLobby(ui, grid, self, import.meta.env.BASE_URL)
+        lobbyState = { grid, self, render }
+        const mine = r.racers.find(d => d.id === self)!
+        if (lobbyTune) {
+          if (lobbyTune.model === undefined) {
+            if (!mine.editing) {
+              if (page === 'lobby') updateLobby(ui, grid, self, import.meta.env.BASE_URL)
+              return
+            }
+            clearTimeout(lobbyTune.timeout)
+            lobbyTune.model = mine.model
+            const free = new FreeGarage(vault.slot), profile = free.profile(career.p.name, mine.model)
+            profile.car = mine.model
+            // The authority holds the exact confirmed build for this seat.
+            if (mine.build) profile.cars[profile.cars.findIndex(c => c.id === mine.model)] = structuredClone(mine.build)
+            garage = new Garage(new Career(profile), free, true)
+            void play(undefined, true)
+            return
+          }
+          if (mine.model !== lobbyTune.model || !mine.editing) {
+            lobbyTune.stale = true
+            if (page !== 'loading') returnFromLobbyTune('Модель в лобби изменилась. Откройте тюнинг заново.')
+          }
+          // Do not replace the garage with a lobby redraw on every roster packet.
+          return
+        }
+        if (page !== 'lobby' || !ui.querySelector('.pit-selected')) render()
+        else updateLobby(ui, grid, self, import.meta.env.BASE_URL)
+        if (mine.editing) l.setEditing(false)
       },
       start: (s) => {
         if (attempt !== ticket) {
           s.dispose()
           return
         }
+        clearTimeout(lobbyTune?.timeout)
+        if (lobbyTune) game?.stop(true)
+        lobbyTune = undefined
+        lobbyState = undefined
         page = 'gridstart'
         backgroundMusic.scene(undefined)
         const humans = grid.racers.filter((d) => !d.bot).length,
-          panel = gridLoading(ui, grid.event, humans)
+          panel = gridLoading(ui, grid.event, humans, grid.laps)
         const live = () => attempt === ticket && page === 'gridstart' && link === l && !l.closed
         void (async () => {
           let owned = false
@@ -694,9 +750,9 @@ async function connect(create: boolean, chosen?: string) {
         toast(why || 'Соединение потеряно')
       },
     }))
-    const garage = freeBuilds(), build = garage.find(b => b.id === model)
+    const garageDirectory = freeBuilds(), build = garageDirectory.find(b => b.id === model)
     const plate = build?.plate ?? career.p.cars.find((c) => c.id === model)?.plate
-    await l.connect({ plate, build, garage, name: career.p.name, server: address, code: create ? '' : code, model, event, publish })
+    await l.connect({ plate, build, garage: garageDirectory, name: career.p.name, server: address, code: create ? '' : code, model, event, publish })
   } catch (e) {
     console.warn(e)
     if (page === 'joining' && attempt === ticket) {
@@ -729,6 +785,20 @@ function action(act: string, manual = false) {
     return
   }
   if (page === 'lobby' && link) {
+    if (act === 'lobbytune') {
+      if (lobbyTune || !lobbyState) return
+      const room = link
+      lobbyTune = {}
+      lobbyTune.timeout = setTimeout(() => {
+        if (lobbyTune?.model === undefined && lobbyTune && link === room) {
+          lobbyTune = undefined
+          room.setEditing(false)
+          toast('Не удалось открыть тюнинг. Попробуйте ещё раз.')
+        }
+      }, 5000)
+      room.setEditing(true)
+      return
+    }
     if (act === 'lobbycars') {
       ui.querySelector<HTMLElement>('.pit-model[aria-pressed="true"]')?.focus()
       return
@@ -859,6 +929,10 @@ function action(act: string, manual = false) {
     toast('Сохраните или сбросьте изменения перед выходом')
     return
   }
+  if (page === 'garage' && lobbyTune && act === 'home') {
+    returnFromLobbyTune()
+    return
+  }
   if (page === 'garage' && code === 'street' && street.exit) {
     const p = street.exit
     street.exit = undefined
@@ -941,7 +1015,15 @@ function action(act: string, manual = false) {
       }
       if (code === 'stockplate') game!.view.inspectAngle('plate')
       if (code === 'kit') game!.view.inspectAngle('front')
-      if (code === 'apply' && (garage.free || !vault.problem)) toast(garage.free ? 'Сборка для сети сохранена' : 'Детали установлены')
+      if (code === 'apply' && (garage.free || !vault.problem)) {
+        if (lobbyTune && link && lobbyState && !lobbyTune.stale) {
+          const mine = lobbyState.grid.racers.find(d => d.id === lobbyState?.self)
+          const build = garage.free?.build(garage.c.build.id)
+          if (mine?.model === build?.id && mine?.editing && build)
+            link.changeModel({ model: build.id, build, plate: build.plate })
+        }
+        toast(garage.free ? 'Сборка для сети сохранена' : 'Детали установлены')
+      }
       if (code === 'buy') toast('Активная машина — ' + models[career.p.car].name)
       showGarage(['tab', 'stylegroup', 'stylesection', 'partgroup', 'browse', 'model', 'layerpicker', 'unpackvinyl'].includes(code))
     } else if (garage.free) toast(['model','browse'].includes(code) && garage.changed ? 'Сначала сохраните или сбросьте сборку' : 'Не удалось сохранить или изменить сборку')

@@ -194,9 +194,26 @@ export class Drag {
     }
     const rpm = shiftWindow[0] + (shiftWindow[1] - shiftWindow[0]) * ([0.56, 0.22, 0.8][index] ?? 0.46)
     const shift = car.rpm >= rpm && car.gear < car.spec.gears.length ? 1 : 0
+    // Longer online drags continue beyond the original straight. Give the AI
+    // the same brake/shift controls as a driver, with a forward curvature
+    // envelope so it won't insist on 230 km/h in an actual bend. The manual
+    // player's control and all career drag races remain unchanged.
+    let paceGas = clamp(pace), cornerBrake = 0
+    if (this.event.networkEdition) {
+      const road = this.event.route!, s = road.nearest(car).s
+      let desired = Infinity
+      for (let d = 0; d <= 180; d += 15) {
+        const ahead = s + d
+        const curvature = Math.abs(angle(road.at(ahead + 16).yaw - road.at(ahead - 16).yaw)) / 32
+        const curveSpeed = Math.sqrt(7.8 / Math.max(.001, curvature))
+        desired = Math.min(desired, Math.sqrt(curveSpeed * curveSpeed + 2 * 6.5 * d))
+      }
+      paceGas *= clamp((desired - car.groundSpeed + 2.5) / 7)
+      cornerBrake = clamp((car.groundSpeed - desired) / 7)
+    }
     return {
-      gas: !yieldLane && time >= 0.09 * (index === 3 ? 0 : index + 1) ? clamp(pace) : 0,
-      brake: yieldLane && car.speed > 5 ? 0.66 : 0,
+      gas: !yieldLane && time >= 0.09 * (index === 3 ? 0 : index + 1) ? paceGas : 0,
+      brake: Math.max(yieldLane && car.speed > 5 ? 0.66 : 0, cornerBrake),
       hand: false,
       steer,
       shift,

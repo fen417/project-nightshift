@@ -1,4 +1,5 @@
 import { raceBuild } from './buildCodec'
+import { onlineEvent } from './onlineCourses'
 import { MountainMatch, signatureCar } from './streetKings'
 import { DuelMatch, duelLeadStart, duelLeg } from './duel'
 import { raceClosures, type RouteClosure } from './routeClosures'
@@ -9,7 +10,7 @@ import { Car, idle, step, worldForCity, type Assist, type Input } from './physic
 import { ring, locate, random, type Pose } from './roads'
 import { beginnerCompactSlot, Rival, skills } from './rivals'
 import { stock, plateText, type Build } from './catalog'
-import { eliminationSeconds, Run, events, districts, rivalCount, standings, type Event } from './race'
+import { eliminationSeconds, Run, districts, rivalCount, standings, type Event } from './race'
 import { colors, raceCapacity, type Driver } from './network'
 import { RaceFurniture } from './raceFurniture'
 import { RaceTraffic, publicTrafficPattern } from './raceTraffic'
@@ -197,8 +198,8 @@ export class Session {
     }
     return input
   }
-  static grid(id: number, drivers: Driver[], authority = false, policeSeed?: number | true, forcePolice = false, commonCar = false, firstLeader = 0) {
-    const authored = events[id]
+  static grid(id: number, drivers: Driver[], authority = false, policeSeed?: number | true, forcePolice = false, commonCar = false, firstLeader = 0, laps?: number) {
+    const authored = onlineEvent(id, laps)
     const event = authored?.kind === 'duel' ? duelLeg(authored) : authored
     if (!event || !drivers.length || drivers.length > raceCapacity(id)) throw Error('Invalid racing grid')
     const entrantBuild = (d: Driver, i: number) => {

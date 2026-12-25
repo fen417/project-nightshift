@@ -67,10 +67,12 @@ export const open: Open = async ({ server, code, model, build, garage, plate, na
     ready: () => { if (readyCommand) room.send('ready', readyCommand) },
     nextRace: () => { if (podium && race !== undefined) room.send('next-race',race) },
     changeModel: (model) => room.send('model', model),
+      setEditing: (enabled) => room.send('editing', enabled),
     setBots: (count) => room.send('bots', count),
     setPolice: (enabled) => room.send('police', enabled),
     setCommonCar: (enabled) => room.send('common-car', enabled),
     setEvent: (event) => room.send('event', event),
+    setLaps: (laps) => room.send('laps', laps),
     loaded: () => {
       if (room.connection.isOpen && !room.reconnection.isReconnecting) room.send('loaded',race)
     },

@@ -138,6 +138,9 @@ export class Link {
   changeModel(model: number | CarChoice) {
     if (!this.s && !this.closed) this.connection?.changeModel(model)
   }
+  setEditing(enabled: boolean) {
+    if (!this.s && !this.closed) this.connection?.setEditing(enabled)
+  }
   setCommonCar(enabled: boolean) {
     if (!this.s && !this.closed) this.connection?.setCommonCar(enabled)
   }
@@ -146,6 +149,9 @@ export class Link {
   }
   setBots(count: number) {
     if (!this.s && !this.closed) this.connection?.setBots(count)
+  }
+  setLaps(laps: number) {
+    if (!this.s && !this.closed) this.connection?.setLaps(laps)
   }
   setEvent(event: number) {
     if (!this.s && !this.closed) this.connection?.setEvent(event)
@@ -231,7 +237,7 @@ export class Link {
       this.localAuthority = this.direct && l.owner === self
       this.order = l.racers.map((d) => d.id)
       const i = this.order.indexOf(self)
-      const s = (this.s = Session.grid(l.event, l.racers, false, l.police ? true : undefined, false, !!l.commonCar, duelFirstLeader(l.race)))
+      const s = (this.s = Session.grid(l.event, l.racers, false, l.police ? true : undefined, false, !!l.commonCar, duelFirstLeader(l.race), l.laps))
       s.duelSeat=i
       rotateSeat(s.cars, i)
       // The camera/listener follows the locally controlled racer, not host seat 0.

@@ -422,8 +422,8 @@ export class HUD {
         if (e.kind === 'trap') {
           caption = 'РАДАР　' + Math.floor(r.traps.at(-1)!) + ' КМ/Ч'
           color = r.traps.at(-1)! >= e.target ? 'fast' : 'slow'
-        } else if (e.laps === 2 && r.laps[0] && r.gate === r.gates.length / 2) {
-          caption = 'КРУГ　' + clock(r.laps[0])
+        } else if ((e.laps??1)>1 && r.laps.length && r.gate % (r.gates.length / e.laps!) === 0) {
+          caption = 'КРУГ　' + clock(r.laps.at(-1)!)
         } else if (prev) {
           const gap = t - prev
           caption = 'РЕКОРД　' + (gap < 0 ? '−' : '+') + Math.abs(gap).toFixed(2) + ' С'
@@ -453,8 +453,8 @@ export class HUD {
             ' / ' +
             e.target +
             ' КМ/Ч'
-          : e.laps === 2
-            ? 'КРУГ　' + (r.gate >= r.gates.length / 2 ? 2 : 1) + ' / 2'
+          : e.kind === 'circuit' || (e.laps??1)>1
+            ? 'КРУГ　' + Math.min(e.laps??1,1+Math.floor(r.gate/(r.gates.length/(e.laps??1)))) + ' / ' + (e.laps??1)
             : ['drift', 'trap'].includes(e.kind)
               ? `${Math.floor(r.score)} / ${e.target} ${e.kind === 'trap' ? 'КМ/Ч' : 'ОЧК.'}`
               : e.kind === 'knockout' && session.eliminated < 3

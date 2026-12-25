@@ -109,6 +109,10 @@ export function openDirect(
         if (authority) authority.changeModel(self, model)
         else if (up?.open) void up.send({ type: 'model', body: model })
       },
+      setEditing: (enabled) => {
+        if (authority) authority.setEditing(self, enabled)
+        else if (up?.open) void up.send({ type: 'editing', body: enabled })
+      },
       setBots: (count) => {
         if (authority) authority.setBots(self, count)
       },
@@ -117,6 +121,9 @@ export function openDirect(
       },
       setPolice: (enabled) => {
         if (authority) authority.setPolice(self, enabled)
+      },
+      setLaps: (laps) => {
+        if (authority) authority.setLaps(self, laps)
       },
       setEvent: (event) => {
         if (authority) authority.setEvent(self, event)
@@ -353,6 +360,7 @@ export function openDirect(
         }
         if (raw.type === 'common-car' && 'body' in raw) authority.setCommonCar(conn.peer, raw.body)
         if (raw.type === 'model' && 'body' in raw) authority.changeModel(conn.peer, raw.body)
+        if (raw.type === 'editing' && 'body' in raw) authority.setEditing(conn.peer, raw.body)
         if (raw.type === 'loaded' && 'body' in raw && authority.matchesRace(raw.body)) authority.loaded(conn.peer,raw.body)
         if (raw.type === 'drive' && 'body' in raw && authority.matchesRace((raw.body as {race?:unknown})?.race)) authority.drive(conn.peer, raw.body)
       })

@@ -213,8 +213,9 @@ export class Garage {
     return this.comparing ? structuredClone(this.c.build) : this.draft
   }
   paintTarget: 'paint' | 'accent' = 'paint'
-  constructor(public c: Career, public readonly free?: FreeGarage) {
+  constructor(public c: Career, public readonly free?: FreeGarage, public readonly lobby = false) {
     this.draft = structuredClone(c.build)
+    if (lobby) this.tab = 'style'
   }
   get price() {
     return this.free ? 0 : installCost(this.c.build, this.draft)
@@ -496,9 +497,9 @@ export class Garage {
       this.tab === 'shop' ? this.collection(b) : this.tab === 'style' ? this.style(b) : this.upgrades(b)
     return `<div class="shop garage-shell">
      <div class="shop-top">
-      <div class="garage-head"><button class="icon" data-act="${returning ? 'street' : 'home'}">${icon('back')} ${returning ? 'На дорогу' : 'Меню'}</button><span>NIGHTSHIFT <i>${this.free ? 'СВОБОДНЫЙ ТЮНИНГ' : 'ГАРАЖ'}</i></span></div>
+      <div class="garage-head"><button class="icon" data-act="${returning ? 'street' : 'home'}">${icon('back')} ${returning ? 'На дорогу' : this.lobby ? 'В лобби' : 'Меню'}</button><span>NIGHTSHIFT <i>${this.lobby ? 'ТЮНИНГ ДЛЯ ЛОББИ' : this.free ? 'СВОБОДНЫЙ ТЮНИНГ' : 'ГАРАЖ'}</i></span></div>
       <div class="shop-title"><h2>${m.name}</h2><em>${category[m.shape].toUpperCase()}　/　${m.drive}　/　${m.hp} Л. С.</em></div>
-      <div class="tabs" aria-label="Разделы гаража">${title('shop', this.free ? 'Машины' : 'Автосалон')}${title('style', 'Внешность')}${title('parts', 'Техника')}</div>
+      <div class="tabs" aria-label="Разделы гаража">${this.lobby ? '' : title('shop', this.free ? 'Машины' : 'Автосалон')}${title('style', 'Внешность')}${title('parts', 'Техника')}</div>
       ${this.tab === 'style' ? `<nav class="garage-style-nav" aria-label="Категории внешности">${styleGroups.map((group, i) => `<button data-act="stylegroup.${group.id}" class="${this.styleGroup === group.id ? 'chosen' : ''}" aria-pressed="${this.styleGroup === group.id}"><small>0${i + 1}</small>${group.name}</button>`).join('')}</nav>` : ''}
       ${this.tab === 'parts' ? `<nav class="garage-style-nav" aria-label="Системы автомобиля">${partGroups.map((group, i) => `<button data-act="partgroup.${group.id}" class="${this.partGroup === group.id ? 'chosen' : ''}" aria-pressed="${this.partGroup === group.id}"><small>0${i + 1}</small>${group.name}</button>`).join('')}</nav>` : ''}
      </div>
@@ -507,6 +508,7 @@ export class Garage {
     </div><div class="wallet">${this.free ? 'ВСЁ ДОСТУПНО　/　БЕСПЛАТНО' : money(p.credits) + '　/　' + p.rep + ' RP'}</div>${camera}${photo}`
   }
   act(act: string, arg: string) {
+    if (this.lobby && (['browse','model','buy'].includes(act) || (act === 'tab' && arg === 'shop'))) return false
     const c = this.c,
       b = this.draft,
       p = c.p
