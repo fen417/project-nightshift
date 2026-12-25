@@ -8,6 +8,7 @@ import { neonParts } from './neonKit'
 import { bodyTuningParts,bodyBaseSelection } from './bodyTuning'
 import { RGB } from './geometry'
 import { refinedVehicleAsset } from './refinedVehicleAsset'
+import { raceMesh } from './raceMesh'
 import { decodeShell, type VehicleAsset } from './glb'
 import { models, type Build } from '../../shared/catalog'
 const urls = import.meta.glob<string>('../../assets/models/*.glb', {
@@ -62,7 +63,7 @@ function materials(b: Build): Record<string, [number, number]> {
 }
 
 // Batch the selected parts by visibility, keeping the glass independent for cockpit mode.
-export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: Material, grade: number) {
+export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: Material, grade: number, compactOpponent = false) {
   const palette = materials(b)
   const enabled = new Set([
     '',
@@ -79,14 +80,15 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
   let high = grade >= 2
   const source = (hi: boolean) => hi ? refinedVehicleAsset(asset, shape) : asset
   function group(windows: boolean, partsSource: VehicleAsset, target?: Mesh) {
-    const parts = partsSource.flatMap((g) => {
+    const original = partsSource.flatMap((g) => {
       const [option, name] = g.name.includes('__') ? g.name.split('__') : ['', g.name]
       if (!enabled.has(option) || (name === 'tint') !== windows) return []
       const [color, mode] = palette[name]
       const kind = option === 'vinyl' && b.vinyl === 2 ? 3 : mode
       return [{ ...g, kind, color }]
     })
-    if (!windows && (b.aero || b.layers?.length || b.vinyl >= 4)) parts.push(...studioParts(parts.filter(p => p.kind === 1 && /(^|__)(paint|hood|roof|accent)$/.test(p.name)),b))
+    const parts = original.map(p => compactOpponent ? { ...p, ...raceMesh(p, partsSource !== asset), kind: p.kind, color: p.color, name: p.name } : p)
+    if (!windows && (b.aero || b.layers?.length || b.vinyl >= 4)) parts.push(...studioParts(original.filter(p => p.kind === 1 && /(^|__)(paint|hood|roof|accent)$/.test(p.name)),b))
     if (!windows) parts.push(...bodyTuningParts(b,partsSource,partsSource !== asset),...neonParts(b))
     const count = parts.reduce((n, p) => n + p.positions.length / 3, 0)
     const positions = new Float32Array(3 * count),

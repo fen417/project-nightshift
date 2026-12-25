@@ -521,6 +521,17 @@
     font-size: 0.72rem;
   }
 }
+.pit-tune {
+  display: inline-block;
+  margin-top: 0.4rem;
+  min-height: 32px;
+  padding: 0.35rem 0.7rem;
+  color: var(--a);
+  font-size: 0.78rem;
+  border: 1px solid var(--a);
+  background: rgba(7,16,25,.85);
+  cursor: pointer;
+}
 .pit-jump {
   display: none;
 }

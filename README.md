@@ -2,7 +2,7 @@
 
 Ночные уличные гонки в открытом городе Лиора. TypeScript, Babylon.js (WebGL 2), Rapier; карьера, свободная езда, сетевая игра, тюнинг и полиция.
 
-[Играть](https://fen417.github.io/project-nightshift/) · **0.37.1** · [Изменения](docs/UPDATES.md)
+[Играть](https://fen417.github.io/project-nightshift/) · **0.38.0** · [Изменения](docs/UPDATES.md)
 
 ## Запуск и сборка
 

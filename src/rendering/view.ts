@@ -578,7 +578,7 @@ export class View {
     garage = false,
     pursuit?: Pursuit | RacePolice,
     racers = cars.length,
-    course?: Pick<Session, 'routeClosures' | 'routeClosuresActive' | 'raceScenery'>,
+    course?: Pick<Session, 'routeClosures' | 'routeClosuresActive' | 'raceScenery'> & Partial<Pick<Session, 'run'>>,
   ) {
     this.cityStage.reset()
     this.courseMesh?.dispose()
@@ -631,6 +631,7 @@ export class View {
         display,
         i === 0 && !garage,
         policeUnit(c)?.tier,
+        !!course?.run?.online && i > 0 && i < this.racers,
       )
     })
     for (const car of this.vehicles) for (const m of [car.mat, car.pane]) if(m) this.surfaceMaps.coat(m)

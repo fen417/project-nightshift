@@ -1,4 +1,5 @@
 import { trafficLodBand, type VehiclePose } from './vehiclePose'
+import { raceMeshReady } from './raceMesh'
 import { vehicleGrade, type GraphicsRecipe } from '../graphicsProfile'
 import { DriveFinish } from './driveFinish'
 import { shelter } from '../../shared/shelter'
@@ -165,6 +166,7 @@ export class CarView {
     display?: ShaderMaterial,
     driving = false,
     private readonly policeTier?: number,
+    private readonly compactOpponent = false,
   ) {
     // Only ordinary ambient cars may use the earlier compact-LOD band.
     // A racer gets onDetail at construction; police keep their own profile.
@@ -325,9 +327,10 @@ export class CarView {
     const ticket = ++this.detailRequest
     const style = structuredClone(b)
     loadAsset(b.id)
-      .then((asset) => {
+      .then(async (asset) => {
+        if (this.compactOpponent) await raceMeshReady
         if (this.root.isDisposed() || ticket !== this.detailRequest) return
-        const high = (this.exterior = buildExterior(asset, style, this.root.getScene(), this.mat, vehicleGrade(settings)))
+        const high = (this.exterior = buildExterior(asset, style, this.root.getScene(), this.mat, vehicleGrade(settings), this.compactOpponent))
         high.body.parent = high.glass.parent = this.detail
         high.body.setEnabled(false)
         high.glass.setEnabled(false)

@@ -813,7 +813,10 @@ export class Run {
     const x = car.x - gate.x,
       z = car.z - gate.z
     const ahead = x * sin + z * cos
-    if (ahead < -1e-7 || car.speed <= 0) return false
+    // A network racer may cross rear-first. The signed velocity in tick()
+    // and swept direction below still require movement along the course.
+    // Preserve the legacy local/career reverse restriction.
+    if (ahead < -1e-7 || car.speed === 0 || (!this.online && car.speed < 0)) return false
     if (this.previousX === undefined) return false
     const dx = car.x - this.previousX
     const dz = car.z - this.previousZ
