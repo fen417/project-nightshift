@@ -69,6 +69,7 @@ export const open: Open = async ({ server, code, model, build, garage, plate, na
     changeModel: (model) => room.send('model', model),
       setEditing: (enabled) => room.send('editing', enabled),
     setBots: (count) => room.send('bots', count),
+    setDry: (enabled) => room.send('dry', enabled),
     setPolice: (enabled) => room.send('police', enabled),
     setCommonCar: (enabled) => room.send('common-car', enabled),
     setEvent: (event) => room.send('event', event),

@@ -198,7 +198,7 @@ export class Session {
     }
     return input
   }
-  static grid(id: number, drivers: Driver[], authority = false, policeSeed?: number | true, forcePolice = false, commonCar = false, firstLeader = 0, laps?: number) {
+  static grid(id: number, drivers: Driver[], authority = false, policeSeed?: number | true, forcePolice = false, commonCar = false, firstLeader = 0, laps?: number, dry = false) {
     const authored = onlineEvent(id, laps)
     const event = authored?.kind === 'duel' ? duelLeg(authored) : authored
     if (!event || !drivers.length || drivers.length > raceCapacity(id)) throw Error('Invalid racing grid')
@@ -210,7 +210,7 @@ export class Session {
       b.plate = plateText(commonCar ? undefined : d.plate)
       return b
     }
-    const s = new Session(entrantBuild(drivers[0], 0), 'Balanced', 2)
+    const s = new Session(entrantBuild(drivers[0], 0), 'Balanced', dry ? 0 : 2)
     s.event = event
     s.countdown = 4
     drivers.forEach((d, i) => {

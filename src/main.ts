@@ -11,6 +11,7 @@ import { endpoints, peerUnavailable, rtcAvailable, serverUnavailable } from './m
 import type { Link } from './client'
 import type { Game } from './game'
 import type { Session } from '../shared/session'
+import { Weather } from '../shared/weather'
 import { models, plateText } from '../shared/catalog'
 import { crownEvents } from '../shared/streetKings'
 import { events, finale, type Event } from '../shared/race'
@@ -355,6 +356,10 @@ ui.oninput = (e) => {
   // The physical assist is a live solo driver setting. Never change the
   // multiplayer prediction model: the authoritative grid uses Balanced.
   if (k === 'mode' && game?.session && !game.link) game.session.player.mode = settings.mode
+  if (k === 'weather' && game?.session && !game.link && !link) {
+    game.session.weather = new Weather(settings.weather)
+    if (settings.weather === 0) game.view.vehicles[0]?.screen?.seek(0, game.session.player.speed)
+  }
   if (k === 'difficulty') saveDifficulty()
   if (game && (k === 'quality' || k === 'contactShade' || k === 'wetReflection' || k === 'carShadows'))
     game.view.quality()
@@ -375,6 +380,7 @@ ui.onchange = (e) => {
     if (field.id === 'lobby-laps') link.setLaps(Number(field.value))
   }
   if (page === 'lobby' && link && field instanceof HTMLInputElement && !field.disabled) {
+    if (field.id === 'lobby-dry') link.setDry(field.checked)
     if (field.id === 'lobby-police') link.setPolice(field.checked)
     if (field.id === 'lobby-common-car') link.setCommonCar(field.checked)
   }

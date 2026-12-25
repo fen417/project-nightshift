@@ -267,6 +267,14 @@ export class RaceHost {
     this.rosterChanged()
     return true
   }
+  setDry(id: string, enabled: unknown) {
+    if (this.ended || this.game || !id || id !== this.lobby.owner || typeof enabled !== 'boolean') return false
+    if (!!this.lobby.dry === enabled) return true
+    if (enabled) this.lobby.dry = true
+    else delete this.lobby.dry
+    this.rosterChanged()
+    return true
+  }
   setPolice(id: string, enabled: unknown) {
     if (this.ended || this.game || !id || id !== this.lobby.owner ||
         typeof enabled !== 'boolean' || (enabled && !racePoliceEligible(events[this.lobby.event], true))) return false
@@ -353,7 +361,7 @@ export class RaceHost {
     const { racers, event } = this.lobby
     if (this.game || this.ended || racers.length < 2 || !racers.every(d => d.ready && !d.editing)) return
     this.lobby.race = ++this.raceNumber
-    this.game = Session.grid(event, racers, true, this.lobby.police ? (this.policeSeed + this.raceNumber - 1) >>> 0 : undefined, !!this.lobby.police, !!this.lobby.commonCar, duelFirstLeader(this.raceNumber), this.lobby.laps)
+    this.game = Session.grid(event, racers, true, this.lobby.police ? (this.policeSeed + this.raceNumber - 1) >>> 0 : undefined, !!this.lobby.police, !!this.lobby.commonCar, duelFirstLeader(this.raceNumber), this.lobby.laps, !!this.lobby.dry)
     this.loading = true
     this.emit({ type: 'start', body: this.lobby })
   }

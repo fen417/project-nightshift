@@ -39,6 +39,7 @@ export const validLobby = (l: Lobby, self: string) =>
   (l.revision === undefined || (Number.isSafeInteger(l.revision) && l.revision >= 0)) &&
   venues.includes(l.event) &&
   validCircuitLaps(l.event, l.laps) &&
+  (l.dry === undefined || l.dry === true) &&
   (l.commonCar === undefined || l.commonCar === true) &&
   (l.police === undefined || (l.police === true && racePoliceEligible(events[l.event], true))) &&
   Array.isArray(l.racers) &&

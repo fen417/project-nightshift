@@ -22,7 +22,7 @@ export function options() {
   ) =>
     `<label class="line">${name}<input type="checkbox" data-opt="${k}" ${settings[k] ? 'checked' : ''}></label>`
   return `<div class="title"><h2>Настройки</h2></div><div class="options">
- <section><h3>Графика</h3>${graphicsPanel()}${select('weather', 'Погода', weatherNames)}
+ <section><h3>Графика</h3>${graphicsPanel()}${select('weather', 'Погода (одиночная игра)', weatherNames)}
  ${toggle('windscreen', 'Капли и дворники')}${toggle('stats', 'FPS и диагностика сети')}${toggle('guide', 'Подсказки трассы')}
 
 <details class="camera-settings"><summary>Как читать диагностику</summary><p>Кадр P95 — время между кадрами на этом устройстве: в последние две секунды 95% кадров уложились в эту величину. Пока замеров мало, показан последний кадр. Если кадры запаздывают при ровном приходе снимков, проверьте настройки графики.</p>

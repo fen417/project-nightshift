@@ -59,6 +59,7 @@ export function lobbyShell(id: string, direct: boolean, visibility?: string, cod
       <label id="lobby-lap-row" hidden>Количество кругов<select id="lobby-laps">${Array.from({ length: maxCircuitLaps }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></label>
       <label>Боты на старте<select id="lobby-bots">${Array.from({ length: maxRaceEntrants }, (_, i) => `<option value="${i}">${i}</option>`).join('')}</select></label><button class="ghost" data-act="fillbots">Заполнить ботами</button></div>
       <label class="pit-police pit-common-car"><input type="checkbox" id="lobby-common-car" aria-describedby="lobby-common-car-note"> Одна модель для всех</label><p id="lobby-common-car-note"></p>
+      <label class="pit-police"><input type="checkbox" id="lobby-dry" aria-describedby="lobby-dry-note"> Без дождя</label><p id="lobby-dry-note"></p>
       <label class="pit-police"><input type="checkbox" id="lobby-police" aria-describedby="lobby-police-note"> Полиция в гонке</label><p id="lobby-police-note"></p>
     </section><section class="pit-field"><div class="pit-strip"><span>03　/　УЧАСТНИКИ</span><b class="pit-count"></b></div><ol>${Array.from({ length: maxRaceEntrants }, (_, i) => `<li><i style="--seat:${colors[i]}">${String(i + 1).padStart(2, '0')}</i><span></span><small></small></li>`).join('')}</ol>
       <button data-act="ready" class="primary wide-btn" aria-pressed="false">Готов</button><p class="pit-status" role="status"></p>
@@ -110,6 +111,12 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
       ? 'Все едут на выбранной модели, каждый со своим сохранённым тюнингом (или стоком). Боты — сток.'
       : 'Нажми на модель, чтобы выбрать её для гонки. Сохранённый свободный тюнинг применяется автоматически.')
   el<HTMLButtonElement>('[data-act="lobbycars"]').disabled = locked
+  const dry = el<HTMLInputElement>('#lobby-dry')
+  dry.disabled = !owner
+  dry.checked = !!grid.dry
+  setText(el('#lobby-dry-note'), dry.checked
+    ? 'Сухая трасса · без дождя, луж и мокрых отражений.'
+    : 'Дождь · мокрая трасса.')
   const police = el<HTMLInputElement>('#lobby-police'), eligible = racePoliceEligible(e, true)
   police.disabled = grid.owner !== self || !eligible
   police.checked = !!grid.police

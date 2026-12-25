@@ -531,7 +531,7 @@ void main(){
  // This is the same 112m fade, not a shorter reflection distance.
  float screenFade=smoothstep(.0,.065,min(min(screen.x,screen.y),min(1.-screen.x,1.-screen.y)));
  #ifndef LITE_STREET
- if(mirrors>.5 && screenFade>0. && d<112.){
+ if(wet>0. && mirrors>.5 && screenFade>0. && d<112.){
    vec2 ripples=vec2(macro-.5,mid+.47*(low-.5));
    float rain=climate.y*(1.-roof.x),drops=0.;
    if(roadTier>1.5 && rain>.03 && stone>.01)
@@ -588,6 +588,7 @@ void main(){
  float reliability=screenFade;
  reliability*=captureEdge*(1.-smoothstep(39.,112.,d));
  vec3 fallback=airGlow*.54+indirect.rgb*(.46+.41*fres)+poolLight.rgb*.21;
+ if(wet>0.){
  mir=mix(fallback,mir,reliability*step(.5,mirrors));
  if(!refinedWet)c+=mir*(mir*film+mix(.003,.119,runoff))*(1.-.24*repair-.38*drain);
  else {
@@ -612,6 +613,7 @@ void main(){
    // diffuse colour. Take energy from the substrate for the reflected layer.
    float R=reflectWeight*(1.-.24*repair-.67*drain);
    c=sqrt(max(vec3(0.),c*c*(1.-R)+min(mir*mir,vec3(4.))*R));
+ }
  }
  if(areaPractical.w>.5 && roadTier>1.5 && d<39.){
     float reach=1.-smoothstep(26.,39.,d);

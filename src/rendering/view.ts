@@ -941,7 +941,7 @@ export class View {
     const captureVisibility = !garage && dt > 0 && this.gfx.mirrors > 0
       ? this.captureVisibility : undefined
     captureVisibility?.refresh(cam)
-    scheduleCapture(this.scene, this.mirror, this.gfx.mirrors > 0 &&
+    scheduleCapture(this.scene, this.mirror, this.gfx.mirrors > 0 && (garage || w.wet > 0) &&
       (!captureVisibility || captureVisibility.road(this.scene, this.road, cam.position)))
     this.water.update(cam.position.x, cam.position.z, garage ? 0 : this.gfx.mirrors, this.mirror, captureVisibility)
     if (this.gfx.mirrors > 0) {
