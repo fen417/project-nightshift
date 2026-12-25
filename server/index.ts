@@ -5,7 +5,7 @@ import { shareSnapshotEncoding } from '../shared/snapshotEncoder'
 import { FramePriority, LatestSend } from '../shared/freshWire'
 import type { Snapshot } from '../shared/network'
 import { RaceHost } from '../shared/host'
-import { compatiblePhysics, maxRaceEntrants, type Result } from '../shared/network'
+import { compatiblePhysics, maxRaceEntrants, rematchSeconds, type Result } from '../shared/network'
 import { record, initStore } from './store'
 
 const reconnectSeconds = 8
@@ -13,7 +13,9 @@ class Street extends Room {
   maxClients = maxRaceEntrants
   maxMessagesPerSecond = 80
   private host!: RaceHost
-  private podium?: Result[]
+  private podium?: {race:number; rows:Result[]}
+  private lastPodium?: {race:number; rows:Result[]}
+  private rematch?: ReturnType<Room['clock']['setTimeout']>
   // Same native Colyseus envelope as client.send. Encode only on the first
   // admitted send; each socket still owns its own bounded freshness queue.
   private encode = shareSnapshotEncoding((f: Snapshot) => getMessageBytes.raw(Protocol.ROOM_DATA, 'frame', f))
@@ -49,7 +51,13 @@ class Street extends Room {
         }
       } else {
         if (notice.type === 'end' || notice.type === 'cancel') for (const c of this.clients) this.dropQueue(c)
-        this.broadcast(notice.type, notice.body)
+        if (notice.type === 'end') this.broadcast('end',{race:notice.race,rows:notice.body})
+        else this.broadcast(notice.type, notice.body)
+      }
+      if (notice.type === 'grid' && this.podium && !this.host.game) {
+        this.rematch?.clear(); this.rematch=undefined
+        this.podium=undefined
+        void this.unlock()
       }
       if (notice.type === 'start') {
         void this.lock()
@@ -57,24 +65,32 @@ class Street extends Room {
       }
       if (notice.type === 'cancel') this.clock.setTimeout(() => void this.disconnect(), 900)
       if (notice.type === 'end') {
-        this.podium = notice.body
-        void record(this.roomId, this.host.lobby.event, notice.body).catch((e) =>
+        // Keep Colyseus's room clock advancing while its physics is idle.
+        // A cleared simulation handle is still truthy in this SDK version.
+        this.setTimestep(() => {}, 100)
+        const race=this.host.race
+        this.podium = this.lastPodium = {race,rows:notice.body}
+        void record(this.roomId+':'+race, this.host.lobby.event, notice.body).catch((e) =>
           console.error('Database write failed', e.message),
         )
-        this.clock.setTimeout(() => void this.disconnect(), (reconnectSeconds + 1) * 1000)
+        this.rematch=this.clock.setTimeout(() => this.host.nextRace(this.host.lobby.owner,race),rematchSeconds*1000)
       }
     })
-    this.onMessage('list', (client) => client.send('grid', this.host.lobby))
+    this.onMessage('list', (client) => {
+      if (!this.host.game) client.send('grid',this.host.lobby)
+      else if (this.podium) client.send('end',this.podium)
+    })
     this.onMessage('ready', (client, intent: unknown) => this.host.setReady(client.sessionId, intent))
     this.onMessage('model', (client, model: unknown) => this.host.changeModel(client.sessionId, model))
     this.onMessage('bots', (client, count: unknown) => this.host.setBots(client.sessionId, count))
     this.onMessage('police', (client, enabled: unknown) => this.host.setPolice(client.sessionId, enabled))
     this.onMessage('common-car', (client, enabled: unknown) => this.host.setCommonCar(client.sessionId, enabled))
     this.onMessage('event', (client, event: unknown) => this.host.setEvent(client.sessionId, event))
-    this.onMessage('loaded', (client) => this.host.loaded(client.sessionId))
-    this.onMessage('pulse', (client, p: unknown) => this.host.pulse(client.sessionId, p))
+    this.onMessage('loaded', (client, race:unknown) => { if(this.host.matchesRace(race)) this.host.loaded(client.sessionId,race) })
+    this.onMessage('next-race', (client, race:unknown) => { if(this.host.matchesRace(race)) this.host.nextRace(client.sessionId,race as number) })
+    this.onMessage('pulse', (client, p: unknown) => { if(this.host.matchesRace((p as {race?:unknown})?.race)) this.host.pulse(client.sessionId, p) })
     this.onMessage('drive', (client, data: unknown) => {
-      this.host.drive(client.sessionId, data)
+      if(this.host.matchesRace((data as {race?:unknown})?.race)) this.host.drive(client.sessionId, data)
     })
   }
   onJoin(client: Client, options: { model?: number; plate?: unknown; name?: unknown; build?: unknown; garage?: unknown; physicsVersion?: number }) {
@@ -84,7 +100,7 @@ class Street extends Room {
   }
   async onDrop(client: Client) {
     this.dropQueue(client)
-    if (!this.host.game || this.host.ended) return
+    if (!this.host.game || (this.host.ended && !this.host.podiumOpen)) return
     this.host.coast(client.sessionId)
     try {
       await this.allowReconnection(client, reconnectSeconds)
@@ -96,12 +112,19 @@ class Street extends Room {
     // A race can end while this seat is reserved. Deliver its existing
     // standings without triggering a second payout or database write.
     if (this.podium) client.send('end', this.podium)
+    else if(!this.host.game) {
+      // A disconnected but reserved seat may reconnect after the host has
+      // already returned everyone to the lobby. Deliver its result first.
+      if(this.lastPodium) client.send('end',this.lastPodium)
+      client.send('grid',this.host.lobby)
+    }
   }
   onLeave(client: Client) {
     this.dropQueue(client)
     this.host.leave(client.sessionId)
   }
   onDispose() {
+    this.rematch?.clear(); this.setTimestep()
     for (const c of this.lanes.keys()) this.dropQueue(c)
     this.host.dispose()
   }

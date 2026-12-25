@@ -32,7 +32,10 @@ export class Link {
   pending = false
   ping = 0
   loading = false
-  private readonly intent = new IntentClock()
+  private intent = new IntentClock()
+  private finished = false
+  private race?: number
+  private lastRace = -1
   private assetsReady = false
   private ackAt = -Infinity
   reconnecting = false
@@ -122,6 +125,24 @@ export class Link {
   setEvent(event: number) {
     if (!this.s && !this.closed) this.connection?.setEvent(event)
   }
+  nextRace() {
+    if (this.finished && !this.closed) this.connection?.nextRace()
+  }
+  private resetRace() {
+    clearInterval(this.watchdog)
+    this.watchdog = undefined
+    this.s?.dispose()
+    this.s = this.replica = undefined
+    this.order = []; this.trafficModels = []; this.policeModels = []
+    this.previous = this.latest = undefined
+    this.timeline.clear(); this.applied.clear(); this.meter?.reset()
+    this.loading = this.reconnecting = this.pending = this.assetsReady = this.finished = false
+    this.ackAt = this.echoAt = -Infinity
+    this.echo = undefined; this.rttReady = false
+    this.seq = this.last = this.ping = this.received = 0
+    this.intent = new IntentClock()
+    this.race = undefined
+  }
   private ack() {
     this.ackAt = this.now()
     this.connection?.loaded()
@@ -135,7 +156,7 @@ export class Link {
     this.connection?.ready()
   }
   recovering() {
-    if (this.closed || !this.s) return
+    if (this.closed || !this.s || this.finished) return
     this.reconnecting = true
     this.meter?.reset()
     this.echoAt = -Infinity
@@ -162,10 +183,19 @@ export class Link {
       return
     }
     if (notice.type === 'grid') {
-      if (!this.s && validLobby(notice.body, self)) this.callbacks.grid(room, notice.body, self)
+      if (!validLobby(notice.body, self)) return
+      if (this.finished) {
+        // Only the matching completed attempt may return us to the lobby.
+        if (notice.body.race !== this.race) return
+        this.resetRace()
+      }
+      if (!this.s && (notice.body.race ?? -1) >= this.lastRace) this.callbacks.grid(room, notice.body, self)
     } else if (notice.type === 'start') {
       const l = notice.body
-      if (this.s || !validLobby(l, self) || l.racers.length < 2) return
+      if (this.s || !validLobby(l, self) || l.racers.length < 2 ||
+          (l.race !== undefined && l.race <= this.lastRace)) return
+      this.race = l.race
+      if (l.race !== undefined) this.lastRace = l.race
       this.loading = true
       this.localAuthority = this.direct && l.owner === self
       this.order = l.racers.map((d) => d.id)
@@ -191,7 +221,7 @@ export class Link {
       this.callbacks.start(s)
     } else if (notice.type === 'frame') {
       const f = notice.body
-      if (!this.s || !validFrame(f, this.order, this.s.run!.gates.length, this.trafficModels, this.policeModels) || f.clock < this.s.time) return
+      if (!this.s || this.finished || (this.race !== undefined && f.race !== this.race) || !validFrame(f, this.order, this.s.run!.gates.length, this.trafficModels, this.policeModels) || f.clock < this.s.time) return
       if(!['sprint','circuit','duel'].includes(this.s.run!.event.kind) && !f.states.every(d=>!!d.mode))return
       const now = this.now()
       if (f.loading) {
@@ -258,9 +288,13 @@ export class Link {
           ? 'Не все водители успели загрузить трассу. Заезд отменён без результатов.'
           : 'На старте осталось недостаточно участников. Заезд отменён без результатов.',
       )
-    } else if (notice.type === 'end' && this.s && validPodium(notice.body, this.order)) {
+    } else if (notice.type === 'end' && this.s && !this.finished &&
+        (this.race === undefined || notice.race === this.race) && validPodium(notice.body, this.order)) {
+      this.finished = true
+      clearInterval(this.watchdog)
+      this.watchdog = undefined
       this.s.racePolice?.stop(this.s.time)
-      this.leave()
+      this.loading = this.reconnecting = this.pending = false
       this.callbacks.finish(notice.body, self)
     }
   }
@@ -364,14 +398,14 @@ export class Link {
   }
   neutral() {
     this.pending = false
-    if (this.closed || this.reconnecting || !this.s || this.s.run?.done || this.s.run?.failed) return
+    if (this.closed || this.finished || this.reconnecting || !this.s || this.s.run?.done || this.s.run?.failed) return
     const now = this.now()
     this.intent.observe(idle)
-    this.connection?.drive({ ...idle, turnEpoch: this.intent.epoch, seq: ++this.seq, sent: now })
+    this.connection?.drive({ ...idle, race:this.race, turnEpoch: this.intent.epoch, seq: ++this.seq, sent: now })
     this.last = now
   }
   predict(input: Input) {
-    if (this.reconnecting || this.loading) return
+    if (!this.s || this.finished || this.reconnecting || this.loading) return
     const s = this.s!,
       now = this.now()
     const racing = !s.run!.done && !s.run!.failed
@@ -380,6 +414,7 @@ export class Link {
     if (racing && (now - this.last > 30 || this.pending || shift)) {
       const data: Command = {
         ...input,
+        race:this.race,
         shift,
         turnEpoch: this.intent.epoch,
         sent: now,

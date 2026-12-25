@@ -36,18 +36,27 @@ export const open: Open = async ({ server, code, model, build, garage, plate, na
   const deliver = (notice: Parameters<typeof receiver.receive>[2]) =>
     receiver.receive(room.roomId, room.sessionId, notice)
   let readyCommand: ReadyIntent | undefined
+  let race: number | undefined
+  let podium = false
   room.onMessage('grid', (body: Lobby) => {
+    if (podium) { podium=false; room.reconnection.enabled=false; queue.clear(); wasNeutral=true }
     readyCommand = readyIntent(body, room.sessionId)
     deliver({ type: 'grid', body })
   })
   room.onMessage('start', (body: Lobby) => {
     room.reconnection.enabled = true
+    race = body.race
+    queue.clear(); wasNeutral=true
     readyCommand = undefined
     deliver({ type: 'start', body })
   })
   room.onMessage('frame', (body: Snapshot) => deliver({ type: 'frame', body }))
   room.onMessage('cancel', (body: 'load-timeout' | 'not-enough-drivers') => deliver({ type: 'cancel', body }))
-  room.onMessage('end', (body: Result[]) => deliver({ type: 'end', body }))
+  room.onMessage('end', (body: {race:number;rows:Result[]}) => {
+    if (body?.race !== race) return
+    podium=true; queue.clear()
+    deliver({ type: 'end', body:body.rows, race:body.race })
+  })
   room.onLeave(() => {
     queue.clear()
     receiver.disconnected()
@@ -56,19 +65,21 @@ export const open: Open = async ({ server, code, model, build, garage, plate, na
   return {
     diagnostics: () => ({ lane: 'websocket', queueBytes: sock()?.bufferedAmount }),
     ready: () => { if (readyCommand) room.send('ready', readyCommand) },
+    nextRace: () => { if (podium && race !== undefined) room.send('next-race',race) },
     changeModel: (model) => room.send('model', model),
     setBots: (count) => room.send('bots', count),
     setPolice: (enabled) => room.send('police', enabled),
     setCommonCar: (enabled) => room.send('common-car', enabled),
     setEvent: (event) => room.send('event', event),
     loaded: () => {
-      if (room.connection.isOpen && !room.reconnection.isReconnecting) room.send('loaded')
+      if (room.connection.isOpen && !room.reconnection.isReconnecting) room.send('loaded',race)
     },
 
     drive: (d) => {
-      if (!room.connection.isOpen || room.reconnection.isReconnecting) return
+      if (!room.connection.isOpen || room.reconnection.isReconnecting || podium || race === undefined ||
+          (d.race !== undefined && d.race !== race)) return
       splitDrive(
-        d,
+        {...d,race},
         (axes) => {
           const neutral = !axes.gas && !axes.brake && !axes.steer && !axes.hand && !axes.nitro
           if (neutral && !wasNeutral) {

@@ -20,12 +20,12 @@ export class IntentClock {
     return edge
   }
 }
-export type Pulse = Pick<Command, 'seq' | 'sent' | 'reset' | 'shift'>
+export type Pulse = Pick<Command, 'seq' | 'sent' | 'reset' | 'shift' | 'race'>
 export function splitDrive(d: Command, analog: (d: Command) => void, pulse: (p: Pulse) => void) {
   const { reset, shift, ...axes } = d
   // Reliable, idempotent edge. It does not set/rewind analog axes, even if a
   // newer unordered drive already arrived. Current online venues are automatic.
   if (reset || shift)
-    pulse({ seq: d.seq, sent: d.sent, ...(reset ? { reset: true } : {}), ...(shift ? { shift } : {}) })
+    pulse({ seq: d.seq, sent: d.sent, ...(d.race !== undefined ? {race:d.race} : {}), ...(reset ? { reset: true } : {}), ...(shift ? { shift } : {}) })
   analog(axes)
 }

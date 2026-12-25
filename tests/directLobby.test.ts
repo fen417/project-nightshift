@@ -5,15 +5,17 @@ import R from '#rapier'
 import type { Peer } from 'peerjs'
 import { openDirect } from '../src/multiplayer/direct'
 import { listing, validListing } from '../src/multiplayer/directory'
-import type { Notice } from '../shared/host'
+import { RaceHost, type Notice } from '../shared/host'
+import { Link } from '../src/client'
+import { autopilot } from '../shared/race'
 import type { Transport } from '../src/multiplayer/transport'
 import type { Lobby } from '../shared/network'
 import { stock, models } from '../shared/catalog'
 import { readLayers } from '../shared/garageStudio'
 import { validLobby } from '../src/multiplayer/validation'
 const sleep = (ms = 0) => new Promise<void>((ok) => setTimeout(ok, ms))
-const waitFor = async (ok: () => boolean) => {
-  const until = performance.now() + 4000
+const waitFor = async (ok: () => boolean, timeout=4000) => {
+  const until = performance.now() + timeout
   while (!ok()) {
     assert.ok(performance.now() < until, 'direct room did not deliver notice')
     await sleep(20)
@@ -355,6 +357,78 @@ for (const native of [false, true])
           mocked.mock.restore()
           assert.equal(grid(pendingLog).racers.length,1)
         }finally{anchor.close()}
+
+        // Run two complete actual physics races via the production direct
+        // ordered handlers (in-process signaling/RTC adapter). Accelerate
+        // measured host wall-clock only to keep the test short; no teleport,
+        // run completion, fabricated podium or direct authority inputs.
+        const realAdvance=RaceHost.prototype.advance
+        const speedup=t.mock.method(RaceHost.prototype,'advance',function(this:RaceHost,dt:number){
+          return realAdvance.call(this,Math.min(.2,dt*5))
+        })
+        const seats=Array.from({length:2},(_,i)=>{
+          const s={i,room:'',grid:undefined as Lobby|undefined,starts:0,ends:0,timer:undefined as ReturnType<typeof setInterval>|undefined,link:undefined as unknown as Link}
+          s.link=new Link({
+            grid(code,g){s.room=code;s.grid=g},start(){s.starts++},finish(){s.ends++;clearInterval(s.timer)},disconnected(){},
+          })
+          return s
+        })
+        try{
+          for(const s of seats){
+            const b=stock(6);b.paint=s.i?'#22cc55':'#dd1188';b.mods.engine=s.i+1
+            const tr=await openDirect({code:s.i?seats[0].room:'',server:'',event:16,model:6,build:b,garage:[b]},s.link,make)
+            const internal=s.link as unknown as {connection:Transport;mode:string}
+            internal.connection=tr;internal.mode='direct'
+          }
+          const room=seats[0].room, owner=seats[0].link.self
+          seats[0].link.setCommonCar(true)
+          seats[0].link.setBots(1)
+          await waitFor(()=>seats.every(s=>s.grid?.commonCar&&s.grid.racers.length===3))
+          const original=structuredClone(seats[0].grid!)
+          let old:Notice|undefined
+          const realAutoTimeout=globalThis.setTimeout
+          const autoTimer=t.mock.method(globalThis,'setTimeout',((f:any,n?:number,...args:any[])=>realAutoTimeout(f,n===20000?250:n,...args)) as typeof setTimeout)
+          for(let round=1;round<=2;round++){
+            for(const s of seats)s.link.ready()
+            await waitFor(()=>seats.every(s=>s.starts===round&&s.link.loading))
+            if(old){
+              const latest=seats[1].link.latest
+              seats[1].link.receive(room,seats[1].link.self,old)
+              assert.equal(seats[1].link.latest,latest)
+            }
+            for(const s of seats){
+              s.link.loaded()
+              s.timer=setInterval(()=>{const g=s.link.s;if(g&&!s.link.loading&&!g.run!.done)s.link.predict(autopilot(g.player,g.run!,s.i,1))},10)
+            }
+            await waitFor(()=>seats.every(s=>s.ends===round),45000)
+            assert.ok(seats.every(s=>!s.link.closed))
+            old={type:'frame',body:structuredClone(seats[1].link.latest!)}
+            assert.equal(old.body.race,round)
+            if(round===1){
+              seats[1].link.nextRace()
+              await sleep(30)
+              assert.ok(seats[1].link.s)
+              seats[0].link.nextRace()
+              await waitFor(()=>seats.every(s=>!s.link.s))
+              for(const s of seats){
+                assert.equal(s.room,room);assert.equal(s.grid!.owner,owner)
+                assert.equal(s.grid!.event,original.event)
+                assert.equal(s.grid!.commonCar,true)
+                assert.deepEqual(s.grid!.racers.map(d=>d.build),original.racers.map(d=>d.build))
+                assert.ok(s.grid!.racers.filter(d=>!d.bot).every(d=>!d.ready))
+              }
+            }else{
+              // Host does nothing on round two: the authoritative timer
+              // returns both unchanged seats to the lobby automatically.
+              await waitFor(()=>seats.every(s=>!s.link.s))
+              assert.ok(seats.every(s=>s.room===room && s.grid!.racers.filter(d=>!d.bot).every(d=>!d.ready)))
+            }
+          }
+          autoTimer.mock.restore()
+        }finally{
+          for(const s of seats){clearInterval(s.timer);s.link.leave();s.link.s?.dispose()}
+          speedup.mock.restore()
+        }
       }
     },
   )

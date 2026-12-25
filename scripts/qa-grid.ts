@@ -60,7 +60,7 @@ try {
         }
         assert.equal(room.sessionId, seats[i])
         starts[i]++
-        room.send('loaded')
+        room.send('loaded',body.race)
       }),
     )
     room.onDrop(() => {
@@ -121,7 +121,7 @@ try {
         })
         Object.assign(run, { time: p.time, progress: p.progress, gate: p.gate })
         const input = autopilot(c, run, i, [1.04, 0.98, 0.83, 0.78][i])
-        const data = { ...input, seq, sent: performance.now() }
+        const data = { ...input, race:f.race, seq, sent: performance.now() }
         setTimeout(
           () => {
             if (closed || !room.connection.isOpen || room.reconnection.isReconnecting || (i === 3 && quit))
@@ -136,7 +136,7 @@ try {
         )
       }),
     )
-    room.onMessage('end', (rows: Result[]) =>
+    room.onMessage('end', ({rows}: {race:number;rows:Result[]}) =>
       check(() => {
         assert.ok(!results[i])
         assert.ok(validPodium(rows, seats))

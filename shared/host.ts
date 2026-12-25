@@ -30,7 +30,7 @@ import {
 export type Notice =
   | { type: 'grid' | 'start'; body: Lobby }
   | { type: 'frame'; body: Snapshot }
-  | { type: 'end'; body: Result[] }
+  | { type: 'end'; body: Result[]; race?: number }
   | { type: 'cancel'; body: 'load-timeout' | 'not-enough-drivers' }
 
 export function validInput(data: unknown): data is Command {
@@ -78,6 +78,14 @@ export class RaceHost {
   private acc = 0
   private firstFinish = 0
   ended = false
+  private completed = false
+  private departed = new Set<string>()
+  private raceNumber = 0
+  get race() { return this.raceNumber }
+  get podiumOpen() { return this.completed && this.ended }
+  // First-generation in-process tests may pass no attempt ID. Public
+  // transports always require the exact current attempt.
+  matchesRace(value: unknown) { return value === this.raceNumber }
   constructor(
     event: number,
     private emit: (notice: Notice) => void,
@@ -90,6 +98,7 @@ export class RaceHost {
       courseVersion: networkVersion,
       event: venues.includes(event) ? event : venues[0],
       revision: 0,
+      race: 0,
       racers: [],
     }
   }
@@ -265,7 +274,7 @@ export class RaceHost {
     return true
   }
   private presentHumans() {
-    return this.lobby.racers.filter((d, i) => !d.bot && !this.game?.runs[i].failed)
+    return this.lobby.racers.filter((d, i) => !d.bot && !this.departed.has(d.id) && !this.game?.runs[i].failed)
   }
   private cancel(reason: 'load-timeout' | 'not-enough-drivers') {
     this.loading = false
@@ -280,8 +289,8 @@ export class RaceHost {
     }
     if (humans.every((d) => this.loadedSeats.has(d.id))) this.loading = false
   }
-  loaded(id: string) {
-    if (!this.game || !this.loading || this.ended || !this.presentHumans().some((d) => d.id === id))
+  loaded(id: string, race?: unknown) {
+    if ((race !== undefined && !this.matchesRace(race)) || (race === undefined && this.raceNumber > 1) || !this.game || !this.loading || this.ended || !this.presentHumans().some((d) => d.id === id))
       return false
     // Still behind the loading barrier: warm only the independent throwaway world.
     // The first acknowledgement may be the last (human + bots).
@@ -307,9 +316,8 @@ export class RaceHost {
     d.ready = command.ready
     this.emit({ type: 'grid', body: this.lobby })
     if (racers.length >= 2 && racers.every((d) => d.ready)) {
-      this.game = Session.grid(event, racers, true, this.lobby.police ? this.policeSeed : undefined, !!this.lobby.police, !!this.lobby.commonCar)
-      this.workshops.clear()
-      this.individualCars.clear()
+      this.lobby.race = ++this.raceNumber
+      this.game = Session.grid(event, racers, true, this.lobby.police ? (this.policeSeed + this.raceNumber - 1) >>> 0 : undefined, !!this.lobby.police, !!this.lobby.commonCar)
       this.loading = true
       this.emit({ type: 'start', body: this.lobby })
     }
@@ -321,8 +329,9 @@ export class RaceHost {
       !s ||
       this.loading ||
       this.ended ||
-      isBotId(id) ||
+      (isBotId(id) || this.departed.has(id)) ||
       !validInput(data) ||
+      (data.race === undefined ? this.raceNumber > 1 : !this.matchesRace(data.race)) ||
       data.seq <= (this.controls.get(id)?.seq ?? -1)
     )
       return false
@@ -344,9 +353,10 @@ export class RaceHost {
       !s ||
       this.loading ||
       this.ended ||
-      isBotId(id) ||
+      (isBotId(id) || this.departed.has(id)) ||
       !p ||
       typeof p !== 'object' ||
+      (p.race === undefined ? this.raceNumber > 1 : !this.matchesRace(p.race)) ||
       !Number.isSafeInteger(p.seq) ||
       p.seq < 0 ||
       !Number.isFinite(p.sent) ||
@@ -383,7 +393,7 @@ export class RaceHost {
   leave(id: string) {
     const { racers } = this.lobby
     const i = racers.findIndex((d) => d.id === id)
-    if (i < 0 || racers[i].bot || this.ended) return
+    if (i < 0 || racers[i].bot) return
     if (!this.game) {
       this.individualCars.delete(id)
       this.workshops.delete(id)
@@ -393,15 +403,34 @@ export class RaceHost {
         this.lobby.racers = this.lobby.owner ? racers : []
       }
       this.rosterChanged()
-    } else if (!this.game.runs[i].done) {
-      const run = this.game.runs[i]
-      run.done = run.failed = true
+    } else {
+      // Keep the frozen race order, but remember actual disconnects even
+      // if they finished or DNF'd already. DNF is not the same as leaving.
+      this.departed.add(id)
       this.controls.delete(id)
-      this.game.cars[i].body.setEnabled(false)
       this.loadedSeats.delete(id)
-      if (id === this.lobby.owner) this.lobby.owner = this.presentHumans()[0]?.id ?? ''
-      if (this.loading) this.release()
+      this.individualCars.delete(id)
+      this.workshops.delete(id)
+      if (!this.ended && !this.game.runs[i].done) {
+        this.game.runs[i].done = this.game.runs[i].failed = true
+        this.game.cars[i].body.setEnabled(false)
+      }
+      if (id === this.lobby.owner) this.lobby.owner = racers.find(d => !d.bot && !this.departed.has(d.id))?.id ?? ''
+      if (this.loading && !this.ended) this.release()
     }
+  }
+  nextRace(id: string, race = this.raceNumber) {
+    if (!this.podiumOpen || !id || id !== this.lobby.owner || !this.matchesRace(race)) return false
+    const botCount = this.lobby.racers.filter(d=>d.bot).length
+    this.lobby.racers = this.lobby.racers.filter(d=>!d.bot && !this.departed.has(d.id))
+    this.game?.dispose()
+    this.game = undefined
+    this.completed = this.ended = this.loading = false
+    this.loadTime = this.acc = this.firstFinish = 0
+    this.loadedSeats.clear(); this.departed.clear()
+    this.controls.clear(); this.lastInput.clear(); this.lastReset.clear(); this.actionSeq.clear(); this.shifts.clear()
+    this.rosterChanged(botCount)
+    return true
   }
   advance(dt: number) {
     const s = this.game
@@ -450,6 +479,7 @@ export class RaceHost {
 
     const frame: Snapshot = {
       seq: ++this.frameSeq,
+      race: this.raceNumber,
       loading: this.loading,
       ...(this.loading ? { loaded: this.loadedSeats.size, required: this.presentHumans().length } : {}),
       clock: s.time,
@@ -502,7 +532,7 @@ export class RaceHost {
     this.emit({ type: 'frame', body: frame })
     if (this.loading) return
     if (s.runs.every((r) => r.done)) {
-      this.ended = true
+      this.ended = this.completed = true
       const podium: Result[] = frame.states
         .map((d) => {
           const failed = d.failed || !d.done
@@ -516,11 +546,13 @@ export class RaceHost {
           }
         })
         .sort((a, b) => a.pos - b.pos)
-      this.emit({ type: 'end', body: podium })
+      this.emit({ type: 'end', body: podium, race: this.raceNumber })
     }
   }
   dispose() {
     this.ended = true
+    this.completed = false
+    this.departed.clear()
     this.workshops.clear(); this.individualCars.clear()
     this.game?.dispose()
     this.game = undefined

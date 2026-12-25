@@ -182,6 +182,7 @@ export class RacePipe {
     }
   }
   start(ids: string[]) {
+    this.queue.clear(); this.phase = new FramePriority(); this.wasNeutral = true
     this.roster = [...ids]
   }
   send(n: Notice) {
@@ -200,9 +201,10 @@ export class RacePipe {
         return
       }
     }
-    if (n.type === 'cancel' || n.type === 'end') this.queue.clear()
+    if (n.type === 'cancel' || n.type === 'end') this.endRace()
     this.control(n)
   }
+  endRace() { this.queue.clear(); this.roster = []; this.wasNeutral = true }
   drive(d: Command) {
     splitDrive(
       d,

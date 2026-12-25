@@ -106,7 +106,7 @@ try {
     room.onMessage('grid', (lobby) => lobbies.set(room, lobby))
     room.onMessage('frame', () => {})
     room.onMessage('end', () => {})
-    room.onMessage('start', () => room.send('loaded'))
+    room.onMessage('start', (body) => room.send('loaded',body.race))
     peers.push(room)
   }
   await page.locator('#lobby-bots').selectOption('1')

@@ -296,7 +296,7 @@ export class Game {
     if (!this.muted) this.beginSound()
     return true
   }
-  stop() {
+  stop(keepRoom = false) {
     this.view.cityStage.reset()
     this.photo?.close()
     this.photo = undefined
@@ -304,7 +304,7 @@ export class Game {
     this.film = undefined
     this.tape = undefined
     this.watcher = undefined
-    this.link?.leave()
+    if (!keepRoom) this.link?.leave()
     this.link = undefined
     this.controls.clear()
     this.state = 'stopped'

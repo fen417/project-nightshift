@@ -55,6 +55,49 @@ export const newLayer = (index: number): VinylLayer => {
   }
   return { ...l, surface: 'both', placement: effectivePlacement(l) }
 }
+// Shared projected preset recipes. Preserve old rendering and layer IDs.
+export function presetFilms(b: Build): VinylLayer[] {
+  const l = (motif: number, color: string, slide: number, rise: number, size = 3, angle = 0): VinylLayer =>
+    ({ motif, color, slide, rise, size, angle })
+  const a = b.accent
+  switch (b.vinyl) {
+    case 4: return [l(4, a, 0, 0), l(4, '#e8eaf0', 0, -1, 2)]
+    case 5: return [l(6, a, 1, 0), l(3, '#ccd6e8', -3, 0, 2, 1)]
+    case 6: return [l(5, '#e2e7ee', 0, 0), l(1, a, -4, 0, 1)]
+    case 7: return [l(7, a, 0, 0), l(7, '#35f2db', 0, 1, 2)]
+    case 8: return [l(8, '#ff582e', 1, 0), l(8, a, -2, 0, 2)]
+    case 9: return [l(9, '#37dacd', 0, 0), l(9, '#ad70ff', -2, 1, 3)]
+    case 10: return [l(4, a, 0, -1), l(2, '#f6cb58', 2, 1, 1), l(2, '#f6cb58', -3, 1, 1)]
+    case 11: return [l(13, '#dbe5f0', -1, 0), l(11, a, 3, 0, 1)]
+    default: return []
+  }
+}
+/** Turn a selected ready vinyl into independently editable body-conforming
+ * layers without adding any new network fields or changing saved preset IDs.
+ * 4–11 already consist of these same cut-vinyl pieces; retain their legacy
+ * geometry until a user moves one. The first three factory decals have baked
+ * UV geometry: offer corresponding resizable vector designs instead.
+ */
+export function editablePreset(b: Build): VinylLayer[] {
+  const l = (motif: number, color: string, surface: VinylSurface, u: number, v: number, scale: number, angle = 0): VinylLayer =>
+    ({ motif, color, slide:0, rise:0, size:1, angle:0, surface, placement:{u,v,scale,angle} })
+  const a = b.accent
+  switch (b.vinyl) {
+    case 1: return [l(2,a,'both',-.10,0,1.5)]
+    case 2: return [l(2,a,'both',-.10,0,1.5), l(16,'#e8f6ff','both',-.10,.16,1.3)]
+    case 3: return [l(4,a,'both',0,-.42,2.3), l(4,a,'hood',0,0,1.25,90), l(4,a,'roof',0,0,1.25,90), l(4,a,'rear',0,.1,.8,90)]
+    default: return presetFilms(b)
+  }
+}
+export const canEditPreset = (b: Build) => b.vinyl > 0 && editablePreset(b).length + (b.layers?.length ?? 0) <= MAX_VINYL_LAYERS
+/** Atomic draft-only transfer; the installed car remains unchanged until Apply. */
+export function unpackVinyl(b: Build) {
+  const parts = editablePreset(b)
+  if (!parts.length || parts.length + (b.layers?.length ?? 0) > MAX_VINYL_LAYERS) return false
+  b.layers = readLayers([...parts, ...(b.layers ?? [])])
+  b.vinyl = 0
+  return true
+}
 export function readLayers(v: unknown): VinylLayer[] {
   if (!Array.isArray(v)) return []
   return v.slice(0, MAX_VINYL_LAYERS).flatMap((row) =>
@@ -128,6 +171,7 @@ export function installCost(a: Build, b: Build) {
     next = b.layers ?? []
   // Charge per newly printed/edited layer, never for removal or a pure reorder.
   const remaining = old.map((layer) => JSON.stringify(layer))
+  if (a.vinyl && !b.vinyl) remaining.push(...readLayers(editablePreset(a)).map(layer => JSON.stringify(layer)))
   let prints = 0
   for (const layer of next) {
     const i = remaining.indexOf(JSON.stringify(layer))
@@ -135,7 +179,7 @@ export function installCost(a: Build, b: Build) {
     else remaining.splice(i, 1)
   }
   return (
-    appearance.reduce((n, k) => n + (a[k] === b[k] ? 0 : prices[k]), 0) +
+    appearance.reduce((n, k) => n + (a[k] === b[k] || (k === 'vinyl' && b.vinyl === 0) ? 0 : prices[k]), 0) +
     ((a.aero ?? 0) !== (b.aero ?? 0) ? aeroKits[b.aero ?? 0].price : 0) +
     180 * prints
   )

@@ -397,7 +397,10 @@ export class Session {
         this.racePolice?.stop(this.time)
     }
   }
+  private disposed = false
   dispose() {
+    if (this.disposed) return
+    this.disposed = true
     this.world.free()
   }
 }

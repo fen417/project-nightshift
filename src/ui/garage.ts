@@ -20,6 +20,9 @@ import {
   MAX_VINYL_LAYERS,
   newLayer,
   effectivePlacement,
+  editablePreset,
+  canEditPreset,
+  unpackVinyl,
   snapshot,
 } from '../../shared/garageStudio'
 import { hasCrewReward } from '../careerKings'
@@ -129,7 +132,7 @@ const styleSections: Partial<Record<StyleGroup, { id: string; label: string; key
 
 const featureNotes: Partial<Record<Feature, string>> = {
   neon: 'Выберите оттенок или эффект. В ночной мастерской сразу видно подсветку.',
-  vinyl: 'Базовая графика кузова. Дополнительные слои можно добавить ниже.',
+  vinyl: 'Выберите готовый винил, затем разложите его на свободно перемещаемые слои.',
   sticker: 'Готовая наклейка. Индивидуальные рисунки создаются в редакторе слоёв.',
   compound: 'Sport — сбалансированно; низкий профиль — сухая дорога, Touring — дождь.',
 }
@@ -359,6 +362,13 @@ export class Garage {
       swatch.classList.toggle('on',active); swatch.setAttribute('aria-pressed',String(active))
     }
   }
+  private vinylEditAction(b: Build) {
+    if (!b.vinyl) return ''
+    const need = editablePreset(b).length, room = MAX_VINYL_LAYERS - (b.layers?.length ?? 0)
+    return `<section class="garage-section"><div class="garage-section-heading"><h3>Редактировать готовый винил</h3><small>${need} сл.</small></div>
+      <p class="garage-hint">Переносит выбранный рисунок в редактор: двигайте по кузову, вращайте, меняйте размер и цвет. Остальные слои сохраняются.${b.vinyl < 4 ? ' Заводские рисунки переводятся в близкую векторную раскраску.' : ''}</p>
+      <button class="primary wide-btn" data-act="unpackvinyl" ${canEditPreset(b) ? '' : 'disabled'}>Разложить «${options.vinyl[b.vinyl + 1]}» на слои</button>${room < need ? `<p class="garage-hint">Освободите ещё ${need-room} сл. в редакторе.</p>` : ''}</section>`
+  }
   private studioLayers(b: Build) {
     const layers = b.layers ?? [], li = Math.min(this.layerIndex, layers.length - 1), l = layers[li]
     const row = (act: string, label: string, disabled = false, current = false) =>
@@ -423,6 +433,7 @@ export class Garage {
     return `<div class="garage-style-title"><h3>${group.name}</h3><p>${group.hint}</p></div>
       ${sections ? `<nav class="garage-subnav" aria-label="Подразделы">${sections.map(({ id, label }) => `<button data-act="stylesection.${id}" class="${section?.id === id ? 'chosen' : ''}" aria-pressed="${section?.id === id}">${label}</button>`).join('')}</nav>` : ''}
       ${group.id === 'paint' ? this.paint(b) : section?.id === 'kits' ? this.studioBody(b) : group.id === 'designs' ? this.studioDesigns(b) : ''}
+      ${section?.id === 'vinyl' || section?.id === 'layers' ? this.vinylEditAction(b) : ''}
       ${(section?.keys ?? group.keys).map((k) => this.featureChoices(b, k)).join('')}
       ${section?.id === 'layers' ? this.studioLayers(b) : ''}`
   }
@@ -549,6 +560,7 @@ export class Garage {
       case 'aero':
       case 'layer':
       case 'addlayer':
+      case 'unpackvinyl':
       case 'layermotif':
       case 'layerdecal':
       case 'layersurface':
@@ -582,6 +594,15 @@ export class Garage {
           if (!d || !this.allowed(d.aero)) return false
           applyDesign(b, d)
           this.layerIndex = 0
+          return true
+        }
+        if (act === 'unpackvinyl') {
+          if (!unpackVinyl(b)) return false
+          this.styleGroup = 'graphics'
+          this.styleSection = 'layers'
+          this.layerIndex = 0
+          this.motifMode = undefined
+          this.comparing = false
           return true
         }
         const layers = b.layers ?? []

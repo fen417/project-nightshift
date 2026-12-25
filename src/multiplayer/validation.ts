@@ -31,6 +31,7 @@ const unique = (rows: { id: string }[]) => new Set(rows.map((d) => d.id)).size =
 export const validLobby = (l: Lobby, self: string) =>
   !!l &&
   l.courseVersion === networkVersion &&
+  (l.race === undefined || (Number.isSafeInteger(l.race) && l.race >= 0 && l.race <= 0xffffffff)) &&
   (l.revision === undefined || (Number.isSafeInteger(l.revision) && l.revision >= 0)) &&
   venues.includes(l.event) &&
   (l.commonCar === undefined || l.commonCar === true) &&
@@ -87,6 +88,7 @@ export function validFrame(f: Snapshot, order: string[], gates: number, trafficM
 
   return (
     !!f && civil && cruiser &&
+    (f.race === undefined || (Number.isSafeInteger(f.race) && f.race >= 0 && f.race <= 0xffffffff)) &&
     (f.seq === undefined || (Number.isSafeInteger(f.seq) && f.seq >= 0)) &&
     ok(f.clock) &&
     ok(f.countdown) &&

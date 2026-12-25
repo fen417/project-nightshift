@@ -5,7 +5,7 @@ import { RacePipe } from './racePipe'
 import { LobbyParts } from './lobbyParts'
 import { validLobby } from './validation'
 import type { Lobby } from '../../shared/network'
-import { maxRaceEntrants, raceCapacity, networkVersion, compatiblePhysics, readyIntent, type ReadyIntent } from '../../shared/network'
+import { maxRaceEntrants, raceCapacity, networkVersion, compatiblePhysics, rematchSeconds, readyIntent, type ReadyIntent } from '../../shared/network'
 import * as peerjs from 'peerjs'
 import type { DataConnection } from 'peerjs'
 import { advertise, browse, options, roomPattern, listing } from './directory'
@@ -56,6 +56,8 @@ export function openDirect(
     let up: DataConnection | undefined
     const lobbyParts = new LobbyParts(() => fail('Не удалось получить состав лобби.'))
     let readyCommand: ReadyIntent | undefined
+    let race: number | undefined
+    let rematch: ReturnType<typeof setTimeout> | undefined
     let entry: ReturnType<typeof advertise> | undefined
     let clock: ReturnType<typeof setInterval> | undefined,
       active = false,
@@ -69,6 +71,7 @@ export function openDirect(
       closing = true
       clearTimeout(timeout)
       clearInterval(clock)
+      clearTimeout(rematch)
       lobbyParts.close()
       const finished = authority?.ended === true
       for (const q of pending.values()) { clearTimeout(q.timer); q.conn.close() }
@@ -101,6 +104,7 @@ export function openDirect(
         if (authority) authority.setReady(self, readyCommand)
         else if (up?.open) void up.send({ type: 'ready', body: readyCommand })
       },
+      nextRace: () => { if (authority && race !== undefined) authority.nextRace(self,race) },
       changeModel: (model) => {
         if (authority) authority.changeModel(self, model)
         else if (up?.open) void up.send({ type: 'model', body: model })
@@ -118,12 +122,14 @@ export function openDirect(
         if (authority) authority.setEvent(self, event)
       },
       loaded: () => {
-        if (authority) authority.loaded(self)
-        else if (up?.open) void up.send({ type: 'loaded' })
+        if (authority && race !== undefined) authority.loaded(self,race)
+        else if (up?.open && race !== undefined) void up.send({ type: 'loaded', body:race })
       },
       drive: (body) => {
-        if (authority) authority.drive(self, body)
-        else uplink?.drive(body)
+        if (race === undefined || (body.race !== undefined && body.race !== race)) return
+        const data = {...body,race}
+        if (authority) authority.drive(self, data)
+        else uplink?.drive(data)
       },
       close,
     }
@@ -135,7 +141,7 @@ export function openDirect(
     const authority = owner
       ? new RaceHost(event, (notice) => {
           for (const pipe of pipes.values()) pipe.send(notice)
-          if (notice.type === 'grid' && publish) {
+          if (notice.type === 'grid' && publish && !authority?.game) {
             const row = listing(room, notice.body)
             if (entry) entry.update(row)
             else entry = advertise(peer, row, publish)
@@ -144,8 +150,16 @@ export function openDirect(
             entry?.close()
             entry = undefined
           }
-          if (notice.type === 'grid') readyCommand = readyIntent(notice.body, self)
-          else if (notice.type === 'start') readyCommand = undefined
+          if (notice.type === 'grid') {
+            readyCommand = readyIntent(notice.body, self)
+            if (!authority?.game) { clearTimeout(rematch); rematch = undefined }
+          } else if (notice.type === 'start') {
+            readyCommand = undefined; race = notice.body.race
+          } else if (notice.type === 'end' || notice.type === 'cancel') {
+            clearInterval(clock); clock = undefined
+            if (notice.type === 'end')
+              rematch = setTimeout(()=>authority?.nextRace(authority.lobby.owner,notice.race),rematchSeconds*1000)
+          }
           receiver.receive(room, self, notice)
           if (notice.type === 'start') {
             let last = performance.now()
@@ -205,7 +219,9 @@ export function openDirect(
         }
         if (raw.type === 'grid' && 'body' in raw && Array.isArray((raw.body as { racers?: unknown[] } | undefined)?.racers))
           readyCommand = readyIntent(raw.body as import('../../shared/network').Lobby, self)
-        else if (raw.type === 'start') readyCommand = undefined
+        else if (raw.type === 'start') {
+          readyCommand = undefined; race = ('body' in raw ? raw.body as Lobby : undefined)?.race
+        } else if (raw.type === 'end' || raw.type === 'cancel') pipe.endRace()
         if (!active && raw.type === 'grid') accept()
         if (active) receiver.receive(room, self, raw as Notice)
       })
@@ -254,7 +270,7 @@ export function openDirect(
         true,
         (m) => {
           if (!closing && guests.get(conn.peer) === conn && m.type === 'drive')
-            authority.drive(conn.peer, m.body)
+            if (authority.matchesRace(m.body.race)) authority.drive(conn.peer, m.body)
         },
         rate,
         encodeFrame,
@@ -327,7 +343,7 @@ export function openDirect(
         if (guests.get(conn.peer) !== conn) return
         const now = performance.now()
         if (!rate() || pipe.handshake(raw)) return
-        if (raw.type === 'pulse' && 'body' in raw) authority.pulse(conn.peer, raw.body)
+        if (raw.type === 'pulse' && 'body' in raw && authority.matchesRace((raw.body as {race?:unknown})?.race)) authority.pulse(conn.peer, raw.body)
         if (raw.type === 'ready' && 'body' in raw &&
             (authority.lobby.revision !== lastReadyRevision || now - lastReady > 350)) {
           if (authority.setReady(conn.peer, raw.body)) {
@@ -337,8 +353,8 @@ export function openDirect(
         }
         if (raw.type === 'common-car' && 'body' in raw) authority.setCommonCar(conn.peer, raw.body)
         if (raw.type === 'model' && 'body' in raw) authority.changeModel(conn.peer, raw.body)
-        if (raw.type === 'loaded') authority.loaded(conn.peer)
-        if (raw.type === 'drive' && 'body' in raw) authority.drive(conn.peer, raw.body)
+        if (raw.type === 'loaded' && 'body' in raw && authority.matchesRace(raw.body)) authority.loaded(conn.peer,raw.body)
+        if (raw.type === 'drive' && 'body' in raw && authority.matchesRace((raw.body as {race?:unknown})?.race)) authority.drive(conn.peer, raw.body)
       })
     })
     peer.on('error', (err) => {

@@ -8,7 +8,9 @@ import { events } from './race'
 // Existing centreline routes, course IDs and saved record keys are unchanged.
 export const courseVersion = 2
 // Protocol 17 adds expanded appearance IDs and movable body-layer coordinates.
-export const networkVersion = 17
+// Protocol 18 tags each attempt in a persistent room to reject prior-race traffic.
+export const networkVersion = 18
+export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
 export const maxCivilianCars = 4
@@ -48,6 +50,7 @@ export interface Lobby {
   event: number
   // Incremented only when the confirmed roster/car/course changes.
   revision?: number
+  race?: number // Monotone race attempt in this room.
   racers: Driver[]
   police?: true // Owner-enabled race incident, frozen at start. Default off.
   commonCar?: true // Owner-selected model; each human keeps their own tune. Default off.
@@ -64,6 +67,7 @@ export function readyIntent(lobby: Lobby, self: string): ReadyIntent | undefined
   return {revision: lobby.revision!, ready: !d.ready}
 }
 export interface Command extends Input {
+  race?: number
   seq: number
   sent: number
   turnEpoch?: number
@@ -113,6 +117,7 @@ export interface CivilianState extends Pose {
   enabled: boolean
 }
 export interface Snapshot {
+  race?: number
   seq?: number // Host frame counter; gaps can be coalescing, reordering, or loss.
   clock: number
   countdown: number

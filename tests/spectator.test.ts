@@ -151,8 +151,19 @@ test('real authority/replica: after finishing the client sends no actions, keeps
     s.runs[2].done = true
     tick()
     assert.equal(ends, 1)
-    assert.equal(link.closed, true)
+    assert.equal(link.closed, false, 'the transport persists at the podium')
+    assert.ok(host.podiumOpen)
+    const atPodium = moves
+    link.predict({ ...idle, gas: 1, nitro: true, steer: 1, shift: 1 })
+    link.neutral()
     host.advance(0.04)
+    assert.equal(moves, atPodium)
+    assert.equal(ends, 1)
+    assert.ok(host.nextRace('me', host.race))
+    assert.equal(link.s, undefined)
+    assert.equal(link.closed, false)
+    assert.equal(host.lobby.owner, 'me')
+    assert.equal(host.lobby.racers[0].ready, false)
     assert.equal(ends, 1)
   } finally {
     link.leave()

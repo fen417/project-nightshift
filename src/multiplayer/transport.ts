@@ -13,6 +13,7 @@ export interface Transport {
     lane?: 'rtc-fresh' | 'rtc-ordered' | 'websocket'
   }
   ready(): void
+  nextRace(): void
   changeModel(model: number | CarChoice): void
   setEvent(event: number): void
   setBots(count: number): void

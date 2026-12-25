@@ -5,9 +5,10 @@ import { loopbackSocketsOnly, restrictLabRequests } from './start-lab-loopback.m
 import { players, bots, event, stats, output } from './start-lab.mjs'
 
 const common033 = process.env.NS_COMMON033 === '1'
+const rematch331 = process.env.NS_REMATCH331 === '1'
 const targetClock = common033 ? 22 : 15
 export async function rtcTransport(browser, origin, port, pages = [], errors = []) {
-  assert.ok(!common033 || players === 2, 'common model scenario expects two humans')
+  assert.ok(!(common033 || rematch331) || players === 2, 'common/rematch scenario expects two humans')
   for (let i = 0; i < players; i++) {
     const p = await browser.newPage()
     pages.push(p)
@@ -39,7 +40,7 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
           path: '/',
           config: { iceServers: [] },
         })
-        const q = (window.rtcGrid = { starts: 0, peers: [], log: [], policeSlots: 0, maxChase: 0, maxCordon: 0 })
+        const q = (window.rtcGrid = { starts: 0, ends: [], peers: [], log: [], policeSlots: 0, maxChase: 0, maxCordon: 0 })
         if (common033) {
           const { stock, models } = await import('/shared/catalog.ts')
           const { newLayer, readLayers } = await import('/shared/garageStudio.ts')
@@ -54,8 +55,8 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
         }
         const link = (q.link = new Link({
           grid: (code, lobby) => Object.assign(q, { code, lobby }),
-          start: () => q.starts++,
-          finish: (rows) => (q.rows = rows),
+          start: () => {q.starts++;q.rows=undefined},
+          finish: (rows) => {q.rows=rows;q.ends.push(rows);clearInterval(q.loop)},
           disconnected: (why) => (q.reason = String(why || 'disconnected')),
         }))
         link.measure(true)
@@ -109,8 +110,8 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
     console.log('RTC transport seat joined:', i + 1)
   }
   const each = (f, arg) => Promise.all(pages.map((p) => p.evaluate(f, arg)))
-  const allWait = (f, arg) =>
-    Promise.all(pages.map((p) => p.waitForFunction(f, arg, { timeout: 90000, polling: 250 })))
+  const allWait = (f, arg, timeout=90000) =>
+    Promise.all(pages.map((p) => p.waitForFunction(f, arg, { timeout, polling: 250 })))
   await pages[0].evaluate((b) => window.rtcGrid.link.setBots(b), bots)
   await allWait(
     ({ players, bots }) => {
@@ -135,7 +136,29 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
     q.drive()
     q.link.loaded()
   })
-  await allWait(t => window.rtcGrid.link.latest?.clock >= t || !!window.rtcGrid.reason,targetClock)
+  if(rematch331){
+    const before=await each(()=>({code:rtcGrid.code,owner:rtcGrid.lobby.owner,event:rtcGrid.lobby.event,commonCar:rtcGrid.lobby.commonCar,police:rtcGrid.lobby.police,drivers:rtcGrid.lobby.racers.map(({ready,...d})=>d)}))
+    await allWait(()=>rtcGrid.ends.length===1,undefined,210000)
+    const first=await each(()=>rtcGrid.ends[0])
+    assert.deepEqual(first[0],first[1])
+    assert.ok(first[0].some(d=>!d.failed))
+    console.log('Real RTC first finish:',JSON.stringify(first[0]))
+    await pages[1].evaluate(()=>rtcGrid.link.nextRace())
+    await new Promise(r=>setTimeout(r,150))
+    assert.ok(await pages[1].evaluate(()=>!!rtcGrid.link.s))
+    await pages[0].evaluate(()=>rtcGrid.link.nextRace())
+    await allWait(()=>!rtcGrid.link.s&&rtcGrid.lobby.racers.filter(d=>!d.bot).every(d=>!d.ready))
+    const after=await each(()=>({code:rtcGrid.code,owner:rtcGrid.lobby.owner,event:rtcGrid.lobby.event,commonCar:rtcGrid.lobby.commonCar,police:rtcGrid.lobby.police,drivers:rtcGrid.lobby.racers.map(({ready,...d})=>d)}))
+    assert.deepEqual(after,before)
+    await each(()=>rtcGrid.link.ready())
+    await allWait(()=>rtcGrid.starts===2&&rtcGrid.link.loading)
+    await each(()=>{rtcGrid.drive();rtcGrid.link.loaded()})
+    await allWait(()=>rtcGrid.ends.length===2,undefined,210000)
+    const second=await each(()=>rtcGrid.ends[1])
+    assert.deepEqual(second[0],second[1])
+    assert.ok(second[0].some(d=>!d.failed))
+    console.log('Real RTC second finish in same room:',JSON.stringify(second[0]))
+  }else await allWait(t => window.rtcGrid.link.latest?.clock >= t || !!window.rtcGrid.reason,targetClock)
   const readings = await each(async () => {
     const q = window.rtcGrid,
       channels = []
@@ -156,7 +179,7 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
   for (const r of readings) {
     assert.ok(
       !r.reason &&
-        r.starts === 1 &&
+        r.starts === (rematch331?2:1) &&
         r.time >= targetClock &&
         r.frames.length > 50 &&
         r.frames.some((f) => f.speed > 1),

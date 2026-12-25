@@ -1,3 +1,4 @@
+import { rematchSeconds } from '../shared/network'
 import './style.css'
 import './ui/fameDossier.css'
 import './ui/garage.css'
@@ -415,7 +416,9 @@ function showDriverName() {
   }
   // Don't summon a mobile keyboard before a player touches the input.
 }
+let podiumTimer: ReturnType<typeof setInterval> | undefined
 function home() {
+  clearInterval(podiumTimer); podiumTimer=undefined
   endHold?.()
   endCountdown?.()
   story = false
@@ -616,7 +619,12 @@ async function connect(create: boolean, chosen?: string) {
     const l: Link = (link = new Link({
       grid: (id, r, self) => {
         if (attempt !== ticket) return
-        if (page !== 'lobby') screen(lobbyShell(id, direct, visibility, endpoints.yandex), true)
+        if (page !== 'lobby') {
+          clearInterval(podiumTimer); podiumTimer=undefined
+          backgroundMusic.scene('menu')
+          back.hidden=false; canvas.hidden=true
+          screen(lobbyShell(id, direct, visibility, endpoints.yandex), true)
+        }
         page = 'lobby'
         grid = r
         updateLobby(ui, grid, self, import.meta.env.BASE_URL)
@@ -667,11 +675,18 @@ async function connect(create: boolean, chosen?: string) {
       },
       finish: (rows, self) => {
         if (attempt !== ticket) return
-        game?.stop()
+        game?.stop(true)
         back.hidden = false
         canvas.hidden = true
         page = 'podium'
         screen(podium(rows, self, grid))
+        clearInterval(podiumTimer)
+        const deadline=performance.now()+rematchSeconds*1000
+        podiumTimer=setInterval(()=>{
+          const count=ui.querySelector('#rematch-seconds')
+          if(page!=='podium'||!count){clearInterval(podiumTimer);podiumTimer=undefined;return}
+          count.textContent=String(Math.max(0,Math.ceil((deadline-performance.now())/1000)))
+        },250)
       },
       disconnected: (why) => {
         if (attempt !== ticket) return
@@ -708,6 +723,11 @@ function action(act: string, manual = false) {
     }, () => action(act))) return
   }
   if (page === 'gridstart' && act !== 'home') return
+  if (page === 'podium' && act === 'next-race') {
+    const button=ui.querySelector<HTMLButtonElement>('[data-act="next-race"]')
+    if(button){button.disabled=true;link?.nextRace()}
+    return
+  }
   if (page === 'lobby' && link) {
     if (act === 'lobbycars') {
       ui.querySelector<HTMLElement>('.pit-model[aria-pressed="true"]')?.focus()
@@ -907,7 +927,7 @@ function action(act: string, manual = false) {
       if (!garage.free && ['apply', 'repair', 'upgrade', 'savedesign', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
       if (code === 'savedesign' && (garage.free || !vault.problem)) toast('Проект внешности записан')
       if (code === 'aero') game!.view.inspectAngle(+arg === 5 ? 'rear' : +arg === 3 || +arg === 4 ? 'side' : 'front')
-      if (['addlayer','layer','layersurface','layermotif','layerdecal'].includes(code)) game!.view.inspectAngle(garage.layerCamera)
+      if (['addlayer','layer','layersurface','layermotif','layerdecal','unpackvinyl'].includes(code)) game!.view.inspectAngle(garage.layerCamera)
       if (code === 'style' || code === 'pick') {
         const key = arg.split(':')[0]
         game!.view.inspectAngle(key)
@@ -923,7 +943,7 @@ function action(act: string, manual = false) {
       if (code === 'kit') game!.view.inspectAngle('front')
       if (code === 'apply' && (garage.free || !vault.problem)) toast(garage.free ? 'Сборка для сети сохранена' : 'Детали установлены')
       if (code === 'buy') toast('Активная машина — ' + models[career.p.car].name)
-      showGarage(['tab', 'stylegroup', 'stylesection', 'partgroup', 'browse', 'model', 'layerpicker'].includes(code))
+      showGarage(['tab', 'stylegroup', 'stylesection', 'partgroup', 'browse', 'model', 'layerpicker', 'unpackvinyl'].includes(code))
     } else if (garage.free) toast(['model','browse'].includes(code) && garage.changed ? 'Сначала сохраните или сбросьте сборку' : 'Не удалось сохранить или изменить сборку')
     else toast('Не хватает кредитов')
     return

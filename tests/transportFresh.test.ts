@@ -39,7 +39,7 @@ test('full precision independent snapshot codec: six moving seats, loss/reorder,
     }
     const f = frame(),
       wire = packFrame(f, ids)!
-    assert.equal(wire.byteLength, 948 + 58*(f.traffic?.length ?? 0))
+    assert.equal(wire.byteLength, 952 + 58*(f.traffic?.length ?? 0))
     assert.ok(wire.byteLength < JSON.stringify({ type: 'frame', body: f }).length * 0.5)
     assert.deepEqual(unpackFrame(wire, ids), f)
     assert.ok(validFrame(unpackFrame(wire, ids)!, ids, 20))
@@ -50,9 +50,9 @@ test('full precision independent snapshot codec: six moving seats, loss/reorder,
     changed.states[0].tow = 2 ** 32
     assert.equal(packFrame(changed, ids), undefined)
     const bad = wire.slice(0)
-    new DataView(bad).setFloat64(24, NaN, true)
+    new DataView(bad).setFloat64(28, NaN, true)
     assert.equal(validFrame(unpackFrame(bad, ids)!, ids, 20), false)
-    assert.equal(networkVersion, 17)
+    assert.equal(networkVersion, 18)
     assert.equal(courseVersion, 2)
     console.log(
       'full six-seat measured wire bytes: JSON / F64',

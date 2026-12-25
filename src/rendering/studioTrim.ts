@@ -6,7 +6,8 @@ import { Batch, RGB, type Point } from './geometry'
 type Part = VehicleAsset[number] & { kind: number; color: number; uvs?: Float32Array }
 type XY = [number, number]
 import { stickerUvRect } from '../../shared/stickerAtlas'
-import { effectivePlacement } from '../../shared/garageStudio'
+import { effectivePlacement, presetFilms } from '../../shared/garageStudio'
+export { presetFilms } from '../../shared/garageStudio'
 import { vinylMotifs } from '../../shared/vinylShapes'
 const stamp = vinylMotifs.map((motif) => motif.polygons)
 interface Sample {
@@ -406,24 +407,6 @@ export function kitTrim(b: Build): Part[] {
     builder('rear-edge', accent, 1, (g) => g.box([0, base + 0.088, rear - 0.026], 1.57, 0.034, 0.046, 0))
   }
   return parts
-}
-// Preset liveries are separate from editable cut-vinyl layers. They are
-// projected with the same body-conforming pipeline and sit beneath the user's work.
-export function presetFilms(b: Build): VinylLayer[] {
-  const l = (motif: number, color: string, slide: number, rise: number, size = 3, angle = 0): VinylLayer =>
-    ({ motif, color, slide, rise, size, angle })
-  const a = b.accent
-  switch (b.vinyl) {
-    case 4: return [l(4, a, 0, 0), l(4, '#e8eaf0', 0, -1, 2)]
-    case 5: return [l(6, a, 1, 0), l(3, '#ccd6e8', -3, 0, 2, 1)]
-    case 6: return [l(5, '#e2e7ee', 0, 0), l(1, a, -4, 0, 1)]
-    case 7: return [l(7, a, 0, 0), l(7, '#35f2db', 0, 1, 2)]
-    case 8: return [l(8, '#ff582e', 1, 0), l(8, a, -2, 0, 2)]
-    case 9: return [l(9, '#37dacd', 0, 0), l(9, '#ad70ff', -2, 1, 3)]
-    case 10: return [l(4, a, 0, -1), l(2, '#f6cb58', 2, 1, 1), l(2, '#f6cb58', -3, 1, 1)]
-    case 11: return [l(13, '#dbe5f0', -1, 0), l(11, a, 3, 0, 1)]
-    default: return []
-  }
 }
 // Garage drags and color swaps rebuild the same painted shell, but need
 // only recompute the layer being edited. Weak keys tie geometry to the GLB

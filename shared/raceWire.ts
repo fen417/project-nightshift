@@ -23,13 +23,13 @@ const fields = [
   'nitroDelay',
   'impact',
 ] as const
-const header = 24,
+const header = 28,
   baseStride = fields.length * 8 + 8 + 10, modeStride = modeFields.length * 8
 // Civilian slots don't carry race gates, RTT echo, nitro or prize. 58 bytes
 // per car, self-contained on every fresh packet, no separate reliable queue.
 const civilFields = ['x','y','z','yaw','speed','vx','vz'] as const
 const civilStride = civilFields.length * 8 + 2
-const magic = 0x4e36, modeMagic=0x4e37
+const magic = 0x4e38, modeMagic=0x4e39
 const uint = (n: number | undefined, max: number) => Number.isInteger(n) && n! >= 0 && n! <= max
 export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | undefined {
   const traffic = f.traffic ?? [], police = f.police ?? []
@@ -37,7 +37,7 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
       !Array.isArray(police) || (police.length !== 0 && police.length !== racePoliceSlots)) return
   if (
     f.loading ||
-    !uint(f.seq, 0xffffffff) ||
+    !uint(f.seq, 0xffffffff) || !uint(f.race ?? 0, 0xffffffff) ||
     ids.length < 1 ||
     ids.length > maxRaceEntrants ||
     f.states.length !== ids.length ||
@@ -55,6 +55,7 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
   view.setUint32(4, f.seq!, true)
   view.setFloat64(8, f.clock, true)
   view.setFloat64(16, f.countdown, true)
+  view.setUint32(24, f.race ?? 0, true)
   for (let i = 0; i < ids.length; i++) {
     const d = f.states[i]
     if (
@@ -160,6 +161,7 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     ...(traffic.length ? {traffic}:{}),
     ...(police.length ? {police}:{}),
     seq: v.getUint32(4, true),
+    ...(v.getUint32(24,true) ? {race:v.getUint32(24,true)} : {}),
     clock: v.getFloat64(8, true),
     countdown: v.getFloat64(16, true),
     loading: false,

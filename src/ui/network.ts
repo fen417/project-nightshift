@@ -1,6 +1,6 @@
 import './network.css'
 import type { Discovery, Listing } from '../multiplayer/directory'
-import { venues, raceCapacity, type Lobby, type Result } from '../../shared/network'
+import { venues, raceCapacity, rematchSeconds, type Lobby, type Result } from '../../shared/network'
 import { events } from '../../shared/race'
 import { raceOptions } from './raceOptions'
 import { models, tune } from '../../shared/catalog'
@@ -44,7 +44,9 @@ export function podium(rows: Result[], self: string, grid: Lobby) {
   return `<div class="panel"><h3>Сетевой заезд / ${events[grid.event].title}</h3><h2>Результаты</h2>
  ${rows.map((d) => `<div class="line">${Number(d.pos)}　${d.id === self ? 'Вы' : escapeAttr((grid.racers.find((r) => r.id === d.id)! as {name?:string}).name ?? models[grid.racers.find((r) => r.id === d.id)!.model].name)}<span>${d.failed ? 'Сход · ' : ''}${d.score!==undefined ? Math.floor(d.score) + (events[grid.event].kind==='trap'?' км/ч':' очк.') : clock(Number(d.time))}</span><em>+${Number(d.prize)} SP</em></div>`).join('')}
  <p>Сетевые очки сохраняются в браузере отдельно от карьеры. Ваш результат за все заезды — ${points.sp} SP.</p>
- <button class="primary wide-btn" data-act="net">Ещё заезд</button></div>`
+ <p role="status">${grid.owner === self ? 'Верните игроков в ту же комнату или подождите.' : 'Хост может вернуть всех в ту же комнату раньше.'} Автовозврат через <strong id="rematch-seconds">${rematchSeconds}</strong> сек.</p>
+ ${grid.owner === self ? '<button class="primary wide-btn" data-act="next-race">Следующий заезд</button>' : ''}
+ <button class="ghost wide-btn" data-act="home">Выйти из комнаты</button></div>`
 }
 
 function roomBrowser() {
