@@ -1,5 +1,5 @@
 import R from '#rapier'
-import { IntentClock } from '../shared/inputsWire'
+import { historyTicks, IntentClock, packAxes } from '../shared/inputsWire'
 import { RaceTimeline, discontinuity, inwardGuard, stamp } from './multiplayer/timeline'
 import { type CarChoice, type Command, type Result, type Lobby, type Snapshot, type State } from '../shared/network'
 import type { Notice } from '../shared/host'
@@ -9,8 +9,9 @@ import { loadTimeoutSeconds, networkVersion } from '../shared/network'
 import { validFrame, validLobby, validPodium } from './multiplayer/validation'
 import { Session } from '../shared/session'
 import { angle, clamp, mix } from '../shared/roads'
-import { type Input, idle, rotation, step } from '../shared/physics'
+import { type Car, type Input, idle, rotation, step } from '../shared/physics'
 import { bodyDatum } from '../shared/vehicle/landing'
+import { hullSize } from '../shared/vehicle/hull'
 import { replicaAttitude } from './multiplayer/replicaAttitude'
 
 export interface Callbacks {
@@ -23,6 +24,23 @@ const rotateSeat = <T>(a: T[], seat: number) => a.unshift(a.splice(seat, 1)[0])
 // speed is signed along the snapshot car, not along its interpolated pose.
 // Recover the matching lateral component without changing the wire format.
 const lateralSpeed = (d: State) => d.vx * Math.cos(d.yaw) - d.vz * Math.sin(d.yaw)
+const footprint = (c: Car, x = c.x, z = c.z, yaw = c.yaw) => {
+  const { width, front, rear } = hullSize(c.spec.shape)
+  const offset = (front - rear) * 0.5
+  return {x:x + offset * Math.sin(yaw), z:z + offset * Math.cos(yaw), yaw, hx:width, hz:(front + rear) * 0.5}
+}
+function damage(c: Car, d: State) {
+  if (d.wear) for (let i = 0; i < 4; ++i) c.build.wear[i] = d.wear[i]
+  if (d.hitSerial === undefined) {
+    c.impact = Math.max(c.impact, d.impact ?? 0)
+    return
+  }
+  // Replay a missed visual cue once, including after a lost impact packet.
+  // Never feed this peak back into a force or accumulate a second repair bill.
+  if (d.hitSerial > c.hitSerial) c.impact = Math.max(c.impact, d.hitPeak ?? 0, d.impact ?? 0)
+  c.hitSerial = d.hitSerial
+  c.hitPeak = d.hitPeak ?? 0
+}
 export class Link {
   private connection?: Transport
   s?: Session
@@ -33,6 +51,8 @@ export class Link {
   ping = 0
   loading = false
   private intent = new IntentClock()
+  private sampleTick = 0
+  private samples: number[] = []
   private finished = false
   private race?: number
   private lastRace = -1
@@ -82,6 +102,9 @@ export class Link {
   private replica?: Session
   private applied = new Map<string, State>()
   private rttReady = false
+  private steerAt = -Infinity
+  private steerSign = 0
+  private contactAt = -Infinity
   constructor(
     private callbacks: Callbacks,
     private now = () => performance.now(),
@@ -139,7 +162,10 @@ export class Link {
     this.loading = this.reconnecting = this.pending = this.assetsReady = this.finished = false
     this.ackAt = this.echoAt = -Infinity
     this.echo = undefined; this.rttReady = false
+    this.steerAt = this.contactAt = -Infinity
+    this.steerSign = 0
     this.seq = this.last = this.ping = this.received = 0
+    this.sampleTick = this.samples.length = 0
     this.intent = new IntentClock()
     this.race = undefined
   }
@@ -163,9 +189,12 @@ export class Link {
     this.ackAt = -Infinity
     this.pending = false
     this.previous = this.latest = undefined
+    this.samples.length = 0
     this.timeline.clear()
     this.applied.clear()
     this.rttReady = false
+    this.steerAt = this.contactAt = -Infinity
+    this.steerSign = 0
   }
   disconnected(reason?: string) {
     if (this.closed) return
@@ -221,7 +250,7 @@ export class Link {
       this.callbacks.start(s)
     } else if (notice.type === 'frame') {
       const f = notice.body
-      if (!this.s || this.finished || (this.race !== undefined && f.race !== this.race) || !validFrame(f, this.order, this.s.run!.gates.length, this.trafficModels, this.policeModels) || f.clock < this.s.time) return
+      if (!this.s || this.finished || (this.race !== undefined && f.race !== this.race) || !validFrame(f, this.order, this.s.run!.gates.length, this.trafficModels, this.policeModels, this.s.raceScenery?.objects.length ?? 0) || f.clock < this.s.time) return
       if(!['sprint','circuit','duel'].includes(this.s.run!.event.kind) && !f.states.every(d=>!!d.mode))return
       const now = this.now()
       if (f.loading) {
@@ -271,7 +300,7 @@ export class Link {
         if (!i) {
           this.reconcile(a)
           if(r.drag){this.s.player.rpm=a.rpm;this.s.player.gear=a.gear}
-        }
+        } else damage(this.s.cars[i], a)
       }
       if(this.s.event?.kind==='knockout'){
         const failures=this.s.runs.filter(r=>r.failed)
@@ -311,19 +340,21 @@ export class Link {
       this.ping = Math.round(this.rttReady ? mix(this.ping, rtt, 0.13) : rtt)
       this.rttReady = true
     }
-    const cut =
-      !former || discontinuity(former, d) || Math.hypot(c.x - d.x, c.z - d.z) > 14 || (d.done && !former.done)
+    const gap = this.previous ? stamp(this.latest!) - stamp(this.previous) : 0
+    const cut = !former || discontinuity(former, d, gap) || (d.done && !former.done)
+    const confirmed = d.hitSerial !== undefined && d.hitSerial > c.hitSerial
     c.nitroCharge = d.nitroCharge
     c.nitroDelay = d.nitroDelay
     if (cut || d.done) {
       if (cut) c.reset(d)
+      this.steerAt = -Infinity
       c.yaw = d.yaw
       c.body.setRotation(rotation(c.yaw), true)
       c.x = d.x
       c.y = d.y
       c.z = d.z
       replicaAttitude(c, d.pitch, d.roll)
-      c.body.setTranslation({ x: d.x, y: d.y + 0.59, z: d.z }, true)
+      c.body.setTranslation({ x: d.x, y: d.y + bodyDatum, z: d.z }, true)
       c.body.setLinvel({ x: d.vx, y: d.vy ?? 0, z: d.vz }, true)
       c.body.setAngvel({ x: 0, y: d.yawRate ?? 0, z: 0 }, true)
       c.speed = d.speed
@@ -333,51 +364,70 @@ export class Link {
       c.freeRoll(0)
     } else if (
       !d.done &&
-      (Math.hypot(d.vx - former.vx, d.vz - former.vz) > 2.2 || (d.impact ?? 0) > (former.impact ?? 0) + 0.12)
+      (confirmed || (d.hitSerial === undefined &&
+        (Math.hypot(d.vx - former.vx, d.vz - former.vz) > Math.max(2.2, gap * 45) ||
+          (d.impact ?? 0) > (former.impact ?? 0) + 0.12)))
     ) {
       // This impulse already happened in the host world. Adopt its result
       // once, not velocity + an extra collision against a lagging replica.
+      this.contactAt = this.received
       c.body.setLinvel({ x: d.vx, y: d.vy ?? c.body.linvel().y, z: d.vz }, true)
       if (d.yawRate !== undefined) c.body.setAngvel({ x: 0, y: d.yawRate, z: 0 }, true)
       c.speed = d.vx * Math.sin(c.yaw) + d.vz * Math.cos(c.yaw)
       c.lateral = d.vx * Math.cos(c.yaw) - d.vz * Math.sin(c.yaw)
     }
     c.nitroLevel = d.nitroLevel
-    if (d.impact !== undefined) c.impact = Math.max(c.impact, d.impact)
+    damage(c, d)
   }
   // Continuous fixed-step correction, not a visible displacement on each
   // delivery. Do not chase an obsolete host pose during a network stall.
-  private correct(d: State, age: number) {
-    if (age > 0.2) return
+  private correct(d: State, age: number, now: number, startX: number, startZ: number) {
     const c = this.s!.player,
       v = c.body.linvel(),
       w = c.body.angvel()
     const lead = clamp(age + this.ping * 0.00045, 0, 0.13)
     const dx = d.x + d.vx * lead - c.x,
       dz = d.z + d.vz * lead - c.z
-    const k = Math.min(0.075, 0.09 / Math.max(0.001, Math.hypot(dx, dz)))
+    // A frame whose echo predates turn-in cannot know about this correction.
+    // Keep local lateral/yaw response until that command has reached the host
+    // and had time to move the tyres. Position still converges every tick.
+    const live = age <= 0.2 ? 1 : 0
+    const window = clamp(40 + this.ping * 1.6, 65, 320)
+    const trust = live * (now - this.contactAt < 240 ? 1 : clamp((now - this.steerAt - window) / 90))
+    const k = live * Math.min(0.075, 0.15 / Math.max(0.001, Math.hypot(dx, dz)))
     const start = c.body.translation()
     let x = c.x + dx * k,
       z = c.z + dz * k
-    let yaw = c.yaw + angle(d.yaw + (d.yawRate ?? 0) * lead - c.yaw) * 0.085
-    let y = c.y + clamp((d.y + (d.vy ?? 0) * lead - c.y) * 0.085, -0.035, 0.035) + bodyDatum
-    const hull = c.body.collider(0),
-      local = hull.translationWrtParent()!
-    const centre = (bx: number, by: number, bz: number, a: number) => ({
-      x: bx + local.x * Math.cos(a) + local.z * Math.sin(a),
-      y: by + local.y,
-      z: bz - local.x * Math.sin(a) + local.z * Math.cos(a),
-    })
+    let yaw = c.yaw + angle(d.yaw + (d.yawRate ?? 0) * lead - c.yaw) * 0.085 * trust
+    let y = c.y + clamp((d.y + (d.vy ?? 0) * lead - c.y) * 0.085, -0.035, 0.035) * live + bodyDatum
+    // Guard the combined displacement, including stale pre-contact corrections.
+    // Keep this visual constraint alive over a short blackout, without adding
+    // an impulse to either body or trapping a driver against a dead connection.
+    if (age < 0.65) for (let i = 1; i < this.s!.cars.length; i++) {
+      const other = this.s!.cars[i]
+      if (!other.body.isEnabled() || Math.abs(other.y - c.y) > 1.8 || Math.hypot(other.x-x,other.z-z)>6) continue
+      const guard = inwardGuard(footprint(c,x,z,yaw), footprint(other), x-startX,z-startZ)
+      if (guard) { x += guard.x; z += guard.z }
+    }
+    if (!live && x===c.x && z===c.z) return
+    const hull = c.body.collider(0)
     // Rapier already solved this step; correcting towards stale pre-impact motion
     // must not push the accepted hull further through the city wall. Compare against
     // its *existing* contact so a real separating host correction remains possible.
-    const to = centre(x, y, z, yaw),
-      rot = rotation(yaw)
+    const oldPos = hull.translation(), oldRot = hull.rotation()
+    const delta = rotation(yaw - c.yaw)
+    const to = { x: oldPos.x + x - start.x, y: oldPos.y + y - start.y, z: oldPos.z + z - start.z },
+      rot = {
+        x: delta.w * oldRot.x + delta.y * oldRot.z,
+        y: delta.w * oldRot.y + delta.y * oldRot.w,
+        z: delta.w * oldRot.z - delta.y * oldRot.x,
+        w: delta.w * oldRot.w - delta.y * oldRot.y,
+      }
     const wall = c.world.intersectionWithShape(to, rot, hull.shape, R.QueryFilterFlags.ONLY_FIXED)
     if (wall) {
       const depth = wall.contactShape(hull.shape, to, rot, 0)?.distance ?? 0
       const old =
-        wall.contactShape(hull.shape, centre(start.x, start.y, start.z, c.yaw), c.body.rotation(), 0)
+        wall.contactShape(hull.shape, oldPos, oldRot, 0)
           ?.distance ?? 0
       if (depth < old - 0.0002) {
         x = start.x
@@ -388,32 +438,43 @@ export class Link {
     }
     c.body.setTranslation({ x, y, z }, true)
     c.body.setRotation(rotation(yaw), true)
-    const vx = mix(v.x, d.vx, 0.065),
-      vz = mix(v.z, d.vz, 0.065)
-    c.body.setLinvel({ x: vx, y: d.vy === undefined ? v.y : mix(v.y, d.vy, 0.07), z: vz }, true)
-    if (d.yawRate !== undefined) c.body.setAngvel({ x: w.x, y: mix(w.y, d.yawRate, 0.12), z: w.z }, true)
+    const vx = mix(v.x, d.vx, 0.065 * trust),
+      vz = mix(v.z, d.vz, 0.065 * trust)
+    c.body.setLinvel({ x: vx, y: d.vy === undefined ? v.y : mix(v.y, d.vy, 0.07 * live), z: vz }, true)
+    if (d.yawRate !== undefined) c.body.setAngvel({ x: w.x, y: mix(w.y, d.yawRate, 0.12 * trust), z: w.z }, true)
     c.acceptSupport()
     c.speed = vx * Math.sin(c.yaw) + vz * Math.cos(c.yaw)
     c.lateral = vx * Math.cos(c.yaw) - vz * Math.sin(c.yaw)
   }
   neutral() {
     this.pending = false
+    this.samples.length = 0
     if (this.closed || this.finished || this.reconnecting || !this.s || this.s.run?.done || this.s.run?.failed) return
     const now = this.now()
     this.intent.observe(idle)
     this.connection?.drive({ ...idle, race:this.race, turnEpoch: this.intent.epoch, seq: ++this.seq, sent: now })
     this.last = now
   }
-  predict(input: Input) {
+  predict(input: Input, frameTail = true) {
     if (!this.s || this.finished || this.reconnecting || this.loading) return
     const s = this.s!,
       now = this.now()
     const racing = !s.run!.done && !s.run!.failed
     if (!racing) this.pending = false
     const shift = racing ? this.intent.observe(input) : 0
-    if (racing && (now - this.last > 30 || this.pending || shift)) {
+    if (racing) {
+      this.sampleTick++
+      this.samples.push(packAxes(input))
+      if (this.samples.length > historyTicks) this.samples.shift()
+    }
+    // All catch-up ticks share a rendering frame. Send its final state and
+    // sample history, not the first tick while input is still being replayed.
+    // Reliable shift/reset edges are sent immediately in either case.
+    if (racing && ((frameTail && now - this.last > 30) || this.pending || shift)) {
       const data: Command = {
         ...input,
+        sampleTick:this.sampleTick,
+        ...(!frameTail || this.samples.some(n=>n!==this.samples[0]) ? { samples:this.samples.slice() } : {}),
         race:this.race,
         shift,
         turnEpoch: this.intent.epoch,
@@ -423,7 +484,9 @@ export class Link {
       }
       this.connection?.drive(data)
       this.pending = false
-      this.last = now
+      // An early reliable edge is extra: it must not suppress this frame's
+      // final axes. Its sample tail lets a host combine both before its tick.
+      if (frameTail) this.last = now
     }
     if (!this.latest) return
     this.timeline.advance(now)
@@ -434,20 +497,37 @@ export class Link {
     }
     const f = this.latest,
       player = s.player
+    const sign = Math.abs(input.steer) > 0.02 ? Math.sign(input.steer) : 0
+    if (sign && sign !== this.steerSign) this.steerAt = now
+    this.steerSign = sign
     for (let i = 1; i < this.order.length; i++) {
       const c = s.cars[i],
         id = this.order[i],
         latest = f.states.find((p) => p.id === id)!
       const near = clamp((20 - Math.hypot(latest.x - player.x, latest.z - player.z)) / 12)
-      const b = this.timeline.sample(id, near),
-        v = b.source,
-        old = this.applied.get(id)
-      if (old && v !== old && discontinuity(old, v)) c.resetSerial++
+      const sample = this.timeline.sample(id, near)
+      const cut = latest.done || (latest.tow !== undefined && latest.tow !== sample.source.tow)
+      const b = cut ? latest : sample, v = cut ? latest : sample.source, old = this.applied.get(id)
+      const towed = old && v !== old && discontinuity(old, v)
+      if (towed) c.resetSerial++
       this.applied.set(id, v)
-      c.x = b.x
-      c.y = b.y
-      c.z = b.z
-      c.yaw = b.yaw
+      if (old && !towed && !latest.done) {
+        // On rebuffer the contact clock can briefly lead the regular one.
+        // Bound the rendered displacement, preserving instant real cuts.
+        const dx=b.x-c.x, dz=b.z-c.z, k=Math.min(1,1.15/Math.max(.001,Math.hypot(dx,dz)))
+        let x=c.x+dx*k, z=c.z+dz*k
+        const yaw = c.yaw + angle(b.yaw-c.yaw)*k
+        if (Math.abs(player.y-b.y)<1.8 && Math.hypot(player.x-x,player.z-z)<6) {
+          const guard = inwardGuard(footprint(c,x,z,yaw),footprint(player),x-c.x,z-c.z)
+          if(guard) { x+=guard.x; z+=guard.z }
+        }
+        c.x=x; c.z=z; c.y=mix(c.y,b.y,k); c.yaw=yaw
+      } else {
+        c.x = b.x
+        c.y = b.y
+        c.z = b.z
+        c.yaw = b.yaw
+      }
       replicaAttitude(c, b.pitch, b.roll)
       const pos = { x: c.x, y: c.y + 0.59, z: c.z },
         rot = rotation(c.yaw)
@@ -465,7 +545,7 @@ export class Link {
       c.speed = latest.speed
       c.lateral = lateralSpeed(latest)
       c.braking = latest.brake
-      if (latest.impact !== undefined) c.impact = latest.impact
+      c.impact = Math.max(0, c.impact - step * 2.6)
       const a = this.previous?.states.find((p) => p.id === id) ?? latest
       const rate =
         latest.yawRate ?? angle(latest.yaw - a.yaw) / Math.max(0.01, stamp(f) - stamp(this.previous ?? f))
@@ -504,47 +584,24 @@ export class Link {
       if (d.enabled) c.freeRoll(c.speed * step, clamp(angle(c.yaw - previousYaw) * 2.68 / Math.max(0.01, Math.abs(c.speed) * step), -0.55, 0.55))
     }
     s.racePolice?.sync(f.clock)
+    s.raceScenery?.sync(f.clock, f.debris)
     if (racing) {
       const startX = player.x,
         startZ = player.z
       player.turnSignal?.tick(input)
       player.before(s.run?.drag ? s.run.drag.control(player,input,step) : input, s.weather.wet)
       s.world.step()
+      const state = f.states.find((d) => d.id === this.order[0])!
+      const lastImpact = player.impact
       player.after()
+      // Local wall queries are useful for prediction, but wear and one-shot
+      // sounds belong to the authority even when a wall was predicted first.
+      if (state.hitSerial !== undefined && player.hitSerial !== state.hitSerial) {
+        player.impact = Math.max(0,lastImpact-step*2.6)
+        damage(player,state)
+      }
       const age = Math.max(0, (now - this.received) * 0.001)
-      if (age < 0.13)
-        for (let i = 1; i < s.cars.length; i++) {
-          const c = s.cars[i]
-          if (
-            !c.body.isEnabled() ||
-            Math.abs(c.y - player.y) > 1 ||
-            Math.hypot(c.x - player.x, c.z - player.z) > 6
-          )
-            continue
-          const footprint = (v: typeof c) => {
-            const h = v.body.collider(0).halfExtents()!,
-              offset = v.spec.shape === 'yarix' ? 0.12 : 0
-            return {
-              x: v.x + offset * Math.sin(v.yaw),
-              z: v.z + offset * Math.cos(v.yaw),
-              yaw: v.yaw,
-              hx: h.x,
-              hz: h.z,
-            }
-          }
-          const guard = inwardGuard(footprint(player), footprint(c), player.x - startX, player.z - startZ)
-          if (guard) {
-            // Keep the solved rigid pose intact until correct() validates the combined displacement.
-            player.x += guard.x
-            player.z += guard.z
-          }
-        }
-      // Only guard the newly predicted motion, never obstruct an authoritative
-      // separation, rest pose or recovery correction.
-      this.correct(
-        f.states.find((d) => d.id === this.order[0])!,
-        age,
-      )
+      this.correct(state, age, now, startX, startZ)
     }
   }
   leave() {

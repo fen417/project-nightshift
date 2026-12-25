@@ -41,7 +41,7 @@ export class FramePriority {
   private beat = -Infinity
   private running = false
   classify(
-    f: { loading?: boolean; loaded?: number; required?: number },
+    f: { loading?: boolean; loaded?: number; required?: number; states?: { done: boolean }[] },
     now = performance.now(),
     buffered = 0,
   ) {
@@ -56,6 +56,9 @@ export class FramePriority {
       this.running = true
       return 'control'
     }
+    // A final impact may happen on the finish tick. Keep the last cumulative
+    // damage snapshot in order with the podium on both transports.
+    if (f.states?.length && f.states.every(s=>s.done)) return 'control'
     return 'fresh'
   }
 }

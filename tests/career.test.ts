@@ -1,5 +1,7 @@
 import { crowned, careerOrder } from './crownFixture'
-import test from 'node:test'
+import test, { before } from 'node:test'
+import R from '#rapier'
+import { driveTimingRun } from './timingRunFixture'
 import assert from 'node:assert/strict'
 import { Career } from '../src/career'
 import { events, Run, kinds, rivalCount } from '../shared/race'
@@ -8,17 +10,12 @@ import { ring } from '../shared/roads'
 import type { Car } from '../shared/physics'
 import { Weather } from '../shared/weather'
 
+before(async () => { await R.init() })
+
 function drive(i: number, speed = 32, lateral = 4) {
   const r = new Run(events[i])
   r.careerRivals = rivalCount(r.event) // representative populated grid in this timing-only fixture
-  for (let s = 0; s < r.event.length + 2 && !r.done; s++) {
-    const c = {
-      ...r.route.at(r.event.start + s, r.drag ? (s < 390 ? -6 : s < 685 ? 2 : 6) : 0),
-      speed,
-      lateral: r.drift ? 2 * lateral : lateral,
-    } as Car
-    r.tick(c, 1 / speed)
-  }
+  driveTimingRun(r, speed, speed, r.drift ? 2 * lateral : lateral)
   return r
 }
 test('ten rules, ordered gates, fail conditions and unlocks', () => {

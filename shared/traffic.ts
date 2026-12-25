@@ -1,5 +1,6 @@
 import type { RouteClosure } from './routeClosures'
 import R from '#rapier'
+import { CivilianContacts } from './traffic/contact'
 import { isLumenRoad } from './lumen'
 import { Car, rotation } from './physics'
 import { stock } from './catalog'
@@ -159,6 +160,7 @@ export class Traffic {
     if (!d) return
     this.drivers.splice(this.drivers.indexOf(d), 1)
     indicators.delete(c)
+    if (this.contacts.forget(c)) return // Preserve the impact momentum at dispatch.
     c.body.setBodyType(R.RigidBodyType.Dynamic, true)
     c.body.setLinvel({ x: Math.sin(c.yaw) * c.speed, y: 0, z: Math.cos(c.yaw) * c.speed }, true)
     c.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
@@ -254,10 +256,35 @@ export class Traffic {
     return target
   }
 
-  tick(t: number, dt: number, player: Car) {
+  readonly contacts = new CivilianContacts()
+  after() {
+    this.contacts.after()
+  }
+  tick(t: number, dt: number, player: Car, wet = 0, nearby: readonly Car[] = [player]) {
+    this.contacts.prepare(nearby)
     this.parked = Math.abs(player.speed) < 0.45 && Math.abs(player.lateral) < 0.45 ? this.parked + dt : 0
     for (const a of this.drivers) {
       const { c, road } = a
+      if (this.contacts.canResume(c)) {
+        const p = lanePose(a, laneCentre(a.ri))
+        const parked = this.contacts.parked(c)
+        const safe = parked
+          ? this.contacts.awayFromMovers(c, p) && this.drivers.every(
+              (o) => o === a || !o.c.body.isEnabled() || distance(p, o.c) > 10,
+            )
+          : distance(c, p) < 0.08 && Math.abs(angle(c.yaw - p.yaw)) < 0.05
+        if (safe) {
+          this.contacts.resume(c)
+          if (parked) c.reset(p)
+          a.lane = laneCentre(a.ri)
+        }
+      }
+      if (this.contacts.drive(c, wet)) {
+        a.indicator = 0
+        if (!this.contacts.parked(c)) a.s = road.nearest(c).s
+        a.next = a.approach = a.crossing = a.pass = undefined
+        continue
+      }
       let target = (road.speedLimit / 3.6) * a.cruise
       let entrance = Infinity,
         enter = false

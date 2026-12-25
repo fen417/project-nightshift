@@ -3,7 +3,7 @@ import { warmAuthorityPhysics } from './authorityWarmup'
 import { BotGarage } from './botGarage'
 import { racePoliceEligible } from './police/racePolice'
 import { events } from './race'
-import type { Pulse } from './inputsWire'
+import { historyTicks, unpackAxes, validSamples, type Pulse } from './inputsWire'
 import { validTurnSide } from './vehicle/turnSignal'
 import { Session } from './session'
 import { step, idle } from './physics'
@@ -33,6 +33,9 @@ export type Notice =
   | { type: 'end'; body: Result[]; race?: number }
   | { type: 'cancel'; body: 'load-timeout' | 'not-enough-drivers' }
 
+// Damage is cosmetic. Match JSON and the binary byte codec to within 1/510.
+const unitByte = (n: number) => Math.round(n * 255) / 255
+
 export function validInput(data: unknown): data is Command {
   if (!data || typeof data !== 'object') return false
   const d = data as Command
@@ -47,6 +50,7 @@ export function validInput(data: unknown): data is Command {
     d.brake >= 0 &&
     d.brake <= 1 &&
     typeof d.hand === 'boolean' &&
+    validSamples(d) &&
     (d.turnEpoch === undefined || (Number.isSafeInteger(d.turnEpoch) && d.turnEpoch >= 0)) &&
     (d.shift === undefined || validTurnSide(d.shift)) &&
     (d.turnIntent === undefined || validTurnSide(d.turnIntent)) &&
@@ -70,8 +74,10 @@ export class RaceHost {
   private workshops = new Map<string, Map<number, Build>>()
   game?: Session
   private controls = new Map<string, Command>()
+  private axes = new Map<string, number[]>()
   private lastReset = new Map<string, number>()
   private lastInput = new Map<string, number>()
+  private elapsed = 0
   private actionSeq = new Map<string, number>()
   private shifts = new Map<string, (-1 | 0 | 1)[]>()
   private frameSeq = 0
@@ -339,10 +345,22 @@ export class RaceHost {
     if (i < 0 || s.runs[i].done) return false
     const { seq, sent, gas, brake, hand, steer, nitro, turnIntent, turnEpoch } = data
     const old = this.controls.get(id)
+    if (data.sampleTick !== undefined && old?.sampleTick !== undefined && data.sampleTick <= old.sampleTick)
+      return false
     if (old?.turnEpoch !== undefined && turnEpoch !== undefined && turnEpoch > old.turnEpoch)
       s.cars[i].turnSignal?.reset()
-    this.controls.set(id, { seq, sent, gas, brake, hand, steer, nitro, turnIntent, turnEpoch })
-    this.lastInput.set(id, s.time)
+    if (!data.sampleTick) this.axes.delete(id)
+    else if (data.samples) {
+      // Replay only unseen input, never old transforms. A 100 Hz tap can
+      // begin and end before a single 25 Hz host update or get coalesced.
+      const unseen = data.sampleTick - (old?.sampleTick ?? 0)
+      const q = this.axes.get(id) ?? []
+      q.push(...data.samples.slice(-unseen))
+      if (q.length > historyTicks) q.splice(0,q.length-historyTicks)
+      this.axes.set(id,q)
+    }
+    this.controls.set(id, { seq, sent, gas, brake, hand, steer, nitro, turnIntent, turnEpoch, sampleTick:data.sampleTick })
+    this.lastInput.set(id, this.elapsed)
     if (data.reset || data.shift) this.pulse(id, data)
     return true
   }
@@ -386,6 +404,7 @@ export class RaceHost {
     // Freeze the last sequence number, but never hold throttle or steering
     // while the transport is waiting for the driver to reconnect.
     this.shifts.delete(id)
+    this.axes.delete(id)
     this.actionSeq.set(id, Math.max(this.actionSeq.get(id) ?? -1, this.controls.get(id)?.seq ?? -1))
     if (this.loading) this.loadedSeats.delete(id)
     if (this.controls.has(id)) this.lastInput.set(id, -Infinity)
@@ -408,6 +427,7 @@ export class RaceHost {
       // if they finished or DNF'd already. DNF is not the same as leaving.
       this.departed.add(id)
       this.controls.delete(id)
+      this.axes.delete(id)
       this.loadedSeats.delete(id)
       this.individualCars.delete(id)
       this.workshops.delete(id)
@@ -426,9 +446,10 @@ export class RaceHost {
     this.game?.dispose()
     this.game = undefined
     this.completed = this.ended = this.loading = false
-    this.loadTime = this.acc = this.firstFinish = 0
+    this.loadTime = this.acc = this.firstFinish = this.elapsed = 0
     this.loadedSeats.clear(); this.departed.clear()
     this.controls.clear(); this.lastInput.clear(); this.lastReset.clear(); this.actionSeq.clear(); this.shifts.clear()
+    this.axes.clear()
     this.rosterChanged(botCount)
     return true
   }
@@ -444,12 +465,20 @@ export class RaceHost {
         return
       }
     } else this.acc += Math.min(dt, 0.2)
-    const input = this.lobby.racers.map(({ id }, i) =>
-      s.runs[i].done || s.time - (this.lastInput.get(id) ?? 0) > 0.55
-        ? idle
-        : (this.controls.get(id) ?? idle),
-    )
+    // Race time is frozen before green. Input age must also include countdown
+    // and time discarded by the simulation backlog cap after a stalled frame.
+    this.elapsed += dt
     while (this.acc + 1e-10 >= step) {
+      const at = this.elapsed - this.acc
+      const input = this.lobby.racers.map(({ id }, i) => {
+        if (s.runs[i].done || at - (this.lastInput.get(id) ?? 0) >= 0.55) {
+          this.axes.delete(id)
+          return idle
+        }
+        const current = this.controls.get(id) ?? idle
+        const sample = this.axes.get(id)?.shift()
+        return sample === undefined ? current : {...unpackAxes(sample), turnIntent:current.turnIntent}
+      })
       const tickInput = this.shifts.size
         ? input.map((d, i) => {
             const id = this.lobby.racers[i].id,
@@ -477,6 +506,7 @@ export class RaceHost {
     }
     if (!this.loading && (timedOut || s.runs.every(r=>r.done))) s.racePolice?.stop(s.time)
 
+    const debris = s.raceScenery?.debris()
     const frame: Snapshot = {
       seq: ++this.frameSeq,
       race: this.raceNumber,
@@ -486,6 +516,7 @@ export class RaceHost {
       countdown: s.countdown,
       ...(s.street ? { traffic: s.street.snapshot() } : {}),
       ...(s.racePolice ? { police: s.racePolice.snapshot() } : {}),
+      ...(debris?.length ? {debris} : {}),
       states: s.cars.slice(0, s.runs.length).map((c, i) => {
         const id = this.lobby.racers[i].id,
           r = s.runs[i],
@@ -510,6 +541,9 @@ export class RaceHost {
           yawRate: c.body.angvel().y,
           tow: c.resetSerial,
           impact: c.impact,
+          hitSerial: c.hitSerial,
+          hitPeak: unitByte(c.hitPeak),
+          wear: c.build.wear.map(unitByte),
           vz: v.z,
           brake: c.braking,
           gear: c.gear,

@@ -6,8 +6,7 @@ import { pavementLift } from '../../shared/vehicle/roadSkin'
 
 // The authority owns the actual body attitude and heave. Wheel support is
 // a visual-only reconstruction of LandingContacts' final wheel heights, not
-// another physics/contact solve. The collision hull stays yaw-only exactly
-// as it is on the host.
+// another physics/contact solve. Only the host solves inter-car contacts.
 export function replicaAttitude(c: Car, pitch: number, roll: number) {
   c.pitch = pitch
   c.roll = roll

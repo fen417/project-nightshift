@@ -7,7 +7,8 @@ import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import { clamp, distance, ground, offset, random, type Pose } from '../../shared/roads'
 import type { Pursuit } from '../../shared/police/pursuit'
 import type { RacePolice } from '../../shared/police/racePolice'
-import { structures, type Breakable, type Block, type Structure } from '../../shared/police/sites'
+import type { RaceFurniture } from '../../shared/raceFurniture'
+import { beamPose, structures, type Breakable, type Block, type Structure } from '../../shared/police/sites'
 import { policeUnit, type Unit } from '../../shared/police/unit'
 import type { Car } from '../../shared/physics'
 import type { CarView } from './car'
@@ -20,6 +21,55 @@ function place(m: TransformNode, p: Pose, h = 0) {
 }
 const zero = new Vector4(0, 0, 0, 0)
 const flash = (u: Unit, t: number) => Math.sin(t * 11 + u.id * 1.74) > 0
+function breakableMesh(scene: Scene, city: ShaderMaterial, parent: TransformNode, kind: Breakable['kind']) {
+  const mesh = item(kind).mesh('breakable', scene, city)
+  mesh.parent = parent
+  return (o: Breakable, now: number, eye: Pose) => {
+    const d = distance(o.point, eye)
+    const age = o.broken < 0 ? 0 : Math.max(0, now - o.broken)
+    mesh.setEnabled(d < 124 && age < 4.4)
+    if (!mesh.isEnabled()) return
+    const speed = Math.hypot(o.vx ?? 0, o.vz ?? 0)
+    const scale = Math.min(1, speed / 18)
+    const k = clamp(age / 1.4),
+      delta = 1 - (1 - k) ** 2,
+      t = age - 0.8
+    const up =
+      age < 0.8
+        ? Math.max(0, 4.7 * age - 6.2 * age ** 2)
+        : Math.abs(Math.sin(t * 12)) * Math.exp(-t * 4) * 0.33
+    const travel = delta * Math.min(0.7, 8 / Math.max(0.1, speed))
+    const p = { x: o.point.x + travel * (o.vx ?? 0), z: o.point.z + travel * (o.vz ?? 0) }
+    const h = ground(p.x, p.z) + (o.kind === 'barrier' ? 0.5 : 0.538)
+    mesh.position.set(
+      p.x,
+      h + up * scale - (o.kind === 'barrier' ? delta * 0.28 : 0) - clamp(age - 3.34) * 1.33,
+      p.z,
+    )
+    mesh.rotation.set(delta * o.dir * 4.691, o.point.yaw + delta * 2.69, delta * 0.26)
+  }
+}
+
+// Two independent shoulder slots do not instantiate any police meshes,
+// flash lights, particle emitters, physics bodies or police AI when cops are off.
+export class RaceFurnitureView {
+  private readonly root: TransformNode
+  private readonly draws: ReturnType<typeof breakableMesh>[]
+  constructor(
+    scene: Scene,
+    city: ShaderMaterial,
+    public source: RaceFurniture,
+  ) {
+    this.root = new TransformNode('race shoulder objects', scene)
+    this.draws = source.objects.map((o) => breakableMesh(scene, city, this.root, o.kind))
+  }
+  update(eye: Pose) {
+    this.draws.forEach((fn, i) => fn(this.source.objects[i], this.source.now, eye))
+  }
+  dispose() {
+    this.root.dispose()
+  }
+}
 export class ResponseView {
   private root
   private props: Array<() => void> = []
@@ -42,9 +92,9 @@ export class ResponseView {
       const u = policeUnit(c)
       if (u) this.cruiser(u, views[i])
     }
-    if (pursuit.objects.length) for (const q of structures) this.structure(q)
+    if ('traffic' in pursuit) for (const q of structures) this.structure(q)
     for (const o of pursuit.objects) this.props.push(this.obstacle(o, this.root))
-    this.bursts = this.fragments()
+    this.bursts = 'traffic' in pursuit ? this.fragments() : () => {}
   }
   private cruiser(u: Unit, view: CarView) {
     let shared = this.fleetKits.get(u.tier)
@@ -101,7 +151,6 @@ export class ResponseView {
     })
     const beam = span(q).mesh('suspended load', this.scene, this.city)
     beam.parent = frame
-    const fallHeight = q.kind === 'freight' ? 0.76 : 0.66
     this.props.push(() => {
       const sim = this.pursuit,
         fall = sim.fallen.get(q.id)
@@ -111,21 +160,9 @@ export class ResponseView {
       if (!visible) return
       const dir = fall?.dir ?? 1,
         side = fall?.side ?? 1
-      const t = clamp(age / 0.79),
-        k = t * t
-      const shock = Math.max(0, age - 0.79)
-      const settle = clamp((age - 5.61) / 0.89)
-      const bounce = Math.abs(Math.sin(shock * 11)) * Math.exp(-shock * 4)
-      beam.rotation.set(
-        -dir * (0.18 * k + 0.24 * bounce),
-        side * 0.1 * k,
-        side * (-0.124 * Math.sin(t * Math.PI) + 0.041 * bounce),
-      )
-      beam.position.set(
-        -side * 0.47 * k,
-        5.9 - (5.9 - fallHeight) * k + bounce * 0.91 - settle * 4.65,
-        -dir * (1.49 * t + 1.73 * k),
-      )
+      const {x,y,z,pitch,yaw,roll,settle}=beamPose(q,age,side,dir)
+      beam.rotation.set(pitch,yaw,roll)
+      beam.position.set(x,y,z)
       for (const [i, post] of feet.entries()) {
         const hit = (i === 0 ? -1 : 1) === side
         const phase = clamp((age - (hit ? 0 : 0.14)) / (hit ? 0.59 : 0.73))
@@ -136,30 +173,8 @@ export class ResponseView {
     })
   }
   private obstacle(o: Breakable, parent: TransformNode) {
-    const mesh = item(o.kind).mesh('breakable', this.scene, this.city)
-    mesh.parent = parent
-    const y = ground(o.point.x, o.point.z)
-    return () => {
-      const d = distance(o.point, this.pursuit.player)
-      const age = o.broken < 0 ? 0 : this.pursuit.now - o.broken
-      mesh.setEnabled(d < 124 && age < 4.4)
-      if (!mesh.isEnabled()) return
-      const k = clamp(age / 1.4),
-        delta = 1 - (1 - k) ** 2,
-        t = age - 0.8
-      const up =
-        age < 0.8
-          ? Math.max(0, 4.7 * age - 6.2 * age ** 2)
-          : Math.abs(Math.sin(t * 12)) * Math.exp(-t * 4) * 0.33
-      const p = offset(o.point, Math.sin(o.point.z) * delta * 1.48, delta * o.dir * 5.3)
-      const h = y + (o.kind === 'barrier' ? 0.5 : 0.538)
-      mesh.position.set(
-        p.x,
-        h + up - (o.kind === 'barrier' ? delta * 0.28 : 0) - clamp(age - 3.34) * 1.33,
-        p.z,
-      )
-      mesh.rotation.set(delta * o.dir * 4.691, o.point.yaw + delta * 2.69, delta * 0.26)
-    }
+    const draw=breakableMesh(this.scene,this.city,parent,o.kind)
+    return () => draw(o,this.pursuit.now,this.pursuit.player)
   }
   private checkpoint(b?: Block) {
     if (b === this.barricade) return

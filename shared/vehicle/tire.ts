@@ -46,11 +46,13 @@ export class Tire {
     inertia: number,
     slideLoss = 0.19,
     lateralScale = 1,
+    lateralBudget = Infinity,
   ) {
     const contact = load > 1
     const v = Math.max(4, Math.abs(along))
     const limit = contact ? load * mu : 0
-    this.limit = Math.max(1, lateralScale) * limit
+    const axis = Math.min(limit * lateralScale, lateralBudget)
+    this.limit = Math.max(axis, limit)
     this.slipAngle = Math.atan2(side, v)
     // Estimate each demand independently. A locked tread loses lateral
     // authority progressively as the brake winds down wheel speed.
@@ -82,15 +84,32 @@ export class Tire {
     const control = Math.max(0, driveGrip * scale(driveGrip) - overflow / k)
     this.tcs = contact && assist > 0 && Math.abs(drive) > control
     if (this.tcs) drive = direction * control
-    const free = this.speed + k * drive
+    // The airborne hub still has bearing and driveline losses. An unloaded
+    // driven wheel must coast back down after the limiter cuts torque.
+    const free = this.speed * (contact ? 1 : 1 / (1 + dt * 0.85)) + k * drive
     const predicted = (free + along * stiffness * k) / available
     const locked = Math.abs(predicted) <= (k * brake) / available
     const rolling = locked ? 0 : predicted - (Math.sign(predicted) * k * brake) / available
     const requested = (rolling - along) * stiffness
     const combined = scale(requested)
-    this.fx = requested * combined
-    // Stretch only the lateral axis of the combined-slip ellipse, not acceleration, braking or ABS.
-    this.fy = lateral * combined * lateralScale
+    // Keep the peak across the normal ABS/TCS window, then smoothly lose
+    // friction as the contact patch slides. The demand used for the projection
+    // still includes the original slip, so lock-up costs lateral authority.
+    const excess = clamp((Math.abs(this.speed - along) / v - Math.max(0.16, mu / 13)) / 0.48)
+    const slideGrip = 1 - slideLoss * 0.8 * excess * excess * (3 - 2 * excess)
+    this.fx = requested * combined * slideGrip
+    // The assisted reserve changes stiffness, but the ellipse's lateral
+    // intercept is bounded by this wheel's share of the chassis budget.
+    const room =
+      axis < limit * lateralScale ? axis * Math.sqrt(Math.max(0, 1 - (this.fx / limit) ** 2)) : Infinity
+    // In deep longitudinal slip only the longitudinal coefficient falls here.
+    // Lateral demand already has its own slip-angle falloff. Project it
+    // against the reduced longitudinal demand rather than penalising it
+    // twice and keeping the rear axle sliding after a handbrake release.
+    // Both components remain inside the wheel's force ellipse: fx uses
+    // the smaller pre-slide projection; fy uses the kinetic projection.
+    const sideProjection = excess > 0 ? scale(requested * slideGrip) : combined
+    this.fy = clamp(lateral * sideProjection * lateralScale, -room, room)
     const tread = free - k * this.fx
     this.speed = clamp(tread - clamp(tread, -k * brake, k * brake), -120, 120)
     this.roll(dt * this.speed)

@@ -1,3 +1,4 @@
+import { fitBumperTips } from './bumperFit'
 import { dimensions, highRoof, models, wheelRadius, type Build } from '../../shared/catalog'
 import profiles from '../../shared/bodyProfiles.json'
 import { Batch, RGB, type Point } from './geometry'
@@ -323,6 +324,8 @@ export function bodyTuningParts(b:Build,asset?:VehicleAsset,detail=true):Part[]{
         }
       }
   }
+  for(const part of parts) if(/^coachkit-(front-valance|rear-valance|valance-|aero-strake)/.test(part.name))
+    fitBumperTips(shape,part.positions,part.normals)
   return parts
 }
 export function appendBodyTuning(batch:Batch,b:Build,far=false){

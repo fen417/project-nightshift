@@ -400,7 +400,8 @@ export class Game {
     }
     if (!s || this.state === 'pause' || this.state === 'stopped') return
     const now = performance.now(),
-      dt = Math.min(0.12, (now - this.previous) * 0.001)
+      // Keep a bounded 25-tick catch-up window for low FPS and short stalls.
+      dt = Math.min(0.25, Math.max(0, (now - this.previous) * 0.001))
     this.previous = now
     const garage = this.state === 'garage'
     if (!garage) {
@@ -445,14 +446,14 @@ export class Game {
         // Network playback now advances on these same fixed ticks too.
         if (this.acc < 2 * step) this.view.capture(s.cars)
         const fixedInput =
-          watcher?.active || s.run?.drag
+          watcher?.active
             ? tickInput
             : this.controls.steeringTick(
                 tickInput,
                 now - (this.acc * 1000) / clockScale,
                 now - ((this.acc - step) * 1000) / clockScale,
               )
-        if (this.link) this.link.predict(fixedInput)
+        if (this.link) this.link.predict(fixedInput, this.acc < 2 * step)
         else {
           s.tick(fixedInput)
           this.tape?.record(s, fixedInput)

@@ -58,11 +58,11 @@ function make(i) {
   })
   s.link.measure(true)
   const correct = s.link.correct.bind(s.link)
-  s.link.correct = (state, age) => {
+  s.link.correct = (...args) => {
     const player = s.link.s.player,
       x = player.x,
       z = player.z
-    correct(state, age)
+    correct(...args)
     if (s.link.latest.clock <= 15)
       s.motion.push([s.link.latest.clock, Math.hypot(player.x - x, player.z - z)])
   }

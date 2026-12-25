@@ -1,5 +1,7 @@
 import { crowned, careerOrder } from './crownFixture'
-import test from 'node:test'
+import test, { before } from 'node:test'
+import R from '#rapier'
+import { driveTimingRun } from './timingRunFixture'
 import assert from 'node:assert/strict'
 import { Career } from '../src/career'
 import { Run, events, rivalCount } from '../shared/race'
@@ -8,20 +10,12 @@ import { exportSave, parseSave } from '../src/profiles/codec'
 import type { Car } from '../shared/physics'
 import { radio, transmissions, unread } from '../src/ui/radio'
 import { locate, roads, angle } from '../shared/roads'
+before(async () => { await R.init() })
+
 function pass(id: number, v = 50) {
   const r = new Run(events[id])
   r.careerRivals = rivalCount(r.event) // representative populated grid in this timing-only fixture
-  for (let s = 0; s < r.event.length + 2 && !r.done; s++) {
-    r.tick(
-      {
-        ...r.route.at(r.event.start + s, r.drag ? (s < 390 ? -6 : s < 685 ? 2 : 6) : 0),
-        speed: r.drag ? v + 9 : v,
-        lateral: r.drift ? 10 : 0,
-        impact: 0,
-      } as Car,
-      1 / v,
-    )
-  }
+  driveTimingRun(r, v, r.drag ? v + 9 : v, r.drift ? 10 : 0)
   if (r.drag) r.drag.perfect = 3
   return r
 }

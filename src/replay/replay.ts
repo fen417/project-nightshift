@@ -55,7 +55,7 @@ export class Replay {
       finished.options,
     )
     this.scene.countdown = 0
-    view.replayPolice(this.scene.racePolice)
+    view.replayPolice(this.scene.racePolice, this.scene.raceScenery)
     this.originalCamera = view.cameraIndex
     this.originalLook = view.look
     this.originalTime = view.clock
@@ -209,7 +209,7 @@ export class Replay {
     this.pause()
     this.view.cameraIndex = this.originalCamera
     this.view.look = this.originalLook
-    this.view.replayPolice(this.finished.racePolice)
+    this.view.replayPolice(this.finished.racePolice, this.finished.raceScenery)
     this.view.endReplay(this.originalTime)
     this.scene.dispose()
   }

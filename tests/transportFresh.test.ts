@@ -39,7 +39,7 @@ test('full precision independent snapshot codec: six moving seats, loss/reorder,
     }
     const f = frame(),
       wire = packFrame(f, ids)!
-    assert.equal(wire.byteLength, 952 + 58*(f.traffic?.length ?? 0))
+    assert.equal(wire.byteLength, 1000 + 58*(f.traffic?.length ?? 0))
     assert.ok(wire.byteLength < JSON.stringify({ type: 'frame', body: f }).length * 0.5)
     assert.deepEqual(unpackFrame(wire, ids), f)
     assert.ok(validFrame(unpackFrame(wire, ids)!, ids, 20))
@@ -52,7 +52,7 @@ test('full precision independent snapshot codec: six moving seats, loss/reorder,
     const bad = wire.slice(0)
     new DataView(bad).setFloat64(28, NaN, true)
     assert.equal(validFrame(unpackFrame(bad, ids)!, ids, 20), false)
-    assert.equal(networkVersion, 18)
+    assert.equal(networkVersion, 19)
     assert.equal(courseVersion, 2)
     console.log(
       'full six-seat measured wire bytes: JSON / F64',
@@ -105,6 +105,8 @@ test('bounded backlog keeps one latest sample, ages it out, prioritizes first re
     ],
     ['control', 'skip', 'control', 'control', 'control', 'fresh'],
   )
+  assert.equal(p.classify({states:[{done:true},{done:false}]},1200),'fresh')
+  assert.equal(p.classify({states:[{done:true},{done:true}]},1240),'control')
 })
 test('missing turn release cannot accumulate a hold; reliable reset/shift survive newer input without replay or seat spoof', () => {
   const { h } = session(),

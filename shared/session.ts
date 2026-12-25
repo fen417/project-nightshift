@@ -10,6 +10,7 @@ import { beginnerCompactSlot, Rival, skills } from './rivals'
 import { stock, plateText, type Build } from './catalog'
 import { eliminationSeconds, Run, events, districts, rivalCount, standings, type Event } from './race'
 import { colors, raceCapacity, type Driver } from './network'
+import { RaceFurniture } from './raceFurniture'
 import { RaceTraffic, publicTrafficPattern } from './raceTraffic'
 import { Traffic } from './traffic'
 import { Weather } from './weather'
@@ -40,6 +41,7 @@ export class Session {
     return !!this.courseBarrier
   }
   private installCourse(event: Event, localForks: boolean) {
+    if (!this.hotRun) this.raceScenery = RaceFurniture.for(event, this.runs[0]?.gates ?? [])
     this.routeClosures = raceClosures(event, localForks)
     this.courseBarrier = attachRouteClosures(this.world, this.routeClosures)
     this.traffic?.setRouteClosures(this.routeClosures)
@@ -50,6 +52,7 @@ export class Session {
     this.courseBarrier = undefined
     this.traffic?.setRouteClosures([])
   }
+  raceScenery?: RaceFurniture
   traffic?: Traffic
   street?: RaceTraffic
   cars: Car[] = []
@@ -284,8 +287,12 @@ export class Session {
     const police = this.hotRun?.phase === 'grid' ? undefined : this.pursuit
     police?.before(this.weather.wet)
     this.racePolice?.before(this.time, this.weather.wet, this.runs, this.cars)
-    this.traffic?.tick(this.time, step, this.player)
-    this.street?.tick(this.cars)
+    if (this.traffic) {
+      const movers = this.cars.slice(0, this.runs.length || 1)
+      for (const u of police?.units ?? []) if (u.duty !== 'reserve' && u.duty !== 'patrol') movers.push(u.car)
+      this.traffic.tick(this.time, step, this.player, this.weather.wet, movers)
+    }
+    this.street?.tick(this.cars, this.weather.wet)
     // Only racers (or the free-drive player) use the dynamic controller.
     // Traffic and pursuit bodies have their own controllers in this same world.
     const drivers = this.runs.length || 1
@@ -322,6 +329,8 @@ export class Session {
       car.before(run?.drag && !run.done ? run.drag.control(car, control, step) : control, this.weather.wet)
     }
     this.world.step()
+    this.traffic?.after()
+    this.street?.after()
     for (let i = 0; i < drivers; i++) {
       const c = this.cars[i]
       if (!c.body.isEnabled()) continue
@@ -331,6 +340,7 @@ export class Session {
     }
     police?.after(this.time)
     this.racePolice?.after(this.time)
+    this.raceScenery?.after(this.time, this.cars)
     if ((!network && !this.options.finishField && this.run?.done) || this.runs.every((r) => r.done))
       this.racePolice?.stop(this.time)
     this.measure()

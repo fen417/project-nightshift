@@ -1,5 +1,6 @@
 import { angle, clamp, mix } from '../../shared/roads'
 import { step, type Input, type Car } from '../../shared/physics'
+import type { DebrisState } from '../../shared/network'
 import type { Session } from '../../shared/session'
 
 // One sample per four fixed simulation steps. The final partial interval
@@ -33,6 +34,7 @@ export class Tape {
   private row: number
   private count = 0
   private tick = 0
+  private scenery?: DebrisState[]
   private max: number
   readonly vehicles: number
   constructor(s: Session, limit = capacity(s)) {
@@ -65,6 +67,7 @@ export class Tape {
   private write(s: Session, input: Input) {
     const n = this.count++ % this.max
     this.times[n] = s.time
+    this.scenery = s.raceScenery?.debris()
     let j = n * this.row
     const a = this.frames
     for (const k of weatherFields) a[j++] = s.weather[k]
@@ -140,6 +143,7 @@ export class Tape {
     for (let k = 0; k < s.cars.length; k++)
       this.restore(s.cars[k], s.runs[k], i + base + k * stride, j + base + k * stride, f)
     s.racePolice?.sync(t)
+    s.raceScenery?.sync(t,this.scenery,true)
     return { gas: val(4), brake: val(5), hand: this.frames[i + 6] === 1 }
   }
   private restore(car: Car, run: { resets: number } | undefined, i: number, j: number, f: number) {

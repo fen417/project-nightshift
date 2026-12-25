@@ -846,7 +846,7 @@ export class Run {
         mod(nearest.s - e.start - this.last + this.route.length / 2, this.route.length) -
         this.route.length / 2
     if (this.drag) {
-      this.drag.check(local, nearest.lane, this.time)
+      this.drag.check(local, nearest.lane, this.time, car)
       if (this.drag.failure) {
         this.failed = this.done = true
         return

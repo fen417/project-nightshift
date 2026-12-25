@@ -1,9 +1,10 @@
+import { coachwork, hullSize, RoadHull } from './vehicle/hull'
 import R from '#rapier'
 import { waterDepth } from './weather'
 import { localWet } from './shelter'
 import type { HumanTurnSignal, TurnSide } from './vehicle/turnSignal'
 import { nitroRules, stepNitro } from './vehicle/nitro'
-import { advanceRack, rackLimit, rackYawDamping, streetCorner, sweepingCorner } from './vehicle/steeringRack'
+import { advanceRack, driftRecovery, rackLimit, rackYawDamping, streetCorner, sweepingCorner } from './vehicle/steeringRack'
 import { Tire, ackermann } from './vehicle/tire'
 import { Transmission } from './vehicle/transmission'
 import { character } from './vehicle/character'
@@ -62,7 +63,11 @@ export function worldForCity() {
 }
 export { wheelSites } from './catalog'
 const zero = { x: 0, y: 0, z: 0 }
+// A weak registry distinguishes a vehicle from scenery without retaining disposed worlds.
+const carBodies = new WeakSet<R.RigidBody>()
 export type Assist = 'Arcade' | 'Balanced' | 'Simulation'
+interface Contact {pair:string;x:number;z:number;nx:number;nz:number;ny?:number;dv:number;scrape:boolean}
+export interface HitEvent extends Contact {serial:number;zone:number;impulse:number;kind:'bumper'|'scrape'|'vertical'}
 export class Car implements Pose {
   body: R.RigidBody
   spec: Model
@@ -121,6 +126,8 @@ export class Car implements Pose {
   private rv = 0
   private axleSpeeds = [0, 0, 0, 0]
   private readonly stroke = new Float64Array(4)
+  private readonly gradientX = new Float64Array(4)
+  private readonly gradientZ = new Float64Array(4)
   private prevX = 0
   private prevZ = 0
   constructor(
@@ -134,27 +141,18 @@ export class Car implements Pose {
     this.body = world.createRigidBody(
       R.RigidBodyDesc.dynamic().enabledRotations(false, true, false).setCanSleep(false).setCcdEnabled(true),
     )
-    const [widthFactor, lengthFactor] = dimensions[this.spec.shape]
-    world.createCollider(
-      R.ColliderDesc.cuboid(
-        0.94 * widthFactor,
-        0.51,
-        (this.spec.shape === 'yarix' ? 1.97 : 2.13) * lengthFactor,
-      )
-        .setTranslation(0, 0, this.spec.shape === 'yarix' ? 0.12 : 0)
-        .setMass(this.spec.kg)
-        .setFriction(0.12)
-        // A hard bumper hit sheds normal energy rather than rebounding like a
-        // rubber ball. Preserve mass transfer and the glancing slide in the solver.
-        .setRestitution(0.04),
-      this.body,
-    )
+    carBodies.add(this.body)
+    world.createCollider(coachwork(this.spec),this.body)
     this.reset(p)
   }
   // Consumers of interpolated local poses must cut, even for a short tow.
   resetSerial = 0
   reset(p: Pose) {
     this.resetSerial++
+    this.observing=false
+    this.pairs.clear()
+    this.pending.clear()
+    this.lastHit=undefined
     this.turnSignal?.reset()
     this.nitroHeld = false
     this.nitroLevel = 0 // A tow cuts thrust but never refills the reservoir or skips its cooldown.
@@ -164,11 +162,10 @@ export class Car implements Pose {
     this.y = ground(p.x, p.z) + pavementLift(p.x, p.z)
     this.body.setTranslation({ x: p.x, y: this.y + bodyDatum, z: p.z }, true)
     this.body.setRotation(rotation(p.yaw), true)
+    this.alignHull()
     this.body.setLinvel(zero, true)
     this.body.setAngvel(zero, true)
-    this.pitch =
-      this.roll =
-      this.pv =
+    this.pv =
       this.rv =
       this.speed =
       this.lateral =
@@ -187,6 +184,12 @@ export class Car implements Pose {
     this.water.fill(0)
     this.tires.forEach((t) => t.reset())
     this.axleSpeeds.fill(0)
+    // The support model uses tangent slopes as vertical offsets per metre.
+    // Initialise at rest on the road, even after towing onto a steep grade.
+    const gx = ground(p.x + .5, p.z) - ground(p.x - .5,p.z)
+    const gz = ground(p.x,p.z + .5) - ground(p.x,p.z - .5)
+    this.pitch = -gx * Math.sin(p.yaw) - gz * Math.cos(p.yaw)
+    this.roll = gx * Math.cos(p.yaw) - gz * Math.sin(p.yaw)
   }
   // Replicated and ambient vehicles receive a trajectory from their owner.
   freeRoll(distance: number, steer = this.steering) {
@@ -206,7 +209,7 @@ export class Car implements Pose {
     const v = b.linvel(),
       w = b.angvel().y
     if (this.world instanceof CityContactWorld)
-      this.world.noteDriver(this.x, this.y + bodyDatum, this.z, v.x, v.z)
+      this.world.noteDriver(this,this.x, this.y + bodyDatum, this.z, v.x, v.z)
     const sin = Math.sin(this.yaw),
       cos = Math.cos(this.yaw)
     const speed = Math.abs(this.speed)
@@ -216,8 +219,19 @@ export class Car implements Pose {
     const [sx, sz] = dimensions[car.shape]
     const wheelbase = 2.68 * sz,
       offsetZ = (cfg.front - 0.5) * wheelbase
-    this.steering = advanceRack(this.steering, input.steer, this.speed, cfg.steering, step, assist)
+    // Short-wheelbase and quick-rack cars need a slightly more progressive
+    // motorway key press. This does not change full lock or the parking rack.
+    const axleResponse = cfg.steering * setup.tires.front / Math.sqrt(sz)
+    const motorway = clamp((speed - 32) / 20)
+    // Balance a short correction against the available grip and aerodynamic
+    // axle load. A planted sports car needs less gain; heavy, low-downforce
+    // cars need an earlier bite. Full lock and city turn-in stay untouched.
+    const aeroLoad = cfg.aero * speed * speed / (kg * 9.81)
+    const precision = clamp(axleResponse, 0.94, 1.19) *
+      (1 + motorway * clamp(1.05 * (aeroLoad - 0.075) + 0.42 * (car.grip - 1.17), -0.09, 0.17))
+    this.steering = advanceRack(this.steering, input.steer, this.speed, cfg.steering, step, assist, precision)
     const corner = streetCorner(this.speed, input.steer, this.lateral, assist, input.hand)
+    const catchSlide = driftRecovery(this.speed,this.lateral,input.steer,assist,input.hand)
     const sweep =
       this.speed > 22 && assist && !input.hand
         ? sweepingCorner(
@@ -234,21 +248,7 @@ export class Car implements Pose {
     // into excessive slip while the trajectory continues almost straight.
     const arcade = clamp((assist - 0.55) / 0.45)
     const sweepFront = 1.25 - 0.2025 * arcade
-    const sweepRear = cfg.sweeperRear + (car.drive === 'FWD' ? 0.7425 : 0.5175) * arcade
-    let drivenSpeed = 0
-    for (let i = 0; i < 4; i++) {
-      const speed = (this.axleSpeeds[i] = this.tires[i].speed)
-      if (car.drive === 'AWD') drivenSpeed += speed * 0.25
-      else if ((car.drive === 'FWD') === i < 2) drivenSpeed += speed * 0.5
-    }
-    const motor = this.gearbox.torque(step, car, this.build.mods.gearbox, this.speed, drivenSpeed, input)
-    this.nitroHeld = !!input.nitro
-    const rolling = this.speed >= nitroRules.minimumSpeed && !this.gearbox.manual && this.gear > 0
-    const drive =
-      motor *
-      stepNitro(this, step, this.nitroHeld, rolling, input.gas > 0.55 && input.brake < 0.08 && !input.hand)
-    const brake = this.gear > 0 ? input.brake : input.gas
-    this.braking = brake > 0.05 || input.hand
+    const sweepRear = cfg.sweeperRear + 0.32 * (1 - arcade) + (car.drive === 'FWD' ? 0.7425 : 0.5175) * arcade
     this.prevX = v.x
     this.prevZ = v.z
     const spring = car.spring * 1000
@@ -263,12 +263,19 @@ export class Car implements Pose {
       totalZ = 0,
       slip = 0,
       gradeX = 0,
-      gradeZ = 0
-    const hillHold = speed < 0.48 && Math.abs(this.lateral) < 0.5 && (!drive || this.braking)
+      gradeZ = 0,
+      inclineX = 0,
+      inclineZ = 0
     // Sample both ends of each anti-roll bar before solving either side. No extra terrain samples.
     for (let i = 0; i < 4; i++) {
       const x = wheelSites[i][0] * sx,
-        z = wheelSites[i][1] * sz
+        z = wheelSites[i][1] * sz,
+        wx = this.x + cos * x + sin * z,
+        wz = this.z - sin * x + cos * z
+      const gx = this.gradientX[i] = ground(wx + .5, wz) - ground(wx - .5, wz)
+      const gz = this.gradientZ[i] = ground(wx, wz + .5) - ground(wx, wz - .5)
+      inclineX += gx * .25
+      inclineZ += gz * .25
       const h =
         this.landing.tireSurface(
           i,
@@ -276,25 +283,26 @@ export class Car implements Pose {
           this.z,
           this.yaw,
           car.shape,
-          this.x + cos * x + sin * z,
-          this.z - sin * x + cos * z,
+          wx,
+          wz,
         ) - this.y
       this.stroke[i] = h - this.roll * x + this.pitch * z - ((this.flats & (1 << i)) !== 0 ? 0.073 : 0)
     }
+    // Solve all four loads before clutch engagement, so an unloading axle
+    // cannot keep an AWD engine at cut-off while the other still has grip.
+    let coupling = 0, drivenSpeed = 0
     for (let i = 0; i < 4; i++) {
       const [wx, wz] = wheelSites[i],
         x = wx * sx,
         z = wz * sz,
         arm = z - offsetZ
       const front = i < 2
-      const p = offset(this, x, z)
-      const flat = (this.flats & (1 << i)) !== 0
       const share = (front ? cfg.front : 1 - cfg.front) * 0.5
       // Sample the broad slope separately from the small asphalt irregularities.
-      const gradientX = ground(p.x + 0.5, p.z) - ground(p.x - 0.5, p.z)
-      const gradientZ = ground(p.x, p.z + 0.5) - ground(p.x, p.z - 0.5)
+      const gradientX = this.gradientX[i]
+      const gradientZ = this.gradientZ[i]
       const vertical = v.y + this.rv * x - this.pv * z
-      const closing = gradientX * v.x + gradientZ * v.z - vertical
+      const closing = gradientX * (v.x + w * (cos*z - sin*x)) + gradientZ * (v.z - w*(sin*z+cos*x)) - vertical
       const load = (this.loads[i] = suspensionLoad(
         kg,
         spring,
@@ -307,10 +315,48 @@ export class Car implements Pose {
       heave += load
       pitchT -= load * arm
       rollT += load * x
-      if (!hillHold) {
-        gradeX -= gradientX * load
-        gradeZ -= gradientZ * load
+      gradeX -= gradientX * load
+      gradeZ -= gradientZ * load
+      this.axleSpeeds[i] = this.tires[i].speed
+      if (car.drive === 'AWD' || (car.drive === 'FWD') === front) {
+        const coupled = clamp(load / (kg * 9.81 * share * .3))
+        drivenSpeed += this.axleSpeeds[i] * coupled
+        coupling += coupled
       }
+    }
+    // With neither driven wheel loaded there is no grounded reference. Use
+    // average hub speed so free revs still reach the limiter over a jump.
+    if (coupling > 0) drivenSpeed /= coupling
+    else for(let i=0;i<4;i++){
+      if(car.drive==='AWD')drivenSpeed+=this.axleSpeeds[i]*.25
+      else if((car.drive==='FWD')===(i<2))drivenSpeed+=this.axleSpeeds[i]*.5
+    }
+    const motor = this.gearbox.torque(step, car, this.build.mods.gearbox, this.speed, drivenSpeed, input)
+    this.nitroHeld = !!input.nitro
+    const rolling = this.speed >= nitroRules.minimumSpeed && !this.gearbox.manual && this.gear > 0
+    const drive =
+      motor *
+      stepNitro(this, step, this.nitroHeld, rolling, input.gas > 0.55 && input.brake < 0.08 && !input.hand)
+    const brake = this.gear > 0 ? input.brake : input.gas
+    this.braking = brake > 0.05 || input.hand
+    if (speed < 0.48 && Math.abs(this.lateral) < 0.5 && (!drive || this.braking)) gradeX = gradeZ = 0
+    const weight = kg*9.81
+    // The centre clutch retains the stock 46:54 split until one axle falls
+    // below 55% of its resting load, then transfers torque to the other axle.
+    const frontGrip = .46 * clamp((this.loads[0]+this.loads[1])/(weight*cfg.front*.55))
+    const rearGrip = .54 * clamp((this.loads[2]+this.loads[3])/(weight*(1-cfg.front)*.55))
+    const frontSplit = frontGrip+rearGrip>0?frontGrip/(frontGrip+rearGrip):.46
+    const supported = heave + downforce
+    // Do not multiply arcade grip again when a bump compresses all springs.
+    // Leave margin for the longitudinal force at steering lock and yaw assist.
+    const lateralCap = assist ? (2.02 + .28*arcade) * weight / Math.max(weight,supported) : Infinity
+    for (let i=0;i<4;i++) {
+      const [wx,wz]=wheelSites[i], x=wx*sx,z=wz*sz,arm=z-offsetZ
+      const front = i<2
+      const share = (front ? cfg.front : 1 - cfg.front) * 0.5
+      const p = offset(this, x, z)
+      const flat = (this.flats & (1 << i)) !== 0
+      const load = this.loads[i]
       const tire = this.tires[i]
       const steer = (tire.steer = front ? ackermann(this.steering, x, wheelbase) : 0)
       const c = Math.cos(steer),
@@ -320,13 +366,14 @@ export class Car implements Pose {
       const along = c * vz + s * vx,
         side = c * vx - s * vz
       const diff = this.build.mods.diff
-      const powered = splitTorque(car.drive, front, diff, this.axleSpeeds[i ^ 1] - this.axleSpeeds[i], drive)
+      const powered = splitTorque(car.drive, front, diff, this.axleSpeeds[i ^ 1] - this.axleSpeeds[i], drive, frontSplit)
       const rearLock = !front && input.hand
       const bias = clamp(cfg.front + 0.14, 0.59, 0.7)
       const stopping = brake * car.brake * kg * (front ? bias : 1 - bias) * 0.5 + (rearLock ? kg * 5 : 0)
       const reference = kg * 9.81 * share
       const moisture = localWet(p.x, p.z, wet)
-      const mu = tireGrip * (1 - waterSensitivity * moisture)
+      const surfaceGrip = this.landing.grip[i] * (1 - waterSensitivity * moisture)
+      const mu = tireGrip * surfaceGrip
       const pool = (this.water[i] = waterDepth(p.x, p.z, moisture))
       const film = pool * clamp((Math.abs(along) - 9) / 29) * (this.build.compound === 2 ? 0.062 : 0.13)
       const contactMu =
@@ -344,7 +391,8 @@ export class Car implements Pose {
         assist,
         cfg.inertia,
         setup.tires.slideLoss,
-        1 + corner * (front ? 0.65 : 0.56) + sweep * (front ? sweepFront : sweepRear),
+        1 + corner * (front ? 0.65 : 0.56) + (sweep * (front ? sweepFront : sweepRear) + (front ? 0 : .48 * catchSlide)) * surfaceGrip,
+        assist ? load * lateralCap * surfaceGrip : Infinity,
       )
       slip = Math.max(slip, tire.slip)
       const tx = tire.fy * c + tire.fx * s,
@@ -364,13 +412,43 @@ export class Car implements Pose {
     // the collision hull stay stock so all builds clear the same roads.
     const cg = cfg.height - this.build.height * 0.024
     this.pv += ((pitchT - totalZ * cg) / (kg * 1.62 * sz * sz)) * step
-    this.rv += ((rollT + totalX * cg) / (kg * 0.65 * sx * sx)) * step
-    this.pitch = clamp(this.pitch + this.pv * step, -0.21, 0.21)
-    this.roll = clamp(this.roll + this.rv * step, -0.17, 0.17)
-    const contact = clamp((heave + downforce) / (kg * 9.81))
+    // Progressive anti-roll support limits sprung load transfer before the
+    // inside tyres lift. The wheel forces and their yaw moment are unchanged.
+    const rollBudget = weight * .83 * sx * .72
+    const transfer = assist ? rollBudget * Math.tanh(totalX * cg / rollBudget) : totalX * cg
+    this.rv += ((rollT + transfer) / (kg * 0.65 * sx * sx)) * step
+    const supportPitch = -(sin * inclineX + cos * inclineZ)
+    const supportRoll = cos * inclineX - sin * inclineZ
+    // Stops bound dynamic lean relative to the support plane. In flight
+    // preserve angular momentum independently of the terrain underneath.
+    this.pitch = clamp(this.pitch + this.pv * step, -.48,.48)
+    this.roll = clamp(this.roll + this.rv * step, -.44,.44)
+    if (supported > weight * .05) {
+      this.pitch = clamp(this.pitch, supportPitch-.21, supportPitch+.21)
+      this.roll = clamp(this.roll, supportRoll-.17,supportRoll+.17)
+    }
+    const contact = clamp(supported / weight)
     const drag = car.drag * speed * speed + contact * kg * (drive ? 0.105 : 0.39)
     const resist = clamp(this.speed * 10, -1, 1) * drag
-    const stabilize = input.hand ? 0 : clamp(this.lateral * 0.9, -4, 4) * kg * assist * contact
+    // The gentler Balanced rack otherwise yaws ahead of its path after a
+    // short motorway correction. Catch incipient sideslip only, not a drift,
+    // a handbrake turn, the parking rack or an airborne chassis. Arcade
+    // already has a stronger rear sweep reserve; Simulation uses no assist.
+    const sideSpeed = Math.abs(this.lateral)
+    const highway = assist && !arcade && !input.hand && this.speed > 32
+      ? clamp((speed - 32) / 20) * clamp((sideSpeed - 1.15) / 1.2) *
+        (1 - clamp((sideSpeed / speed - 0.14) / 0.09))
+      : 0
+    const direction = Math.sign(this.lateral)
+    const correction = Math.min(sideSpeed * (0.9 + 2.5 * highway), 4 + 3 * highway) * kg * assist * contact
+    // Spend only the lateral budget not already used by the four tyres.
+    // It never subtracts their force, nor reserves a guaranteed floor for
+    // an assist in a fully loaded corner.
+    const availableSide = Math.max(0, weight * (2.24 + 0.29 * arcade) + direction * totalX)
+    const stabilize = input.hand ? 0 : direction * Math.min(correction, availableSide)
+    const arrestYaw = w * this.lateral < 0
+      ? 2.5 * Math.sqrt(assist) * highway * clamp((sideSpeed - 0.55) / 2) + 6 * catchSlide
+      : 0
     b.applyImpulse(
       {
         x: (gradeX - resist * sin - stabilize * cos) * step,
@@ -381,11 +459,12 @@ export class Car implements Pose {
     )
     b.setAngularDamping(
       contact *
-        rackYawDamping(speed, input.steer, this.lateral, assist, input.hand) *
+        (rackYawDamping(speed, input.steer, this.lateral, assist, input.hand) + arrestYaw) *
         (1 - 0.42 * corner) *
         (1 - (0.39 - 0.0585 * arcade) * sweep),
     )
     this.slip += (clamp(slip) - this.slip) * 0.12
+    this.beginContacts(input, inclineX, inclineZ)
   }
   // Re-sample road support after any accepted replica pose correction too.
   // This only resolves real contact and updates wheels; it never records another impact.
@@ -419,28 +498,267 @@ export class Car implements Pose {
     if (this.y > p.y - bodyDatum) this.body.setTranslation({ x: p.x, y: this.y + bodyDatum, z: p.z }, true)
     if (contact.vy !== v.y) this.body.setLinvel({ x: v.x, y: contact.vy, z: v.z }, true)
   }
+  private readonly hull = new RoadHull()
+  private readonly pairs = new Map<string, { at: number; nx: number; ny: number; nz: number }>()
+  private clock = 0
+  private contactVX = 0
+  private contactVZ = 0
+  private contactYawRate = 0
+  private contactVY = 0
+  private supportDX = 0
+  private supportDZ = 0
+  private roadNearby = false
+  private observing = false
+  private exitSteer = 0
+  private readonly pending = new Map<string, Contact>()
+  hitSerial = 0
+  hitPeak = 0
+  lastHit?: HitEvent
+  alignHull() {
+    this.hull.align(this.body.collider(0), this)
+  }
+  private beginContacts(input: Input, gx: number, gz: number) {
+    this.clock++
+    for (const [key, episode] of this.pairs) if (this.clock - episode.at > 12) this.pairs.delete(key)
+    this.pending.clear()
+    const v = this.body.linvel()
+    this.contactVX = v.x
+    this.contactVZ = v.z
+    this.contactYawRate = this.body.angvel().y
+    this.contactVY = v.y
+    this.supportDX = gx
+    this.supportDZ = gz
+    this.roadNearby = this.loads.some((load) => load > 0) || this.y - ground(this.x, this.z) < 0.25
+    this.exitSteer =
+      this.mode !== 'Simulation' &&
+      input.gas > 0.5 &&
+      !input.hand &&
+      !input.brake &&
+      Math.abs(input.steer) > 0.5 &&
+      this.groundSpeed < 2
+        ? input.steer
+        : 0
+    this.observing = true
+    // Reuse the four wheel stations' sampled road plane. In true flight
+    // retain the launch orientation instead of following terrain below.
+    if (this.roadNearby) this.hull.align(this.body.collider(0), this, gx, gz)
+  }
+  // Read impulses from actual manifolds. Drive, ABS, landing and network
+  // reconciliation cannot manufacture a bumper event by changing speed.
+  captureContact() {
+    if (!this.observing) return
+    const body = this.body,
+      v = body.linvel(),
+      dx = v.x - this.contactVX,
+      dz = v.z - this.contactVZ
+    const previousYaw = this.contactYawRate,
+      dy = v.y - this.contactVY
+    this.contactVY = v.y
+    this.contactYawRate = body.angvel().y
+    this.contactVX = v.x
+    this.contactVZ = v.z
+    const dv = Math.hypot(dx, dz)
+    if (dv < 0.15 && Math.abs(dy) < 1.65 && !this.exitSteer && !this.pairs.size) return
+    const own = body.collider(0)
+    let wall = false,
+      central = 1,
+      slopeBumper = false
+    this.world.contactPairsWith(own, (other) => {
+      const otherBody = other.parent(),
+        fixed = !otherBody || otherBody.isFixed(),
+        id = String(other.handle)
+      let recovered = false
+      this.world.contactPair(own, other, (m, flipped) => {
+        if (!m.numContacts()) return
+        const n = m.normal(),
+          sign = flipped ? 1 : -1,
+          nx = n.x * sign,
+          nz = n.z * sign
+        const vertical = Math.abs(n.y) > 0.7, ny = vertical ? n.y * sign : 0
+        // Springs/landing control the road support and cannot emit a hit.
+        // An actual second vehicle under/over this one is a different case.
+        if (vertical && (!otherBody || !carBodies.has(otherBody))) return
+        const episode = this.pairs.get(id)
+        // Continued physical contact keeps its original episode even when its
+        // weak scrape impulses fall below the damage threshold for many ticks.
+        if (episode && episode.nx * nx + episode.ny * ny + episode.nz * nz > 0.55) {
+          for (let i = 0; i < m.numContacts(); i++)
+            if (m.contactDist(i) < 0.025) {
+              episode.at = this.clock
+              break
+            }
+        }
+        wall ||= fixed
+        if (otherBody && !fixed && !vertical && dv > 1) {
+          if (
+            this.roadNearby &&
+            dv > 6 &&
+            Math.abs(this.supportDX) + Math.abs(this.supportDZ) > 0.1 &&
+            Math.abs(n.y - this.supportDX * n.x - this.supportDZ * n.z) < 0.12
+          )
+            slopeBumper = true
+          const a = body.translation(),
+            b = otherBody.translation(),
+            q = otherBody.rotation()
+          const s = Math.sin(this.yaw),
+            c = Math.cos(this.yaw)
+          const theirYaw = 2 * Math.atan2(q.y, q.w)
+          const off = Math.abs((b.x - a.x) * c - (b.z - a.z) * s)
+          // Two almost coaxial bumpers should exchange linear momentum.
+          // A finite solver manifold can choose one edge of the flat nose
+          // first, generating yaw even for an exactly centred approach.
+          if (
+            Math.abs(Math.cos(theirYaw - this.yaw)) > 0.985 &&
+            Math.abs(nx * s + nz * c) > 0.94 &&
+            off < 0.36
+          )
+            central = Math.min(central, 0.035 + 0.965 * clamp(off / 0.36))
+        }
+        // A grounded driver holding throttle and steering into a blind
+        // wall may pivot out along its tangent; never move the position.
+        if (fixed && this.exitSteer && nx * Math.sin(this.yaw) + nz * Math.cos(this.yaw) < -0.65) {
+          const turn = this.exitSteer
+          const push = (this.mode === 'Arcade' ? 9.2 : 7.9) * step * this.spec.kg
+          body.applyImpulse(
+            { x: (-nz * turn + 0.42 * nx) * push, y: 0, z: (nx * turn + 0.42 * nz) * push },
+            true,
+          )
+          body.applyTorqueImpulse({ x: 0, y: turn * push * 1.32, z: 0 }, true)
+          this.exitSteer = 0
+        }
+        if (vertical ? Math.abs(dy) < 0.6 : dv < 0.15) return
+        let force = 0
+        for (let i = 0; i < m.numContacts(); i++) force += m.contactImpulse(i)
+        let x = 0,
+          z = 0
+        if (force > 0 && m.numSolverContacts()) {
+          for (let i = 0; i < m.numSolverContacts(); i++) {
+            const p = m.solverContactPoint(i)!
+            x += p.x
+            z += p.z
+          }
+          x /= m.numSolverContacts()
+          z /= m.numSolverContacts()
+        } else {
+          // CCD can leave a geometric manifold after its solver contacts
+          // have been discarded. Project only this solver step's velocity
+          // change onto its actual normal, once per collider (mesh seams).
+          const normalDelta = nx * dx + ny * dy + nz * dz
+          if (recovered || normalDelta <= 0) return
+          recovered = true
+          force = normalDelta * this.spec.kg
+          const pos = own.translation(),
+            q = own.rotation()
+          for (let i = 0; i < m.numContacts(); i++) {
+            const r = (flipped ? m.localContactPoint2(i) : m.localContactPoint1(i))!
+            const tx = 2 * (q.y * r.z - q.z * r.y),
+              ty = 2 * (q.z * r.x - q.x * r.z),
+              tz = 2 * (q.x * r.y - q.y * r.x)
+            x += r.x + q.w * tx + q.y * tz - q.z * ty
+            z += r.z + q.w * tz + q.x * ty - q.y * tx
+          }
+          x = pos.x + x / m.numContacts()
+          z = pos.z + z / m.numContacts()
+        }
+        const delta = force / this.spec.kg
+        const existing = this.pending.get(id)
+        if (existing) {
+          const part = delta / (existing.dv + delta)
+          existing.x += (x - existing.x) * part
+          existing.z += (z - existing.z) * part
+          existing.dv += delta
+        } else {
+          const speed = Math.hypot(this.prevX, this.prevZ)
+          const scrape = fixed && speed > 5 && Math.abs(nx * this.prevX + nz * this.prevZ) < speed * 0.33
+          this.pending.set(id, { pair: id, x, z, nx, ny, nz, dv: delta, scrape })
+        }
+      })
+    })
+    if (slopeBumper && this.pending.size) {
+      // A road-tangent bumper impulse should not add energy perpendicular
+      // to the incline. Trim only the solver's excess heave this microstep,
+      // preserving spring/landing velocity, genuine airborne contacts and
+      // all exchanged horizontal momentum. Do not pin position to terrain.
+      const excess = dy - this.supportDX * dx - this.supportDZ * dz
+      const corrected = v.y - (excess - clamp(excess, -0.22, 0.22))
+      if (Math.abs(corrected - v.y) > 0.005) {
+        body.setLinvel({ x: v.x, y: corrected, z: v.z }, true)
+        this.contactVY = corrected
+      }
+    }
+    if (dv > 1 && this.pending.size) {
+      // Bleed extreme solver yaw without replacing linear momentum.
+      const w = previousYaw + (body.angvel().y - previousYaw) * central,
+        limit = wall ? 3.2 : 2.85
+      const capped =
+        Math.abs(w) <= 1.4
+          ? w
+          : Math.sign(w) * (1.4 + (limit - 1.4) * Math.tanh((Math.abs(w) - 1.4) / (limit - 1.4)))
+      if (capped !== this.contactYawRate) body.setAngvel({ x: 0, y: capped, z: 0 }, true)
+      this.contactYawRate = capped
+    }
+  }
+  recordHit(pair: string, x: number, z: number, nx: number, nz: number, dv: number, scrape = false, ny = 0) {
+    if (!(dv > (Math.abs(ny) > .7 ? 3 : 1.65))) return
+    const prior = this.pairs.get(pair)
+    // Adjacent perpendicular faces of the single city trimesh are distinct
+    // impacts; repeated microsteps of a single face are not.
+    if (prior && prior.nx * nx + prior.ny * ny + prior.nz * nz > 0.55) {
+      prior.at = this.clock
+      return
+    }
+    this.pairs.set(pair, { at: this.clock, nx, ny, nz })
+    const s = Math.sin(this.yaw),
+      c = Math.cos(this.yaw)
+    const along = (x - this.x) * s + (z - this.z) * c,
+      side = (x - this.x) * c - (z - this.z) * s
+    const { width, front, rear } = hullSize(this.spec.shape)
+    const nose = Math.abs(along) / (along > 0 ? front : rear) + 0.45 * Math.abs(nx * s + nz * c)
+    const door = Math.abs(side) / width + 0.45 * Math.abs(nx * c - nz * s)
+    const zone = nose > door ? (along >= 0 ? 0 : 1) : side < 0 ? 2 : 3
+    this.collision = Math.max(this.collision, dv)
+    this.hitPeak = clamp(dv / (scrape ? 22 : 9))
+    this.impact = Math.max(this.impact, this.hitPeak)
+    const vertical = Math.abs(ny) > 0.7
+    if (vertical) {
+      // Save/wire compatibility: four legacy panels share only the part of a
+      // roof/floor blow near them. No mount/tow/teleport changes wear.
+      const f = clamp(.5 + .5*along/(along>0?front:rear)), r = clamp(.5 + .5*side/width)
+      const weights=[f,1-f,1-r,r]
+      for(let i=0;i<4;i++)this.build.wear[i]=clamp(this.build.wear[i]+.012*dv*weights[i])
+    } else this.build.wear[zone] = clamp(this.build.wear[zone] + dv * (scrape ? 0.007 : 0.034))
+    this.lastHit = {
+      pair,
+      kind: vertical ? 'vertical' : scrape ? 'scrape' : 'bumper',
+      ny,
+      x,
+      z,
+      nx,
+      nz,
+      dv,
+      scrape,
+      serial: ++this.hitSerial,
+      zone,
+      impulse: dv * this.spec.kg,
+    }
+  }
   after() {
+    this.captureContact()
+    this.observing=false
     const v = this.body.linvel()
     this.acceptSupport(v)
     const cos = Math.cos(this.yaw),
       sin = Math.sin(this.yaw)
     const dx = v.x - this.prevX,
-      dz = v.z - this.prevZ,
-      dv = Math.hypot(dx, dz)
+      dz = v.z - this.prevZ
     // The camera and g-meter should feel actual acceleration, not the
     // change in longitudinal speed caused solely by rotating into a slide.
     this.accel += 0.1 * (clamp((dx * sin + dz * cos) / step, -18, 18) - this.accel)
     this.speed = sin * v.x + cos * v.z
     this.lateral = v.x * cos - v.z * sin
     this.impact = Math.max(this.impact - step * 2.6, 0)
-    this.collision = dv > 1.65 ? dv : 0
-    if (this.collision) {
-      const along = dx * sin + dz * cos,
-        side = dx * cos - dz * sin
-      const zone = Math.abs(along) > Math.abs(side) ? (along < 0 ? 0 : 1) : side > 0 ? 2 : 3
-      const wear = this.build.wear
-      wear[zone] = clamp(wear[zone] + dv * 0.034)
-      this.impact = clamp(dv / 9)
-    }
+    this.collision=0
+    for(const h of this.pending.values())this.recordHit(h.pair,h.x,h.z,h.nx,h.nz,h.dv,h.scrape,h.ny)
+    this.pending.clear()
   }
 }

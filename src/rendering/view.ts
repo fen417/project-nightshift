@@ -1,7 +1,7 @@
 import type { Session } from '../../shared/session'
 import { routeClosureMesh } from './routeClosures'
 import { nextPaint, warmGrid, type WarmStage } from '../multiplayer/gridWarmup'
-import { ResponseView, responseFinish } from './pursuitView'
+import { ResponseView, RaceFurnitureView, responseFinish } from './pursuitView'
 import type { Pursuit } from '../../shared/police/pursuit'
 import type { RacePolice } from '../../shared/police/racePolice'
 import { policeUnit } from '../../shared/police/unit'
@@ -63,9 +63,10 @@ export class View {
   scene: Scene
   camera: FreeCamera
   mirror: MirrorTexture
-  private course?: Pick<Session, 'routeClosures' | 'routeClosuresActive'>
+  private course?: Pick<Session, 'routeClosures' | 'routeClosuresActive' | 'raceScenery'>
   private courseMesh?: ReturnType<typeof routeClosureMesh>
   private response?: ResponseView
+  private raceFurniture?: RaceFurnitureView
   private localShadow?: LocalCarShadow
   private rear
   vehicles: CarView[] = []
@@ -566,7 +567,8 @@ export class View {
         this.motion[i].capture(c)
     }
   }
-  replayPolice(police?: RacePolice) {
+  replayPolice(police?: RacePolice, scenery?: Session['raceScenery']) {
+    if (scenery && this.raceFurniture) this.raceFurniture.source = scenery
     if (police && this.response) this.response.pursuit = police
   }
   use(
@@ -574,7 +576,7 @@ export class View {
     garage = false,
     pursuit?: Pursuit | RacePolice,
     racers = cars.length,
-    course?: Pick<Session, 'routeClosures' | 'routeClosuresActive'>,
+    course?: Pick<Session, 'routeClosures' | 'routeClosuresActive' | 'raceScenery'>,
   ) {
     this.cityStage.reset()
     this.courseMesh?.dispose()
@@ -587,6 +589,9 @@ export class View {
     this.motion = cars.map(() => new VehicleMotion())
     this.response?.dispose()
     this.response = undefined
+    this.raceFurniture?.dispose()
+    this.raceFurniture = !garage && course?.raceScenery
+      ? new RaceFurnitureView(this.scene, this.city, course.raceScenery) : undefined
     this.registration(cars)
     if (this.garage !== garage) {
       this.inspection = undefined
@@ -1011,6 +1016,7 @@ export class View {
       this.localShadow ??= new LocalCarShadow(this.scene, this.road, this.gfx.shadow + 1,this.city)
       this.localShadow.update(cars, this.vehicles, grade, c)
     } else if (this.localShadow) this.clearLocalShadow()
+    this.raceFurniture?.update(c)
     const lamps = this.response?.update()
     const off = this.unlit
     this.renderEye.copyFrom(cam.position)

@@ -10,6 +10,7 @@ import { pavementLift } from './roadSkin'
 type Vec = { x: number; y: number; z: number }
 export const bodyDatum = 0.59
 export class LandingContacts {
+  readonly grip = new Float64Array(4)
   private readonly h = new Float64Array(8)
   private readonly xs = new Float64Array(8)
   private readonly zs = new Float64Array(8)
@@ -28,7 +29,7 @@ export class LandingContacts {
   tireSurface(i: number, x: number, z: number, yaw: number, shape: Model['shape'], wx: number, wz: number) {
     return x === this.lastX && z === this.lastZ && yaw === this.lastYaw && shape === this.lastShape
       ? this.h[i]
-      : surface(wx, wz) + pavementLift(wx, wz)
+      : surface(wx, wz) + pavementLift(wx, wz, this.grip, i)
   }
   solve(
     p: Vec,
@@ -65,7 +66,8 @@ export class LandingContacts {
         wz = p.z - sin * x + cos * z
       this.xs[i] = x
       this.zs[i] = z
-      const h = (this.h[i] = (i < 4 ? surface(wx, wz) : ground(wx, wz)) + pavementLift(wx, wz))
+      const h = (this.h[i] =
+        (i < 4 ? surface(wx, wz) : ground(wx, wz)) + pavementLift(wx, wz, i < 4 ? this.grip : undefined, i))
       const floor = (this.floor[i] = h - roll * x + pitch * z - limit)
       highest = Math.max(highest, floor)
     }

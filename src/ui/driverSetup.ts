@@ -74,7 +74,7 @@ export class DriverSetup {
         <div id="selected-model" class="setup-showcase" aria-live="polite">${spec(this.choice, choices)}</div>
         <div class="setup-choices-label"><h3>${owned ? 'Твой гараж' : 'Выбери машину'}</h3><small>${owned ? 'Заработанное сохранится' : 'Одна машина в подарок'}</small></div>
         <div class="starter-list">${buttons}</div>
-        <details class="setup-method"><summary>Как сравниваются машины</summary><p>Заводская комплектация. Разгон и тормозной путь замерены игровым движком на сухой дороге в режиме Balanced, без нитро. Скорость — предел модели, управляемость — коэффициент сцепления шин. Полная шкала — лучший показатель среди машин в этом списке.</p></details>
+        <details class="setup-method"><summary>Как сравниваются машины</summary><p>Заводская комплектация. Разгон и тормозной путь замерены игровым движком на сухой дороге в режиме Balanced, без нитро. Скорость — среднее за 110–120-ю секунды полного газа на ровной прямой; это не расчётный предел коробки. Управляемость — коэффициент сцепления шин. Полная шкала — лучший показатель среди машин в этом списке.</p></details>
       </section>
       ${replace ? `<p class="save-alert">Карьера в слоте ${pad(slot + 1)} будет заменена после подтверждения. Другие слоты не изменятся.</p>` : ''}
       <div class="setup-bottom"><span>Баланс на старте　<b>${money(guest?.credits ?? starterFunds)}</b></span><button type="button" id="register-driver" data-pad-up="starter-${this.choice}" class="primary" data-act="setup.confirm">${replace ? 'Заменить и начать' : 'Начать карьеру'} ${icon('go')}</button></div>

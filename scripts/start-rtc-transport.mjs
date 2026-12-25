@@ -7,6 +7,14 @@ import { players, bots, event, stats, output } from './start-lab.mjs'
 const common033 = process.env.NS_COMMON033 === '1'
 const rematch331 = process.env.NS_REMATCH331 === '1'
 const targetClock = common033 ? 22 : 15
+// Optional loopback-only TURN for headless environments that enumerate no ICE
+// interfaces. The app still uses real PeerJS, SCTP and unmodified game transport.
+const relayPort = Number(process.env.NS_TEST_TURN_PORT || 0)
+const relayKey = process.env.NS_TEST_TURN_SECRET
+assert.ok(!relayPort || (Number.isInteger(relayPort) && relayPort > 0 && relayPort <= 65535 && relayKey))
+const iceConfig = relayPort
+  ? { iceTransportPolicy: 'relay', iceServers: [{ urls: 'turn:127.0.0.1:' + relayPort + '?transport=udp', username: 'local-qa', credential: relayKey }] }
+  : { iceServers: [] }
 export async function rtcTransport(browser, origin, port, pages = [], errors = []) {
   assert.ok(!(common033 || rematch331) || players === 2, 'common/rematch scenario expects two humans')
   for (let i = 0; i < players; i++) {
@@ -26,7 +34,7 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
     await restrictLabRequests(p)
     await p.goto(origin + '/rtc-transport-qa')
     await p.evaluate(
-      async ({ i, port, debug, common033,targetClock }) => {
+      async ({ i, port, debug, common033,targetClock, iceConfig }) => {
         const [{ Link }, { options }, { autopilot }] = await Promise.all([
           import('/src/client.ts'),
           import('/src/multiplayer/directory.ts'),
@@ -38,7 +46,7 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
           port,
           secure: false,
           path: '/',
-          config: { iceServers: [] },
+          config: iceConfig,
         })
         const q = (window.rtcGrid = { starts: 0, ends: [], peers: [], log: [], policeSlots: 0, maxChase: 0, maxCordon: 0 })
         if (common033) {
@@ -98,7 +106,7 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
           }, 10)
         }
       },
-      { i, port, debug: !!process.env.RTC_DEBUG, common033,targetClock },
+      { i, port, debug: !!process.env.RTC_DEBUG, common033,targetClock, iceConfig },
     )
     const code = i ? await pages[0].evaluate(() => window.rtcGrid.code) : ''
     await p.evaluate(
@@ -196,6 +204,7 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
   await output(
     {
       mode: 'real browser RTC/loopback, no renderer',
+      ice: relayPort ? 'local TURN relay' : 'direct',
       players,
       bots,
       event,

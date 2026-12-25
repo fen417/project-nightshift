@@ -137,7 +137,7 @@ test('4 humans plus 2 bots share one civilian stream through fresh codec and ord
     const bareWire = packFrame(plain, roster)!.byteLength
     const trafficWire = packFrame(frame!, roster)!.byteLength
     assert.equal(trafficWire - bareWire, 3 * 58)
-    assert.equal(trafficWire, 952 + (3 + (frame!.police?.length ?? 0)) * 58)
+    assert.equal(trafficWire, 1000 + (3 + (frame!.police?.length ?? 0)) * 58)
     console.log(
       'six-seat snapshot bytes',
       JSON.stringify({
@@ -148,7 +148,7 @@ test('4 humans plus 2 bots share one civilian stream through fresh codec and ord
         colyseusAfter: getMessageBytes.raw(Protocol.ROOM_DATA, 'frame', frame!).length,
       }),
     )
-    assert.equal(networkVersion, 18)
+    assert.equal(networkVersion, 19)
     // Actual disabled kinematic slot is carried over the next authoritative stream.
     auth.street!.cars[0].body.setEnabled(false)
     now += 40
@@ -190,7 +190,8 @@ test('actual host Rapier collision with a civilian, not an independent client ob
     }
     assert.ok(hit > 1.5 && impact > 0.08, 'real authority collision: ' + JSON.stringify({ hit, impact }))
     assert.equal(h.runs.length, 2)
-    assert.equal(civil.body.bodyType(), R.RigidBodyType.KinematicPositionBased)
+    assert.equal(civil.body.bodyType(), R.RigidBodyType.Dynamic)
+    assert.ok(civil.speed > 12, 'contact imparted real forward momentum')
     console.log('authoritative civilian contact', JSON.stringify({ hit, impact }))
   } finally {
     h.dispose()

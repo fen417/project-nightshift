@@ -1,15 +1,16 @@
+import { speedBench } from './speedBench'
 import { models } from '../../shared/catalog'
 
 // Actual dry, stock, Balanced 0–80 times and 80–stop distances. Reproduce:
 // node --import tsx scripts/starter-bench.ts. Verified against Rapier in tests.
 export const stockBench: readonly (readonly [number, number])[] = [
-  [3.6, 21],
+  [3.6, 21.1],
   [4.1, 22],
   [3.8, 21.7],
   [2.9, 20.4],
   [3, 22.9],
   [3, 18.7],
-  [2.1, 17.9],
+  [2.1, 18],
   [8.3, 25.8],
   [7.5, 24.1],
   [7, 23.4],
@@ -28,9 +29,9 @@ export function starterMetrics(id: number, choices: readonly number[]) {
       pct: percent(accel, Math.min(...choices.map((i) => stockBench[i][0])), true),
     },
     {
-      label: 'Предельная скорость',
-      value: fmt(m.max) + ' км/ч',
-      pct: percent(m.max, Math.max(...choices.map((i) => models[i].max))),
+      label: 'Скорость · стенд',
+      value: fmt(speedBench[id][0]) + ' км/ч',
+      pct: percent(speedBench[id][0], Math.max(...choices.map((i) => speedBench[i][0]))),
     },
     {
       label: 'Управляемость · сцепление',

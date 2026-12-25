@@ -17,6 +17,8 @@ import {
   raceCapacity,
   modeFields,
   validAttitude,
+  validDamage,
+  validDebris,
   type ModeState,
   type Lobby,
   type Result,
@@ -66,7 +68,7 @@ const validMode = (m: ModeState) => m && modeFields.every(k=>ok(m[k])) &&
   m.failure>=0&&m.failure<=3&&m.launch>=0&&m.launch<=1&&m.staged>=0&&m.staged<=1&&
   m.perfect>=0&&m.shifts>=m.perfect&&m.message>=0&&m.message<=1&&m.penalty>=0&&m.penalty<=1&&
   Math.abs(m.lastShift)<=1&&Math.abs(m.lastTurn)<=1
-export function validFrame(f: Snapshot, order: string[], gates: number, trafficModels?: readonly number[], policeModels?: readonly number[]) {
+export function validFrame(f: Snapshot, order: string[], gates: number, trafficModels?: readonly number[], policeModels?: readonly number[], debrisSlots = 2) {
   // For Link the expected model roster is supplied and mandatory. The generic
   // public decoder can also validate independently of a loaded game world.
   const traffic = f?.traffic
@@ -77,17 +79,20 @@ export function validFrame(f: Snapshot, order: string[], gates: number, trafficM
     police.every((d: CivilianState, i: number) => d && d.model === divisions[racePoliceTiers[i]].model &&
       (!policeModels || d.model === policeModels[i]) &&
       [d.x,d.y,d.z,d.yaw,d.speed,d.vx,d.vz].every(ok) &&
-      Math.abs(d.speed) <= 90 && typeof d.brake === 'boolean' && typeof d.enabled === 'boolean')
+      Math.abs(d.speed) <= 125 && typeof d.brake === 'boolean' && typeof d.enabled === 'boolean')
   const civil = traffic === undefined ? !trafficModels?.length :
     Array.isArray(traffic) && traffic.length <= maxCivilianCars &&
     (!trafficModels || traffic.length === trafficModels.length) &&
     traffic.every((d,i)=>d && Number.isInteger(d.model) && !!models[d.model] &&
       (!trafficModels || d.model === trafficModels[i]) &&
       [d.x,d.y,d.z,d.yaw,d.speed,d.vx,d.vz].every(ok) &&
-      d.speed >= 0 && d.speed <= 36 && typeof d.brake === 'boolean' && typeof d.enabled === 'boolean')
+      Math.abs(d.speed) <= 125 && typeof d.brake === 'boolean' && typeof d.enabled === 'boolean')
 
   return (
     !!f && civil && cruiser &&
+    (f.debris === undefined || (Array.isArray(f.debris) &&
+      f.debris.length <= debrisSlots && f.debris.every(d => validDebris(d) && d.id < debrisSlots) &&
+      new Set(f.debris.map(d=>d.id)).size === f.debris.length)) &&
     (f.race === undefined || (Number.isSafeInteger(f.race) && f.race >= 0 && f.race <= 0xffffffff)) &&
     (f.seq === undefined || (Number.isSafeInteger(f.seq) && f.seq >= 0)) &&
     ok(f.clock) &&
@@ -123,6 +128,7 @@ export function validFrame(f: Snapshot, order: string[], gates: number, trafficM
         (d.yawRate === undefined || ok(d.yawRate)) &&
         (d.tow === undefined || (Number.isSafeInteger(d.tow) && d.tow >= 0)) &&
         (d.impact === undefined || (Number.isFinite(d.impact) && d.impact >= 0 && d.impact <= 1)) &&
+        ((d.wear === undefined && d.hitPeak === undefined && d.hitSerial === undefined) || validDamage(d)) &&
         (d.mode===undefined || validMode(d.mode)) &&
         Number.isFinite(d.sent) &&
         typeof d.brake === 'boolean' &&

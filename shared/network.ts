@@ -9,7 +9,8 @@ import { events } from './race'
 export const courseVersion = 2
 // Protocol 17 adds expanded appearance IDs and movable body-layer coordinates.
 // Protocol 18 tags each attempt in a persistent room to reject prior-race traffic.
-export const networkVersion = 18
+// Protocol 19 carries cumulative zone damage and a durable contact sequence.
+export const networkVersion = 19
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
@@ -72,10 +73,13 @@ export interface Command extends Input {
   sent: number
   turnEpoch?: number
   reset?: boolean
+  // Fixed-tick analogue history. No resets or shifts can be encoded here.
+  sampleTick?: number
+  samples?: number[]
 }
-// Visual suspension attitude is clamped to the same envelope as the solver.
+// Attitude includes road grade (up to 28.3%) plus suspension travel.
 export const validAttitude = (pitch: number, roll: number) =>
-  Number.isFinite(pitch) && Math.abs(pitch) <= 0.211 && Number.isFinite(roll) && Math.abs(roll) <= 0.171
+  Number.isFinite(pitch) && Math.abs(pitch) <= 0.481 && Number.isFinite(roll) && Math.abs(roll) <= 0.441
 export interface State extends Pose {
   id: string
   pitch: number
@@ -89,6 +93,9 @@ export interface State extends Pose {
   yawRate?: number
   tow?: number
   impact?: number
+  wear?: number[]
+  hitSerial?: number
+  hitPeak?: number
   speed: number
   vx: number
   vz: number
@@ -116,6 +123,22 @@ export interface CivilianState extends Pose {
   brake: boolean
   enabled: boolean
 }
+export interface DebrisState {
+  id: number
+  broken: number
+  vx: number
+  vz: number
+}
+export function validDebris(d: DebrisState) {
+  return !!d && Number.isInteger(d.id) && d.id >= 0 && d.id < 2 &&
+    Number.isFinite(d.broken) && d.broken >= 0 && d.broken < 1e6 &&
+    [d.vx, d.vz].every(n => Number.isFinite(n) && Math.abs(n) <= 125)
+}
+export const unitValue = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1
+export function validDamage(d: State) {
+  return Array.isArray(d.wear) && d.wear.length === 4 && d.wear.every(unitValue) &&
+    Number.isInteger(d.hitSerial) && d.hitSerial! >= 0 && d.hitSerial! <= 0xffffffff && unitValue(d.hitPeak!)
+}
 export interface Snapshot {
   race?: number
   seq?: number // Host frame counter; gaps can be coalescing, reordering, or loss.
@@ -124,6 +147,7 @@ export interface Snapshot {
   states: State[]
   traffic?: CivilianState[]
   police?: CivilianState[] // Fixed cruiser slots, never race entrants.
+  debris?: DebrisState[]
   loading?: boolean
   loaded?: number
   required?: number

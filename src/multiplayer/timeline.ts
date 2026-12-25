@@ -19,9 +19,13 @@ function smoothAxis(a: number, b: number, va: number, vb: number, span: number, 
   const slopeB = clamp((vb * span) / d, 0, 3)
   return a + d * (t + weight * t * (1 - t) * ((1 - t) * (slopeA - 1) - t * (slopeB - 1)))
 }
-export const discontinuity = (a: State, b: State) =>
-  (a.tow !== undefined && b.tow !== undefined && a.tow !== b.tow) ||
-  Math.hypot(a.x - b.x, a.z - b.z) > 3 + 0.12 * Math.max(Math.hypot(a.vx, a.vz), Math.hypot(b.vx, b.vz))
+// An authoritative tow is unambiguous, even over a short distance. Only
+// infer a discontinuity for snapshots lacking a reset serial.
+export const discontinuity = (a: State, b: State, span = b.time - a.time) =>
+  a.tow !== undefined && b.tow !== undefined
+    ? a.tow !== b.tow
+    : Math.hypot(a.x - b.x, a.z - b.z) >
+      3 + Math.max(0.12, span + 0.02) * Math.max(Math.hypot(a.vx, a.vz), Math.hypot(b.vx, b.vz))
 
 // A clock in host-simulation seconds, not an arrival-time lerp restarted by each packet.
 export class RaceTimeline {
@@ -34,6 +38,7 @@ export class RaceTimeline {
   private delay = 0.065
   private target = this.delay
   private lastHole = 0
+  private lastBurst = -Infinity
   private spread?: number
   get delayMs() {
     return this.delay * 1000
@@ -46,6 +51,7 @@ export class RaceTimeline {
   clear() {
     this.frames.length = this.phase.length = this.availability.length = 0
     this.lastHole = 0
+    this.lastBurst = -Infinity
     this.spread = undefined
     this.delay = this.target = 0.065
   }
@@ -68,7 +74,12 @@ export class RaceTimeline {
     // Hold evidence of a recent hole briefly: three consecutive missing
     // snapshots can fall outside P95 even when they recur every second.
     const age = Math.max(0, (now - this.received) * 0.001)
-    this.lastHole = Math.max(this.lastHole - age * 0.018, now * 0.001 - previous - this.origin)
+    const hole = now * 0.001 - previous - this.origin
+    // Don't add a persistent 50 ms delay for one isolated loss. Consecutive
+    // or periodic gaps still raise the target as soon as they recur.
+    const recurring = now - this.lastBurst < 1800
+    if (hole > 0.11) this.lastBurst = now
+    this.lastHole = Math.max(this.lastHole - age * 0.018, recurring || hole <= 0.11 ? hole : 0)
     const wanted = clamp(
       Math.max(quantile(coverage, 0.95) - this.origin - 0.04, this.lastHole * 0.45),
       minimumDelay,
@@ -129,7 +140,7 @@ export class RaceTimeline {
     const fade = now - this.received > 350 ? 0 : clamp(room / 0.04)
     this.cursor = Math.min(
       tail + extrapolation,
-      this.cursor + dt * fade * clamp(1 + (goal - this.cursor - dt) * 5, 0.8, 1.25),
+      this.cursor + dt * fade * clamp(1 + (goal - this.cursor - dt) * 7, 0.8, 1.7),
     )
   }
   // Same adaptive playout clock as racers. Civilian bodies never predict
@@ -159,7 +170,8 @@ export class RaceTimeline {
       const current = this.frames.at(-1)!.police![slot]
       return { x: current.x, y: current.y, z: current.z, yaw: current.yaw }
     }
-    const t=a.enabled && b.enabled && span<=0.25 && Math.hypot(a.x-b.x,a.z-b.z)<7
+    const t=a.enabled && b.enabled &&
+      Math.hypot(a.x-b.x,a.z-b.z)<7+span*Math.max(Math.hypot(a.vx,a.vz),Math.hypot(b.vx,b.vz))
       ? clamp((time-stamp(f))/span) : 0
     return {x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),yaw:a.yaw+angle(b.yaw-a.yaw)*t}
   }
@@ -188,9 +200,8 @@ export class RaceTimeline {
       }
     }
     const b = g.states.find((s) => s.id === id)!
-    const t =
-      discontinuity(a, b) || stamp(g) - stamp(f) > 0.25 ? 0 : clamp((time - stamp(f)) / (stamp(g) - stamp(f)))
     const span = stamp(g) - stamp(f)
+    const t = discontinuity(a, b, span) ? 0 : clamp((time - stamp(f)) / span)
     const smooth =
       span <= 0.2 &&
       !a.done &&
@@ -245,6 +256,6 @@ export function inwardGuard(a: Foot, b: Foot, dx: number, dz: number) {
       nz = z * (dist < 0 ? -1 : 1)
     }
   }
-  const cut = Math.min(best, Math.max(0, -(dx * nx + dz * nz)), 0.25)
+  const cut = Math.min(best, Math.max(0, -(dx * nx + dz * nz)))
   if (cut > 0) return { x: nx * cut, z: nz * cut }
 }

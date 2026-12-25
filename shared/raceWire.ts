@@ -2,7 +2,7 @@
 // authoritative, frozen start roster. No string dictionaries survive a race.
 // Physics floats stay binary64 (including RTT echo). Visual attitude uses
 // binary32, quantized at the authority; integer packing refuses overflow.
-import { maxRaceEntrants, maxCivilianCars, racePoliceSlots, modeFields, blankMode, validAttitude, type CivilianState, type Snapshot, type State } from './network'
+import { maxRaceEntrants, maxCivilianCars, racePoliceSlots, modeFields, blankMode, validAttitude, validDamage, validDebris, type CivilianState, type Snapshot, type State, type DebrisState } from './network'
 
 const fields = [
   'x',
@@ -24,15 +24,17 @@ const fields = [
   'impact',
 ] as const
 const header = 28,
-  baseStride = fields.length * 8 + 8 + 10, modeStride = modeFields.length * 8
+  baseStride = fields.length * 8 + 8 + 18, modeStride = modeFields.length * 8
 // Civilian slots don't carry race gates, RTT echo, nitro or prize. 58 bytes
 // per car, self-contained on every fresh packet, no separate reliable queue.
 const civilFields = ['x','y','z','yaw','speed','vx','vz'] as const
 const civilStride = civilFields.length * 8 + 2
-const magic = 0x4e38, modeMagic=0x4e39
+const magic = 0x4e40, modeMagic=0x4e41, debrisStride=14
 const uint = (n: number | undefined, max: number) => Number.isInteger(n) && n! >= 0 && n! <= max
 export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | undefined {
   const traffic = f.traffic ?? [], police = f.police ?? []
+  const debris = f.debris ?? []
+  if (!Array.isArray(debris) || debris.length > 2 || !debris.every(validDebris)) return
   if (!Array.isArray(traffic) || traffic.length > maxCivilianCars ||
       !Array.isArray(police) || (police.length !== 0 && police.length !== racePoliceSlots)) return
   if (
@@ -48,10 +50,11 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
   const special=f.states.some(d=>!!d.mode)
   if(special && !f.states.every(d=>!!d.mode))return
   const stride=baseStride+(special?modeStride:0)
-  const view = new DataView(new ArrayBuffer(header + ids.length * stride + (traffic.length + police.length) * civilStride))
+  const tail = header + ids.length * stride + (traffic.length + police.length) * civilStride
+  const view = new DataView(new ArrayBuffer(tail + debris.length * debrisStride))
   view.setUint16(0, special?modeMagic:magic)
   view.setUint8(2, ids.length)
-  view.setUint8(3, traffic.length | police.length << 4)
+  view.setUint8(3, traffic.length | police.length << 3 | debris.length << 6)
   view.setUint32(4, f.seq!, true)
   view.setFloat64(8, f.clock, true)
   view.setFloat64(16, f.countdown, true)
@@ -74,7 +77,7 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
       view.setFloat64(p, n!, true)
       p += 8
     }
-    if (!validAttitude(d.pitch, d.roll)) return
+    if (!validAttitude(d.pitch, d.roll) || !validDamage(d)) return
     view.setFloat32(p, d.pitch, true)
     view.setFloat32(p + 4, d.roll, true)
     p += 8
@@ -83,10 +86,13 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
     view.setUint8(p + 6, d.gear + 1)
     view.setUint8(p + 7, d.pos)
     view.setUint8(p + 8, (d.done ? 1 : 0) | (d.failed ? 2 : 0) | (d.brake ? 4 : 0) | ((d.turnLamp! + 1) << 3))
+    view.setUint8(p + 9, Math.round(d.hitPeak! * 255))
+    view.setUint32(p + 10, d.hitSerial!, true)
+    for (let j = 0; j < 4; j++) view.setUint8(p + 14 + j, Math.round(d.wear![j] * 255))
     if(special)for(const [j,k] of modeFields.entries()){
       const n=d.mode![k]
       if(!Number.isFinite(n))return
-      view.setFloat64(p+10+j*8,n,true)
+      view.setFloat64(p+18+j*8,n,true)
     }
   }
   for (const [i,c] of [...traffic, ...police].entries()) {
@@ -99,6 +105,13 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
     }
     view.setUint8(p,c.model)
     view.setUint8(p+1,(c.brake?1:0)|(c.enabled?2:0))
+  }
+  for (const [i, d] of debris.entries()) {
+    const p = tail + i * debrisStride
+    view.setUint16(p, d.id, true)
+    view.setFloat32(p + 2, d.broken, true)
+    view.setFloat32(p + 6, d.vx, true)
+    view.setFloat32(p + 10, d.vz, true)
   }
   return view.buffer as ArrayBuffer
 }
@@ -113,10 +126,11 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
   const v = new DataView(data)
   const tag=v.getUint16(0),special=tag===modeMagic
   const stride=baseStride+(special?modeStride:0)
-  const count = v.getUint8(3) & 15, policeCount = v.getUint8(3) >> 4
+  const count = v.getUint8(3) & 7, policeCount = (v.getUint8(3) >> 3) & 7, debrisCount = v.getUint8(3) >> 6
+  const tail = header + ids.length * stride + (count + policeCount) * civilStride
   if ((tag !== magic && !special) || v.getUint8(2) !== ids.length ||
       count > maxCivilianCars || (policeCount !== 0 && policeCount !== racePoliceSlots) ||
-      data.byteLength !== header + ids.length * stride + (count + policeCount) * civilStride) return
+      debrisCount > 2 || data.byteLength !== tail + debrisCount * debrisStride) return
   const states: State[] = []
   for (let i = 0; i < ids.length; i++) {
     let p = header + i * stride
@@ -130,7 +144,10 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     p += 8
     if (!validAttitude(d.pitch, d.roll)) return
     const bits = v.getUint8(p + 8)
-    if (bits >= 24 || v.getUint8(p + 9)) return
+    if (bits >= 24) return
+    d.hitPeak = v.getUint8(p + 9) / 255
+    d.hitSerial = v.getUint32(p + 10, true)
+    d.wear = [0, 1, 2, 3].map(j => v.getUint8(p + 14 + j) / 255)
     d.tow = v.getUint32(p, true)
     d.gate = v.getUint16(p + 4, true)
     d.gear = v.getUint8(p + 6) - 1
@@ -139,7 +156,7 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     d.failed = !!(bits & 2)
     d.brake = !!(bits & 4)
     d.turnLamp = ((bits >> 3) - 1) as -1 | 0 | 1
-    if(special){d.mode=blankMode();for(const [j,k] of modeFields.entries())d.mode[k]=v.getFloat64(p+10+j*8,true)}
+    if(special){d.mode=blankMode();for(const [j,k] of modeFields.entries())d.mode[k]=v.getFloat64(p+18+j*8,true)}
     states.push(d)
   }
   const traffic: CivilianState[] = [], police: CivilianState[] = []
@@ -157,7 +174,15 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     c.enabled=!!(bits&2)
     ;(i < count ? traffic : police).push(c)
   }
+  const debris: DebrisState[] = []
+  for (let i=0; i<debrisCount; i++) {
+    const p = tail + i * debrisStride
+    const d = {id: v.getUint16(p,true), broken:v.getFloat32(p+2,true), vx:v.getFloat32(p+6,true), vz:v.getFloat32(p+10,true)}
+    if (!validDebris(d)) return
+    debris.push(d)
+  }
   return {
+    ...(debris.length ? {debris}:{}),
     ...(traffic.length ? {traffic}:{}),
     ...(police.length ? {police}:{}),
     seq: v.getUint32(4, true),

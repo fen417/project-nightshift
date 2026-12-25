@@ -6,18 +6,20 @@ import { overlap } from '../traffic/spacing'
 import type { Traffic } from '../traffic'
 import { Unit, coverRadius, inPatrolField, lineOfSight, patrolSensor, policeUnit } from './unit'
 import { ContactPressure } from './contactPressure'
+import { boxContact, hitProps, resolveContact, StreetPropIndex } from './contact'
 import { divisions } from './fleet'
 import { heading, Search } from './search'
 import {
   ahead,
   sideOf,
   inYard,
-  hits,
+  beamContact,
   reserved,
   puncture,
   structures,
   streetItems,
   type Collapse,
+  type Structure,
   type Block,
   type Breakable,
 } from './sites'
@@ -69,6 +71,7 @@ const escapeScale = 3
 export class Pursuit {
   readonly units: Unit[]
   readonly objects = streetItems()
+  private readonly streetIndex = new StreetPropIndex(this.objects, (c) => this.traffic.contacts.activate(c))
   readonly fallen = new Map<number, Collapse>()
   readonly cars: Car[] = []
   block?: Block
@@ -133,6 +136,7 @@ export class Pursuit {
   private heatCeiling = 499
   private reported = false
   private moving: Car[] = []
+  private readonly sceneryActors: Car[] = []
   private returnTo = new Map<Unit, Pose>()
   get active() {
     return this.phase !== 'quiet'
@@ -519,22 +523,38 @@ export class Pursuit {
     this.hitObjects(b.traps, true)
   }
   private hitObjects(items: Breakable[], heavy = false) {
-    const c = this.player
-    const speed = Math.hypot(c.speed, c.lateral)
-    if (speed < (heavy ? 0.8 : 2.2)) return
-    for (const obj of items) {
-      if (Math.abs(c.x - obj.point.x) > 6 || Math.abs(c.z - obj.point.z) > 6 || obj.broken >= 0) continue
-      const rail = obj.kind === 'barrier'
-      if (!hits(c, obj.point, rail ? 1.02 : 0.57, rail ? 0.24 : 0.59)) continue
-      obj.broken = this.now
-      obj.dir = Math.sign(Math.cos(c.yaw - obj.point.yaw) * c.speed) || 1
-      this.lastBreak = this.now
-      if (!heavy && this.active) this.emit('mess')
-      this.offence(heavy ? 24 : 23, heavy ? 'Прорыв заслона' : 'Повреждение имущества')
-      const v = c.body.linvel(),
-        loss = heavy ? 0.78 : 0.955
-      c.body.setLinvel({ x: v.x * loss, y: v.y, z: v.z * loss }, true)
+    const count = items === this.objects ? this.streetIndex.hit(this.player, this.now) : hitProps(this.player, items, this.now, heavy)
+    if (!count) return
+    this.lastBreak = this.now
+    if (!heavy && this.active) this.emit('mess')
+    this.offence(heavy ? 24 : 23, heavy ? 'Прорыв заслона' : 'Повреждение имущества')
+  }
+  private hitSupport(q: Structure, c: Car) {
+    if (Math.abs(c.x - q.point.x) > 17 || Math.abs(c.z - q.point.z) > 17) return false
+    for (const [foot, p] of q.feet.entries()) {
+      const hit = boxContact(c, p, 0.54, 0.72, 1.64, undefined, step)
+      if (!hit) continue
+      if (!c.body.isDynamic()) this.traffic.contacts.activate(c)
+      const broken = 0.5 * c.spec.kg * Math.max(0, hit.closing) ** 2 >= 26000
+      resolveContact(c, hit, broken ? 375 : Infinity, 'support:' + q.id)
+      if (!broken) continue
+      const impact = {
+        site: q,
+        side: foot === 0 ? -1 : 1,
+        dir: Math.sign(c.speed * Math.cos(c.yaw - q.point.yaw)) || 1,
+        at: this.now,
+      }
+      this.fallen.set(q.id, impact)
+      this.lastFall = impact
+      if (c === this.player) {
+        this.cut = impact
+        this.lastBreak = this.now
+        this.emit('collapse')
+        this.offence(72, 'Обрушение конструкции')
+      }
+      return true
     }
+    return false
   }
   private structures() {
     const c = this.player
@@ -543,38 +563,25 @@ export class Pursuit {
       if (fall) {
         const age = this.now - fall.at
         if (age > 100 && distance(c, q.point) > 170) this.fallen.delete(q.id)
-        else if (age > 0.34 && age < 5.8) {
-          for (const u of this.units) {
-            if (
-              !u.siren ||
-              Math.abs(ahead(q.point, u.car)) > 5.3 ||
-              Math.abs(sideOf(q.point, u.car)) > q.span + 1.95
-            )
-              continue
-            this.disable(u, true)
+        else if (age < 6.5) {
+          const obstruct = (car: Car) => {
+            const contact = beamContact(car, fall, age)
+            if (!contact) return
+            const unit = policeUnit(car)
+            if (unit?.siren) {
+              this.disable(unit, true)
+              return
+            }
+            if (!car.body.isDynamic()) this.traffic.contacts.activate(car)
+            resolveContact(car, contact, Infinity, 'gantry:' + q.id)
           }
+          obstruct(c)
+          for (const car of this.sceneryActors) obstruct(car)
         }
         continue
       }
-      if (
-        Math.abs(c.x - q.point.x) > 17 ||
-        Math.abs(c.z - q.point.z) > 17 ||
-        Math.hypot(c.speed, c.lateral) < 6.6
-      )
-        continue
-      const foot = q.feet.findIndex((p) => hits(c, p, 0.62, 0.75))
-      if (foot === -1) continue
-      const impact = {
-        site: q,
-        side: foot === 0 ? -1 : 1,
-        dir: Math.sign(c.speed * Math.cos(c.yaw - q.point.yaw)) || 1,
-        at: this.now,
-      }
-      this.fallen.set(q.id, impact)
-      this.lastFall = this.cut = impact
-      this.lastBreak = this.now
-      this.emit('collapse')
-      this.offence(72, 'Обрушение конструкции')
+      if (!this.hitSupport(q, c))
+        for (const car of this.sceneryActors) if (this.hitSupport(q, car)) break
     }
     if (this.cut && this.progress >= 1) this.skip()
   }
@@ -786,6 +793,19 @@ export class Pursuit {
     this.updateAlert()
     this.collisions()
     this.hitObjects(this.objects)
+    // Rivals, police and nearby ambient drivers interact with the same prop
+    // instance. Their incidents are not the player's property-damage crime.
+    const actors = this.sceneryActors
+    actors.length = 0
+    for (const c of this.raceCars ?? []) if (c !== this.player && c.body.isEnabled()) actors.push(c)
+    for (const u of this.units)
+      if (u.duty !== 'reserve' && u.duty !== 'patrol' && u.car.body.isEnabled()) actors.push(u.car)
+    for (const d of this.traffic.drivers) {
+      const c = d.c
+      if (Math.abs(c.x - this.player.x) < 150 && Math.abs(c.z - this.player.z) < 150 && c.body.isEnabled())
+        actors.push(c)
+    }
+    for (const c of actors) this.streetIndex.hit(c, time)
     this.structures()
     this.checkBlock()
     if (this.now >= this.respawn) {

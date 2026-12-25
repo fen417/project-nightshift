@@ -73,16 +73,20 @@ test('a collapsed gantry disables pursuit cars, then a hidden car loses the sear
   roam.pursuit = sim
   try {
     const q = structures[0]
-    sim.units.find((u) => u.siren)!.place(q.point, 0, 0, 'chase')
+    sim.units.find((u) => u.siren)!.place(offset(q.point,0,-3.2), 0, 0, 'block')
     drive(c, offset(q.feet[1], 0, -2.48), 14)
     session.tick(idle)
     assert.equal(sim.cut?.site.id, q.id)
     assert.ok(sim.active)
     for (let i = 0; i < 50; i++) session.tick(idle)
+    // At 0.50 s the beam is still several metres above the road.
+    assert.equal(sim.disabled, 0)
+    assert.ok(sim.progress > 0 && sim.progress < 1)
+    for (let i = 0; i < 50; i++) session.tick(idle)
     const wrecked = sim.units.filter((u) => u.duty === 'wreck')
     assert.ok(wrecked.length > 0)
     assert.equal(sim.disabled, wrecked.length)
-    assert.ok(sim.progress > 0)
+    assert.equal(sim.cut, undefined, '0.87 s camera cut has ended; the physical wreck persists')
     for (const h of hideouts) {
       assert.ok(Math.abs(edge(h.ri, h.s, h.side)) > roads[h.ri].halfWidth + 8)
       c.reset(h.point)

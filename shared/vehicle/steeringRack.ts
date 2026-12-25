@@ -16,6 +16,7 @@ export function advanceRack(
   geometry: number,
   dt: number,
   assist = 0,
+  precision = 1,
 ) {
   const v = Math.abs(speed),
     limit = rackLimit(v, geometry),
@@ -30,7 +31,9 @@ export function advanceRack(
   // Short keyboard input remains progressive; small analog changes start on the
   // next tick, and release keeps its original centring rate.
   const h = assist > 0 ? clamp((speed - 25) / 17) : 0
-  const rise = h * h * (3 - 2 * h) * (0.18 + 0.035 * assist)
+  // Set the assisted full-travel time (roughly 165–180 ms) independently
+  // of the narrowing motorway lock. A short press still starts from centre.
+  const rise = h * h * (3 - 2 * h) * (0.129 - 0.009 * assist) * precision
   const turn = rise ? limit / (limit / baseRate + rise) : baseRate
   if (target * current < 0) {
     // Cross neutral at return speed, then spend only the remaining time turning in.
@@ -51,6 +54,15 @@ export function rackYawDamping(speed: number, steer: number, lateral: number, as
   const command = clamp((Math.abs(steer) - 0.1) / 0.62)
   const grip = clamp((3 - Math.abs(lateral)) / 2)
   return (1.35 + 2 * assist) * (1 - 0.42 * city * command * grip)
+}
+
+// A driver steering into a slide can ask the released rear tyres to catch.
+// No target direction, road data, airborne torque, or aid while sustaining it.
+export function driftRecovery(speed: number, lateral: number, steer: number, assist: number, hand: boolean) {
+  if (!assist || hand || speed < 5 || steer * lateral <= 0) return 0
+  const slide = clamp((Math.abs(lateral) / Math.max(10, speed) - 0.105) / 0.14)
+  const counter = clamp((Math.abs(steer) - 0.18) / 0.42)
+  return Math.sqrt(assist) * counter * slide * slide * (3 - 2 * slide)
 }
 
 /** Arcade pavement cornering envelope. Only a deliberate input with rolling tyres can ask

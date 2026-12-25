@@ -1,3 +1,4 @@
+import { measuredSpeed } from '../profiles/speedBench'
 import { type Build, models, parts, stock, tune, type Upgrade } from '../../shared/catalog'
 import {
   features,
@@ -184,13 +185,13 @@ const benefits: Record<Upgrade, string> = {
   gearbox: 'Время переключения',
   springs: 'Жёсткость пружин',
   tires: 'Сцепление',
-  brakes: 'Замедление',
+  brakes: 'Тормозное усилие. Путь зависит и от сцепления шин, особенно в дождь.',
   diff: 'Тяга в повороте',
   weight: 'Снижение массы',
 }
 const summary = (b: Build) => {
-  const m = tune(b)
-  return `<div class="gmetrics"><span>Мощность <b>${m.hp} л. с.</b></span><span>Момент <b>${Math.round(m.nm)} Н·м</b></span><span>Масса <b>${Math.round(m.kg)} кг</b></span><span>Предел <b>${Math.round(m.max)} км/ч</b></span></div>`
+  const m = tune(b), measured = measuredSpeed(b)
+  return `<div class="gmetrics"><span>Мощность <b>${m.hp} л. с.</b></span><span>Момент <b>${Math.round(m.nm)} Н·м</b></span><span>Масса <b>${Math.round(m.kg)} кг</b></span><span title="Теоретический предел передачи. Реальная скорость зависит от тяги и сопротивления воздуха.">По передаче <b>${Math.round(m.max)} км/ч</b></span></div><div class="line" title="Средняя скорость на 110–120-й секунде полного газа: сухая прямая, Balanced, без нитро. Замеры есть для заводской и полностью улучшенной сборки со стандартными настройками.">На стенде <b>${measured === undefined ? 'Нет замера для сборки' : measured + ' км/ч'}</b></div>`
 }
 export class Garage {
   tab = 'shop'

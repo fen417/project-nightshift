@@ -2,6 +2,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import type { Scene } from '@babylonjs/core/scene'
 import type { Material } from '@babylonjs/core/Materials/material'
+import { fitBumperTips } from './bumperFit'
 import { studioParts } from './studioTrim'
 import { neonParts } from './neonKit'
 import { bodyTuningParts,bodyBaseSelection } from './bodyTuning'
@@ -122,6 +123,7 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
         }
       }
       normals.set(p.normals, start * 3)
+      if (/^(front|rear)\d+__/.test(p.name)) fitBumperTips(shape,positions,normals,start*3,start*3+p.positions.length)
       const c = [(p.color >> 16) / 255, ((p.color >> 8) & 255) / 255, (p.color & 255) / 255, p.kind + 32]
       for (let i = 0; i < p.positions.length / 3; i++) colors.set(c, 4 * (i + start))
       for (const ix of p.indices) indices[it++] = start + ix

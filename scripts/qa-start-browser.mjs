@@ -184,11 +184,11 @@ async function rendered(origin) {
           initialized = false,
           lastFrameId
         const correct = Link.prototype.correct
-        Link.prototype.correct = function (state, age) {
+        Link.prototype.correct = function (...args) {
           const c = this.s.player,
             x = c.x,
             z = c.z
-          correct.call(this, state, age)
+          correct.apply(this, args)
           if (this.latest.clock <= 15) log.corrections.push([this.latest.clock, Math.hypot(c.x - x, c.z - z)])
         }
         const original = Link.prototype.receive

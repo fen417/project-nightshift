@@ -1,4 +1,5 @@
 import R from '#rapier'
+import { CivilianContacts } from './traffic/contact'
 import type { CivilianState } from './network'
 import { stock } from './catalog'
 import { Car, rotation, step } from './physics'
@@ -74,11 +75,36 @@ export class RaceTraffic {
         vx: enabled ? v.x : 0, vz: enabled ? v.z : 0, brake: c.braking, enabled }
     })
   }
-  tick(cars: Car[] = []) {
+  private contacts = new CivilianContacts()
+  after() {
+    this.contacts.after()
+  }
+  tick(cars: Car[] = [], wet = 0) {
+    this.contacts.prepare(cars)
     const plan = this.frame++ % 10 === 0
     for (const a of this.vehicles) {
       const { c, dir, lane } = a
       if (!c.body.isEnabled()) continue
+      if (this.contacts.canResume(c)) {
+        const station = this.route.nearest(c).s
+        const p = this.route.at(station, lane)
+        if (dir < 0) p.yaw = angle(p.yaw + Math.PI)
+        const parked = this.contacts.parked(c)
+        // Keep a wreck in its real position for nearby racers. Resume from
+        // rest only when neither end of an offscreen recovery is visible and
+        // no ambient driver occupies the destination. Near misses never tow.
+        const safe = parked
+          ? this.contacts.awayFromMovers(c, p) && this.vehicles.every(
+              (o) => o.c === c || !o.c.body.isEnabled() || distance(o.c, p) > 10,
+            )
+          : distance(c, p) < 0.08 && Math.abs(angle(c.yaw - p.yaw)) < 0.05
+        if (safe) {
+          this.contacts.resume(c)
+          a.s = station
+          if (parked) c.reset(p)
+        }
+      }
+      if (this.contacts.drive(c, wet)) continue
       if (plan) {
         const turn = Math.abs(angle(this.route.at(a.s + dir * 32).yaw - this.route.at(a.s + dir * 3).yaw))
         a.target = Math.min(a.cruise, Math.sqrt((3.8 * 29) / Math.max(0.001, turn)))

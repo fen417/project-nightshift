@@ -2,6 +2,7 @@ import type { Car, Input } from './physics'
 import type { Event } from './race'
 import type { ModeState } from './network'
 import { angle, clamp } from './roads'
+import { boxContact, resolveContact } from './police/contact'
 
 export const convoy = {
   sweeper: { speed: 9.2, travel: 225, length: 5.5, width: 2.4 },
@@ -141,13 +142,27 @@ export class Drag {
   }
   // Use the actual tyre line, not the button or the requested lane. A last
   // moment input still has to move the vehicle clear of the barricade.
-  check(progress: number, lateral: number, time = 0) {
+  check(progress: number, lateral: number, time = 0, car?: Car) {
     const q = this.closure
     if (!q) return
     const delta = obstruction(q, time) - progress
-    if (delta > depth(q)) return
-    if (delta < -depth(q)) {
+    const range=depth(q)+(car?1.5:0)
+    if (delta > range) return
+    if (delta < -range) {
       this.index++
+      return
+    }
+    if(car){
+      const vehicle=q.vehicle && convoy[q.vehicle]
+      for(const lane of q.lanes){
+        const p=this.event.route!.at(this.event.start+obstruction(q,time),strip[lane])
+        const hit=vehicle?boxContact(car,p,vehicle.width/2,vehicle.length/2,2.6)
+          :boxContact(car,p,1.66,.21,1.06)
+        if(!hit)continue
+        this.failure=vehicle?'traffic':'barrier'
+        resolveContact(car,hit,vehicle?5200:240,'drag:'+this.index)
+        return
+      }
       return
     }
     const clearance = q.vehicle ? 1.02 + convoy[q.vehicle].width / 2 : 2.42

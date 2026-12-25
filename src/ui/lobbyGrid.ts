@@ -9,7 +9,7 @@ import { racePoliceEligible } from '../../shared/police/racePolice'
 import { starterMetrics } from '../profiles/starterSpecs'
 const ids = models.map((_, id) => id)
 const headings = ['0–80 км/ч', 'Скорость', 'Сцепление', 'Торможение']
-const fullLabels = ['Разгон до 80 км/ч', 'Предельная скорость', 'Сцепление', 'Тормозной путь с 80 км/ч']
+const fullLabels = ['Разгон до 80 км/ч', 'Скорость на сухом стенде, сток', 'Сцепление', 'Тормозной путь с 80 км/ч']
 const fmt = (n: number) => n.toLocaleString('ru-RU')
 const safe = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
 export function rosterImage(id: number, base: string) {

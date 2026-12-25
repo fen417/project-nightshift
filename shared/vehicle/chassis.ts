@@ -54,8 +54,10 @@ export function splitTorque(
   level: number,
   difference: number,
   input: number,
+  frontSplit = 0.46,
 ) {
-  const fraction = drive === 'AWD' ? (front ? 0.23 : 0.27) : (drive === 'FWD') === front ? 0.5 : 0
+  const fraction =
+    drive === 'AWD' ? (front ? frontSplit : 1 - frontSplit) / 2 : (drive === 'FWD') === front ? 0.5 : 0
   if (!fraction || !input) return 0
   const half = input * fraction
   // Limited slip clutch transfers equal and opposite torque across the axle.

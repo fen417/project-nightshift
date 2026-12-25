@@ -1,8 +1,9 @@
 import { facilityAt, hideouts, yardAt } from '../curbs'
 import { dimensions, wheelSites } from '../catalog'
 import type { Car } from '../physics'
+import { boxContact } from './contact'
 import { bridges, tunnelStart, tunnelEnd } from '../shelter'
-import { angle, crossing, offset, roads, type Pose } from '../roads'
+import { angle, clamp, crossing, ground, offset, roads, type Pose } from '../roads'
 import type { Address } from '../roadGraph'
 
 export type StructureKind = 'truss' | 'freight' | 'sign'
@@ -47,6 +48,8 @@ export type Rubble = 'drums' | 'crate' | 'barrier'
 export interface Breakable {
   point: Pose
   kind: Rubble
+  vx?: number
+  vz?: number
   broken: number
   dir: number
 }
@@ -103,26 +106,82 @@ export function streetItems() {
   }
   return out
 }
-// Collision box in the car frame, with the prop projected onto its axes.
+
 export function hits(c: Car, p: Pose, w: number, d: number) {
-  if (Math.abs(p.x - c.x) > 5 || Math.abs(p.z - c.z) > 5) return false
-  const [sx, sz] = dimensions[c.spec.shape],
-    co = Math.abs(Math.cos(p.yaw - c.yaw)),
-    si = Math.abs(Math.sin(p.yaw - c.yaw))
-  return (
-    Math.abs(sideOf(c, p)) < sx * 0.94 + co * w + si * d &&
-    Math.abs(ahead(c, p)) < sz * 2.16 + co * d + si * w
-  )
+  return !!boxContact(c, p, w, d)
 }
+
 export function puncture(c: Car, strip: NonNullable<Block['spikes']>) {
   const [sx, sz] = dimensions[c.spec.shape]
-  const before = c.flats
+  const before = c.flats,
+    v = c.body.linvel(),
+    yaw = c.body.angvel().y
+  const co = Math.cos(strip.point.yaw),
+    si = Math.sin(strip.point.yaw)
   for (let i = 0; i < 4; i++) {
+    if (c.flats & (1 << i)) continue
     const [x, z] = wheelSites[i],
       p = offset(c, x * sx, z * sz)
-    // The swept 1.2 m band covers a full step even in a tuned supercar.
-    if (Math.abs(ahead(strip.point, p)) < 0.61 && Math.abs(sideOf(strip.point, p)) < strip.width / 2 + 0.075)
-      c.flats |= 1 << i
+    const vx = v.x + (p.z - c.z) * yaw,
+      vz = v.z - (p.x - c.x) * yaw
+    // Clip the wheel centre's last 10 ms of travel to the footprint of the
+    // strip plus half the tread. Both axes must intersect at the SAME time.
+    let lo = 0,
+      hi = 0.01
+    const clip = (end: number, speed: number, extent: number) => {
+      if (Math.abs(speed) < 1e-6) return Math.abs(end) <= extent
+      const a = (end - extent) / speed,
+        b = (end + extent) / speed
+      lo = Math.max(lo, Math.min(a, b))
+      hi = Math.min(hi, Math.max(a, b))
+      return lo <= hi
+    }
+    if (
+      !clip(ahead(strip.point, p), vx * si + vz * co, 0.215) ||
+      !clip(sideOf(strip.point, p), vx * co - vz * si, strip.width / 2 + 0.075)
+    )
+      continue
+    const t = (lo + hi) * 0.5
+    const separation = c.y + c.wheels[i] - v.y * t - ground(p.x - vx * t, p.z - vz * t)
+    if (separation <= 0.29 && separation >= -0.18) c.flats |= 1 << i
   }
   return before !== c.flats
+}
+
+// Single animation clock for the mesh and the local collision envelope.
+export function beamPose(q: Structure, age: number, side: number, dir: number) {
+  const t = clamp(age / 0.79),
+    k = t * t,
+    shock = Math.max(0, age - 0.79)
+  const settle = clamp((age - 5.61) / 0.89)
+  const bounce = Math.abs(Math.sin(shock * 11)) * Math.exp(-shock * 4)
+  return {
+    x: -side * 0.47 * k,
+    y: 5.9 - (5.9 - (q.kind === 'freight' ? 0.76 : 0.66)) * k + bounce * 0.91 - settle * 4.65,
+    z: -dir * (1.49 * t + 1.73 * k),
+    pitch: -dir * (0.18 * k + 0.24 * bounce),
+    yaw: side * 0.1 * k,
+    roll: side * (-0.124 * Math.sin(t * Math.PI) + 0.041 * bounce),
+    settle,
+  }
+}
+
+export function beamContact(c: Car, fall: Collapse, age: number) {
+  const q = fall.site
+  if (Math.abs(c.x - q.point.x) > q.span + 9 || Math.abs(c.z - q.point.z) > q.span + 9) return
+  const b = beamPose(q, age, fall.side, fall.dir)
+  const p = offset(q.point, b.x, b.z)
+  p.yaw += b.yaw
+  const side = clamp(sideOf(p, c), -q.span, q.span)
+  const floor = ground(q.point.x, q.point.z) + b.y + side * Math.sin(b.roll) - 0.62
+  const depth = q.kind === 'freight' ? 1.22 : q.kind === 'truss' ? 0.88 : 0.7
+  return boxContact(
+    c,
+    p,
+    q.span + 0.32,
+    depth,
+    q.kind === 'freight' ? 3.88 : q.kind === 'sign' ? 3.15 : 2.55,
+    floor,
+    0.01,
+  )
 }
