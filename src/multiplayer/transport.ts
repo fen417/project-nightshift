@@ -1,4 +1,5 @@
-import type { Command } from '../../shared/network'
+import type { Build } from '../../shared/catalog'
+import type { CarChoice, Command } from '../../shared/network'
 import type { Notice } from '../../shared/host'
 export interface Receiver {
   receive(id: string, self: string, notice: Notice): void
@@ -12,9 +13,10 @@ export interface Transport {
     lane?: 'rtc-fresh' | 'rtc-ordered' | 'websocket'
   }
   ready(): void
-  changeModel(model: number): void
+  changeModel(model: number | CarChoice): void
   setEvent(event: number): void
   setBots(count: number): void
+  setPolice(enabled: boolean): void
   loaded(): void
   drive(input: Command): void
   close(): void
@@ -22,7 +24,9 @@ export interface Transport {
 export interface Request {
   code: string
   model: number
+  build?: Build
   plate?: string
+  name?: string
   event: number
   server: string
   publish?: (listed: boolean) => void

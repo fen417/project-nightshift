@@ -1,7 +1,7 @@
 .race-watch[hidden] {
   display: none;
 }
-.hud.spectating > :not(.race-watch):not(.pause):not(#stats):not(#net-health) {
+.hud.spectating > :not(.race-watch):not(.pause):not(#stats):not(#net-health):not(.race-stack) {
   display: none;
 }
 .race-watch {

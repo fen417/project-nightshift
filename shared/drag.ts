@@ -1,5 +1,6 @@
 import type { Car, Input } from './physics'
 import type { Event } from './race'
+import type { ModeState } from './network'
 import { angle, clamp } from './roads'
 
 export const convoy = {
@@ -28,15 +29,9 @@ export const launchWindow = [3850, 5520] as const
 export const shiftWindow = [6240, 7130] as const
 export const inWindow = (rpm: number, w: readonly number[]) => rpm >= w[0] && rpm <= w[1]
 export const gridLane = [2, 0, 3, 1]
-type Feedback =
-  | 'Идеальный старт'
-  | 'Пробуксовка'
-  | 'Слабый старт'
-  | 'Идеально'
-  | 'Рано'
-  | 'Поздно'
-  | 'Понижение'
-  | 'Перекрут'
+const feedbacks = ['Идеальный старт','Пробуксовка','Слабый старт','Идеально','Рано','Поздно','Понижение','Перекрут'] as const
+type Feedback = (typeof feedbacks)[number]
+const failures = ['engine','barrier','traffic'] as const
 export class Drag {
   lights = 0
   lane = gridLane[0]
@@ -55,6 +50,20 @@ export class Drag {
   constructor(private event: Event) {}
   get closure() {
     return this.event.closures?.[this.index]
+  }
+  snapshot(): Partial<ModeState> {
+    return {lane:this.lane,heat:this.heat,closure:this.index,
+      feedback:this.feedback ? feedbacks.indexOf(this.feedback)+1 : 0,
+      message:this.messageTime,failure:this.failure ? failures.indexOf(this.failure)+1 : 0,
+      launch:+this.launch,perfect:this.perfect,shifts:this.shifts,penalty:this.penalty,
+      lastShift:this.lastShift,lastTurn:this.lastTurn,staged:+this.staged}
+  }
+  receive(s: ModeState) {
+    this.lane=s.lane;this.heat=s.heat;this.index=s.closure
+    this.feedback=feedbacks[s.feedback-1];this.messageTime=s.message
+    this.failure=failures[s.failure-1];this.launch=!!s.launch
+    this.perfect=s.perfect;this.shifts=s.shifts;this.penalty=s.penalty
+    this.lastShift=s.lastShift;this.lastTurn=s.lastTurn;this.staged=!!s.staged
   }
   private tell(message: Feedback) {
     this.messageTime = 1

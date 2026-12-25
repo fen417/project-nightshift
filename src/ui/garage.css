@@ -947,3 +947,14 @@
   font-size: 0.72rem;
   font-weight: 800;
 }
+
+/* Seven entries fit the home screen without hiding History under the footer. */
+@media (min-height: 566px) and (min-aspect-ratio: 12/10) {
+  .menu:has([data-act="freetune"]) {
+    gap: .45vh;
+    margin-top: 4.3vh;
+  }
+  .menu:has([data-act="freetune"]) button { height: 5.45vh; }
+}
+.free-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.free-levels button strong { text-align: center; }

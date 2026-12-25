@@ -12,6 +12,8 @@ function frame(time: number): Snapshot {
     z: 9 * Math.sin(1.2 * time),
     y: 0,
     yaw: 0,
+    pitch: 0,
+    roll: 0,
     vx: velocity,
     vz: 10.8 * Math.cos(1.2 * time),
     speed: velocity,

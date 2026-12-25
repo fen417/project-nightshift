@@ -1,3 +1,4 @@
+import { raceBuild } from './buildCodec'
 import { MountainMatch, signatureCar } from './streetKings'
 import { raceClosures, type RouteClosure } from './routeClosures'
 import { attachRouteClosures } from './routeClosurePhysics'
@@ -8,24 +9,27 @@ import { ring, locate, random, type Pose } from './roads'
 import { beginnerCompactSlot, Rival, skills } from './rivals'
 import { stock, plateText, type Build } from './catalog'
 import { eliminationSeconds, Run, events, districts, rivalCount, standings, type Event } from './race'
-import { colors, type Driver } from './network'
+import { colors, raceCapacity, type Driver } from './network'
 import { RaceTraffic, publicTrafficPattern } from './raceTraffic'
 import { Traffic } from './traffic'
 import { Weather } from './weather'
 import { Pursuit } from './police/pursuit'
 import { HotRun } from './police/hotRun'
+import { RacePolice, racePolicePlan, racePoliceEligible } from './police/racePolice'
 export interface RaceOptions {
   seed?: number
   difficulty?: number
   solo?: boolean
   finishField?: boolean
   hotRun?: boolean
+  racePoliceSeed?: number
 }
 export class Session {
   rivals: Rival[] = []
   mountain?: MountainMatch
   pursuit?: Pursuit
   hotRun?: HotRun
+  racePolice?: RacePolice
   get complete() {
     return this.mountain ? !!this.mountain.finishReason : this.hotRun ? this.hotRun.resolved : !!this.run?.done
   }
@@ -150,6 +154,8 @@ export class Session {
       )
       this.cars.push(...this.street.cars)
     }
+    if (!this.hotRun && !options.solo && options.racePoliceSeed !== undefined)
+      this.addRacePolice(options.racePoliceSeed)
     this.runs[0].careerRivals = this.runs.length - 1
     this.installCourse(event, true)
     this.runs.forEach((r, i) => {
@@ -158,18 +164,51 @@ export class Session {
     })
   }
   private networkBots = new Map<number, Rival>()
-  static grid(id: number, drivers: Driver[], authority = false) {
+  private networkDragBots = new Set<number>()
+  private driftPulls = new Map<number,{end:number;sign:number}>()
+  private botDrive(i:number, run:Run) {
+    const c=this.cars[i]
+    if (run.drag && this.networkDragBots.has(i)) return run.drag.drive(c,run.progress,this.time,i,0.98-(i%3)*0.025,
+       lane=>this.runs.some((r,j)=>j!==i&&!r.done&&r.drag?.lane===lane&&Math.abs(r.progress-run.progress)<8))
+    const bot=this.networkBots.get(i)
+    if(!bot)return
+    const input=bot.drive(this.cars,this.weather.wet)
+    // Controlled handbrake initiation on corners, not artificial score.
+    if(run.drift) {
+      const slip=Math.atan2(Math.abs(c.lateral),Math.abs(c.speed))*180/Math.PI
+      const pull=this.driftPulls.get(i) ?? {end:0,sign:0}
+      this.driftPulls.set(i,pull)
+      if(run.time>pull.end+1.1 && Math.abs(input.steer)>.09 && c.speed>13 && c.speed<32 && slip<6 && input.brake<.24) {
+        pull.sign=Math.sign(input.steer);pull.end=run.time+.43
+      }
+      if(run.time<pull.end) {
+        if(slip>=11||c.speed<10||pull.sign*input.steer<-.05)pull.end=run.time
+        else {input.hand=true;input.steer=Math.max(-1,Math.min(1,input.steer*1.55));input.gas=0}
+      }
+      if(slip>7)input.gas*=.2
+      input.nitro=false
+    }
+    return input
+  }
+  static grid(id: number, drivers: Driver[], authority = false, policeSeed?: number | true, forcePolice = false) {
     const event = events[id]
-    const s = new Session(stock(drivers[0].model), 'Balanced', 2)
+    if (!event || !drivers.length || drivers.length > raceCapacity(id)) throw Error('Invalid racing grid')
+    const entrantBuild = (d: Driver, i: number) => {
+      const custom = raceBuild(d.build, d.model)
+      if (custom && !d.bot) return custom
+      const b = stock(d.model)
+      b.paint = colors[i]
+      b.plate = plateText(d.plate)
+      return b
+    }
+    const s = new Session(entrantBuild(drivers[0], 0), 'Balanced', 2)
     s.event = event
     s.countdown = 4
     drivers.forEach((d, i) => {
       const route = event.route ?? ring
       const front = route.loop ? event.start : Math.max(event.start, 6 * Math.floor((drivers.length - 1) / 2))
-      const p = route.at(front - 6 * Math.floor(i / 2), i % 2 ? 2.63 : -2.63)
-      const b = stock(d.model)
-      b.paint = colors[i]
-      b.plate = plateText(d.plate)
+      const p = event.kind === 'drag' ? route.at(event.start, strip[gridLane[i]]) : route.at(front - 6 * Math.floor(i / 2), i % 2 ? 2.63 : -2.63)
+      const b = entrantBuild(d, i)
       if (!i) {
         s.player.reset(p)
         s.player.build.paint = b.paint
@@ -179,8 +218,10 @@ export class Session {
         if (!d.bot) car.turnSignal = new HumanTurnSignal()
         s.cars.push(car)
       }
-      const r = new Run(event)
-      if (authority && d.bot) {
+      const r = new Run(event, false, true)
+      if(r.drag) r.drag.lane=gridLane[i]
+      if (authority && d.bot && r.drag) s.networkDragBots.add(i)
+      else if (authority && d.bot) {
         // Rival has three calibrated racing-line personalities. Run it on the
         // host's 100 Hz clock, never in a replica or with an out-of-range style.
         s.networkBots.set(i, new Rival(s.cars[i], r, s.networkBots.size % 3, 'network'))
@@ -196,8 +237,16 @@ export class Session {
         event.length, 0, ambient.pattern, { lane: ambient.lane, grid: s.cars })
       s.cars.push(...s.street.cars)
     }
+    if (policeSeed !== undefined) s.addRacePolice(policeSeed, forcePolice)
     s.installCourse(event, false)
     return s
+  }
+  private addRacePolice(seed: number | true, forced = false) {
+    if (!this.event || !racePoliceEligible(this.event)) return
+    const plan = seed === true ? undefined : racePolicePlan(this.event, seed, forced)
+    if (seed !== true && !plan) return
+    this.racePolice = new RacePolice(this.player, this.event, plan)
+    this.cars.push(...this.racePolice.cars)
   }
   reset(i = 0) {
     const c = this.cars[i]
@@ -212,13 +261,20 @@ export class Session {
     this.peak = Math.max(this.peak, c.groundSpeed * 3.6)
   }
   tick(input: Input, network?: Input[]) {
-    if (!network && this.complete && (!this.options.finishField || this.hotRun || this.mountain)) return
+    if (!network && this.complete && (!this.options.finishField || this.hotRun || this.mountain)) {
+      this.racePolice?.stop(this.time)
+      return
+    }
     if (this.countdown > 0) {
       if (this.run?.drag)
         for (const [i, r] of this.runs.entries()) {
           const car = this.cars[i]
-          r.drag!.lights = 3 - Math.ceil(this.countdown)
-          r.drag!.stage(car, i === 0 ? input.gas : car.rpm < 3550 + i * 605 ? 1 : 0, step)
+          r.drag!.lights = (network ? 4 : 3) - Math.ceil(this.countdown)
+          if (r.done) continue
+          const gas = network
+            ? this.networkDragBots.has(i) ? +(car.rpm < 4300 + i * 250) : (network[i]?.gas ?? 0)
+            : i === 0 ? input.gas : +(car.rpm < 3550 + i * 605)
+          r.drag!.stage(car, gas, step)
         }
       this.countdown = Math.max(0, Math.round(this.countdown / step) - 1) * step
       return
@@ -227,6 +283,7 @@ export class Session {
     this.weather.update(this.weatherStart + this.time, step)
     const police = this.hotRun?.phase === 'grid' ? undefined : this.pursuit
     police?.before(this.weather.wet)
+    this.racePolice?.before(this.time, this.weather.wet, this.runs, this.cars)
     this.traffic?.tick(this.time, step, this.player)
     this.street?.tick(this.cars)
     // Only racers (or the free-drive player) use the dynamic controller.
@@ -239,7 +296,7 @@ export class Session {
       const control = network
         ? run.done
           ? idle
-          : (this.networkBots.get(i)?.drive(this.cars, this.weather.wet) ?? network[i])
+          : (this.botDrive(i, run) ?? network[i] ?? idle)
         : i === 0
           ? input
           : run.done
@@ -270,9 +327,12 @@ export class Session {
       if (!c.body.isEnabled()) continue
       c.after()
       this.runs[i]?.tick(c, step)
-      if (i && this.runs[i]?.drag?.failure) c.body.setEnabled(false)
+      if ((network || i) && this.runs[i]?.drag?.failure) c.body.setEnabled(false)
     }
     police?.after(this.time)
+    this.racePolice?.after(this.time)
+    if ((!network && !this.options.finishField && this.run?.done) || this.runs.every((r) => r.done))
+      this.racePolice?.stop(this.time)
     this.measure()
     if (!this.run) return
     // The race classification is fixed at the finish tick. Police and traffic
@@ -325,13 +385,16 @@ export class Session {
       this.eliminated < order.length - 1 &&
       this.time - this.lastElimination >= eliminationSeconds
     ) {
-      const last = order[order.length - 1 - this.eliminated]
-      if (last.done) return
+      const last = network ? order.filter(r=>!r.done).at(-1) : order[order.length - 1 - this.eliminated]
+      if (!last || last.done || (network && order.filter(r=>!r.done).length<=1)) return
       this.eliminated++
       this.lastElimination = this.time
       last.failed = last.done = true
       const out = this.runs.indexOf(last)
-      if (out > 0) this.cars[out].body.setEnabled(false)
+      if (network || out > 0) this.cars[out].body.setEnabled(false)
+      if (network) [...this.runs].sort(standings).forEach((r,i)=>r.position=i+1)
+      if ((!network && !this.options.finishField && this.run.done) || this.runs.every((r) => r.done))
+        this.racePolice?.stop(this.time)
     }
   }
   dispose() {

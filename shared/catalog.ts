@@ -254,7 +254,7 @@ export interface VinylLayer {
   angle: number
 }
 export interface Build {
-  // Career cosmetics only: multiplayer entrants continue to use stock homologated builds.
+  // Whitelisted local and multiplayer workshop settings; raw stats never come from peers.
   aero?: number
   layers?: VinylLayer[]
   plate: string

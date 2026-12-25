@@ -1,4 +1,5 @@
 // Drive the shipped menu, profile vault and HUD; no simulation hooks or edited saves.
+import { confirmPilotName } from './driver-entry.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ let browser
 try {
   if (!dist) await server.listen()
   browser = await chromium.launch({
+    args: ['--mute-audio', '--no-sandbox'],
     ...(process.env.CHROME_PATH
       ? { executablePath: process.env.CHROME_PATH }
       : { channel: process.env.CHANNEL || 'chrome' }),
@@ -31,6 +33,7 @@ try {
   })
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 }, hasTouch: true })
   const errs = []
+  await p.route(/\.(mp3|ogg|wav|m4a|aac|flac|opus)$/i, route => route.abort())
   p.on('pageerror', (e) => errs.push(e.message))
   p.setDefaultTimeout(30_000)
   p.setDefaultNavigationTimeout(process.env.NS_SOFTWARE_GL === '1' ? 120_000 : 30_000)
@@ -68,12 +71,22 @@ try {
   const click = (a) => p.locator('[data-act="' + a + '"]').click()
   const read = (key = 'nightshift.career-v1') => p.evaluate((k) => JSON.parse(localStorage.getItem(k)), key)
   await p.goto(server.resolvedUrls.local[0], { waitUntil: 'domcontentloaded' })
+  await p.locator('#driver-name').waitFor()
+  await p.locator('#driver-name').fill('---')
+  await p.locator('#driver-name-confirm').click()
+  assert.match(await p.locator('#driver-name-error').innerText(), /букву или цифру/)
+  await confirmPilotName(p, 'Пилот QA')
+  assert.equal((await read()).name, 'Пилот QA')
+  assert.ok((await read()).careerPending)
+  await p.reload({ waitUntil: 'domcontentloaded' })
+  await p.locator('.profile-trigger').waitFor()
+  assert.equal(await p.locator('#driver-name').count(), 0)
   await click('config')
   await p.selectOption('[data-opt=quality]', '0')
   await p.selectOption('[data-opt=difficulty]', '0')
   await p.selectOption('[data-opt=mode]', 'Arcade')
-  await p.keyboard.press('Escape')
-  await p.keyboard.press('Enter')
+  await click('home')
+  await click('career')
   assert.equal(await p.locator('#driver-level').inputValue(), '0')
   assert.equal(await p.locator('[data-starter-car]').count(), 3)
   assert.deepEqual(
@@ -94,12 +107,12 @@ try {
       ),
     )
   }
-  assert.equal(await read(), null)
+  assert.equal((await read()).name, 'Пилот QA')
   await p.locator('#driver').fill('Не сохранён')
   await p.keyboard.press('Escape')
-  assert.equal(await read(), null)
+  assert.equal((await read()).name, 'Пилот QA')
   await click('profiles')
-  assert.equal(await p.locator('[data-act="profile.rename-0"]').count(), 0)
+  assert.equal(await p.locator('[data-act="profile.rename-0"]').count(), 1)
   await click('profile.new-1')
   await p.locator('[data-act="setup.car-8"]').tap()
   await p.locator('[data-act="setup.cancel"]').tap()

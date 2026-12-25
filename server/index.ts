@@ -65,9 +65,10 @@ class Street extends Room {
       }
     })
     this.onMessage('list', (client) => client.send('grid', this.host.lobby))
-    this.onMessage('ready', (client) => this.host.toggle(client.sessionId))
+    this.onMessage('ready', (client, intent: unknown) => this.host.setReady(client.sessionId, intent))
     this.onMessage('model', (client, model: unknown) => this.host.changeModel(client.sessionId, model))
     this.onMessage('bots', (client, count: unknown) => this.host.setBots(client.sessionId, count))
+    this.onMessage('police', (client, enabled: unknown) => this.host.setPolice(client.sessionId, enabled))
     this.onMessage('event', (client, event: unknown) => this.host.setEvent(client.sessionId, event))
     this.onMessage('loaded', (client) => this.host.loaded(client.sessionId))
     this.onMessage('pulse', (client, p: unknown) => this.host.pulse(client.sessionId, p))
@@ -75,10 +76,10 @@ class Street extends Room {
       this.host.drive(client.sessionId, data)
     })
   }
-  onJoin(client: Client, options: { model?: number; plate?: unknown; physicsVersion?: number }) {
+  onJoin(client: Client, options: { model?: number; plate?: unknown; name?: unknown; build?: unknown; physicsVersion?: number }) {
     if (!compatiblePhysics(options.physicsVersion))
       throw Error('Разные версии физики: обновите игру и сервер.')
-    if (!this.host.join(client.sessionId, options.model ?? 0, options.plate)) throw Error('Room closed')
+    if (!this.host.join(client.sessionId, options.model ?? 0, options.plate, options.name, options.build)) throw Error('Room closed')
   }
   async onDrop(client: Client) {
     this.dropQueue(client)

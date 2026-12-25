@@ -363,3 +363,22 @@
 @media (max-width:680px), (max-height:565px) {
   #police-record, #watch { font-size: 0.52rem; }
 }
+
+/* Ordinary race intrusion: separate from the route bearing and leaderboard. */
+#race-police-notice {
+  position: absolute;
+  left: 50%;
+  top: 13%;
+  transform: translateX(-50%);
+  max-width: 84vw;
+  text-align: center;
+  padding: .38rem .75rem;
+  background: linear-gradient(90deg, #6b193ad9, #102c52d9);
+  border: 1px solid #ff5677;
+  color: #fff;
+  font-size: clamp(.64rem, 1.45vw, .86rem);
+  font-weight: 800;
+  letter-spacing: .08em;
+  pointer-events: none;
+}
+#race-police-notice[hidden] { display: none; }

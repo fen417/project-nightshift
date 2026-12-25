@@ -14,6 +14,19 @@ export const freshGuest = (): Profile => ({
   careerPending: true,
 })
 
+// Legacy registered pilots already selected a name at career registration.
+// New guests, including old unnamed free-drive saves, get one short identity
+// screen. A player may deliberately choose the default name and not be asked again.
+export const needsDriverName = (p: Profile) =>
+  !!p.careerPending && !p.nameChosen && (!safeName(p.name) || p.name === fresh().name)
+export function chooseDriverName(p: Profile, value: unknown) {
+  const clean = safeName(value)
+  if (!clean) return false
+  p.name = clean
+  p.nameChosen = true
+  return true
+}
+
 export function hasGuestGarage(p: Profile) {
   return (
     p.credits !== starterFunds ||
@@ -54,6 +67,7 @@ export function registerDriver(
   const p = guest ? structuredClone(guest) : fresh()
   if (!guest || (!hasGuestGarage(guest) && car !== guest.car)) p.cars = [stock(car)]
   p.name = clean
+  p.nameChosen = true
   p.difficulty = difficulty
   p.car = car
   delete p.careerPending

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fresh, parseSave, exportSave } from '../src/profiles/codec'
+import { chooseDriverName, needsDriverName, registerDriver } from '../src/profiles/start'
+import { driverName } from '../shared/driverName'
 import { saveKey, Vault } from '../src/profiles/vault'
 import { restoreSettings, defaults } from '../src/settings'
 function memory() {
@@ -113,4 +115,36 @@ test('unrecoverable record stays untouched until reviewed, and settings cannot p
   assert.equal(loaded.keys.brake, 'KeyN')
   loaded.keys.brake = 'KeyP'
   assert.equal(defaults.keys.brake, 'KeyS')
+})
+
+test('initial identity preserves guest progress, is persisted, and skips registered and named legacy pilots', () => {
+  const storage = memory(), a = new Vault(storage)
+  assert.ok(needsDriverName(a.profile))
+  a.profile.rep = 99
+  a.profile.credits = 12345
+  const cars = structuredClone(a.profile.cars)
+  for (const bad of ['', '🚓', '___', '---', '<>']) assert.equal(chooseDriverName(a.profile, bad), false)
+  assert.ok(needsDriverName(a.profile))
+  assert.ok(chooseDriverName(a.profile, ' Ночной_гонщик '))
+  assert.equal(a.profile.name, 'Ночной_гонщик')
+  assert.equal(a.profile.nameChosen, true)
+  assert.ok(a.profile.careerPending)
+  assert.equal(a.profile.rep, 99)
+  assert.equal(a.profile.credits, 12345)
+  assert.deepEqual(a.profile.cars, cars)
+  assert.ok(a.flush())
+  const b = new Vault(storage)
+  assert.equal(b.profile.name, a.profile.name)
+  assert.ok(!needsDriverName(b.profile))
+  assert.equal(registerDriver(b.profile.name, 0, b.profile.car, b.profile)?.name, a.profile.name)
+  assert.ok(!needsDriverName(fresh()))
+  const c = new Vault(memory())
+  c.profile.name = 'Ранее названный'
+  assert.ok(!needsDriverName(c.profile))
+  c.profile.name = 'Пилот'
+  assert.ok(chooseDriverName(c.profile, 'Пилот'))
+  assert.ok(!needsDriverName(c.profile))
+  const long = 'abcdefghijklmnopq𐐀'
+  assert.equal(driverName(long), 'abcdefghijklmnopq')
+  assert.equal(driverName('<b>Имя</b>'), 'bИмяb')
 })

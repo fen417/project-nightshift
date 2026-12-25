@@ -742,6 +742,7 @@ export class Run {
   constructor(
     public event: Event,
     readonly local = false,
+    readonly online = false,
   ) {
     if (event.kind === 'drift') this.drift = new Drift()
     if (event.kind === 'drag') this.drag = new Drag(event)
@@ -907,6 +908,12 @@ export class Run {
 export function standings(a: Run, b: Run) {
   if (a.failed !== b.failed) return a.failed ? 1 : -1
   if (a.failed && a.event.kind === 'knockout') return b.time - a.time
+  // Online scored races compare real points/radar speed, not finish order.
+  // Live ranks include a racer still on course even after a lower scorer finishes.
+  if (a.online && (a.event.kind === 'drift' || a.event.kind === 'trap')) {
+    const score = b.score - a.score
+    if (score) return score
+  }
   return (
     Number(b.done) - Number(a.done) ||
     b.gate - a.gate ||

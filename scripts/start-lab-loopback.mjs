@@ -15,5 +15,10 @@ export function loopbackSocketsOnly() {
 // Playwright artificially lengthens a four-seat cold start on a shared CPU.
 export async function restrictLabRequests(page) {
   await page.route(/^https?:\/\/(?!127\.0\.0\.1(?::|\/))/i, (r) => r.abort())
-  await page.route(/\.(?:mp3|ogg|opus|wav)(?:\?|$)/i, (r) => r.abort())
+  await page.route(/\.(?:mp3|ogg|opus|wav)(?:\?|$)/i, (r) => {
+    // A Vite asset import is a tiny JavaScript URL module, not playback.
+    // Blocking that module stops the application before the menu can mount.
+    const req=r.request(), imported=req.resourceType()==='script'&&new URL(req.url()).searchParams.has('import')
+    return imported?r.continue():r.abort()
+  })
 }

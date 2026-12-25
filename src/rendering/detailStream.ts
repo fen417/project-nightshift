@@ -185,6 +185,16 @@ export class DetailStream {
     entry.visible = entry.wanted
     resource.show(entry.visible)
   }
+  /** Loading-overlay only: drain more than one ready upload, within a small
+   * main-thread budget. Driving still performs just one upload per frame. */
+  warm(x: number, z: number, quality: number, budgetMs = 7) {
+    const started = performance.now()
+    for (let i = 0; i < 4; i++) {
+      const before = this.queue.length
+      this.update(x, z, quality)
+      if (!this.queue.length || (i > 0 && this.queue.length >= before) || performance.now() - started >= budgetMs) break
+    }
+  }
   stats() {
     return {
       recipes: this.ids.size,

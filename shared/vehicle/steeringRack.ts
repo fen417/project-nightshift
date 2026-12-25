@@ -26,8 +26,10 @@ export function advanceRack(
     center = 4.45 - 1.66 * blend
   // As high speed narrows wheel lock, a fixed angular rate used to throw the
   // rack to its stop in ~40ms. Short keys should trim a line, not request max lateral force.
-  // Small analog changes still start on the next tick; release keeps its original centring rate.
-  const h = assist > 0 ? clamp((speed - 31) / 18) : 0
+  // Blend into highway response from 90 km/h, avoiding a sudden sensitivity cliff at 120.
+  // Short keyboard input remains progressive; small analog changes start on the
+  // next tick, and release keeps its original centring rate.
+  const h = assist > 0 ? clamp((speed - 25) / 17) : 0
   const rise = h * h * (3 - 2 * h) * (0.18 + 0.035 * assist)
   const turn = rise ? limit / (limit / baseRate + rise) : baseRate
   if (target * current < 0) {
@@ -81,6 +83,8 @@ export function sweepingCorner(
   if (!assist || hand || v <= 22) return 0
   const f = clamp((v - 22) / 13),
     a = clamp((Math.abs(rack) / Math.max(0.01, limit) - 0.105) / 0.68)
-  const rolling = clamp((0.19 - Math.abs(lateral) / v) / 0.115)
+  // Do not switch off the reserve abruptly at the first small lateral load.
+  // It still fades completely before a committed drift (23.5% side speed).
+  const rolling = clamp((0.235 - Math.abs(lateral) / v) / 0.125)
   return f * f * (3 - 2 * f) * (a * (2 - a)) * rolling * Math.sqrt(assist)
 }

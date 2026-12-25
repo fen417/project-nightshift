@@ -2,7 +2,7 @@ import { endpoints, peerUnavailable, rtcAvailable } from './endpoints'
 import { shareSnapshotEncoding } from '../../shared/snapshotEncoder'
 import { packFrame } from '../../shared/raceWire'
 import { RacePipe } from './racePipe'
-import { maxRaceEntrants, networkVersion, compatiblePhysics } from '../../shared/network'
+import { maxRaceEntrants, raceCapacity, networkVersion, compatiblePhysics, readyIntent, type ReadyIntent } from '../../shared/network'
 import * as peerjs from 'peerjs'
 import type { DataConnection } from 'peerjs'
 import { advertise, browse, options, roomPattern, listing } from './directory'
@@ -26,7 +26,7 @@ export const open: Open = (request, receiver) => {
 // The signaling constructor is the only seam in the in-process transport test;
 // production always uses PeerJS and its normal WebRTC data channel.
 export function openDirect(
-  { model, plate, code, event, publish }: Request,
+  { model, build, plate, name, code, event, publish }: Request,
   receiver: Receiver,
   makePeer = (id: string) => new peerjs.Peer(id, options),
 ): Promise<Transport> {
@@ -41,6 +41,7 @@ export function openDirect(
     const pipes = new Map<string, RacePipe>()
     let uplink: RacePipe | undefined, hostStepMs: number | undefined
     let up: DataConnection | undefined
+    let readyCommand: ReadyIntent | undefined
     let entry: ReturnType<typeof advertise> | undefined
     let clock: ReturnType<typeof setInterval> | undefined,
       active = false,
@@ -79,8 +80,9 @@ export function openDirect(
         }
       },
       ready: () => {
-        if (authority) authority.toggle(self)
-        else if (up?.open) void up.send({ type: 'ready' })
+        if (!readyCommand) return
+        if (authority) authority.setReady(self, readyCommand)
+        else if (up?.open) void up.send({ type: 'ready', body: readyCommand })
       },
       changeModel: (model) => {
         if (authority) authority.changeModel(self, model)
@@ -88,6 +90,9 @@ export function openDirect(
       },
       setBots: (count) => {
         if (authority) authority.setBots(self, count)
+      },
+      setPolice: (enabled) => {
+        if (authority) authority.setPolice(self, enabled)
       },
       setEvent: (event) => {
         if (authority) authority.setEvent(self, event)
@@ -119,6 +124,8 @@ export function openDirect(
             entry?.close()
             entry = undefined
           }
+          if (notice.type === 'grid') readyCommand = readyIntent(notice.body, self)
+          else if (notice.type === 'start') readyCommand = undefined
           receiver.receive(room, self, notice)
           if (notice.type === 'start') {
             let last = performance.now()
@@ -135,14 +142,14 @@ export function openDirect(
       if (closing) return
       if (authority) {
         accept()
-        authority.join(self, model, plate)
+        authority.join(self, model, plate, name, build)
         return
       }
       const conn = (up = peer.connect(channel(room), {
         label,
         reliable: true,
         serialization: 'json',
-        metadata: { model, plate, fresh: networkVersion },
+        metadata: { model, build, plate, name, fresh: networkVersion },
       }))
       const pipe = (uplink = new RacePipe(conn, false, (m) => {
         if (!closing && active && m.type === 'frame') receiver.receive(room, self, m)
@@ -159,6 +166,9 @@ export function openDirect(
           if (racers.length <= maxRaceEntrants && racers.every((d) => d && typeof d.id === 'string'))
             pipe.start(racers.map((d) => d.id as string))
         }
+        if (raw.type === 'grid' && 'body' in raw && Array.isArray((raw.body as { racers?: unknown[] } | undefined)?.racers))
+          readyCommand = readyIntent(raw.body as import('../../shared/network').Lobby, self)
+        else if (raw.type === 'start') readyCommand = undefined
         if (!active && raw.type === 'grid') accept()
         if (active) receiver.receive(room, self, raw as Notice)
       })
@@ -173,7 +183,7 @@ export function openDirect(
         !compatiblePhysics(conn.metadata?.fresh) ||
         conn.serialization !== 'json' ||
         authority.game ||
-        authority.lobby.racers.length >= maxRaceEntrants ||
+        authority.lobby.racers.length >= raceCapacity(authority.lobby.event) ||
         guests.has(conn.peer) ||
         !/^driver-[A-Z2-9]{8}$/.test(conn.peer)
       ) {
@@ -182,7 +192,8 @@ export function openDirect(
       }
       let counter = 0,
         windowAt = performance.now(),
-        lastReady = -500
+        lastReady = -500,
+        lastReadyRevision = -1
       const rate = () => {
         const now = performance.now()
         if (now - windowAt > 1000) {
@@ -205,13 +216,13 @@ export function openDirect(
         encodeFrame,
       )
       conn.on('open', () => {
-        if (guests.has(conn.peer) || authority.lobby.racers.length >= maxRaceEntrants || authority.game) {
+        if (guests.has(conn.peer) || authority.lobby.racers.length >= raceCapacity(authority.lobby.event) || authority.game) {
           conn.close()
           return
         }
         guests.set(conn.peer, conn)
         pipes.set(conn.peer, pipe)
-        if (!authority.join(conn.peer, conn.metadata?.model, conn.metadata?.plate)) {
+        if (!authority.join(conn.peer, conn.metadata?.model, conn.metadata?.plate, conn.metadata?.name, conn.metadata?.build)) {
           guests.delete(conn.peer)
           pipes.delete(conn.peer)
           pipe.close()
@@ -235,9 +246,12 @@ export function openDirect(
         const now = performance.now()
         if (!rate() || pipe.handshake(raw)) return
         if (raw.type === 'pulse' && 'body' in raw) authority.pulse(conn.peer, raw.body)
-        if (raw.type === 'ready' && now - lastReady > 350) {
-          authority.toggle(conn.peer)
-          lastReady = now
+        if (raw.type === 'ready' && 'body' in raw &&
+            (authority.lobby.revision !== lastReadyRevision || now - lastReady > 350)) {
+          if (authority.setReady(conn.peer, raw.body)) {
+            lastReady = now
+            lastReadyRevision = authority.lobby.revision ?? -1
+          }
         }
         if (raw.type === 'model' && 'body' in raw) authority.changeModel(conn.peer, raw.body)
         if (raw.type === 'loaded') authority.loaded(conn.peer)

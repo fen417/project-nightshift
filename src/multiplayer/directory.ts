@@ -1,6 +1,6 @@
 import * as peerjs from 'peerjs'
 import type { Peer, DataConnection } from 'peerjs'
-import { maxRaceEntrants, networkVersion, venues, type Lobby } from '../../shared/network'
+import { raceCapacity, networkVersion, venues, type Lobby } from '../../shared/network'
 import { models } from '../../shared/catalog'
 import { endpoints, rtcAvailable } from './endpoints'
 
@@ -36,7 +36,7 @@ export function validListing(raw: unknown): raw is Listing {
     !!models[r.model] &&
     Number.isInteger(r.players) &&
     r.players >= 1 &&
-    r.players <= maxRaceEntrants &&
+    r.players <= raceCapacity(r.event) &&
     Number.isInteger(r.ready) &&
     r.ready >= 0 &&
     r.ready <= r.players

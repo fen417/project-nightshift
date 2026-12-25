@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { createReadStream, statSync, readFileSync } from 'node:fs'
 import { resolve, sep, extname } from 'node:path'
 import { chromium } from 'playwright-core'
+import { confirmPilotName } from './driver-entry.mjs'
 import assert from 'node:assert/strict'
 
 const root = resolve(process.argv[2] || 'dist')
@@ -81,6 +82,12 @@ globalThis.YaGames = { init: async () => ({
     return route.continue()
   })
   await page.goto(origin)
+  await page.waitForSelector('#driver-name', {timeout: 60_000})
+  await page.waitForFunction(() => window.__SDK?.ready === 1)
+  assert.deepEqual(sdkRequests, ['/sdk.js'])
+  await confirmPilotName(page, 'Лиора QA')
+  assert.equal(await page.locator('.profile-trigger b').textContent(), 'Лиора QA')
+  await page.reload()
   await page.waitForSelector('[data-act="free"]', { timeout: 60_000 })
   await page.waitForFunction(() => window.__SDK?.ready === 1)
   const first = await page.evaluate(() => ({
@@ -99,7 +106,8 @@ globalThis.YaGames = { init: async () => ({
   const network = await page.locator('#ui').innerText()
   assert.match(network, /сетев|комнат|WebRTC/i)
   assert.deepEqual(errors, [])
-  assert.deepEqual(sdkRequests, ['/sdk.js'])
+  // The explicit reload creates a new document and a new SDK exactly once.
+  assert.deepEqual(sdkRequests, ['/sdk.js', '/sdk.js'])
   assert.equal(await page.evaluate(() => __SDK.ads), 0)
   console.log(JSON.stringify({ ...first, networkVisible: true, errors, blocked, sdkRequests }))
 } finally {

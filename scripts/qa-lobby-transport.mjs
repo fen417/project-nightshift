@@ -10,6 +10,7 @@ import { autopilot } from '../shared/race.ts'
 // Optional disconnect of the guest's actual client WebSocket, never the room
 // or authoritative sim. Keep the same Link/session and finish the entire race.
 const reconnect = process.argv.includes('--reconnect')
+const lobbyOnly = process.argv.includes('--lobby-only')
 let guestRoom
 // Capture the SDK room after a successful join, not every WebSocket constructor.
 // The SDK freezes its socket constructor on module import; stale-client version
@@ -63,7 +64,7 @@ function seat() {
 }
 try {
   const [a, b] = [seat(), seat()]
-  await a.link.connect({ server: url, event: 0, model: 0, code: '' })
+  await a.link.connect({ server: url, event: 0, model: 0, code: '', name: 'Ночь' })
   await until(() => a.room)
   // A previous installation must never occupy a seat in the current world simulation.
   const stale = new Client(url)
@@ -72,10 +73,20 @@ try {
     /версии физики/,
   )
   assert.equal(a.grid.racers.length, 1)
-  await b.link.connect({ server: url, event: 0, model: 1, code: a.room })
+  await b.link.connect({ server: url, event: 0, model: 1, code: a.room, name: 'Гонщик' })
   await until(() => b.grid?.racers.length === 2 && a.grid?.racers.length === 2)
   assert.equal(a.grid.owner, a.link.self)
   assert.equal(b.grid.owner, a.link.self)
+  assert.deepEqual(b.grid.racers.map(d => d.name), ['Ночь', 'Гонщик'])
+  a.link.ready()
+  await until(() => b.grid.racers[0].ready)
+  b.link.changeModel(3)
+  await until(() => [a,b].every(s => s.grid.racers[1].model === 3 && s.grid.racers.every(d => !d.ready)))
+  b.link.ready()
+  await until(() => a.grid.racers[1].ready)
+  a.link.changeModel(1)
+  await until(() => [a,b].every(s => s.grid.racers[0].model === 1 && s.grid.racers.every(d => !d.ready)))
+  a.link.changeModel(0)
   b.link.setBots(4)
   b.link.setEvent(12)
   b.link.changeModel(8)
@@ -124,9 +135,12 @@ try {
   await until(() => a.starts === 1 && b.starts === 1)
   for (const seat of [a, b])
     assert.deepEqual(
-      seat.link.s.cars.slice(2).map((c) => c.build.id),
+      seat.link.s.cars.slice(2, seat.link.s.runs.length).map((c) => c.build.id),
       middle,
     )
+  if (lobbyOnly) {
+    console.log('Dedicated lobby names, car changes, ready resets and final start verified')
+  } else {
   a.link.loaded()
   await until(() => b.link.latest?.loaded === 1 && b.link.latest?.required === 2)
   await sleep(1100)
@@ -180,6 +194,7 @@ try {
     'actual Colyseus/SDK/Link six-seat race:',
     JSON.stringify({ countdown: observed, loadWaitMs: 1100, finish: a.rows }),
   )
+  }
 } finally {
   if (reconnect) Client.prototype.joinById = joinById
   for (const s of seats) {

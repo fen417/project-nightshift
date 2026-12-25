@@ -135,16 +135,30 @@ export class RaceTimeline {
   // Same adaptive playout clock as racers. Civilian bodies never predict
   // independent routes, and no extrapolation past the shared 65 ms horizon.
   sampleTraffic(slot: number, proximity = 0) {
+    return this.sampleCivil('traffic', slot, proximity)
+  }
+  samplePolice(slot: number, proximity = 0) {
+    return this.sampleCivil('police', slot, proximity)
+  }
+  private sampleCivil(kind: 'traffic' | 'police', slot: number, proximity: number) {
     const frames=this.frames
     const time=mix(this.cursor,this.contactClock+contactDelay,proximity)
     let i=0
     while(i+1<frames.length && stamp(frames[i+1])<=time) i++
-    const f=frames[i], g=frames[i+1], a=f.traffic![slot]
+    const f=frames[i], g=frames[i+1], a=f[kind]![slot]
     if (!g) {
       const t=a.enabled ? clamp(time-stamp(f),0,extrapolation):0
       return {x:a.x+a.vx*t,y:a.y,z:a.z+a.vz*t,yaw:a.yaw}
     }
-    const b=g.traffic![slot], span=stamp(g)-stamp(f)
+    const b=g[kind]![slot], span=stamp(g)-stamp(f)
+    if (a.enabled !== b.enabled) {
+      const current = this.frames.at(-1)![kind]![slot]
+      return { x: current.x, y: current.y, z: current.z, yaw: current.yaw }
+    }
+    if (kind === 'police' && this.frames.at(-1)!.police![slot].enabled !== a.enabled) {
+      const current = this.frames.at(-1)!.police![slot]
+      return { x: current.x, y: current.y, z: current.z, yaw: current.yaw }
+    }
     const t=a.enabled && b.enabled && span<=0.25 && Math.hypot(a.x-b.x,a.z-b.z)<7
       ? clamp((time-stamp(f))/span) : 0
     return {x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),yaw:a.yaw+angle(b.yaw-a.yaw)*t}
@@ -166,6 +180,10 @@ export class RaceTimeline {
         y: a.y + (a.vy ?? 0) * t,
         z: a.z + a.vz * t,
         yaw: a.yaw + (a.yawRate ?? 0) * t,
+        // No angular derivative for suspension tilt: keep the last actual
+        // attitude during loss/airtime rather than inventing a slope.
+        pitch: a.pitch,
+        roll: a.roll,
         source: a,
       }
     }
@@ -187,6 +205,8 @@ export class RaceTimeline {
       y: mix(a.y, b.y, t),
       z: smoothAxis(a.z, b.z, a.vz, b.vz, span, t, smooth),
       yaw: a.yaw + angle(b.yaw - a.yaw) * t,
+      pitch: mix(a.pitch, b.pitch, t),
+      roll: mix(a.roll, b.roll, t),
       source: a,
     }
   }

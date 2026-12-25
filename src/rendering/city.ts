@@ -417,7 +417,7 @@ export function buildCity(
     // Begin fetching/uploading the starting cell while optional cars and baked
     // samplers are already being awaited. Same planner, budget and cache as
     // driving; never wait for decoration to admit a client to the race.
-    warmGridDetail: (p: Pose, quality: number) => detail.update(p.x, p.z, quality),
+    warmGridDetail: (p: Pose, quality: number) => detail.warm(p.x, p.z, quality),
     onReflectionChange: (fn: (mesh: Mesh, add: boolean) => void) => {
       reflectionChange = fn
     },

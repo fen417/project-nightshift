@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import R from '#rapier'
 import { getMessageBytes, Protocol } from '@colyseus/core'
 import { RaceHost, type Notice } from '../shared/host'
+import { publicTrafficPattern } from '../shared/raceTraffic'
+import { raceCapacity } from '../shared/network'
 import { Session } from '../shared/session'
 import { idle } from '../shared/physics'
 import { networkVersion, venues, type CivilianState, type Snapshot } from '../shared/network'
@@ -14,18 +16,18 @@ const drivers = Array.from({ length: 6 }, (_, i) => ({ id: 'p' + i, model: i, re
 test('sparse deterministic civilian grid, safely away from racers on all eligible routes', async () => {
   await R.init()
   for (const event of venues) {
-    const a = Session.grid(event, drivers, true),
-      b = Session.grid(event, drivers)
+    const cap=raceCapacity(event), a = Session.grid(event, drivers.slice(0,cap), true),
+      b = Session.grid(event, drivers.slice(0,cap))
     try {
-      assert.equal(a.runs.length, 6)
-      assert.equal(b.runs.length, 6)
+      assert.equal(a.runs.length, cap)
+      assert.equal(b.runs.length, cap)
       assert.deepEqual(a.street?.snapshot(), b.street?.snapshot())
       const n = a.street?.cars.length ?? 0
-      assert.equal(n, event === 35 ? 0 : event === 17 || event === 23 ? 3 : 2, 'event ' + event)
-      assert.equal(a.cars.length, 6 + n)
+      assert.equal(n, publicTrafficPattern(event) ? event === 17 || event === 23 ? 3 : 2 : 0, 'event ' + event)
+      assert.equal(a.cars.length, cap + n)
       for (const c of a.street?.cars ?? []) {
         assert.equal(c.body.bodyType(), R.RigidBodyType.KinematicPositionBased)
-        assert.ok(a.cars.slice(0, 6).every((r) => distance(r, c) >= 120))
+        assert.ok(a.cars.slice(0, cap).every((r) => distance(r, c) >= 120))
         assert.notEqual(c.body.collider(0).collisionGroups(), 0)
       }
     } finally {
@@ -76,7 +78,7 @@ test('4 humans plus 2 bots share one civilian stream through fresh codec and ord
     const roster = h.lobby.racers.map((d) => d.id)
     const initial = auth.street!.snapshot()
     assert.equal(roster.length, 6)
-    assert.ok(links.every((l) => l.order.length === 6 && l.s!.runs.length === 6 && l.s!.cars.length === 9))
+    assert.ok(links.every((l) => l.order.length === 6 && l.s!.runs.length === 6 && l.s!.cars.length === 9 + (auth.racePolice?.cars.length ?? 0)))
     ids.forEach((id) => h.loaded(id))
     for (let n = 0; n < 150; n++) {
       now += 40
@@ -135,7 +137,7 @@ test('4 humans plus 2 bots share one civilian stream through fresh codec and ord
     const bareWire = packFrame(plain, roster)!.byteLength
     const trafficWire = packFrame(frame!, roster)!.byteLength
     assert.equal(trafficWire - bareWire, 3 * 58)
-    assert.equal(trafficWire, 900 + 3 * 58)
+    assert.equal(trafficWire, 948 + (3 + (frame!.police?.length ?? 0)) * 58)
     console.log(
       'six-seat snapshot bytes',
       JSON.stringify({
@@ -146,7 +148,7 @@ test('4 humans plus 2 bots share one civilian stream through fresh codec and ord
         colyseusAfter: getMessageBytes.raw(Protocol.ROOM_DATA, 'frame', frame!).length,
       }),
     )
-    assert.equal(networkVersion, 14)
+    assert.equal(networkVersion, 15)
     // Actual disabled kinematic slot is carried over the next authoritative stream.
     auth.street!.cars[0].body.setEnabled(false)
     now += 40

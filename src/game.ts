@@ -204,7 +204,8 @@ export class Game {
       event,
       !garage && !event,
       spawn,
-      { difficulty: settings.difficulty, hotRun },
+      { difficulty: settings.difficulty, hotRun,
+        ...(event && !hotRun ? { racePoliceSeed: Math.floor(Math.random() * 0x100000000) } : {}) },
     ))
     if (arrival) {
       s.weather = arrival.weather
@@ -219,7 +220,7 @@ export class Game {
     this.view.quality()
     this.view.resize()
     this.view.inspect(false)
-    this.view.use(s.cars, garage, s.pursuit, s.runs.length, s)
+    this.view.use(s.cars, garage, s.pursuit ?? s.racePolice, s.runs.length, s)
     await this.view.prepare(s.cars, s.weather, s.run, garage, () => this.session === s)
     if (this.session !== s) return
     if (!garage) this.view.cityStage.bind(s,arrival?.hotRun ? undefined : arrival?.event)
@@ -230,7 +231,7 @@ export class Game {
       return
     }
     this.roam?.update(s.player, 0, false, s.distance)
-    this.hud = new HUD(this.ui, s, event ? profile?.sections[event.crown && event.area === 3 ? finale : events.indexOf(event)] : undefined, this.roam)
+    this.hud = new HUD(this.ui, s, event ? profile?.sections[event.crown && event.area === 3 ? finale : events.indexOf(event)] : undefined, this.roam, false, profile?.name)
     this.state = 'driving'
     this.beginSound()
     this.previous = performance.now()
@@ -269,7 +270,19 @@ export class Game {
     this.view.quality()
     this.view.resize()
     this.view.inspect(false)
-    this.view.use(s.cars, false, undefined, s.runs.length, s)
+    this.view.use(s.cars, false, s.racePolice, s.runs.length, s)
+    // Build the audio graph before acknowledging the starting grid. Do not
+    // start music or race sound until driveOnline; no initial constructor
+    // work should land on the authoritative countdown.
+    if (!this.muted && !this.platformPaused && !this.audio) {
+      try {
+        this.audio = new Sound((title) => nowPlaying(this.ui, title))
+        this.audio.silence()
+      } catch {
+        // Same recoverable sound fallback as the live start.
+        this.toast('Звук недоступен')
+      }
+    }
     return this.view.prepareGrid(s.cars, s.weather, s.run!, () => current() && this.session === s, stage)
   }
   driveOnline(s: Session, link: Link, lobby: Lobby) {
@@ -277,7 +290,7 @@ export class Game {
     this.controls.clear()
     this.acc = 0
     this.watcher = new Spectator(lobby, link.order)
-    this.hud = new HUD(this.ui, s, undefined, undefined, true)
+    this.hud = new HUD(this.ui, s, undefined, undefined, true, undefined, this.watcher.seats.map(seat => seat.label))
     this.state = 'driving'
     this.previous = performance.now()
     if (!this.muted) this.beginSound()
@@ -336,6 +349,8 @@ export class Game {
       this.session.event ? this.profile?.sections[this.session.event.crown && this.session.event.area === 3 ? finale : events.indexOf(this.session.event)] : undefined,
       this.roam,
       !!this.link,
+      this.profile?.name,
+      this.watcher?.seats.map(seat => seat.label),
     )
     this.watcher?.pad(pad, true)
     this.state = 'driving'
@@ -478,6 +493,7 @@ export class Game {
           {
             run: watcher?.active ? undefined : s.run,
             pursuit: s.pursuit,
+            racePolice: s.racePolice,
             wiper: !watcher?.active && settings.windscreen ? this.view.vehicles[0]?.screen?.motor : undefined,
             clock: this.view.clock,
             streetAccent: this.view.cityStage.takeAccent(),

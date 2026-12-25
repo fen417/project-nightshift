@@ -16,6 +16,8 @@ function blank(t: number): State {
     y: 2 + t,
     z: 0,
     yaw: 0,
+    pitch: 0,
+    roll: 0,
     vx: 10,
     vy: 1,
     vz: 0,
@@ -231,15 +233,15 @@ test('replica snap retains vertical and yaw velocity; host-confirmed tow cuts ev
       yawRate: 0.8,
       vy: -3.5,
     }))
-    l.receive('r', 'a', { type: 'frame', body: { clock: 1, countdown: 0, states, traffic:s.street?.snapshot() } })
+    l.receive('r', 'a', { type: 'frame', body: { clock: 1, countdown: 0, states, traffic:s.street?.snapshot(), police:s.racePolice?.snapshot() } })
     assert.ok(Math.abs(c.body.linvel().y + 3.5) < 1e-5)
     assert.ok(Math.abs(c.body.angvel().y - 0.8) < 1e-5)
     const serial = c.resetSerial
     const moved = states.map((v) => ({ ...v, x: v.x + 0.75, tow: 13 }))
-    l.receive('r', 'a', { type: 'frame', body: { clock: 1.04, countdown: 0, states: moved, traffic:s.street?.snapshot() } })
+    l.receive('r', 'a', { type: 'frame', body: { clock: 1.04, countdown: 0, states: moved, traffic:s.street?.snapshot(), police:s.racePolice?.snapshot() } })
     assert.equal(c.resetSerial, serial + 1)
     assert.ok(Math.abs(c.x - moved[0].x) < 1e-5)
-    l.receive('r', 'a', { type: 'frame', body: { clock: 1, countdown: 0, states, traffic:s.street?.snapshot() } })
+    l.receive('r', 'a', { type: 'frame', body: { clock: 1, countdown: 0, states, traffic:s.street?.snapshot(), police:s.racePolice?.snapshot() } })
     assert.equal(c.resetSerial, serial + 1)
     assert.ok(Math.abs(c.x - moved[0].x) < 1e-5)
   } finally {

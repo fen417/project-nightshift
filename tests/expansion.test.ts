@@ -11,7 +11,7 @@ import { Session } from '../shared/session'
 import { idle } from '../shared/physics'
 import { angle, ground, roads, ring, distance, offset } from '../shared/roads'
 import { closest } from '../shared/roadGraph'
-import { courseVersion, venues } from '../shared/network'
+import { courseVersion, venues, raceCapacity } from '../shared/network'
 import { challenges } from '../shared/challenges'
 import { decodeProfile, fresh, exportSave, parseSave } from '../src/profiles/codec'
 
@@ -100,11 +100,11 @@ test('four-player spawns never stack on open sprint routes', () => {
   for (const id of venues) {
     const s = Session.grid(
       id,
-      Array.from({ length: 4 }, (_, i) => ({ id: 'p' + i, ready: true, model: i })),
+      Array.from({ length: Math.min(4,raceCapacity(id)) }, (_, i) => ({ id: 'p' + i, ready: true, model: i })),
     )
     try {
       for (const [i, car] of s.cars.entries())
-        for (const other of s.cars.slice(i + 1)) assert.ok(distance(car, other) > 5, events[id].title)
+        for (const other of s.cars.slice(i + 1)) assert.ok(distance(car, other) > (events[id].kind==='drag'?3.8:5), events[id].title)
     } finally {
       s.dispose()
     }

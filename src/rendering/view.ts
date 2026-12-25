@@ -3,6 +3,7 @@ import { routeClosureMesh } from './routeClosures'
 import { nextPaint, warmGrid, type WarmStage } from '../multiplayer/gridWarmup'
 import { ResponseView, responseFinish } from './pursuitView'
 import type { Pursuit } from '../../shared/police/pursuit'
+import type { RacePolice } from '../../shared/police/racePolice'
 import { policeUnit } from '../../shared/police/unit'
 import { detailBudget, policeVisualBuild, trafficDetailScore } from './policeAppearance'
 import { Effect } from '@babylonjs/core/Materials/effect'
@@ -565,10 +566,13 @@ export class View {
         this.motion[i].capture(c)
     }
   }
+  replayPolice(police?: RacePolice) {
+    if (police && this.response) this.response.pursuit = police
+  }
   use(
     cars: Car[],
     garage = false,
-    pursuit?: Pursuit,
+    pursuit?: Pursuit | RacePolice,
     racers = cars.length,
     course?: Pick<Session, 'routeClosures' | 'routeClosuresActive'>,
   ) {
@@ -724,9 +728,7 @@ export class View {
     // Wait for the actual attachment callback, not just HTTP fetch completion:
     // decoding, per-car paint/optics and GPU mesh creation happen after fetch.
     const racers = this.vehicles.slice(0, this.racers)
-    let rendered = false,
-      sceneReady = false,
-      bakeUntil = 0
+    let rendered = false
     return warmGrid({
       current: () => current() && !this.scene.isDisposed,
       now: () => performance.now(),
@@ -734,25 +736,21 @@ export class View {
       stage,
       models: () => {
         const pending = racers.filter((v) => v.detailState === 'waiting').length
-        if (pending) this.stream.warmGridDetail(cars[0], this.gfx.environment)
+        this.stream.warmGridDetail(cars[0], this.gfx.environment)
         return { total: racers.length, pending }
       },
       fallback: () => {
         for (const v of racers) if (v.detailState === 'waiting') v.releaseDetail()
       },
       draw: () => {
-        bakeUntil ||= performance.now() + 4500
-        if (this.surfaceMaps.pending && performance.now() < bakeUntil) {
-          this.stream.warmGridDetail(cars[0], this.gfx.environment)
-          return false
-        }
-        // Fallback samplers were already bound before dispatch. Do not cancel a
-        // slow offline bake just because the network grid is ready to start.
+        // Work on the initial detail queue under the overlay. Shader linking
+        // and the worker's independent surface bake can progress in parallel.
+        this.stream.warmGridDetail(cars[0], this.gfx.environment)
         this.render(0, cars, weather, run, false)
         if (!rendered) {
           // Babylon starts compiling even the optional instancing/material variants in parallel.
           rendered = true
-          sceneReady = this.scene.isReady(false)
+          this.scene.isReady(false)
         }
         const active = this.scene.getActiveMeshes()
         const essentials = !!active.length && this.engine._drawCalls.current > 0 && this.lens.ready
@@ -760,7 +758,7 @@ export class View {
         // isReady(true) on every candidate can also ask for an unused variant
         // (e.g. the player's dash in a rear/reflection pass). Check the main
         // frame's actual submesh effects, plus the road and city programs.
-        if (!sceneReady) {
+        {
           let roadDrawn=false, cityDrawn=false
           for (let i=0;i<active.length;i++) {
             const mesh=active.data[i]
@@ -775,6 +773,7 @@ export class View {
         }
         return racers.every((v) => v.shadowBody().isReady(true))
       },
+      settled: () => !this.surfaceMaps.pending && this.stream.stats().queued === 0,
     })
   }
   project(p: Pose, height: number) {

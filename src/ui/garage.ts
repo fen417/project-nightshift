@@ -23,6 +23,7 @@ import {
 } from '../../shared/garageStudio'
 import { hasCrewReward } from '../careerKings'
 import { type Career, cost, repair } from '../career'
+import type { FreeGarage } from '../profiles/freeGarage'
 import { icon, money, pad } from './icons'
 import { policeCompact } from './policeDossier'
 import { canSwitchPoliceCar, wantedVehicle } from '../policeCareer'
@@ -146,20 +147,20 @@ export class Garage {
   designSlot = 0
   private allowed(aero = 0) {
     const kit = aeroKits[aero]
-    return !!kit && (!kit.reward || hasCrewReward(this.c.p, kit.reward))
+    return !!kit && (!!this.free || !kit.reward || hasCrewReward(this.c.p, kit.reward))
   }
   get preview() {
     return this.comparing ? structuredClone(this.c.build) : this.draft
   }
   paintTarget: 'paint' | 'accent' = 'paint'
-  constructor(public c: Career) {
+  constructor(public c: Career, public readonly free?: FreeGarage) {
     this.draft = structuredClone(c.build)
   }
   get price() {
-    return installCost(this.c.build, this.draft)
+    return this.free ? 0 : installCost(this.c.build, this.draft)
   }
   get changed() {
-    return hasStyleChange(this.c.build, this.draft)
+    return this.free ? JSON.stringify(this.c.build) !== JSON.stringify(this.draft) : hasStyleChange(this.c.build, this.draft)
   }
   private collection(b: Build) {
     const m = tune(b),
@@ -173,12 +174,13 @@ export class Garage {
       )
       .filter(Boolean)
     return `<div class="switch"><button aria-label="Предыдущая машина" data-act="browse.-1">${icon('back')}</button><span>${pad(b.id + 1)} / ${pad(models.length)}</span><button aria-label="Следующая машина" data-act="browse.1">${icon('go')}</button></div>
-    <div class="garage-section-heading"><h3>Автопарк</h3><small>${p.cars.length} / ${models.length} в гараже</small></div>
+    <div class="garage-section-heading"><h3>Автопарк</h3><small>${this.free ? 'Все ' + models.length + ' открыты' : p.cars.length + ' / ' + models.length + ' в гараже'}</small></div>
     <div class="garage-models" aria-label="Автомобили">${models
       .map((car, id) => {
         const active = p.car === id
         const status = active
           ? 'Активна'
+          : this.free ? 'Доступна'
           : this.c.owned(id)
             ? 'В гараже'
             : p.rep < car.rep
@@ -187,13 +189,13 @@ export class Garage {
         return `<button class="garage-model ${id === b.id ? 'chosen' : ''}" data-act="model.${id}" aria-pressed="${id === b.id}"><strong>${car.name}</strong><small>${status}</small></button>`
       })
       .join('')}</div>
-    ${policeCompact(p, b.id, true)}
-    <p class="fine factory-note"><b>В заводском исполнении.</b> ${characterNotes[m.shape]}</p>
+    ${this.free ? '<p class="garage-hint">Свободная мастерская: любая машина и любые детали без ограничений. Сборки сохраняются отдельно для сетевых гонок.</p>' : policeCompact(p, b.id, true)}
+    <p class="fine factory-note"><b>Характер заводской модели.</b> ${characterNotes[m.shape]}</p>
     ${summary(b)}
     <div class="line">Двигатель <b>${m.cylinders} цил.</b></div>
     <div class="line">Коробка передач <b>${m.gears.length} ст. · AT</b></div>
     ${
-      p.car === b.id
+      this.free ? '<button class="primary wide-btn" data-act="tab.style">Перейти к тюнингу</button>' : p.car === b.id
         ? `<h3>${icon('check')} Активная машина</h3>${wear.length ? `<p class="damage-summary">${wear.join(' · ')}</p>` : ''}<button class="ghost wide-btn" data-act="repair" ${repair(b) ? '' : 'disabled'}>Ремонт　${money(repair(b))}</button>`
         : `<button class="primary wide-btn" data-act="buy" ${switchBlocked || p.rep < m.rep || (!owned && p.credits < m.price) ? 'disabled' : ''}>${switchBlocked ? 'Смена машины недоступна' : owned ? 'Выбрать' : p.rep < m.rep ? 'Нужно ' + m.rep + ' RP' : 'Купить　' + money(m.price)}</button>${switchBlocked && wanted !== undefined ? '<p class="police-switch-note">Сначала завершите активную погоню на ' + models[wanted].name + '.</p>' : ''}${!switchBlocked && !owned && p.rep >= m.rep && p.credits < m.price ? `<p>Не хватает ${money(m.price - p.credits)}</p>` : ''}`
     }`
@@ -212,7 +214,7 @@ export class Garage {
           const preview = glow
             ? `<i class="neon-option-sample ${i === 0 ? 'off' : ''}" style="--neon-a:${glow.color};--neon-b:${glow.secondary ?? glow.color}" aria-hidden="true"></i>`
             : ''
-          return `<button class="garage-option ${active ? 'chosen' : ''}" data-act="pick.${k}:${i}" aria-pressed="${active}">${preview}<strong>${name}</strong><small>${current ? '✓ Установлено' : active ? 'В проекте · ' + money(prices[k]) : money(prices[k])}</small></button>`
+          return `<button class="garage-option ${active ? 'chosen' : ''}" data-act="pick.${k}:${i}" aria-pressed="${active}">${preview}<strong>${name}</strong><small>${current ? '✓ Установлено' : this.free ? (active ? 'В проекте' : 'Доступно') : active ? 'В проекте · ' + money(prices[k]) : money(prices[k])}</small></button>`
         })
         .join('')}</div></section>`
   }
@@ -225,7 +227,7 @@ export class Garage {
           const available = this.allowed(i),
             active = (b.aero ?? 0) === i,
             installed = (this.c.build.aero ?? 0) === i
-          return `<button class="garage-option ${active ? 'chosen' : ''}" data-act="aero.${i}" ${available ? '' : 'disabled'} aria-pressed="${active}"><strong>${!available ? icon('lock') : ''}${kit.name}</strong><small>${!available ? 'Победите лидера района' : installed ? '✓ Установлено' : kit.price ? money(kit.price) : 'Бесплатно'}</small><span>${kit.hint || 'Без дополнительных деталей'}</span></button>`
+          return `<button class="garage-option ${active ? 'chosen' : ''}" data-act="aero.${i}" ${available ? '' : 'disabled'} aria-pressed="${active}"><strong>${!available ? icon('lock') : ''}${kit.name}</strong><small>${!available ? 'Победите лидера района' : installed ? '✓ Установлено' : this.free ? 'Доступно' : kit.price ? money(kit.price) : 'Бесплатно'}</small><span>${kit.hint || 'Без дополнительных деталей'}</span></button>`
         })
         .join('')}</div></section>`
   }
@@ -238,7 +240,7 @@ export class Garage {
     const sample = (motif: number, color: string) =>
       `<svg viewBox="-1 -1 2 2" class="vinyl-sample" aria-hidden="true" fill="${color}">${(markShapes[motif] ?? []).map((polygon) => `<polygon points="${polygon.map(([x, y]) => `${x},${-y}`).join(' ')}"/>`).join('')}</svg>`
     return `<section class="garage-section vinyl-workshop"><div class="garage-section-heading"><h3>Редактор слоёв</h3><small>${layers.length} / ${MAX_VINYL_LAYERS}</small></div>
-      <p class="garage-hint">Наклейки на обоих бортах. Новый или изменённый слой — 180 CR. Перемещение в порядке наложения бесплатно.</p>
+      <p class="garage-hint">${this.free ? 'Наклейки на обоих бортах. Добавляйте, перемещайте и изменяйте слои бесплатно.' : 'Наклейки на обоих бортах. Новый или изменённый слой — 180 CR. Перемещение в порядке наложения бесплатно.'}</p>
       <div class="vinyl-layers">${layers.map((v, i) => row('layer.' + i, sample(v.motif, v.color) + '<span><small>Слой ' + (i + 1) + '</small><strong>' + marks[v.motif] + '</strong></span>', false, li === i)).join('')}${row('addlayer', '<strong>+ Новый слой</strong>', layers.length >= MAX_VINYL_LAYERS)}</div>
       ${
         l
@@ -268,7 +270,7 @@ export class Garage {
     const slot = this.designSlot,
       designs = this.c.p.designs?.[b.id]
     return `<section class="garage-section"><div class="garage-section-heading"><h3>Проекты внешности</h3><small>3 слота</small></div>
-      <p class="garage-hint">Запись и примерка бесплатны. Установка оплачивает только различия с текущим видом.</p>
+      <p class="garage-hint">${this.free ? 'Запишите до трёх проектов для этой машины. Примерка и установка бесплатны.' : 'Запись и примерка бесплатны. Установка оплачивает только различия с текущим видом.'}</p>
       <div class="garage-option-grid">${[0, 1, 2].map((i) => `<button class="garage-option ${i === slot ? 'chosen' : ''}" data-act="designslot.${i}" aria-pressed="${i === slot}"><strong>Проект ${i + 1}</strong><small>${designs?.[i] ? 'Записан' : 'Пустой'}</small></button>`).join('')}</div>
       <div class="studio-buttons"><button data-act="savedesign">${designs?.[slot] ? 'Перезаписать' : 'Записать'}</button><button data-act="loaddesign" ${designs?.[slot] ? '' : 'disabled'}>Примерить</button></div>
       </section>
@@ -280,7 +282,7 @@ export class Garage {
     const colors = (['paint', 'accent'] as const)
       .map(
         (k, i) =>
-          `<label class="paint-target ${k === this.paintTarget ? 'chosen' : ''}"><button data-act="color.${k}" aria-pressed="${k === this.paintTarget}"><strong>${i ? 'Акцент' : 'Кузов'}</strong><small>${b[k] === this.c.build[k] ? 'Установлено' : money(prices[k])}</small></button><input aria-label="${i ? 'Цвет акцента' : 'Цвет кузова'}" type="color" value="${b[k]}" data-color="${k}"></label>`,
+          `<label class="paint-target ${k === this.paintTarget ? 'chosen' : ''}"><button data-act="color.${k}" aria-pressed="${k === this.paintTarget}"><strong>${i ? 'Акцент' : 'Кузов'}</strong><small>${b[k] === this.c.build[k] ? 'Установлено' : this.free ? 'В проекте' : money(prices[k])}</small></button><input aria-label="${i ? 'Цвет акцента' : 'Цвет кузова'}" type="color" value="${b[k]}" data-color="${k}"></label>`,
       )
       .join('')
     const swatches = palette
@@ -305,7 +307,7 @@ export class Garage {
     const m = tune(b)
     const group = partGroups.find(({ id }) => id === this.partGroup) ?? partGroups[0]
     return `<div class="garage-style-title"><h3>${group.name}</h3><p>${group.hint}</p></div>${summary(b)}
-    <p class="garage-hint">Покупка следующего уровня сразу устанавливает деталь. Всего три уровня.</p><div class="garage-parts">
+    <p class="garage-hint">${this.free ? 'Свободно выбирайте любой из четырёх уровней: от стока до максимума.' : 'Покупка следующего уровня сразу устанавливает деталь. Всего три уровня.'}</p><div class="garage-parts">
     ${group.keys
       .map((k) => {
         const price = cost(b, k),
@@ -320,7 +322,7 @@ export class Garage {
           : ''
         return `<article class="garage-part"><div class="garage-part-top"><div><h3>${parts[k]}</h3><p>${benefits[k]}</p></div><span class="garage-part-level" aria-label="Уровень ${b.mods[k]} из 3"><b>${b.mods[k]}</b> / 3<span class="tiers">${[0, 1, 2].map((i) => `<i class="${i < b.mods[k] ? 'on' : ''}"></i>`).join('')}</span></span></div>
         ${delta ? `<ul class="garage-part-stats">${delta}</ul>` : ''}
-        <button class="garage-part-buy" data-act="upgrade.${k}" ${!price || !affordable ? 'disabled' : ''}>${!price ? 'Установлен максимум' : !affordable ? 'Нужно ' + money(price) : 'Улучшить · ' + money(price)}</button></article>`
+        ${this.free ? `<div class="garage-option-grid free-levels" aria-label="Уровень ${parts[k]}">${[0,1,2,3].map(level => `<button class="garage-option ${b.mods[k] === level ? 'chosen' : ''}" data-act="freelevel.${k}:${level}" aria-pressed="${b.mods[k] === level}"><strong>${level === 0 ? 'Сток' : 'Уровень '+level}</strong></button>`).join('')}</div>` : `<button class="garage-part-buy" data-act="upgrade.${k}" ${!price || !affordable ? 'disabled' : ''}>${!price ? 'Установлен максимум' : !affordable ? 'Нужно ' + money(price) : 'Улучшить · ' + money(price)}</button>`}</article>`
       })
       .join('')}</div>
     ${
@@ -335,6 +337,10 @@ export class Garage {
   }
   bar() {
     const p = this.c.p
+    if (this.free) {
+      return `<div class="purchase"><div class="purchase-status"><div><small>${this.comparing ? 'Сравнение с сохранённой сборкой' : this.changed ? 'Есть несохранённые изменения' : 'Сборка сохранена'}</small><strong>Бесплатно</strong></div><span>Локальная сборка</span></div>
+      <div class="purchase-actions"><button class="ghost" data-act="revert" ${this.changed ? '' : 'disabled'}>Сбросить</button><button class="compare" data-act="compare" aria-pressed="${this.comparing}" ${this.changed ? '' : 'disabled'}>${this.comparing ? 'К проекту' : 'Сравнить'}</button><button class="primary" data-act="apply" ${this.changed && !this.comparing ? '' : 'disabled'}>Сохранить</button></div></div>`
+    }
     if (this.tab !== 'style') return ''
     const disabled =
       !this.changed || this.comparing || !this.allowed(this.draft.aero) || p.credits < this.price
@@ -355,22 +361,22 @@ export class Garage {
       this.tab === 'shop' ? this.collection(b) : this.tab === 'style' ? this.style(b) : this.upgrades(b)
     return `<div class="shop garage-shell">
      <div class="shop-top">
-      <div class="garage-head"><button class="icon" data-act="${returning ? 'street' : 'home'}">${icon('back')} ${returning ? 'На дорогу' : 'Меню'}</button><span>NIGHTSHIFT <i>ГАРАЖ</i></span></div>
+      <div class="garage-head"><button class="icon" data-act="${returning ? 'street' : 'home'}">${icon('back')} ${returning ? 'На дорогу' : 'Меню'}</button><span>NIGHTSHIFT <i>${this.free ? 'СВОБОДНЫЙ ТЮНИНГ' : 'ГАРАЖ'}</i></span></div>
       <div class="shop-title"><h2>${m.name}</h2><em>${category[m.shape].toUpperCase()}　/　${m.drive}　/　${m.hp} Л. С.</em></div>
-      <div class="tabs" aria-label="Разделы гаража">${title('shop', 'Автосалон')}${title('style', 'Внешность')}${title('parts', 'Техника')}</div>
+      <div class="tabs" aria-label="Разделы гаража">${title('shop', this.free ? 'Машины' : 'Автосалон')}${title('style', 'Внешность')}${title('parts', 'Техника')}</div>
       ${this.tab === 'style' ? `<nav class="garage-style-nav" aria-label="Категории внешности">${styleGroups.map((group, i) => `<button data-act="stylegroup.${group.id}" class="${this.styleGroup === group.id ? 'chosen' : ''}" aria-pressed="${this.styleGroup === group.id}"><small>0${i + 1}</small>${group.name}</button>`).join('')}</nav>` : ''}
       ${this.tab === 'parts' ? `<nav class="garage-style-nav" aria-label="Системы автомобиля">${partGroups.map((group, i) => `<button data-act="partgroup.${group.id}" class="${this.partGroup === group.id ? 'chosen' : ''}" aria-pressed="${this.partGroup === group.id}"><small>0${i + 1}</small>${group.name}</button>`).join('')}</nav>` : ''}
      </div>
      <div class="shop-body">${controls}</div>
      ${this.bar()}
-    </div><div class="wallet">${money(p.credits)}　/　${p.rep} RP</div>${camera}${photo}`
+    </div><div class="wallet">${this.free ? 'ВСЁ ДОСТУПНО　/　БЕСПЛАТНО' : money(p.credits) + '　/　' + p.rep + ' RP'}</div>${camera}${photo}`
   }
   act(act: string, arg: string) {
     const c = this.c,
       b = this.draft,
       p = c.p
     let ok = true
-    if (act === 'compare' && this.tab === 'style' && this.changed) {
+    if (act === 'compare' && (this.tab === 'style' || this.free) && this.changed) {
       this.comparing = !this.comparing
       return true
     }
@@ -380,6 +386,39 @@ export class Garage {
     }
     if (this.comparing && act === 'apply') return false
     if (act !== 'inspect') this.comparing = false
+    if (this.free) {
+      if (act === 'apply') {
+        if (!this.changed || !this.allowed(b.aero) || !this.free.save(b)) return false
+        p.cars[p.cars.findIndex(d => d.id === b.id)] = structuredClone(b)
+        this.draft = structuredClone(c.build)
+        return true
+      }
+      if (act === 'revert') {
+        this.draft = structuredClone(c.build)
+        return true
+      }
+      if (act === 'freelevel') {
+        const [raw, val] = arg.split(':')
+        const k = raw as Upgrade, level = Number(val)
+        if (this.tab !== 'parts' || !Object.hasOwn(parts, k) || !Number.isInteger(level) || level < 0 || level > 3) return false
+        b.mods[k] = level
+        return true
+      }
+      if (act === 'up' || act === 'down') {
+        fitGear(b, +arg, act === 'up' ? 1 : -1)
+        return true
+      }
+      if (act === 'factory') {
+        b.ratio = 1
+        b.gearing.fill(1)
+        return true
+      }
+      if (act === 'ratio') {
+        b.ratio = b.ratio >= 1.1 ? 0.9 : +(b.ratio + 0.05).toFixed(2)
+        return true
+      }
+      if (act === 'buy' || act === 'repair' || act === 'upgrade') return false
+    }
     switch (act) {
       case 'designslot':
       case 'savedesign':
@@ -407,7 +446,9 @@ export class Garage {
           if (!this.allowed(b.aero)) return false
           p.designs ??= {}
           const rows = (p.designs[b.id] ??= [null, null, null])
-          rows[this.designSlot] = snapshot(b)
+          const design = snapshot(b)
+          if (this.free && !this.free.saveDesign(b.id, this.designSlot, design)) return false
+          rows[this.designSlot] = design
           return true
         }
         if (act === 'loaddesign') {
@@ -500,6 +541,7 @@ export class Garage {
         if (this.tab === arg) return true
         this.tab = arg
         this.layerIndex = 0
+        if (this.free) return true
         break
       case 'inspect':
         this.inspect = !this.inspect
@@ -508,6 +550,14 @@ export class Garage {
       case 'browse': {
         const id = act === 'model' ? Number(arg) : (b.id + Number(arg) + models.length) % models.length
         if (this.tab !== 'shop' || !Number.isInteger(id) || !models[id]) return false
+        if (this.free) {
+          if (b.id === id) return true
+          if (this.changed) return false
+          // Selection is independent of the career's car and police state.
+          p.car = id
+          this.free.select(id)
+          this.layerIndex = this.designSlot = 0
+        }
         this.draft = structuredClone(p.cars.find((a) => a.id === id) ?? stock(id))
         return true
       }

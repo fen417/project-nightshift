@@ -15,7 +15,8 @@ export class Spectator {
     this.seats = order.map((id) => {
       const n = lobby.racers.findIndex((d) => d.id === id)
       const d = lobby.racers[n]
-      return { model: d.model, label: (d.bot ? 'Бот' : 'Пилот') + ' ' + String(n + 1).padStart(2, '0') }
+      const name = 'name' in d && typeof d.name === 'string' ? d.name.trim() : ''
+      return { model: d.model, label: name || (d.bot ? 'Бот' : 'Пилот') + ' ' + String(n + 1).padStart(2, '0') }
     })
   }
   update(rows: readonly RaceRow[]) {

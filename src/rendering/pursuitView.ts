@@ -6,6 +6,7 @@ import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import { clamp, distance, ground, offset, random, type Pose } from '../../shared/roads'
 import type { Pursuit } from '../../shared/police/pursuit'
+import type { RacePolice } from '../../shared/police/racePolice'
 import { structures, type Breakable, type Block, type Structure } from '../../shared/police/sites'
 import { policeUnit, type Unit } from '../../shared/police/unit'
 import type { Car } from '../../shared/physics'
@@ -32,7 +33,7 @@ export class ResponseView {
     private scene: Scene,
     private city: ShaderMaterial,
     private glow: ShaderMaterial,
-    readonly pursuit: Pursuit,
+    public pursuit: Pursuit | RacePolice,
     views: CarView[],
     cars: Car[],
   ) {
@@ -41,7 +42,7 @@ export class ResponseView {
       const u = policeUnit(c)
       if (u) this.cruiser(u, views[i])
     }
-    for (const q of structures) this.structure(q)
+    if (pursuit.objects.length) for (const q of structures) this.structure(q)
     for (const o of pursuit.objects) this.props.push(this.obstacle(o, this.root))
     this.bursts = this.fragments()
   }
@@ -76,11 +77,12 @@ export class ResponseView {
     smoke.position.set(0.08, 0.86, 1.54)
     this.props.push(() => {
       const t = this.pursuit.now
-      const hot = flash(u, t)
-      lenses.forEach((m, i) => m.setEnabled(u.siren && hot === (i % 2 === 0)))
-      smoke.setEnabled(u.health < 0.27 && u.duty !== 'reserve')
+      const state = this.pursuit.units.find((q) => q.id === u.id) ?? u
+      const hot = flash(state, t)
+      lenses.forEach((m, i) => m.setEnabled(state.siren && hot === (i % 2 === 0)))
+      smoke.setEnabled(state.health < 0.27 && state.duty !== 'reserve')
       if (smoke.isEnabled()) {
-        view.fx.setVector4('spray', new Vector4(1, u.duty === 'wreck' ? 1.26 : 0.65, 0, 0))
+        view.fx.setVector4('spray', new Vector4(1, state.duty === 'wreck' ? 1.26 : 0.65, 0, 0))
         smoke.scaling.setAll(0.83 + 0.14 * Math.sin(t * 7))
       }
     })

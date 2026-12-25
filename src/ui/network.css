@@ -551,3 +551,15 @@
 body:has(.pit) #back::after {
   animation-play-state: paused;
 }
+
+.pit-field li[hidden] { display: none; }
+.pit-police {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin: .8rem 0 .25rem;
+  color: #e6f4ff;
+  font-size: .85rem;
+}
+.pit-police input { accent-color: #ff627e; width: 1rem; height: 1rem; margin: 0; }
+#lobby-police-note { color: #a9bdcb; margin: .25rem 0 0; }

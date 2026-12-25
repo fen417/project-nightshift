@@ -1,5 +1,6 @@
 // Real menu -> Colyseus lobby -> asset preparation -> held grid -> countdown.
 // A second SDK driver deliberately withholds its loaded ack until this page is ready.
+import { confirmPilotName } from './driver-entry.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -82,7 +83,9 @@ try {
     }
     Object.defineProperty(navigator, 'getGamepads', { value: () => [window.pilotPad] })
   })
+  await page.route(/\.(mp3|ogg|wav|m4a|aac|flac|opus)$/i, route => route.abort())
   await page.goto(url + '/?qa')
+  await confirmPilotName(page, 'Ночной хост')
   const click = async (act) => page.locator('[data-act="' + act + '"]').click()
   await click('net')
   await page.locator('#endpoint').fill(ws)
@@ -98,7 +101,7 @@ try {
     finish: () => {},
     disconnected: (e) => console.log('guest:', e),
   })
-  await guest.connect({ server: ws, code, model: 3, event: 4 })
+  await guest.connect({ server: ws, code, model: 3, event: 4, name: 'Ночной гость' })
   const until = async (fn) => {
     for (let i = 0; i < 1800; i++) {
       if (fn()) return
@@ -107,6 +110,7 @@ try {
     throw Error('Timeout ' + fn)
   }
   await until(() => grid?.racers.length === 2)
+  assert.deepEqual(grid.racers.map(d => d.name), ['Ночной хост', 'Ночной гость'])
   await page.locator('#lobby-event').selectOption('4')
   await page.locator('#lobby-bots').selectOption('3')
   await click('lobbymodel.9')

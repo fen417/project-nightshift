@@ -88,6 +88,23 @@ test('new district resources are absent on Low; generated one a frame; freed on 
   assert.equal(active.size, 0)
   assert.throws(() => s.register(recipe('road', 4)), /duplicate/)
 })
+test('loading-only warmup drains at most four ready detail groups per paint, not the live update', () => {
+  let count = 0
+  const stream = new DetailStream(() => ({
+    bytes: 600,
+    triangles: (++count, 10),
+    show: () => {},
+    dispose: () => {},
+  }))
+  for (let i = 0; i < 10; i++) stream.register(recipe('grid-'+i, i*2))
+  stream.warm(0,0,3,1000)
+  assert.equal(count,4)
+  stream.update(0,0,3)
+  assert.equal(count,5)
+  stream.warm(0,0,3,0)
+  assert.equal(count,6)
+  assert.ok(stream.stats().queued>0)
+})
 test('resource ceiling cannot be exceeded by one oversized authored upload', () => {
   let disposed = 0
   const stream = new DetailStream(() => ({

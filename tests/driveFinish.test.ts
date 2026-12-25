@@ -63,17 +63,19 @@ test('district colours are spatial, garage stays separate and all three features
       assert.equal(validRecipe({ ...namedGraphics(grade), [k]: false })[k], false)
     }
 })
-test('all ten cars already have an outlet pair of crossed ribbons per pipe and a separate rotor material; no added mesh', () => {
+test('all ten cars have crossed exhaust ribbons and exposed rotor material only behind open rims', () => {
   for (const [id, m] of models.entries()) {
     const b = stock(id),
       exhaust = trafficShell(b).effects,
       [wheel] = previewWheelMesh(b)
     const verts = exhaust.col.filter((_, i) => i % 4 === 3 && exhaust.col[i] === 6.25).length
     assert.ok(verts === 8 || verts === 16, m.shape)
-    assert.ok(
-      wheel.col.some((v, i) => i % 4 === 3 && v === 18),
-      m.shape,
-    )
+    const exposed=(w:typeof wheel)=>w.col.some((v,i)=>i%4===3 && v===18)
+    if(m.shape==='yarix' && b.rims===0){
+      // Stock opaque hubcaps intentionally hide the glowing disc.
+      assert.equal(exposed(wheel),false)
+      assert.ok(exposed(previewWheelMesh({...b,rims:1})[0]))
+    }else assert.ok(exposed(wheel),m.shape)
   }
 })
 

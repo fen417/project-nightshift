@@ -17,6 +17,9 @@ import { Career } from './career'
 import { fileRace, fileContract } from './fame'
 import { fameDossier } from './ui/fameDossier'
 import { DriverSetup } from './ui/driverSetup'
+import { driverNameScreen } from './ui/driverName'
+import { chooseDriverName, needsDriverName } from './profiles/start'
+import { FreeGarage, freeBuild } from './profiles/freeGarage'
 import { isDifficulty, type Profile } from './profiles/codec'
 import { openVault, saveKey, type Slot } from './profiles/vault'
 import { ProfileScreen, warning } from './ui/profiles'
@@ -163,6 +166,7 @@ const profiles = new ProfileScreen(
   startSetup,
 )
 let garage: Garage, binding: Key | undefined
+const activeGarageBuild = () => garage?.preview ?? career.build
 function save() {
   if (game?.roam && game.session) game.roam.remember(game.session.player)
   if (!vault.flush()) toast(warning(vault))
@@ -288,6 +292,8 @@ ui.onchange = (e) => {
     if (field.id === 'lobby-event') link.setEvent(Number(field.value))
     if (field.id === 'lobby-bots') link.setBots(Number(field.value))
   }
+  if (page === 'lobby' && link && field instanceof HTMLInputElement && field.id === 'lobby-police' && !field.disabled)
+    link.setPolice(field.checked)
   if ((e.target as HTMLElement).dataset.color) showGarage()
 }
 const status = () =>
@@ -296,6 +302,32 @@ const btn = (act: string, text: string, primary = false) =>
   `<button class="${primary ? 'primary' : 'ghost'}" data-act="${act}">${text}</button>`
 function screen(content: string, overlay = false, backToRace = false) {
   ui.innerHTML = `<div class="screen">${overlay ? '' : `<header><button class="icon" data-act="${backToRace ? 'pause-menu' : 'home'}">${icon('back')} ${backToRace ? 'К паузе' : 'Главное меню'}</button>${status()}</header>`}${content}</div>`
+}
+let startupInvite = true
+function firstMenu() {
+  home()
+  if (page !== 'home' || !startupInvite) return
+  startupInvite = false
+  if (invite() && (!endpoints.yandex || (endpoints.peerEnabled && rtcAvailable()))) action('net')
+}
+function showDriverName() {
+  page = 'driver-name'
+  screen(driverNameScreen(), true)
+  const form = ui.querySelector<HTMLFormElement>('#driver-name-form')!
+  form.onsubmit = (event) => {
+    event.preventDefault()
+    if (platform?.blocked || page !== 'driver-name') return
+    const input = ui.querySelector<HTMLInputElement>('#driver-name')!
+    if (!chooseDriverName(career.p, input.value)) {
+      ui.querySelector('#driver-name-error')!.textContent = 'Введи имя, содержащее хотя бы одну букву или цифру.'
+      input.focus()
+      return
+    }
+    const saved = vault.flush()
+    firstMenu()
+    if (!saved) toast(warning(vault) || 'Позывной сохранён только до закрытия игры')
+  }
+  // Don't summon a mobile keyboard before a player touches the input.
 }
 function home() {
   endHold?.()
@@ -317,15 +349,17 @@ function home() {
   toast('')
   canvas.hidden = true
   back.hidden = false
+  if (needsDriverName(career.p)) return showDriverName()
   const menu = [
     ['career', 'flag', 'Карьера'],
     ['free', 'map', 'Свободная езда'],
     ['garage', 'car', 'Гараж'],
+    ['freetune', 'car', 'Свободный тюнинг'],
     ['net', 'net', 'Сетевая игра'],
     ['config', 'cfg', 'Настройки'],
     ['history', 'history', 'История обновлений'],
   ] as const
-  ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><button class="profile-trigger ${warning(vault) ? 'bad' : ''}" data-act="profiles" title="Профили и сохранения">${icon('pilot')}<b>${career.p.careerPending ? 'Гость' : career.p.name}</b></button><button class="fame-trigger" data-act="dossier" title="Список известности Лиоры">${icon('cup')} Досье</button></div>${status()}</header>
+  ui.innerHTML = `<header><div class="bar"><span class="cityname"><i class="streak"></i> ЛИОРА</span><button class="profile-trigger ${warning(vault) ? 'bad' : ''}" data-act="profiles" title="Профили и сохранения">${icon('pilot')}<b>${career.p.name}</b></button><button class="fame-trigger" data-act="dossier" title="Список известности Лиоры">${icon('cup')} Досье</button></div>${status()}</header>
  <div class="hero"><h1 aria-label="NIGHTSHIFT">NIGHT<span>SHIFT</span></h1>
  <nav class="menu">${menu.map(([k, i, n], j) => `<button class="${j === 0 ? 'sel' : ''}" data-act="${k}">${icon(i)} ${n} ${icon('go')}</button>`).join('')}</nav></div>
  <footer><div class="keys"><span>v${document.querySelector<HTMLMetaElement>('meta[name="application-version"]')?.content ?? ''}</span><kbd>↑</kbd><kbd>↓</kbd><span>Выбор</span><kbd>Enter</kbd><span>Открыть</span>${yandexUnavailable ? '<span role="status" title="SDK не подключён; реклама отключена">Яндекс Игры недоступны · локальный режим</span>' : ''}</div>
@@ -435,7 +469,7 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, m
     const roam = !event && !garage ? new Roam(career, toast, save, story) : undefined
     if (dest) roam?.set(dest)
     if (handoff) await handoff
-    await game.start(career.build, event, garage, garage ? undefined : career.p, roam, spawn, hotRun)
+    await game.start(garage ? activeGarageBuild() : career.build, event, garage, garage ? undefined : career.p, roam, spawn, hotRun)
     back.hidden = true
     page = garage ? 'garage' : 'drive'
     if (garage) showGarage()
@@ -559,8 +593,9 @@ async function connect(create: boolean, chosen?: string) {
         toast(why || 'Соединение потеряно')
       },
     }))
-    const plate = career.p.cars.find((c) => c.id === model)?.plate
-    await l.connect({ plate, server: address, code: create ? '' : code, model, event, publish })
+    const build = freeBuild(model)
+    const plate = build?.plate ?? career.p.cars.find((c) => c.id === model)?.plate
+    await l.connect({ plate, build, name: career.p.name, server: address, code: create ? '' : code, model, event, publish })
   } catch (e) {
     console.warn(e)
     if (page === 'joining' && attempt === ticket) {
@@ -576,7 +611,7 @@ async function connect(create: boolean, chosen?: string) {
   }
 }
 function action(act: string, manual = false) {
-  if (platform?.blocked) return
+  if (platform?.blocked || page === 'driver-name') return
   if (page === 'result' && manual && ['retry', 'cruise', 'home'].includes(act) && platform) {
     endCountdown?.()
     endCountdown = undefined
@@ -593,7 +628,8 @@ function action(act: string, manual = false) {
       return
     }
     if (/^lobbymodel\.\d+$/.test(act)) {
-      link.changeModel(Number(act.split('.')[1]))
+      const model = Number(act.split('.')[1]), build = freeBuild(model)
+      link.changeModel({ model, build, plate: build?.plate ?? career.p.cars.find(c=>c.id===model)?.plate })
       return
     }
     if (act === 'fillbots') {
@@ -758,6 +794,14 @@ function action(act: string, manual = false) {
     toast('Нажмите новую клавишу. Esc — отмена')
     return
   }
+  if (page === 'garage' && act === 'home' && garage.free && garage.changed) {
+    if (garage.inspect) {
+      garage.inspect = false
+      showGarage()
+    }
+    toast('Сохраните или сбросьте изменения перед выходом')
+    return
+  }
   if (page === 'garage' && act !== 'home') {
     if (code === 'angle') {
       game!.view.inspectAngle(arg)
@@ -769,8 +813,8 @@ function action(act: string, manual = false) {
       return
     }
     if (garage.act(code, arg)) {
-      if (['apply', 'repair', 'upgrade', 'savedesign', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
-      if (code === 'savedesign' && !vault.problem) toast('Проект внешности записан')
+      if (!garage.free && ['apply', 'repair', 'upgrade', 'savedesign', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
+      if (code === 'savedesign' && (garage.free || !vault.problem)) toast('Проект внешности записан')
       if (code === 'aero') game!.view.inspectAngle(+arg === 5 ? 'rear' : +arg === 3 || +arg === 4 ? 'side' : 'front')
       if (['addlayer','layeredit','layer','layermotif','layercolor'].includes(code)) game!.view.inspectAngle('side')
       if (code === 'style' || code === 'pick') {
@@ -786,10 +830,11 @@ function action(act: string, manual = false) {
       }
       if (code === 'stockplate') game!.view.inspectAngle('plate')
       if (code === 'kit') game!.view.inspectAngle('front')
-      if (code === 'apply' && !vault.problem) toast('Детали установлены')
+      if (code === 'apply' && (garage.free || !vault.problem)) toast(garage.free ? 'Сборка для сети сохранена' : 'Детали установлены')
       if (code === 'buy') toast('Активная машина — ' + models[career.p.car].name)
       showGarage(['tab', 'stylegroup', 'stylesection', 'partgroup', 'browse', 'model'].includes(code))
-    } else toast('Не хватает кредитов')
+    } else if (garage.free) toast(['model','browse'].includes(code) && garage.changed ? 'Сначала сохраните или сбросьте сборку' : 'Не удалось сохранить или изменить сборку')
+    else toast('Не хватает кредитов')
     return
   }
   switch (act) {
@@ -804,14 +849,14 @@ function action(act: string, manual = false) {
     case 'net':
       cancelSearch()
       page = 'net'
-      screen(network(career.p.car, direct))
+      screen(network(career.p.car, direct, career.p.name))
       break
     case 'direct':
     case 'dedicated': {
       const id = Number((document.querySelector('#model') as HTMLSelectElement).value)
       cancelSearch()
       direct = act === 'direct'
-      screen(network(id, direct))
+      screen(network(id, direct, career.p.name))
       break
     }
     case 'copy': {
@@ -855,6 +900,12 @@ function action(act: string, manual = false) {
       garage = new Garage(career)
       void play(undefined, true)
       break
+    case 'freetune': {
+      const free = new FreeGarage(vault.slot)
+      garage = new Garage(new Career(free.profile(career.p.name, career.p.car)), free)
+      void play(undefined, true)
+      break
+    }
     case 'history':
       page = 'history'
       showHistory(screen, ui)
@@ -924,7 +975,7 @@ ui.onpointercancel = ui.onpointerup = (e) => {
   if (key) game?.controls.release(key, true, e.timeStamp)
 }
 window.onkeydown = (e) => {
-  if (platform?.blocked) return
+  if (platform?.blocked || page === 'driver-name') return
   const k = e.code
   if (binding) {
     e.preventDefault()
@@ -1182,8 +1233,7 @@ async function boot() {
     }
     ui.inert = canvas.inert = !!platform?.blocked
   }
-  home()
-  if (invite() && (!endpoints.yandex || (endpoints.peerEnabled && rtcAvailable()))) action('net')
+  firstMenu()
   if (yandexUnavailable) toast('Яндекс Игры недоступны. Игра работает локально, без SDK и рекламы.')
   platform?.ready()
 }

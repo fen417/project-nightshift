@@ -18,7 +18,7 @@ test('Lumen is an optional series with real GPS starts, not a fifth territory or
   assert.equal(districts.length, 4)
   assert.deepEqual(ids,[32,33,34,35,36,37,38])
   assert.deepEqual(ids.map(i=>events[i].kind),['sprint','sprint','circuit','circuit','drift','time','drag'])
-  assert.deepEqual(venues.filter(id => events[id].lumen),[32,35])
+  assert.deepEqual(venues.filter(id => events[id].lumen).sort((a,b)=>a-b),ids)
   assert.equal(challenges.length,events.length)
   for (const id of ids) {
     const place = starts[id], e = events[id], street = roads[place.ri].at(place.s)

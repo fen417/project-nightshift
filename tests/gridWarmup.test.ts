@@ -61,6 +61,21 @@ test('a slow model and a compiling frame both hold the local ready signal', asyn
   assert.ok(h.draws > 1 && !h.fallback && h.time >= 940)
   assert.ok(h.stages.includes('cars') && h.stages.includes('materials'))
 })
+test('loading acknowledgement waits for stable actual draws and optional queue drain with a bounded fallback', async () => {
+  const h = harness()
+  h.setModels(0);h.setReady(0)
+  let draws=0
+  const draw=h.w.draw
+  h.w.draw=()=>{draws++;return draw() && draws!==2}
+  h.w.settled=()=>h.time>=220
+  assert.ok(await warmGrid(h.w,120,500,250))
+  assert.ok(h.time>=220 && draws>=4)
+  const slow=harness()
+  slow.setModels(0);slow.setReady(0)
+  slow.w.settled=()=>false
+  assert.ok(await warmGrid(slow.w,120,500,100))
+  assert.ok(slow.time>=100&&slow.time<250)
+})
 test('on asset timeout the built-in model must still draw; shader timeout is a failure, never a ready', async () => {
   const h = harness()
   h.setModels(1e6)

@@ -97,10 +97,10 @@ test('Yarix owner / Ion guest: edits and exits immediately reclassify; no redraw
     h.toggle('guest2')
     const modelsAtLock = h.lobby.racers.map((d) => d.model)
     assert.deepEqual(
-      h.game!.cars.map((c) => c.build.id),
+      h.game!.cars.slice(0,h.game!.runs.length).map((c) => c.build.id),
       modelsAtLock,
     )
-    assert.ok(h.game!.cars.every((c) => Object.values(c.build.mods).every((x) => x === 0)))
+    assert.ok(h.game!.cars.slice(0,h.game!.runs.length).every((c) => Object.values(c.build.mods).every((x) => x === 0)))
     assert.ok(!h.changeModel('guest2', 7))
     assert.ok(!h.setBots('owner', 0))
     h.loaded('owner')

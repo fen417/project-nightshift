@@ -1,16 +1,16 @@
 import { LatestSend } from '../../shared/freshWire'
 import { splitDrive } from '../../shared/inputsWire'
-import { networkVersion, type Command } from '../../shared/network'
+import { networkVersion, readyIntent, type ReadyIntent, type Command } from '../../shared/network'
 import { Client } from '@colyseus/sdk'
 import { dedicatedEndpoint } from './endpoints'
 import type { Lobby, Snapshot, Result } from '../../shared/network'
 import type { Open } from './transport'
 
-export const open: Open = async ({ server, code, model, plate, event }, receiver) => {
+export const open: Open = async ({ server, code, model, build, plate, name, event }, receiver) => {
   const client = new Client(dedicatedEndpoint(server))
   const room = code
-    ? await client.joinById(code, { model, plate, physicsVersion: networkVersion })
-    : await client.create('street', { model, plate, event, physicsVersion: networkVersion })
+    ? await client.joinById(code, { model, build, plate, name, physicsVersion: networkVersion })
+    : await client.create('street', { model, build, plate, name, event, physicsVersion: networkVersion })
   // Lobby departures free a seat immediately. Once the race starts the
   // server reserves it for eight seconds. Never queue old steering inputs.
   Object.assign(room.reconnection, {
@@ -35,9 +35,14 @@ export const open: Open = async ({ server, code, model, plate, event }, receiver
   })
   const deliver = (notice: Parameters<typeof receiver.receive>[2]) =>
     receiver.receive(room.roomId, room.sessionId, notice)
-  room.onMessage('grid', (body: Lobby) => deliver({ type: 'grid', body }))
+  let readyCommand: ReadyIntent | undefined
+  room.onMessage('grid', (body: Lobby) => {
+    readyCommand = readyIntent(body, room.sessionId)
+    deliver({ type: 'grid', body })
+  })
   room.onMessage('start', (body: Lobby) => {
     room.reconnection.enabled = true
+    readyCommand = undefined
     deliver({ type: 'start', body })
   })
   room.onMessage('frame', (body: Snapshot) => deliver({ type: 'frame', body }))
@@ -50,9 +55,10 @@ export const open: Open = async ({ server, code, model, plate, event }, receiver
   room.send('list')
   return {
     diagnostics: () => ({ lane: 'websocket', queueBytes: sock()?.bufferedAmount }),
-    ready: () => room.send('ready'),
+    ready: () => { if (readyCommand) room.send('ready', readyCommand) },
     changeModel: (model) => room.send('model', model),
     setBots: (count) => room.send('bots', count),
+    setPolice: (enabled) => room.send('police', enabled),
     setEvent: (event) => room.send('event', event),
     loaded: () => {
       if (room.connection.isOpen && !room.reconnection.isReconnecting) room.send('loaded')

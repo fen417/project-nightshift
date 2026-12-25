@@ -77,7 +77,7 @@ test('physical opponents pass a stationary car on either racing line instead of 
     }
 })
 
-test('civilian highway traffic stays out of scoring; non-public venues are not network grids', async () => {
+test('civilian highway traffic stays out of scoring in both solo and online grids', async () => {
   await R.init()
   for (const id of [6, 28]) {
     const s = new Session(stock(), 'Balanced', 0, events[id])
@@ -85,8 +85,8 @@ test('civilian highway traffic stays out of scoring; non-public venues are not n
     try {
       assert.equal(s.runs.length, 4)
       assert.equal(s.cars.length, 6)
-      assert.equal(network.street, undefined)
-      assert.equal(network.cars.length, network.runs.length)
+      assert.ok(network.street)
+      assert.equal(network.cars.length, network.runs.length + network.street?.cars.length)
       const route = s.run!.route
       const civilians = s.street!.cars
       const initial = civilians.map((c) => route.nearest(c))

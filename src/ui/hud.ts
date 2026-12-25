@@ -4,6 +4,7 @@ import { kings } from '../../shared/streetKings'
 import type { Spectator } from '../multiplayer/spectator'
 import { spectatorPanel, updateSpectator } from './spectator'
 import { DriveStats } from './driveStats'
+import { RaceStandings, raceStack } from './raceStandings'
 import { raceBearing } from './raceBearing'
 import type { Link } from '../client'
 import './nitro.css'
@@ -145,6 +146,12 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
   }
   const police = hotSession?.pursuit ?? roam?.pursuit
   if (police) drawPatrol(g, police, scale)
+  for (const u of hotSession?.racePolice?.units ?? []) {
+    if (!u.siren || !u.car.body.isEnabled()) continue
+    g.beginPath(); g.arc(u.car.x, u.car.z, 6, 0, 2 * Math.PI)
+    g.fillStyle = Math.sin(hotSession!.time * 11 + u.id) > 0 ? '#ff405f' : '#52b5ff'
+    g.fill()
+  }
   g.restore()
   g.save()
   g.translate(center, size * 0.65)
@@ -167,6 +174,7 @@ export class HUD {
   prev = 0
   private watch: HTMLElement | null
   private stats: DriveStats
+  private standings?: RaceStandings
   private district = ''
   private gridSkip?: HTMLButtonElement
   private instructions = ''
@@ -176,6 +184,8 @@ export class HUD {
     private reference?: number[],
     private roam?: Roam,
     online = false,
+    playerName?: string,
+    onlineNames?: readonly string[],
   ) {
     const drag = !!session.run?.drag
     const actions = drag
@@ -186,8 +196,9 @@ export class HUD {
  ${online ? spectatorPanel : ''}
  ${drag ? dragPanel() : ''}
  ${session.pursuit ? chaseMarkup() : ''}
+ ${session.racePolice ? '<div id="race-police-notice" role="status" hidden></div>' : ''}
  ${roam?.phone ? phoneHUD() : ''}
- <aside id="position"></aside><div id="split"></div>
+ ${session.runs.length > 1 ? raceStack : '<aside id="position"></aside><div id="split"></div>'}
  <section id="nav"></section>
  <aside id="time"></aside>
  ${roam ? `<div id="route-beacon" hidden></div><button class="street-link" data-act="map">${icon('map')} Карта　${keyText('map')}</button><button class="street-prompt" data-act="use" hidden></button>` : ''}
@@ -201,6 +212,8 @@ export class HUD {
  <small id="stats"></small>${online ? '<section id="net-health" aria-label="Диагностика сети" hidden></section>' : ''}</div>`
     this.gridSkip = root.querySelector<HTMLButtonElement>('.grid-skip') ?? undefined
     this.watch = root.querySelector('.race-watch')
+    const field = root.querySelector<HTMLElement>('.race-standings')
+    if (field) this.standings = new RaceStandings(field, playerName, onlineNames)
     this.stats = new DriveStats(this.el('stats'), root.querySelector('#net-health'))
     this.map = (this.el('mini') as HTMLCanvasElement).getContext('2d')!
     this.update(session)
@@ -303,6 +316,7 @@ export class HUD {
   }
   update(session: Session, v?: View, link?: Link, wall = performance.now(), watcher?: Spectator) {
     if (this.gridSkip) this.gridSkip.hidden = !v?.cityStage.gridShot
+    this.standings?.update(session, wall, link)
     if (watcher?.active && this.watch) {
       updateSpectator(this.watch, watcher, session, !!link?.reconnecting)
       if (v) this.stats.update(wall, settings.stats, v, link)
@@ -328,6 +342,11 @@ export class HUD {
     let note = count ? String(count) : r && now < 0.9 ? 'СТАРТ' : ''
     if (this.roam) this.street(session, this.roam)
     if (session.pursuit) updatePolice(session.pursuit, this.roam && policeRecord(this.roam.career.p, c.build.id))
+    if (session.racePolice) {
+      const notice = this.el('race-police-notice')
+      notice.hidden = !session.racePolice.active
+      notice.textContent = session.racePolice.active ? 'ПОЛИЦИЯ В ГОНКЕ · ЭКИПАЖИ: ' + session.racePolice.unitCount : ''
+    }
     if (this.roam?.phone) updatePhone(this.roam.phone, session.time)
     if (r?.drag) shiftPanel(session)
     else if (r && e) {
@@ -485,7 +504,7 @@ export class HUD {
       'КУЗОВ　' + (100 - Math.round(c.build.wear.reduce((a, b) => a + b) * 25)) + '%'
     if (v) this.stats.update(wall, settings.stats, v, link)
     if (now - this.prev > 0.045 || !now) {
-      drawMap(this.map, session.player, r, this.roam, session.cars, session.hotRun ? session : undefined, session.runs.length)
+      drawMap(this.map, session.player, r, this.roam, session.cars, session.hotRun || session.racePolice ? session : undefined, session.runs.length)
       this.prev = now
     }
   }

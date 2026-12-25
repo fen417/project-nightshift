@@ -132,6 +132,7 @@ export class ProfileScreen {
       const name = safeName(document.querySelector<HTMLInputElement>('#driver')!.value)
       if (!name) return this.notify('Укажите позывной буквами или цифрами')
       r.p.name = name
+      if (!r.reload) r.p.nameChosen = true
       if (r.reload ? v.select(r.slot) : v.replace(r.slot, r.p, r.revision)) return this.home()
       this.show()
       return this.notify(warning(v) || 'Сохранить не удалось')

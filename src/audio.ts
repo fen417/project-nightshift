@@ -2,6 +2,7 @@ import type { StreetAccent } from './rendering/cityStage'
 import { settings } from './settings'
 import { shiftWindow, remaining, convoy, type Closure } from '../shared/drag'
 import type { Pursuit } from '../shared/police/pursuit'
+import type { RacePolice } from '../shared/police/racePolice'
 import { PoliceAudio } from './audio/police'
 import type { Car } from '../shared/physics'
 import type { Run } from '../shared/race'
@@ -16,6 +17,7 @@ import { Playlist } from './audio/playlist'
 export interface SoundFrame {
   run?: Run
   pursuit?: Pursuit
+  racePolice?: RacePolice
   streetAccent?: StreetAccent
   wiper?: WiperMotor
   clock?: number
@@ -146,6 +148,7 @@ export class Sound extends Mixer {
   ) {
     if (this.disposing) return
     if (frame.pursuit) (this.response ??= new PoliceAudio(this)).update(frame.pursuit, cabin)
+    else if (frame.racePolice) (this.response ??= new PoliceAudio(this)).updateRace(frame.racePolice, cabin)
     this.levels()
     if (frame.streetAccent) this.meetAccent(frame.streetAccent, cabin)
     const { wet, enclosed, bridge, area } = this.city.update(
@@ -155,7 +158,7 @@ export class Sound extends Mixer {
       cabin,
       frame.wiper,
       frame.clock,
-      !!frame.pursuit,
+      !!frame.pursuit || !!frame.racePolice,
     )
     this.motor.update(
       c,

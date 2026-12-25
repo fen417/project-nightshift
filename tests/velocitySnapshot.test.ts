@@ -24,6 +24,8 @@ test('network snaps and remote cars retain lateral velocity during a drift, incl
       y: c.y,
       z: c.z,
       yaw: Math.PI / 3,
+      pitch: 0,
+      roll: 0,
       nitroCharge: 0.43,
       nitroLevel: 0.7,
       nitroDelay: 3,

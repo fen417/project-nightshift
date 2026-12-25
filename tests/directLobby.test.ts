@@ -109,7 +109,7 @@ for (const native of [false, true])
       }
       const open = (code: string, model: number, log: { body: Notice; self: string; room: string }[]) =>
         openDirect(
-          { code, model, event: 0, server: '' },
+          { code, model, name: code ? 'Ночной гость' : 'Хозяин', event: 0, server: '' },
           {
             receive(room, self, body) {
               log.push({ room, self, body: structuredClone(body) })
@@ -130,6 +130,25 @@ for (const native of [false, true])
         assert.equal(host.diagnostics?.().lane, native ? 'rtc-fresh' : 'rtc-ordered')
         assert.equal(grid(b).owner, a[0].self)
         assert.equal(grid(a).racers.length, 2)
+        assert.deepEqual(grid(b).racers.map(d => d.name), ['Хозяин', 'Ночной гость'])
+        host.ready()
+        await waitFor(() => grid(b).racers[0].ready)
+        const oldRevision = grid(b).revision
+        guest.changeModel(7)
+        await waitFor(() => grid(b).revision !== oldRevision)
+        assert.ok(grid(a).racers.every(d => !d.ready))
+        assert.ok(grid(b).racers.every(d => !d.ready))
+        // A delayed packet from the last configuration must not mark a seat ready.
+        connections[0].send({ type: 'ready', body: { revision: oldRevision, ready: true } })
+        await sleep()
+        assert.ok(grid(a).racers.every(d => !d.ready))
+        guest.ready()
+        await waitFor(() => grid(a).racers[1].ready)
+        host.changeModel(1)
+        await waitFor(() => grid(b).racers[0].model === 1)
+        assert.ok(grid(a).racers.every(d => !d.ready))
+        assert.ok(grid(b).racers.every(d => !d.ready))
+        host.changeModel(0)
         guest.changeModel(7)
         host.setEvent(12)
         host.setBots(4)

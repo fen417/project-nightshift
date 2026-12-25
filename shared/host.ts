@@ -1,19 +1,27 @@
+import { buildObject, raceBuild, sameRaceBuild, validRaceBuild } from './buildCodec'
+import { warmAuthorityPhysics } from './authorityWarmup'
 import { BotGarage } from './botGarage'
+import { racePoliceEligible } from './police/racePolice'
+import { events } from './race'
 import type { Pulse } from './inputsWire'
 import { validTurnSide } from './vehicle/turnSignal'
 import { Session } from './session'
 import { step, idle } from './physics'
+import { standings } from './race'
 import { models, plateText } from './catalog'
+import { driverName } from './driverName'
 import {
   botId,
   isBotId,
   loadTimeoutSeconds,
-  maxRaceEntrants,
+  raceCapacity,
+  blankMode,
   networkVersion,
   venues,
   type Command,
   type Snapshot,
   type Lobby,
+  type ReadyIntent,
   type Result,
 } from './network'
 
@@ -52,6 +60,7 @@ export class RaceHost {
   private loadTime = 0
   private loadedSeats = new Set<string>()
   readonly lobby: Lobby
+  private readonly policeSeed: number
   private readonly garage: BotGarage
   game?: Session
   private controls = new Map<string, Command>()
@@ -69,39 +78,48 @@ export class RaceHost {
     seed?: number,
   ) {
     this.garage = new BotGarage(seed)
+    this.policeSeed = seed ?? Math.floor(Math.random() * 0x100000000)
     this.lobby = {
       owner: '',
       courseVersion: networkVersion,
       event: venues.includes(event) ? event : venues[0],
+      revision: 0,
       racers: [],
     }
   }
-  join(id: string, model: number, plate?: unknown) {
+  join(id: string, model: number, plate?: unknown, name?: unknown, custom?: unknown) {
     if (
       this.ended ||
       this.game ||
-      this.lobby.racers.length >= maxRaceEntrants ||
+      this.lobby.racers.length >= raceCapacity(this.lobby.event) ||
       typeof id !== 'string' ||
       !/^[a-z0-9_-]{1,64}$/i.test(id) ||
       isBotId(id) ||
       this.lobby.racers.some((d) => d.id === id)
     )
       return false
-    const value = plateText(plate)
+    const selected = Number.isInteger(model) && models[model] ? model : 0
+    if (custom !== undefined && !validRaceBuild(custom, selected)) return false
+    const build = raceBuild(custom, selected)
+    const value = build ? build.plate : plateText(plate), cleanName = driverName(name)
     if (!this.lobby.owner) this.lobby.owner = id
     // Humans first so that the first view and owner metadata are never a bot.
     const firstBot = this.lobby.racers.findIndex((d) => d.bot)
     this.lobby.racers.splice(firstBot < 0 ? this.lobby.racers.length : firstBot, 0, {
       id,
       ...(value ? { plate: value } : {}),
-      model: Number.isInteger(model) && models[model] ? model : 0,
+      ...(cleanName ? { name: cleanName } : {}),
+      model: selected,
+      ...(build ? { build } : {}),
       ready: false,
     })
     this.rosterChanged()
     return true
   }
   private rosterChanged(count = this.lobby.racers.filter((d) => d.bot).length) {
+    this.lobby.revision = (this.lobby.revision ?? 0) + 1
     const humans = this.lobby.racers.filter((d) => !d.bot)
+    count=Math.min(count, raceCapacity(this.lobby.event)-humans.length)
     for (const d of humans) d.ready = false
     const picks = this.garage.picks(
       humans.map((d) => d.model),
@@ -113,19 +131,24 @@ export class RaceHost {
     ]
     this.emit({ type: 'grid', body: this.lobby })
   }
-  changeModel(id: string, model: unknown) {
-    const d = this.lobby.racers.find((s) => s.id === id && !s.bot)
-    if (
-      this.ended ||
-      this.game ||
-      !d ||
-      typeof model !== 'number' ||
-      !Number.isInteger(model) ||
-      !models[model]
-    )
-      return false
-    if (d.model === model) return true
+  changeModel(id: string, choice: unknown) {
+    const d = this.lobby.racers.find(s => s.id === id && !s.bot)
+    const payload = buildObject(choice) ? choice : undefined
+    if (payload && Object.keys(payload).some(k=>!['model','build','plate'].includes(k))) return false
+    const model = payload ? payload.model : choice
+    if (this.ended || this.game || !d || typeof model !== 'number' ||
+        !Number.isInteger(model) || !models[model]) return false
+    if (payload?.build !== undefined && !validRaceBuild(payload.build, model)) return false
+    const build = raceBuild(payload?.build, model)
+    // Legacy numeric callers remain stock-only. Modern callers send the
+    // selected model's own plate together with its saved free-workshop build.
+    const value = build ? build.plate : payload ? plateText(payload.plate) : (model===d.model ? d.plate ?? '' : '')
+    if (d.model === model && value === (d.plate ?? '') && sameRaceBuild(d.build, build)) return true
     d.model = model
+    if (build) d.build = build
+    else delete d.build
+    if (value) d.plate = value
+    else delete d.plate
     this.rosterChanged()
     return true
   }
@@ -136,11 +159,22 @@ export class RaceHost {
       !id ||
       id !== this.lobby.owner ||
       typeof event !== 'number' ||
-      !venues.includes(event)
+      !venues.includes(event) ||
+      this.lobby.racers.filter(d=>!d.bot).length > raceCapacity(event)
     )
       return false
     if (this.lobby.event === event) return true
     this.lobby.event = event
+    if (!racePoliceEligible(events[event])) delete this.lobby.police
+    this.rosterChanged()
+    return true
+  }
+  setPolice(id: string, enabled: unknown) {
+    if (this.ended || this.game || !id || id !== this.lobby.owner ||
+        typeof enabled !== 'boolean' || (enabled && !racePoliceEligible(events[this.lobby.event]))) return false
+    if (!!this.lobby.police === enabled) return true
+    if (enabled) this.lobby.police = true
+    else delete this.lobby.police
     this.rosterChanged()
     return true
   }
@@ -154,7 +188,7 @@ export class RaceHost {
       typeof count !== 'number' ||
       !Number.isInteger(count) ||
       count < 0 ||
-      count > maxRaceEntrants - humans.length
+      count > raceCapacity(this.lobby.event) - humans.length
     )
       return false
     if (count === this.lobby.racers.length - humans.length) return true
@@ -180,21 +214,35 @@ export class RaceHost {
   loaded(id: string) {
     if (!this.game || !this.loading || this.ended || !this.presentHumans().some((d) => d.id === id))
       return false
+    // Still behind the loading barrier: warm only the independent throwaway world.
+    // The first acknowledgement may be the last (human + bots).
+    warmAuthorityPhysics()
     this.loadedSeats.add(id)
     this.release()
     return true
   }
+  // In-process host tests/tools can toggle the currently displayed roster.
+  // Both public transports use setReady with the observed revision instead.
   toggle(id: string) {
-    const { racers, event } = this.lobby
+    const d = this.lobby.racers.find((r) => r.id === id)
+    if (d) this.setReady(id, { revision: this.lobby.revision, ready: !d.ready })
+  }
+  setReady(id: string, intent: unknown) {
+    const { racers, event, revision } = this.lobby
     const d = racers.find((d) => d.id === id)
-    if (!d || d.bot || this.game || this.ended) return
-    d.ready = !d.ready
+    const command = intent as ReadyIntent | null
+    if (!d || d.bot || this.game || this.ended || !command || typeof command !== 'object' ||
+        !Number.isSafeInteger(command.revision) || command.revision !== revision ||
+        typeof command.ready !== 'boolean') return false
+    if (d.ready === command.ready) return true
+    d.ready = command.ready
     this.emit({ type: 'grid', body: this.lobby })
     if (racers.length >= 2 && racers.every((d) => d.ready)) {
-      this.game = Session.grid(event, racers, true)
+      this.game = Session.grid(event, racers, true, this.lobby.police ? this.policeSeed : undefined, !!this.lobby.police)
       this.loading = true
       this.emit({ type: 'start', body: this.lobby })
     }
+    return true
   }
   drive(id: string, data: unknown) {
     const s = this.game
@@ -244,7 +292,7 @@ export class RaceHost {
       s.reset(i)
       this.lastReset.set(id, s.time)
     }
-    if (p.shift) {
+    if (p.shift && !s.countdown) {
       const q = this.shifts.get(id) ?? []
       if (q.length < 6) {
         q.push(p.shift, 0)
@@ -313,6 +361,20 @@ export class RaceHost {
       s.tick(idle, tickInput)
       this.acc -= step
     }
+    const kind=s.event!.kind
+    const scoreRace=kind==='drift'||kind==='trap'
+    const deadlineRace=kind==='time'||kind==='checkpoint'
+    if (!this.firstFinish && s.runs.some(r=>r.done&&!r.failed)) this.firstFinish=s.time
+    const timedOut=!this.loading && (
+      (!scoreRace && !deadlineRace && this.firstFinish>0 && s.time-this.firstFinish>30) ||
+      s.time>Math.max(210,s.event!.length/(scoreRace?7:15),deadlineRace?s.event!.target+s.runs[0].gates.length*3.35+1:0)
+    )
+    if(timedOut) {
+      for(const r of s.runs) if(!r.done)r.done=r.failed=true
+      ;[...s.runs].sort(standings).forEach((r,i)=>r.position=i+1)
+    }
+    if (!this.loading && (timedOut || s.runs.every(r=>r.done))) s.racePolice?.stop(s.time)
+
     const frame: Snapshot = {
       seq: ++this.frameSeq,
       loading: this.loading,
@@ -320,6 +382,7 @@ export class RaceHost {
       clock: s.time,
       countdown: s.countdown,
       ...(s.street ? { traffic: s.street.snapshot() } : {}),
+      ...(s.racePolice ? { police: s.racePolice.snapshot() } : {}),
       states: s.cars.slice(0, s.runs.length).map((c, i) => {
         const id = this.lobby.racers[i].id,
           r = s.runs[i],
@@ -330,6 +393,10 @@ export class RaceHost {
           y: c.y,
           z: c.z,
           yaw: c.yaw,
+          // Attitude is display only. Quantize once at the authority so JSON
+          // and the compact binary channel carry exactly the same pose.
+          pitch: Math.fround(c.pitch),
+          roll: Math.fround(c.roll),
           turnLamp: c.turnSignal?.lit ?? 0,
           nitroCharge: c.nitroCharge,
           nitroLevel: c.nitroLevel,
@@ -351,17 +418,17 @@ export class RaceHost {
           failed: r.failed,
           time: r.time,
           sent: this.controls.get(id)?.sent ?? 0,
+          ...(!['sprint','circuit','duel'].includes(kind) ? {mode:{
+            ...blankMode(),score:r.score,limit:r.limit,split:r.splits.at(-1)??0,trap:r.traps.at(-1)??0,
+            chain:r.drift?.chain??0,driftDistance:r.drift?.distance??0,remaining:r.drift?.remaining??0,
+            ...r.drag?.snapshot(),
+          }} : {}),
         }
       }),
     }
     this.emit({ type: 'frame', body: frame })
     if (this.loading) return
-    if (!this.firstFinish && s.runs.some((r) => r.done && !r.failed)) this.firstFinish = s.time
-    if (
-      s.runs.every((r) => r.done) ||
-      (this.firstFinish && s.time - this.firstFinish > 30) ||
-      s.time > Math.max(210, (s.event?.length ?? 0) / 15)
-    ) {
+    if (s.runs.every((r) => r.done)) {
       this.ended = true
       const podium: Result[] = frame.states
         .map((d) => {
@@ -372,6 +439,7 @@ export class RaceHost {
             pos: d.pos,
             prize: failed ? 0 : ([1800, 1200, 800, 500, 300, 150][d.pos - 1] ?? 0),
             failed,
+            ...(scoreRace ? {score:d.mode?.score??0} : {}),
           }
         })
         .sort((a, b) => a.pos - b.pos)

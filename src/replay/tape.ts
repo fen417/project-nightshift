@@ -139,6 +139,7 @@ export class Tape {
     run.progress = this.frames[i + resetIndex] === this.frames[j + resetIndex] ? val(7) : this.frames[i + 7]
     for (let k = 0; k < s.cars.length; k++)
       this.restore(s.cars[k], s.runs[k], i + base + k * stride, j + base + k * stride, f)
+    s.racePolice?.sync(t)
     return { gas: val(4), brake: val(5), hand: this.frames[i + 6] === 1 }
   }
   private restore(car: Car, run: { resets: number } | undefined, i: number, j: number, f: number) {

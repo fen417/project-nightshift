@@ -11,21 +11,24 @@ const before = JSON.parse(file('season-net-0234'))
 test('expanded city retains the exact 0.23.4 courses, 32 legacy race IDs, record version and original 10 online venues', () => {
   const { networkVersion, ...courses } = coursesFixture()
   const { networkVersion: previous, ...oldCourses } = before.courses
-  assert.equal(networkVersion, 14)
+  assert.equal(networkVersion, 15)
   assert.equal(previous, 8)
   assert.ok(compatiblePhysics(networkVersion))
-  for (const bad of [previous, 9, 10, 11, 12, 13, undefined, null, '12']) assert.equal(compatiblePhysics(bad), false)
+  for (const bad of [previous, 9, 10, 11, 12, 13, 14, undefined, null, '12']) assert.equal(compatiblePhysics(bad), false)
   assert.deepEqual(
     { ...courses, roads: courses.roads.slice(0, 22), venues: courses.venues.slice(0, 10) },
     oldCourses,
   )
 })
-test('two stock drivers and four network bots replay the frozen legacy authoritative trace twice', async () => {
+test('protocol 15 stock drivers and four bots are deterministic while older course records stay compatible', async () => {
   const trace = await stockTrace()
   assert.deepEqual(await stockTrace(), trace)
   const reference = JSON.parse(file('season-net-0250'))
   const currentFixture = JSON.parse(file('season-net-0261'))
-  assert.deepEqual(trace, currentFixture.net)
+  const latest = JSON.parse(file('season-net-0320'))
+  assert.deepEqual(trace, latest.net)
+  assert.deepEqual(coursesFixture(), latest.courses)
+  assert.notDeepEqual(trace, currentFixture.net, 'the deliberate high-speed steering change requires protocol 15')
   const expanded = coursesFixture()
   // The two legacy Lumen avenues were extended at their far endpoints. Their original
   // stations are separately covered by lumenWings.test; every other existing road is unchanged.

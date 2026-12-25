@@ -6,7 +6,7 @@ import { Client, type Room } from '@colyseus/sdk'
 import { Session } from '../shared/session'
 import { autopilot } from '../shared/race'
 import { validFrame, validLobby, validPodium } from '../src/multiplayer/validation'
-import { networkVersion, type Lobby, type Result, type Snapshot } from '../shared/network'
+import { networkVersion, readyIntent, type Lobby, type Result, type Snapshot } from '../shared/network'
 
 // The drivers only read regular SDK snapshots. No test can move a server
 // car or force the finish. Delay and drop commands before the ordered socket.
@@ -16,6 +16,7 @@ delete process.env.DATABASE_URL
 const { server } = await import('../server/index')
 const url = 'ws://127.0.0.1:2576'
 const rooms: Room[] = []
+const lobbies = new Map<Room, Lobby>()
 const results: Result[][] = []
 let seats: string[] = []
 let grid: Session | undefined
@@ -48,7 +49,7 @@ try {
       : await sdk.create('street', { event: 0, model: 0, physicsVersion: networkVersion })
     rooms.push(room)
     Object.assign(room.reconnection, { minUptime: 0, maxRetries: 6, maxDelay: 1000 })
-    room.onMessage('grid', () => {})
+    room.onMessage('grid', (lobby: Lobby) => lobbies.set(room, lobby))
     room.onMessage('start', (body: Lobby) =>
       check(() => {
         assert.ok(validLobby(body, room.sessionId))
@@ -143,7 +144,14 @@ try {
       }),
     )
   }
-  for (const room of rooms) room.send('ready')
+  for (const room of rooms) room.send('list')
+  const gridDeadline = performance.now()+5000
+  while (!rooms.every(r => lobbies.get(r)?.racers.length === rooms.length) && performance.now() < gridDeadline) await delay(20)
+  for (const room of rooms) {
+    const lobby = lobbies.get(room)
+    assert.ok(lobby && lobby.racers.length === rooms.length)
+    room.send('ready', readyIntent(lobby, room.sessionId))
+  }
   const until = performance.now() + 74000
   while (!failure && results.filter(Boolean).length < 3 && performance.now() < until) await delay(40)
   if (failure) throw failure

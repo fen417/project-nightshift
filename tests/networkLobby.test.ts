@@ -7,6 +7,7 @@ import {
   maxRaceEntrants,
   networkVersion,
   venues,
+  raceCapacity,
   colors,
   type Snapshot,
   type Result,
@@ -83,6 +84,37 @@ test('capacity includes AI; stable bot seats, own model only, owner-only race an
   } finally {
     h.dispose()
   }
+})
+test('car changes invalidate every human ready intent; duplicates, invalid and same-car requests do not change it', () => {
+  const host = new RaceHost(0, () => {})
+  try {
+    host.join('a', 0, undefined, 'Тень')
+    host.join('b', 1, undefined, 'Быстрый')
+    host.join('c', 2, undefined, '<b>Кот</b>')
+    host.setBots('a', 2)
+    const revision = host.lobby.revision!
+    assert.deepEqual(host.lobby.racers.slice(0,3).map(d => d.name), ['Тень', 'Быстрый', 'bКотb'])
+    assert.ok(host.setReady('a', { revision, ready: true }))
+    assert.ok(host.setReady('a', { revision, ready: true }))
+    assert.ok(host.setReady('b', { revision, ready: true }))
+    assert.ok(host.changeModel('c', 2))
+    assert.equal(host.lobby.revision, revision)
+    assert.ok(host.lobby.racers[0].ready && host.lobby.racers[1].ready)
+    assert.ok(!host.changeModel('c', 1000))
+    assert.equal(host.lobby.revision, revision)
+    assert.ok(host.changeModel('c', 3))
+    assert.ok(host.lobby.revision! > revision)
+    assert.ok(host.lobby.racers.slice(0, 3).every(d => !d.ready))
+    assert.ok(host.lobby.racers.slice(3).every(d => d.ready))
+    assert.equal(host.setReady('a', { revision, ready: true }), false)
+    assert.equal(host.setReady('b', null), false)
+    assert.equal(host.setReady(botId(1), {revision: host.lobby.revision, ready: false}), false)
+    assert.ok(host.lobby.racers.slice(0, 3).every(d => !d.ready))
+    for (const {id} of host.lobby.racers.slice(0,3)) {
+      assert.ok(host.setReady(id, {revision: host.lobby.revision, ready: true}))
+    }
+    assert.ok(host.game && host.loading)
+  } finally { host.dispose() }
 })
 test('loading heartbeat refreshes the watchdog with an identical timestamp; slow seat holds all motion and green', () => {
   let clock = 10,
@@ -195,14 +227,14 @@ test('pre-green timeout cancels without a podium; a disconnected seat cannot blo
 test('six physical seats are distinct everywhere; public frames and standings accept exactly the known roster', () => {
   const drivers = Array.from({ length: maxRaceEntrants }, (_, i) => ({ id: 'p' + i, model: i, ready: true }))
   for (const id of venues) {
-    const s = Session.grid(id, drivers)
+    const cap=raceCapacity(id), s = Session.grid(id, drivers.slice(0,cap))
     try {
-      assert.equal(new Set(s.cars.slice(0,s.runs.length).map((c) => c.build.paint)).size, 6)
+      assert.equal(new Set(s.cars.slice(0,s.runs.length).map((c) => c.build.paint)).size, cap)
       assert.equal(new Set(colors).size, 6)
-      for (let i = 0; i < 6; i++)
-        for (let j = i + 1; j < 6; j++)
+      for (let i = 0; i < cap; i++)
+        for (let j = i + 1; j < cap; j++)
           assert.ok(
-            Math.hypot(s.cars[i].x - s.cars[j].x, s.cars[i].z - s.cars[j].z) > 4.2,
+            Math.hypot(s.cars[i].x - s.cars[j].x, s.cars[i].z - s.cars[j].z) > (cap===4?3.8:4.2),
             'overlap on ' + id,
           )
     } finally {

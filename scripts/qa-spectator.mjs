@@ -1,6 +1,7 @@
 // Real local game menu / Colyseus server / Chromium. No public signaling or remote endpoints.
 import { Client } from '@colyseus/sdk'
-import { networkVersion } from '../shared/network.ts'
+import { confirmPilotName } from './driver-entry.mjs'
+import { networkVersion, readyIntent } from '../shared/network.ts'
 import { matchMaker } from '@colyseus/core'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -37,6 +38,7 @@ const browser = await chromium.launch(
     : { channel: 'chrome' },
 )
 const peers = []
+const lobbies = new Map()
 try {
   const page = await browser.newPage({ viewport: { width: 600, height: 360 }, hasTouch: true })
   page.setDefaultTimeout(10000)
@@ -91,7 +93,9 @@ try {
       ],
     })
   })
+  await page.route(/\.(mp3|ogg|wav|m4a|aac|flac|opus)$/i, route => route.abort())
   await page.goto('http://127.0.0.1:' + web.httpServer.address().port + '/?qa')
+  await confirmPilotName(page)
   await click('net')
   await page.locator('#endpoint').fill('ws://127.0.0.1:' + port)
   await click('create')
@@ -99,7 +103,7 @@ try {
     url = 'ws://127.0.0.1:' + port
   for (let i = 0; i < 2; i++) {
     const room = await new Client(url).joinById(id, { model: i + 2, physicsVersion: networkVersion })
-    room.onMessage('grid', () => {})
+    room.onMessage('grid', (lobby) => lobbies.set(room, lobby))
     room.onMessage('frame', () => {})
     room.onMessage('end', () => {})
     room.onMessage('start', () => room.send('loaded'))
@@ -107,7 +111,11 @@ try {
   }
   await page.locator('#lobby-bots').selectOption('1')
   await wait(() => document.querySelector('.pit-count')?.textContent.includes('4 / 6'))
-  peers.forEach((r) => r.send('ready'))
+  for (let i=0; i<200 && !peers.every(r => lobbies.get(r)?.racers.length === 4); i++) await new Promise(r=>setTimeout(r, 20))
+  for (const room of peers) {
+    assert.equal(lobbies.get(room)?.racers.length, 4)
+    room.send('ready', readyIntent(lobbies.get(room), room.sessionId))
+  }
   await click('ready')
   await page.locator('.hud').waitFor({ timeout: 90000 })
   await wait(() => window.nightTest.session.time > 0.3)

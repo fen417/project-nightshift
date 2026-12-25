@@ -8,20 +8,23 @@ interface Chassis {
   aero: number
   inertia: number
   steering: number
+  sweeperRear: number
 }
 // Static axle load fraction, centre of mass above tyre contact, aerodynamic
-// load coefficient in N/(m/s)^2, one wheel's polar inertia, steering gain.
+// load coefficient in N/(m/s)^2, one wheel's polar inertia, steering gain,
+// and rear-biased high-speed arcade lateral reserve. Keep each chassis character
+// (Simulation does not use the reserve).
 export const chassis: Record<Model['shape'], Chassis> = {
-  coupe: { front: 0.508, height: 0.43, aero: 0.27, inertia: 1.43, steering: 1 },
-  yarix: { front: 0.615, height: 0.48, aero: 0.035, inertia: 1.09, steering: 1.11 },
-  volf: { front: 0.6, height: 0.53, aero: 0.062, inertia: 1.36, steering: 1.01 },
-  verto: { front: 0.573, height: 0.56, aero: 0.045, inertia: 1.57, steering: 0.97 },
-  hatch: { front: 0.59, height: 0.47, aero: 0.08, inertia: 1.19, steering: 1.04 },
-  sedan: { front: 0.552, height: 0.49, aero: 0.21, inertia: 1.64, steering: 0.97 },
-  fastback: { front: 0.527, height: 0.47, aero: 0.19, inertia: 1.83, steering: 0.95 },
-  gt: { front: 0.486, height: 0.405, aero: 0.39, inertia: 1.57, steering: 1.01 },
-  sport: { front: 0.447, height: 0.355, aero: 0.73, inertia: 1.46, steering: 1.04 },
-  suv: { front: 0.538, height: 0.605, aero: 0.05, inertia: 2.05, steering: 0.91 },
+  coupe: { front: 0.508, height: 0.43, aero: 0.27, inertia: 1.43, steering: 1, sweeperRear: 1.86 },
+  yarix: { front: 0.615, height: 0.48, aero: 0.035, inertia: 1.09, steering: 1.11, sweeperRear: 1.65 },
+  volf: { front: 0.6, height: 0.53, aero: 0.062, inertia: 1.36, steering: 1.01, sweeperRear: 2.12 },
+  verto: { front: 0.573, height: 0.56, aero: 0.045, inertia: 1.57, steering: 0.97, sweeperRear: 1.86 },
+  hatch: { front: 0.59, height: 0.47, aero: 0.08, inertia: 1.19, steering: 1.04, sweeperRear: 2.35 },
+  sedan: { front: 0.552, height: 0.49, aero: 0.21, inertia: 1.64, steering: 0.97, sweeperRear: 1.86 },
+  fastback: { front: 0.527, height: 0.47, aero: 0.19, inertia: 1.83, steering: 0.95, sweeperRear: 1.86 },
+  gt: { front: 0.486, height: 0.405, aero: 0.39, inertia: 1.57, steering: 1.01, sweeperRear: 1.86 },
+  sport: { front: 0.447, height: 0.355, aero: 0.73, inertia: 1.46, steering: 1.04, sweeperRear: 1.86 },
+  suv: { front: 0.538, height: 0.605, aero: 0.05, inertia: 2.05, steering: 0.91, sweeperRear: 1.86 },
 }
 
 export function suspensionLoad(

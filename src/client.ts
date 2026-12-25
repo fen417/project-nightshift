@@ -1,7 +1,7 @@
 import R from '#rapier'
 import { IntentClock } from '../shared/inputsWire'
 import { RaceTimeline, discontinuity, inwardGuard, stamp } from './multiplayer/timeline'
-import { type Command, type Result, type Lobby, type Snapshot, type State } from '../shared/network'
+import { type CarChoice, type Command, type Result, type Lobby, type Snapshot, type State } from '../shared/network'
 import type { Notice } from '../shared/host'
 import type { Transport, Request } from './multiplayer/transport'
 import { SnapshotMeter, type NetHealth } from './multiplayer/diagnostics'
@@ -11,6 +11,7 @@ import { Session } from '../shared/session'
 import { angle, clamp, mix } from '../shared/roads'
 import { type Input, idle, rotation, step } from '../shared/physics'
 import { bodyDatum } from '../shared/vehicle/landing'
+import { replicaAttitude } from './multiplayer/replicaAttitude'
 
 export interface Callbacks {
   grid: (roomId: string, l: Lobby, self: string) => void
@@ -74,6 +75,7 @@ export class Link {
   }
   private readonly timeline = new RaceTimeline()
   private trafficModels: number[] = []
+  private policeModels: number[] = []
   private replica?: Session
   private applied = new Map<string, State>()
   private rttReady = false
@@ -105,8 +107,11 @@ export class Link {
     this.connection = transport
     if (this.loading && this.assetsReady) this.ack()
   }
-  changeModel(model: number) {
+  changeModel(model: number | CarChoice) {
     if (!this.s && !this.closed) this.connection?.changeModel(model)
+  }
+  setPolice(enabled: boolean) {
+    if (!this.s && !this.closed) this.connection?.setPolice(enabled)
   }
   setBots(count: number) {
     if (!this.s && !this.closed) this.connection?.setBots(count)
@@ -162,8 +167,11 @@ export class Link {
       this.localAuthority = this.direct && l.owner === self
       this.order = l.racers.map((d) => d.id)
       const i = this.order.indexOf(self)
-      const s = (this.s = Session.grid(l.event, l.racers))
+      const s = (this.s = Session.grid(l.event, l.racers, false, l.police ? true : undefined))
       rotateSeat(s.cars, i)
+      // The camera/listener follows the locally controlled racer, not host seat 0.
+      if (s.racePolice) s.racePolice.player = s.player
+      this.policeModels = s.racePolice?.cars.map((c) => c.build.id) ?? []
       // Civilian models are fixed slots, independent of self-seat rotation.
       this.trafficModels = s.street?.cars.map((c)=>c.build.id) ?? []
       this.replicas(s)
@@ -180,7 +188,8 @@ export class Link {
       this.callbacks.start(s)
     } else if (notice.type === 'frame') {
       const f = notice.body
-      if (!this.s || !validFrame(f, this.order, this.s.run!.gates.length, this.trafficModels) || f.clock < this.s.time) return
+      if (!this.s || !validFrame(f, this.order, this.s.run!.gates.length, this.trafficModels, this.policeModels) || f.clock < this.s.time) return
+      if(!['sprint','circuit','duel'].includes(this.s.run!.event.kind) && !f.states.every(d=>!!d.mode))return
       const now = this.now()
       if (f.loading) {
         if (!this.loading) return // late heartbeat after an already running race
@@ -218,10 +227,26 @@ export class Link {
         r.time = a.time
         r.done = a.done
         r.failed = a.failed
-        if (!i) this.reconcile(a)
+        const m=a.mode
+        if(m) {
+          r.score=m.score;r.limit=m.limit
+          if(r.gate && m.split>0)r.splits[r.gate-1]=m.split
+          if(r.event.kind==='trap'&&r.gate)r.traps[r.gate-1]=m.trap
+          if(r.drift){r.drift.chain=m.chain;r.drift.distance=m.driftDistance;r.drift.remaining=m.remaining}
+          r.drag?.receive(m)
+        }
+        if (!i) {
+          this.reconcile(a)
+          if(r.drag){this.s.player.rpm=a.rpm;this.s.player.gear=a.gear}
+        }
+      }
+      if(this.s.event?.kind==='knockout'){
+        const failures=this.s.runs.filter(r=>r.failed)
+        this.s.eliminated=failures.length
+        this.s.lastElimination=Math.max(0,...failures.map(r=>r.time))
       }
     } else if (
-      notice.type === 'cancel' &&
+      notice.type === 'cancel'  &&
       this.s &&
       (notice.body === 'load-timeout' || notice.body === 'not-enough-drivers')
     ) {
@@ -231,6 +256,7 @@ export class Link {
           : 'На старте осталось недостаточно участников. Заезд отменён без результатов.',
       )
     } else if (notice.type === 'end' && this.s && validPodium(notice.body, this.order)) {
+      this.s.racePolice?.stop(this.s.time)
       this.leave()
       this.callbacks.finish(notice.body, self)
     }
@@ -259,6 +285,7 @@ export class Link {
       c.x = d.x
       c.y = d.y
       c.z = d.z
+      replicaAttitude(c, d.pitch, d.roll)
       c.body.setTranslation({ x: d.x, y: d.y + 0.59, z: d.z }, true)
       c.body.setLinvel({ x: d.vx, y: d.vy ?? 0, z: d.vz }, true)
       c.body.setAngvel({ x: 0, y: d.yawRate ?? 0, z: 0 }, true)
@@ -362,7 +389,11 @@ export class Link {
     }
     if (!this.latest) return
     this.timeline.advance(now)
-    if (this.latest.countdown) return // the playout clock runs; the grid stays still
+    if (this.latest.countdown) {
+      // Rev prediction only; the authoritative launch RPM is corrected by snapshots.
+      if(racing) s.run?.drag?.stage(s.player,input.gas,step)
+      return
+    }
     const f = this.latest,
       player = s.player
     for (let i = 1; i < this.order.length; i++) {
@@ -379,6 +410,7 @@ export class Link {
       c.y = b.y
       c.z = b.z
       c.yaw = b.yaw
+      replicaAttitude(c, b.pitch, b.roll)
       const pos = { x: c.x, y: c.y + 0.59, z: c.z },
         rot = rotation(c.yaw)
       c.body.setEnabled(!latest.failed)
@@ -417,11 +449,28 @@ export class Link {
       c.braking=d.brake
       if(d.enabled) c.freeRoll(c.speed*step,clamp(angle(c.yaw-yawBefore)*2.68/Math.max(0.01,c.speed*step),-0.55,0.55))
     }
+    for (const [i, d] of (f.police ?? []).entries()) {
+      const c = s.racePolice!.cars[i]
+      const near = clamp((20 - Math.hypot(d.x - player.x, d.z - player.z)) / 12)
+      const pose = this.timeline.samplePolice(i, near)
+      const previousYaw = c.yaw
+      Object.assign(c, pose)
+      const pos = { x: c.x, y: c.y + 0.59, z: c.z }, rot = rotation(c.yaw)
+      c.body.setEnabled(d.enabled)
+      c.body.setTranslation(pos, true)
+      c.body.setRotation(rot, true)
+      c.body.setNextKinematicTranslation(pos)
+      c.body.setNextKinematicRotation(rot)
+      c.speed = d.speed
+      c.braking = d.brake
+      if (d.enabled) c.freeRoll(c.speed * step, clamp(angle(c.yaw - previousYaw) * 2.68 / Math.max(0.01, Math.abs(c.speed) * step), -0.55, 0.55))
+    }
+    s.racePolice?.sync(f.clock)
     if (racing) {
       const startX = player.x,
         startZ = player.z
       player.turnSignal?.tick(input)
-      player.before(input, s.weather.wet)
+      player.before(s.run?.drag ? s.run.drag.control(player,input,step) : input, s.weather.wet)
       s.world.step()
       player.after()
       const age = Math.max(0, (now - this.received) * 0.001)

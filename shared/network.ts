@@ -1,30 +1,63 @@
+import type { Build } from './catalog'
 import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
 import type { Pose } from './roads'
+import { events } from './race'
 // Course geometry/record IDs are unchanged for existing profiles.
-// Protocol 14 requires the same physical sidewalk and unmarked service-alley collision world.
+// Protocol 15 adds authoritative mode scoring, drag staging and race-specific grids.
 // Existing centreline routes, course IDs and saved record keys are unchanged.
 export const courseVersion = 2
-export const networkVersion = 14
+export const networkVersion = 15
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
 export const maxCivilianCars = 4
+export const racePoliceSlots = 2
 export const loadTimeoutSeconds = 75
 export const botId = (slot: number) => 'ai-seat-' + slot
 export const isBotId = (id: string) => id.startsWith('ai-seat-')
-export const venues = [0, 4, 9, 12, 17, 20, 21, 23, 26, 31, 32, 35]
+const legacyVenues = [0, 4, 9, 12, 17, 20, 21, 23, 26, 31, 32, 35]
+export const venues = [...legacyVenues, ...events.flatMap((e,i)=>!e.crown && !legacyVenues.includes(i) ? [i] : [])]
+export const raceCapacity = (event: number) =>
+  events[event]?.kind === 'drag' ? 4 : events[event]?.kind === 'duel' ? 2 : maxRaceEntrants
+// Uniform numeric extension on special-mode frames only. Ordinary race frames
+// keep their compact existing stride; scores and drag controller state travel
+// on every self-contained special-mode snapshot (including reconnect).
+export const modeFields = [
+  'score','limit','split','trap','chain','driftDistance','remaining',
+  'lane','heat','closure','feedback','message','failure','launch','perfect','shifts',
+  'penalty','lastShift','lastTurn','staged',
+] as const
+export type ModeState = Record<(typeof modeFields)[number], number>
+export const blankMode = (): ModeState => Object.fromEntries(modeFields.map(k=>[k,0])) as ModeState
 export interface Driver {
   id: string
   model: number
+  name?: string
   plate?: string
+  build?: Build
   ready: boolean
   bot?: boolean
 }
+export interface CarChoice { model: number; build?: Build; plate?: string }
 export interface Lobby {
   owner: string
   courseVersion: number
   event: number
+  // Incremented only when the confirmed roster/car/course changes.
+  revision?: number
   racers: Driver[]
+  police?: true // Owner-enabled race incident, frozen at start. Default off.
+}
+// Ready commands are absolute, not toggles. A delayed packet cannot approve
+// a newer race configuration than the one the pilot actually saw.
+export interface ReadyIntent {
+  revision: number
+  ready: boolean
+}
+export function readyIntent(lobby: Lobby, self: string): ReadyIntent | undefined {
+  const d = lobby.racers.find((r) => r?.id === self && !r.bot)
+  if (!d || !Number.isSafeInteger(lobby.revision)) return undefined
+  return {revision: lobby.revision!, ready: !d.ready}
 }
 export interface Command extends Input {
   seq: number
@@ -32,8 +65,13 @@ export interface Command extends Input {
   turnEpoch?: number
   reset?: boolean
 }
+// Visual suspension attitude is clamped to the same envelope as the solver.
+export const validAttitude = (pitch: number, roll: number) =>
+  Number.isFinite(pitch) && Math.abs(pitch) <= 0.211 && Number.isFinite(roll) && Math.abs(roll) <= 0.171
 export interface State extends Pose {
   id: string
+  pitch: number
+  roll: number
   turnLamp?: TurnSide // Optional cosmetic extension; older 0.21 rooms remain usable.
   nitroCharge: number
   nitroLevel: number
@@ -57,6 +95,7 @@ export interface State extends Pose {
   brake: boolean
   time: number
   sent: number
+  mode?: ModeState
 }
 // Fixed-slot non-entrant traffic. Model is redundantly checked against the
 // deterministic grid roster; only the host advances these kinematic bodies.
@@ -75,6 +114,7 @@ export interface Snapshot {
   countdown: number
   states: State[]
   traffic?: CivilianState[]
+  police?: CivilianState[] // Fixed cruiser slots, never race entrants.
   loading?: boolean
   loaded?: number
   required?: number
@@ -85,5 +125,6 @@ export interface Result {
   time: number
   prize: number
   failed: boolean
+  score?: number
 }
 export const colors = ['#dceaff', '#ff6433', '#377dff', '#b677ff', '#55cc90', '#ffc65a']

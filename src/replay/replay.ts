@@ -38,7 +38,7 @@ export class Replay {
   constructor(
     private ui: HTMLElement,
     private view: View,
-    finished: Session,
+    private finished: Session,
     private tape: Tape,
     private audio: Sound | undefined,
     private still: () => void,
@@ -55,6 +55,7 @@ export class Replay {
       finished.options,
     )
     this.scene.countdown = 0
+    view.replayPolice(this.scene.racePolice)
     this.originalCamera = view.cameraIndex
     this.originalLook = view.look
     this.originalTime = view.clock
@@ -187,6 +188,7 @@ export class Replay {
     if (this.playing)
       this.audio?.update(c, s.cars, s.weather, input.gas, shot === 4, 0, {
         run: r,
+        racePolice: s.racePolice,
         wiper: settings.windscreen ? v.vehicles[0]?.screen?.motor : undefined,
         clock: timestamp,
         reverse: input.brake,
@@ -207,6 +209,7 @@ export class Replay {
     this.pause()
     this.view.cameraIndex = this.originalCamera
     this.view.look = this.originalLook
+    this.view.replayPolice(this.finished.racePolice)
     this.view.endReplay(this.originalTime)
     this.scene.dispose()
   }

@@ -1,0 +1,36 @@
+/* First visit is an identity step, not a career reset or vehicle purchase. */
+.driver-name-screen {
+  margin: auto;
+  width: min(100%, 33rem);
+  padding: clamp(1rem, 4vw, 2.4rem);
+  border: 1px solid #41616d;
+  background: linear-gradient(128deg, #132833ee, #0a171fef);
+  box-shadow: 0 0 4rem #06181b70;
+}
+.driver-name-screen .eyebrow {
+  color: var(--a);
+  letter-spacing: .15em;
+  font: 700 .75rem var(--mono);
+}
+.driver-name-screen h2 {
+  margin: .42rem 0 .7rem;
+  font: italic 800 clamp(1.7rem, 6vw, 2.8rem)/1.06 'Exo 2 Variable', sans-serif;
+}
+.driver-name-screen p { color: #c6d6de; line-height: 1.4; }
+.driver-name-screen label { display: block; margin-top: 1.2rem; }
+.driver-name-screen input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 3rem;
+  margin-top: .42rem;
+  padding: .7rem .9rem;
+  border: 1px solid #64818b;
+  background: #09171e;
+  color: white;
+  font-size: 1rem;
+}
+.driver-name-screen input:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+.driver-name-screen button { width: 100%; min-height: 2.8rem; margin-top: 1rem; }
+.driver-name-screen .driver-name-error { min-height: 1.1em; color: #ffca8b; font-size: .82rem; }
+.driver-name-screen .driver-name-help { font-size: .8rem; }

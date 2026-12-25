@@ -1,3 +1,13 @@
+// First access names a guest before any menu. Existing saves skip this step.
+export async function confirmPilotName(page, name = 'Пилот QA') {
+  await page.locator('#driver-name, .profile-trigger, #code').first().waitFor()
+  const field = page.locator('#driver-name')
+  if (await field.count()) {
+    await field.fill(name)
+    await page.locator('#driver-name-confirm').click()
+  }
+}
+
 // QA for existing game flows can encounter either a clean slot or a legacy
 // one. Use the visible standard starter instead of writing a fabricated save.
 export async function confirmFirstCareer(page) {

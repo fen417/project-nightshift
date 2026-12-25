@@ -1,4 +1,4 @@
-import { confirmFirstCareer } from './driver-entry.mjs'
+import { confirmFirstCareer, confirmPilotName } from './driver-entry.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
@@ -25,6 +25,7 @@ async function tab() {
     if (m.type() === 'error') errors.push(m.text().slice(-280))
   })
   await page.goto('http://localhost:5183/?qa')
+  await confirmPilotName(page)
   return page
 }
 const click = (p, k) => p.click('[data-act="' + k + '"]', { timeout: 10000 })

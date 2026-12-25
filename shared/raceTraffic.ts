@@ -121,7 +121,7 @@ export class RaceTraffic {
 // All existing public venues have a measured safe lane except the narrow
 // Lumen theatre circuit, and non-public/drag courses are never opted in.
 export const publicTrafficPattern = (event: number): { pattern: StreetPattern; lane: number } | undefined => {
-  if ([0, 4, 9, 20, 21, 26].includes(event)) return { pattern: 'highway', lane: 4.6 }
+  if ([0, 4, 6, 9, 20, 21, 26, 28].includes(event)) return { pattern: 'highway', lane: 4.6 }
   if (event === 12) return { pattern: 'highway', lane: 4.1 }
   // Mirage's outer freight lanes avoid head-on encounters among the six-car
   // grid at the waterfront bends. The road edge remains at least 1.78 m away

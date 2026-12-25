@@ -1,22 +1,24 @@
 import { readPoliceBook, policeMilestoneLedger, type PoliceBook } from '../policeCareer'
 import { readFame, type FameBook } from '../fame'
 import { readCrowns, type CrownStamp } from "../careerKings"
-import { plateText, models, parts, stock, type Build, type Upgrade, type Wear } from '../../shared/catalog'
+import { models, stock } from '../../shared/catalog'
+import { readCar } from '../../shared/buildCodec'
+export { readCar } from '../../shared/buildCodec'
 import { hasCrewReward, readCrowns as studioReadCrowns } from '../careerKings'
-import { aeroKits, readDesignBook, setStudio, type DesignBook } from '../../shared/garageStudio'
-import { variants, features } from '../../shared/customization'
+import { aeroKits, readDesignBook, type DesignBook } from '../../shared/garageStudio'
 import { districts, events, Run } from '../../shared/race'
 import { clamp, roads } from '../../shared/roads'
 
 import { contracts, depots, stamp } from '../world/venues'
 
 import { courseVersion } from '../../shared/network'
+import { driverName } from '../../shared/driverName'
 // Optional keys keep pre-0.21 pilots byte-for-field compatible. Only a guest
 // created by this version carries a pending flag; missing never means "new".
 export type Difficulty = 0 | 1 | 2
 export const isDifficulty = (v: unknown): v is Difficulty => v === 0 || v === 1 || v === 2
 export const fresh = () => ({
-  ...({} as { careerPending?: true; difficulty?: Difficulty; designs?: DesignBook; fame?: FameBook; police?: PoliceBook; policeMilestones?: string[]; wantedCar?: number }),
+  ...({} as { careerPending?: true; nameChosen?: true; difficulty?: Difficulty; designs?: DesignBook; fame?: FameBook; police?: PoliceBook; policeMilestones?: string[]; wantedCar?: number }),
   credits: 6500,
   rep: 0,
   car: 0,
@@ -61,7 +63,6 @@ const scalar = (v: unknown, def: number, lo: number, hi: number, integer = false
     ? v
     : def
 const integer = (v: unknown, def = 0, max = 100_000_000) => scalar(v, def, 0, max, true)
-const validColor = (v: unknown, def: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : def)
 const list = (v: unknown, max: number) =>
   Array.isArray(v) ? [...new Set(v.map((id) => integer(id, -1, max)).filter((n) => n >= 0))] : []
 const safeList = (v: unknown) =>
@@ -72,40 +73,7 @@ const safeList = (v: unknown) =>
         ),
       ]
     : []
-export const safeName = (v: unknown) =>
-  typeof v === 'string'
-    ? v
-        .trim()
-        .replace(/[^\p{L}\p{N} _-]/gu, '')
-        .slice(0, 18)
-        .trim()
-    : ''
-export function readCar(data: unknown): Build | null {
-  if (!object(data)) return null
-  const id = integer(data.id, -1, models.length - 1)
-  if (id < 0) return null
-  const car = stock(id)
-  setStudio(car, data)
-  car.plate = plateText(data.plate)
-  car.paint = validColor(data.paint, car.paint)
-  car.accent = validColor(data.accent, car.accent)
-  for (const k of features) car[k] = integer(data[k], car[k], variants(id, k) - 1)
-  if (object(data.mods))
-    for (const k of Object.keys(parts) as Upgrade[]) car.mods[k] = integer(data.mods[k], 0, 3)
-  if (Array.isArray(data.wear)) {
-    const w = data.wear
-    car.wear = [0, 1, 2, 3].map((i) => scalar(w[i], 0, 0, 1)) as Wear
-  }
-  car.ratio = scalar(data.ratio, 1, 0.9, 1.1)
-  if (Array.isArray(data.gearing) && data.gearing.length === car.gearing.length) {
-    const g = data.gearing.map((n) => scalar(n, 1, 0.9, 1.1))
-    const stockRatios = models[id].gears
-    if (g.every((v, i) => i === 0 || v * stockRatios[i] + 0.009 < g[i - 1] * stockRatios[i - 1]))
-      car.gearing = g
-  }
-  return car
-}
-
+export const safeName = driverName
 // Only whitelisted fields enter the UI. Old v1 builds lack some components and
 // inherit their stock settings. Invalid roots are not overwritten on startup.
 export function decodeProfile(data: unknown): Profile | null {
@@ -118,6 +86,7 @@ export function decodeProfile(data: unknown): Profile | null {
     return null
   const p = fresh()
   if (data.careerPending === true) p.careerPending = true
+  if (data.nameChosen === true && driverName(data.name)) p.nameChosen = true
   if (isDifficulty(data.difficulty)) p.difficulty = data.difficulty
   p.cars = []
   for (const item of data.cars.slice(0, models.length * 2)) {

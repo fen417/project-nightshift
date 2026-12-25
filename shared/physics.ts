@@ -229,6 +229,12 @@ export class Car implements Pose {
             input.hand,
           )
         : 0
+    // In a committed assisted sweeper, give the rear axle enough lateral
+    // capacity to follow the nose. Extra front grip alone rotates the body
+    // into excessive slip while the trajectory continues almost straight.
+    const arcade = clamp((assist - 0.55) / 0.45)
+    const sweepFront = 1.25 - 0.2025 * arcade
+    const sweepRear = cfg.sweeperRear + (car.drive === 'FWD' ? 0.7425 : 0.5175) * arcade
     let drivenSpeed = 0
     for (let i = 0; i < 4; i++) {
       const speed = (this.axleSpeeds[i] = this.tires[i].speed)
@@ -338,7 +344,7 @@ export class Car implements Pose {
         assist,
         cfg.inertia,
         setup.tires.slideLoss,
-        1 + corner * (front ? 0.65 : 0.56) + sweep * (front ? 1.22 : 0.92),
+        1 + corner * (front ? 0.65 : 0.56) + sweep * (front ? sweepFront : sweepRear),
       )
       slip = Math.max(slip, tire.slip)
       const tx = tire.fy * c + tire.fx * s,
@@ -377,7 +383,7 @@ export class Car implements Pose {
       contact *
         rackYawDamping(speed, input.steer, this.lateral, assist, input.hand) *
         (1 - 0.42 * corner) *
-        (1 - 0.66 * sweep),
+        (1 - (0.39 - 0.0585 * arcade) * sweep),
     )
     this.slip += (clamp(slip) - this.slip) * 0.12
   }

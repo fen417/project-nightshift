@@ -1,7 +1,8 @@
 // One self-contained frame, no dependency on its predecessor. Use ONLY with the
 // authoritative, frozen start roster. No string dictionaries survive a race.
-// Floats stay binary64 (including RTT echo); integer packing refuses overflow.
-import { maxRaceEntrants, maxCivilianCars, type CivilianState, type Snapshot, type State } from './network'
+// Physics floats stay binary64 (including RTT echo). Visual attitude uses
+// binary32, quantized at the authority; integer packing refuses overflow.
+import { maxRaceEntrants, maxCivilianCars, racePoliceSlots, modeFields, blankMode, validAttitude, type CivilianState, type Snapshot, type State } from './network'
 
 const fields = [
   'x',
@@ -23,16 +24,17 @@ const fields = [
   'impact',
 ] as const
 const header = 24,
-  stride = fields.length * 8 + 10
+  baseStride = fields.length * 8 + 8 + 10, modeStride = modeFields.length * 8
 // Civilian slots don't carry race gates, RTT echo, nitro or prize. 58 bytes
 // per car, self-contained on every fresh packet, no separate reliable queue.
 const civilFields = ['x','y','z','yaw','speed','vx','vz'] as const
 const civilStride = civilFields.length * 8 + 2
-const magic = 0x4e36
+const magic = 0x4e36, modeMagic=0x4e37
 const uint = (n: number | undefined, max: number) => Number.isInteger(n) && n! >= 0 && n! <= max
 export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | undefined {
-  const traffic = f.traffic ?? []
-  if (!Array.isArray(traffic) || traffic.length > maxCivilianCars) return
+  const traffic = f.traffic ?? [], police = f.police ?? []
+  if (!Array.isArray(traffic) || traffic.length > maxCivilianCars ||
+      !Array.isArray(police) || (police.length !== 0 && police.length !== racePoliceSlots)) return
   if (
     f.loading ||
     !uint(f.seq, 0xffffffff) ||
@@ -43,10 +45,13 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
     !Number.isFinite(f.countdown)
   )
     return
-  const view = new DataView(new ArrayBuffer(header + ids.length * stride + traffic.length * civilStride))
-  view.setUint16(0, magic)
+  const special=f.states.some(d=>!!d.mode)
+  if(special && !f.states.every(d=>!!d.mode))return
+  const stride=baseStride+(special?modeStride:0)
+  const view = new DataView(new ArrayBuffer(header + ids.length * stride + (traffic.length + police.length) * civilStride))
+  view.setUint16(0, special?modeMagic:magic)
   view.setUint8(2, ids.length)
-  view.setUint8(3, traffic.length)
+  view.setUint8(3, traffic.length | police.length << 4)
   view.setUint32(4, f.seq!, true)
   view.setFloat64(8, f.clock, true)
   view.setFloat64(16, f.countdown, true)
@@ -68,13 +73,22 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
       view.setFloat64(p, n!, true)
       p += 8
     }
+    if (!validAttitude(d.pitch, d.roll)) return
+    view.setFloat32(p, d.pitch, true)
+    view.setFloat32(p + 4, d.roll, true)
+    p += 8
     view.setUint32(p, d.tow!, true)
     view.setUint16(p + 4, d.gate, true)
     view.setUint8(p + 6, d.gear + 1)
     view.setUint8(p + 7, d.pos)
     view.setUint8(p + 8, (d.done ? 1 : 0) | (d.failed ? 2 : 0) | (d.brake ? 4 : 0) | ((d.turnLamp! + 1) << 3))
+    if(special)for(const [j,k] of modeFields.entries()){
+      const n=d.mode![k]
+      if(!Number.isFinite(n))return
+      view.setFloat64(p+10+j*8,n,true)
+    }
   }
-  for (const [i,c] of traffic.entries()) {
+  for (const [i,c] of [...traffic, ...police].entries()) {
     if (!c || !uint(c.model,255) || typeof c.brake !== 'boolean' || typeof c.enabled !== 'boolean') return
     let p = header + ids.length * stride + i * civilStride
     for (const key of civilFields) {
@@ -92,13 +106,16 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     !(data instanceof ArrayBuffer) ||
     ids.length < 1 ||
     ids.length > maxRaceEntrants ||
-    data.byteLength < header + ids.length * stride
+    data.byteLength < header + ids.length * baseStride
   )
     return
   const v = new DataView(data)
-  const count = v.getUint8(3)
-  if (v.getUint16(0) !== magic || v.getUint8(2) !== ids.length ||
-      count > maxCivilianCars || data.byteLength !== header + ids.length * stride + count * civilStride) return
+  const tag=v.getUint16(0),special=tag===modeMagic
+  const stride=baseStride+(special?modeStride:0)
+  const count = v.getUint8(3) & 15, policeCount = v.getUint8(3) >> 4
+  if ((tag !== magic && !special) || v.getUint8(2) !== ids.length ||
+      count > maxCivilianCars || (policeCount !== 0 && policeCount !== racePoliceSlots) ||
+      data.byteLength !== header + ids.length * stride + (count + policeCount) * civilStride) return
   const states: State[] = []
   for (let i = 0; i < ids.length; i++) {
     let p = header + i * stride
@@ -107,6 +124,10 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
       d[k] = v.getFloat64(p, true)
       p += 8
     }
+    d.pitch = v.getFloat32(p, true)
+    d.roll = v.getFloat32(p + 4, true)
+    p += 8
+    if (!validAttitude(d.pitch, d.roll)) return
     const bits = v.getUint8(p + 8)
     if (bits >= 24 || v.getUint8(p + 9)) return
     d.tow = v.getUint32(p, true)
@@ -117,10 +138,11 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     d.failed = !!(bits & 2)
     d.brake = !!(bits & 4)
     d.turnLamp = ((bits >> 3) - 1) as -1 | 0 | 1
+    if(special){d.mode=blankMode();for(const [j,k] of modeFields.entries())d.mode[k]=v.getFloat64(p+10+j*8,true)}
     states.push(d)
   }
-  const traffic: CivilianState[] = []
-  for(let i=0;i<count;i++) {
+  const traffic: CivilianState[] = [], police: CivilianState[] = []
+  for(let i=0;i<count+policeCount;i++) {
     let p = header + ids.length * stride + i*civilStride
     const c = {} as CivilianState
     for(const key of civilFields) {
@@ -132,10 +154,11 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     if(bits>3) return
     c.brake=!!(bits&1)
     c.enabled=!!(bits&2)
-    traffic.push(c)
+    ;(i < count ? traffic : police).push(c)
   }
   return {
     ...(traffic.length ? {traffic}:{}),
+    ...(police.length ? {police}:{}),
     seq: v.getUint32(4, true),
     clock: v.getFloat64(8, true),
     countdown: v.getFloat64(16, true),

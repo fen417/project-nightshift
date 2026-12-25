@@ -1,4 +1,5 @@
 import type { Pursuit } from '../../shared/police/pursuit'
+import type { RacePolice } from '../../shared/police/racePolice'
 import { clamp, distance } from '../../shared/roads'
 import { doppler, relative } from './city'
 import { Dispatcher, radioClip, type Transmission } from './dispatch'
@@ -133,7 +134,13 @@ export class PoliceAudio {
     const speaking = t < this.speechEnd
     m.duck = speaking && enabled && !!this.audio
     s.transmission = speaking ? this.text : ''
-    const player = s.player
+    this.sirens(s, cabin, t)
+  }
+  updateRace(s: RacePolice, cabin: boolean) {
+    this.sirens(s, cabin, this.m.ctx.currentTime)
+  }
+  private sirens(s: Pursuit | RacePolice, cabin: boolean, t: number) {
+    const m = this.m, player = s.player
     const nearby = s.units
       .filter((u) => u.siren && distance(player, u.car) < 132)
       .sort((a, b) => distance(player, a.car) - distance(player, b.car))
