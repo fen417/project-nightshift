@@ -51,7 +51,7 @@ export function lobbyShell(id: string, direct: boolean, visibility?: string, cod
     <div class="pit-workbench"><section class="pit-fleet" aria-labelledby="pit-fleet-label"><div class="pit-strip"><span>01　/　АВТОПАРК</span><b>КЛУБНЫЕ МАШИНЫ</b></div>
       <h3 id="pit-fleet-label">Твоя машина</h3><p class="pit-car-rule">Нажми на модель, чтобы выбрать её для гонки. Сохранённый свободный тюнинг применяется автоматически.</p>
       <div class="pit-row-head" aria-hidden="true"><span>Модель</span>${headings.map((h) => '<span>' + h + '</span>').join('')}</div>
-      <div class="pit-models">${modelRows()}</div><p class="pit-note">Шкалы сравнения — заводские замеры. У выбранной тюнингованной машины показаны фактические мощность и масса. Смена машины и её тюнинга сохраняет готовность. Изменение состава, маршрута или правил снимает готовность.</p>
+      <div class="pit-models">${modelRows()}</div><p class="pit-note">Шкалы сравнения — заводские замеры. У выбранной тюнингованной машины показаны фактические мощность и масса. Смена машины и её тюнинга сохраняет готовность. Добавление участников сохраняет готовность. Изменение маршрута или правил снимает готовность.</p>
     </section>
     <aside class="pit-stack"><section class="pit-selected" aria-label="Выбранная модель"><img alt="" width="360" height="240" decoding="async"><div><span class="pit-kicker">ВЫБРАНО</span><strong></strong><small></small><button class="pit-jump" data-act="lobbycars">К выбору машины ↓</button><button class="pit-jump" data-act="lobbytune">Тюнинг машины</button></div></section>
     <section class="pit-race"><div class="pit-strip"><span>02　/　МАРШРУТ</span></div><h3 class="pit-route-name"></h3><p class="pit-route-facts"></p><p id="pit-duel-rules" hidden></p>

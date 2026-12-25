@@ -372,6 +372,7 @@ ui.onchange = (e) => {
   if (page === 'lobby' && link && field instanceof HTMLSelectElement && !field.disabled) {
     if (field.id === 'lobby-event') link.setEvent(Number(field.value))
     if (field.id === 'lobby-bots') link.setBots(Number(field.value))
+    if (field.id === 'lobby-laps') link.setLaps(Number(field.value))
   }
   if (page === 'lobby' && link && field instanceof HTMLInputElement && !field.disabled) {
     if (field.id === 'lobby-police') link.setPolice(field.checked)
