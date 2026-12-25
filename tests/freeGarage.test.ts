@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Career } from '../src/career'
 import { fresh } from '../src/profiles/codec'
-import { freeBuild, freeGarageKey, FreeGarage } from '../src/profiles/freeGarage'
+import { freeBuild, freeBuilds, freeGarageKey, FreeGarage } from '../src/profiles/freeGarage'
 import { Garage } from '../src/ui/garage'
 import { models, stock } from '../shared/catalog'
 
@@ -94,4 +94,20 @@ test('free tuning books are per profile slot; corrupt builds and model mismatche
   assert.match(sanitized.paint,/^#[0-9a-f]{6}$/i)
   storage.setItem('nightshift.active','0')
   assert.equal(freeBuild(5,storage)?.mods.engine,3)
+})
+
+test('network workshop directory returns only the active slot’s saved builds, detached from storage', () => {
+  const storage=memory(), garage=new FreeGarage(0,storage)
+  const b=stock(6); b.mods.engine=2
+  assert.ok(garage.save(b))
+  assert.ok(garage.save(stock(3)))
+  const other=new FreeGarage(1,storage)
+  assert.ok(other.save(stock(9)))
+  const directory=freeBuilds(storage)
+  assert.deepEqual(directory.map(b=>b.id),[3,6])
+  assert.equal(directory[1].mods.engine,2)
+  directory[1].mods.engine=0
+  assert.equal(freeBuild(6,storage)?.mods.engine,2)
+  storage.setItem('nightshift.active','1')
+  assert.deepEqual(freeBuilds(storage).map(b=>b.id),[9])
 })

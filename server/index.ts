@@ -77,10 +77,10 @@ class Street extends Room {
       this.host.drive(client.sessionId, data)
     })
   }
-  onJoin(client: Client, options: { model?: number; plate?: unknown; name?: unknown; build?: unknown; physicsVersion?: number }) {
+  onJoin(client: Client, options: { model?: number; plate?: unknown; name?: unknown; build?: unknown; garage?: unknown; physicsVersion?: number }) {
     if (!compatiblePhysics(options.physicsVersion))
       throw Error('Разные версии физики: обновите игру и сервер.')
-    if (!this.host.join(client.sessionId, options.model ?? 0, options.plate, options.name, options.build)) throw Error('Room closed')
+    if (!this.host.join(client.sessionId, options.model ?? 0, options.plate, options.name, options.build, options.garage)) throw Error('Room closed')
   }
   async onDrop(client: Client) {
     this.dropQueue(client)

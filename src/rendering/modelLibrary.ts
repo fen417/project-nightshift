@@ -4,6 +4,7 @@ import type { Scene } from '@babylonjs/core/scene'
 import type { Material } from '@babylonjs/core/Materials/material'
 import { studioParts } from './studioTrim'
 import { neonParts } from './neonKit'
+import { bodyTuningParts,bodyBaseSelection } from './bodyTuning'
 import { RGB } from './geometry'
 import { refineCoachwork } from './coachworkFinish'
 import { refineVehicleOptics } from './vehicleOptics'
@@ -36,7 +37,7 @@ function materials(b: Build): Record<string, [number, number]> {
     plate: [0xffffff, 21],
     frontplate: [0xffffff, 26],
     sticker: [0xffffff, 22],
-    hood: [b.hood ? accent : paint, 1],
+    hood: [b.hood === 1 || b.hood === 2 ? accent : paint, 1],
     roof: [b.roof ? accent : paint, 1],
     accent: [accent, 1],
     tint: [[0x1c334a, 0x071121, 0x020509][b.tint], 2],
@@ -66,12 +67,12 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
   const enabled = new Set([
     '',
     b.sticker ? 'decal' : '',
-    'wing' + b.wing,
-    'hood' + b.hood,
-    'body' + b.body,
-    'front' + b.front,
-    'rear' + b.rear,
-    'skirts' + b.skirts,
+    'wing' + bodyBaseSelection('wing', b.wing),
+    'hood' + bodyBaseSelection('hood', b.hood),
+    'body' + bodyBaseSelection('body', b.body),
+    'front' + bodyBaseSelection('front', b.front),
+    'rear' + bodyBaseSelection('rear', b.rear),
+    'skirts' + bodyBaseSelection('skirts', b.skirts),
     b.vinyl === 3 ? 'stripe' : b.vinyl === 1 || b.vinyl === 2 ? 'vinyl' : '',
   ])
   const shape = models[b.id].shape
@@ -85,8 +86,8 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
       const kind = option === 'vinyl' && b.vinyl === 2 ? 3 : mode
       return [{ ...g, kind, color }]
     })
-    if (!windows && (b.aero || b.layers?.length || b.vinyl >= 4)) parts.push(...studioParts(partsSource,b))
-    if (!windows) parts.push(...neonParts(b))
+    if (!windows && (b.aero || b.layers?.length || b.vinyl >= 4)) parts.push(...studioParts(parts.filter(p => p.kind === 1 && /(^|__)(paint|hood|roof|accent)$/.test(p.name)),b))
+    if (!windows) parts.push(...bodyTuningParts(b,partsSource,partsSource !== asset),...neonParts(b))
     const count = parts.reduce((n, p) => n + p.positions.length / 3, 0)
     const positions = new Float32Array(3 * count),
       uvs = new Float32Array(2 * count),
@@ -98,6 +99,7 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
       it = 0
     for (const p of parts) {
       positions.set(p.positions, start * 3)
+      if ('uvs' in p && p.uvs instanceof Float32Array) uvs.set(p.uvs, start * 2)
       if (p.kind === 27) {
         const heights = p.positions.filter((_, i) => i % 3 === 1)
         const y0 = Math.min(...heights),

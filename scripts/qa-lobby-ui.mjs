@@ -8,6 +8,7 @@ import { createServer as netServer } from 'node:net'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import { Link } from '../src/client.ts'
+import { stock } from '../shared/catalog.ts'
 const out = process.env.QA_OUT || '/tmp/nightshift-lobby-ui'
 mkdirSync(out, { recursive: true })
 const probe = netServer()
@@ -68,7 +69,11 @@ try {
   page.on('console', (m) => {
     if (['warning', 'error'].includes(m.type())) console.log('browser:', m.text().slice(0, 210))
   })
-  await page.addInitScript(() => {
+  const hostTune=stock(8), guestTune=stock(8)
+  hostTune.mods.engine=3; hostTune.paint='#ff0088'; hostTune.plate='HOST8'
+  guestTune.mods.engine=1; guestTune.paint='#11cc55'; guestTune.plate='GUEST8'
+  await page.addInitScript((hostTune) => {
+    localStorage.setItem('nightshift.free-garage-v1', JSON.stringify({builds:{8:hostTune},designs:{}}))
     localStorage.setItem(
       'nightshift.settings',
       JSON.stringify({ quality: 0, resolution: 0, renderPercent: 65, music: 0 }),
@@ -82,7 +87,7 @@ try {
       buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })),
     }
     Object.defineProperty(navigator, 'getGamepads', { value: () => [window.pilotPad] })
-  })
+  }, hostTune)
   await page.route(/\.(mp3|ogg|wav|m4a|aac|flac|opus)$/i, route => route.abort())
   await page.goto(url + '/?qa')
   await confirmPilotName(page, 'Ночной хост')
@@ -101,7 +106,7 @@ try {
     finish: () => {},
     disconnected: (e) => console.log('guest:', e),
   })
-  await guest.connect({ server: ws, code, model: 3, event: 4, name: 'Ночной гость' })
+  await guest.connect({ server: ws, code, model: 3, garage:[guestTune], event: 4, name: 'Ночной гость' })
   const until = async (fn) => {
     for (let i = 0; i < 1800; i++) {
       if (fn()) return
@@ -138,9 +143,20 @@ try {
   })
   assert.equal(await page.locator(':focus').getAttribute('data-act'), 'lobbymodel.8')
   await page.keyboard.press('Enter')
-  await until(() => grid.racers[0].model === 8 && !grid.racers[1].ready)
+  await until(() => grid.racers[0].model === 8 && grid.racers[1].ready)
+  await page.locator('#lobby-common-car').check()
+  await until(()=>grid.commonCar && grid.racers.every(d=>d.model===8))
+  assert.deepEqual(grid.racers.map(d=>d.build),[hostTune,guestTune,undefined,undefined,undefined])
+  assert.ok(grid.racers.slice(0,2).every(d=>!d.ready))
   guest.ready()
-  await until(() => grid.racers[1].ready)
+  await until(()=>grid.racers[1].ready)
+  await click('lobbymodel.7')
+  await until(()=>grid.racers.every(d=>d.model===7))
+  assert.ok(grid.racers[1].ready && grid.racers.every(d=>!d.build))
+  await click('lobbymodel.8')
+  await until(()=>grid.racers.every(d=>d.model===8))
+  assert.ok(grid.racers[1].ready)
+  assert.deepEqual(grid.racers.map(d=>d.build),[hostTune,guestTune,undefined,undefined,undefined])
   console.log(
     'Lobby OK: 10 models, six slots, three bots, route 4, authority, focus, keyboard, gamepad and mobile width.',
   )
@@ -176,6 +192,8 @@ try {
   await page.waitForSelector('.grid-loading', { state: 'attached' })
   await shot('grid-loading')
   await until(() => guest.latest?.loading && guest.latest.loaded === 1)
+  assert.deepEqual(guest.s.player.build,guestTune)
+  assert.deepEqual(guest.s.cars[1].build,hostTune)
   assert.equal(guest.latest.countdown, 4)
   assert.equal(guest.latest.clock, 0)
   const stats = await page.evaluate(() => ({

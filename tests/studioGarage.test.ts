@@ -26,7 +26,7 @@ test('legacy stock + modified appearance migrate untouched; design books bounded
           paint: '<script>',
           aero: 5,
           mods: { engine: 9 },
-          layers: Array(9).fill({ color: 'bad', slide: 999 }),
+          layers: Array(18).fill({ color: 'bad', slide: 999 }),
         },
         7,
         null,
@@ -47,7 +47,7 @@ test('legacy stock + modified appearance migrate untouched; design books bounded
   assert.equal(c.designs?.[0]?.[1], null)
   assert.equal(c.designs?.[0]?.[0]?.paint, stock(0).paint)
   assert.equal(c.cars[0].mods.engine, 0)
-  assert.equal(networkVersion, 16)
+  assert.equal(networkVersion, 17)
 })
 test('drafts, affordability, sorting, three independent look slots; no accidental free purchases or stat resets', () => {
   const c = new Career(),
@@ -151,8 +151,7 @@ test('actual GLBs receive distinct crew hardware + conforming independently mova
       const x = layer.positions.filter((_, i) => i % 3 === 0)
       assert.ok(Math.min(...x) < -0.75 && Math.max(...x) > 0.75, m.name)
     }
-    car.layers[0].slide = 4
-    car.layers[0].angle = -3
+    car.layers[0].placement = { ...car.layers[0].placement!, u: .4, angle: -30 }
     const moved = studioParts(shell, car)
     assert.notDeepEqual(moved[0].positions, layers[0].positions)
     assert.deepEqual(moved[1].positions, layers[1].positions)

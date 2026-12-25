@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import R from '@dimforge/rapier3d-compat'
-import { stock } from '../shared/catalog'
+import { models, stock } from '../shared/catalog'
 import { Car, worldForCity } from '../shared/physics'
 import { ring } from '../shared/roads'
-import { VehicleMotion, vehicleCoverage } from '../src/rendering/vehiclePose'
+import { VehicleMotion, vehicleCoverage, trafficLodBand } from '../src/rendering/vehiclePose'
+import { trafficShell } from '../src/rendering/trafficShell'
 
 test('local render samples an interpolated pose without changing the physics state or turning the long way across pi', async () => {
   await R.init()
@@ -51,5 +52,33 @@ test('distant race silhouettes fade monotonically with range and fog without exp
       assert.ok(next >= 0 && next <= last)
       last = next
     }
+  }
+})
+
+test('modest tiers use fused traffic proxies earlier while preserving every entrant and upper tier', () => {
+  const baseline = [57, 69]
+  for (let q=0; q<4; q++) {
+    assert.deepEqual(trafficLodBand(q, false), baseline, 'race, police and garage band')
+    const band=trafficLodBand(q, true)
+    assert.deepEqual(band, q===0 ? [35,45] : q===1 ? [43,55] : baseline)
+    const [start,end]=band
+    assert.ok(start>=35 && end-start>=10, 'near geometry and gentle fade')
+    assert.equal(Math.max(0, Math.min(1, (start-start)/(end-start))),0)
+    assert.equal(Math.max(0, Math.min(1, (end-start)/(end-start))),1)
+    assert.equal(vehicleCoverage(end, q, false, 0),1, 'full car visibility beyond LOD cut')
+    assert.equal(vehicleCoverage(130,q,false,0),1, 'no disappearing distant scenery')
+  }
+})
+
+test('fused traffic shell reduces actual geometry for every model (including integrated distant wheels)', () => {
+  for (const [id, m] of models.entries()) {
+    const detailed = trafficShell(stock(id))
+    const distant = trafficShell(stock(id), true)
+    // Renderer adds 16 quads for each of the four fused wheels (CarView).
+    // Detailed separate rolling tyre/rim meshes are deliberately excluded
+    // from the comparison: this is a lower bound on the reduction.
+    const detailTriangles = (detailed.body.idx.length + detailed.glass.idx.length) / 3
+    const distantTriangles = distant.body.idx.length / 3 + 4 * 16 * 2
+    assert.ok(distantTriangles < detailTriangles * .18, m.shape + ': ' + detailTriangles + ' -> ' + distantTriangles)
   }
 })

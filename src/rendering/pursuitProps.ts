@@ -150,7 +150,7 @@ export function item(kind: Rubble) {
 
 export function roadblock(b: Block) {
   const a = new Batch(),
-    s = Math.sign(b.gap)
+    s = Math.sign(b.gap) || 1
   if (b.spikes) {
     const width = b.spikes.width
     const o = -s * (b.width - width / 2)

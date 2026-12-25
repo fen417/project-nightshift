@@ -4,14 +4,17 @@ import type { Input } from './physics'
 import type { Pose } from './roads'
 import { events } from './race'
 // Course geometry/record IDs are unchanged for existing profiles.
-// Protocol 16 adds owner-controlled common builds, including tuned bot replicas.
+// Protocol 16 added the owner-controlled model selector.
 // Existing centreline routes, course IDs and saved record keys are unchanged.
 export const courseVersion = 2
-export const networkVersion = 16
+// Protocol 17 adds expanded appearance IDs and movable body-layer coordinates.
+export const networkVersion = 17
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
 export const maxCivilianCars = 4
-export const racePoliceSlots = 2
+// Each race uses the same four non-entrant slots: two interceptors, two cordon cruisers.
+export const racePoliceTiers = [3, 4, 0, 1] as const
+export const racePoliceSlots = racePoliceTiers.length
 export const loadTimeoutSeconds = 75
 export const botId = (slot: number) => 'ai-seat-' + slot
 export const isBotId = (id: string) => id.startsWith('ai-seat-')
@@ -47,7 +50,7 @@ export interface Lobby {
   revision?: number
   racers: Driver[]
   police?: true // Owner-enabled race incident, frozen at start. Default off.
-  commonCar?: true // Owner-selected identical stock or tuned setup. Default off.
+  commonCar?: true // Owner-selected model; each human keeps their own tune. Default off.
 }
 // Ready commands are absolute, not toggles. A delayed packet cannot approve
 // a newer race configuration than the one the pilot actually saw.

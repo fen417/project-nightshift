@@ -2,11 +2,16 @@ import { endpoints, peerUnavailable, rtcAvailable } from './endpoints'
 import { shareSnapshotEncoding } from '../../shared/snapshotEncoder'
 import { packFrame } from '../../shared/raceWire'
 import { RacePipe } from './racePipe'
+import { LobbyParts } from './lobbyParts'
+import { validLobby } from './validation'
+import type { Lobby } from '../../shared/network'
 import { maxRaceEntrants, raceCapacity, networkVersion, compatiblePhysics, readyIntent, type ReadyIntent } from '../../shared/network'
 import * as peerjs from 'peerjs'
 import type { DataConnection } from 'peerjs'
 import { advertise, browse, options, roomPattern, listing } from './directory'
 import { RaceHost, type Notice } from '../../shared/host'
+import { models, type Build } from '../../shared/catalog'
+import { buildObject, raceGarage, validRaceBuild } from '../../shared/buildCodec'
 import type { Open, Receiver, Request, Transport } from './transport'
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -26,7 +31,7 @@ export const open: Open = (request, receiver) => {
 // The signaling constructor is the only seam in the in-process transport test;
 // production always uses PeerJS and its normal WebRTC data channel.
 export function openDirect(
-  { model, build, plate, name, code, event, publish }: Request,
+  { model, build, garage, plate, name, code, event, publish }: Request,
   receiver: Receiver,
   makePeer = (id: string) => new peerjs.Peer(id, options),
 ): Promise<Transport> {
@@ -37,10 +42,19 @@ export function openDirect(
     const self = owner ? channel(room) : 'driver-' + ticket()
     const peer = makePeer(self)
     const guests = new Map<string, DataConnection>()
+    // Unadmitted peers have no seat and never receive lobby/player data.
+    const pending = new Map<string, { conn: DataConnection; timer: ReturnType<typeof setTimeout> }>()
+    const forget = (conn: DataConnection) => {
+      const seat = pending.get(conn.peer)
+      if (seat?.conn !== conn) return
+      clearTimeout(seat.timer)
+      pending.delete(conn.peer)
+    }
     const encodeFrame = shareSnapshotEncoding(packFrame)
     const pipes = new Map<string, RacePipe>()
     let uplink: RacePipe | undefined, hostStepMs: number | undefined
     let up: DataConnection | undefined
+    const lobbyParts = new LobbyParts(() => fail('Не удалось получить состав лобби.'))
     let readyCommand: ReadyIntent | undefined
     let entry: ReturnType<typeof advertise> | undefined
     let clock: ReturnType<typeof setInterval> | undefined,
@@ -55,7 +69,10 @@ export function openDirect(
       closing = true
       clearTimeout(timeout)
       clearInterval(clock)
+      lobbyParts.close()
       const finished = authority?.ended === true
+      for (const q of pending.values()) { clearTimeout(q.timer); q.conn.close() }
+      pending.clear()
       for (const pipe of pipes.values()) pipe.close()
       uplink?.close()
       entry?.close()
@@ -144,21 +161,38 @@ export function openDirect(
     peer.on('open', () => {
       if (closing) return
       if (authority) {
+        if (!authority.join(self, model, plate, name, build, garage)) return fail('Некорректная сборка машины.')
         accept()
-        authority.join(self, model, plate, name, build)
         return
       }
       const conn = (up = peer.connect(channel(room), {
         label,
         reliable: true,
         serialization: 'json',
-        metadata: { model, build, plate, name, fresh: networkVersion },
+        // PeerServer should not receive anyone's workshop. Its metadata is
+        // only sent for protocol negotiation; admission uses encrypted RTC.
+        metadata: { fresh: networkVersion, join: 1 },
       }))
       const pipe = (uplink = new RacePipe(conn, false, (m) => {
         if (!closing && active && m.type === 'frame') receiver.receive(room, self, m)
       }))
-      conn.on('data', (raw) => {
-        if (closing || !raw || typeof raw !== 'object' || !('type' in raw)) return
+      conn.on('open', () => {
+        if (closing) return
+        // PeerJS JSON rejects a single packet >= 16,300 bytes. A maximum
+        // workshop can be ~26 KB; one canonical build per packet is bounded.
+        const saved = raceGarage(garage)
+        if (!saved || (build !== undefined && !validRaceBuild(build, model))) return fail('Некорректная сборка машины.')
+        void conn.send({ type: 'join', body: { model, build, plate, name, count: saved.size } })
+        for (const b of saved.values()) void conn.send({ type: 'join-build', body: b })
+      })
+      conn.on('data', (packet) => {
+        if (closing) return
+        let raw: unknown
+        try { raw = lobbyParts.consume(packet) }
+        catch { return fail('Некорректный состав лобби.') }
+        if (!raw || typeof raw !== 'object' || !('type' in raw)) return
+        if ((raw.type === 'grid' || raw.type === 'start') &&
+            !validLobby(('body' in raw ? raw.body : undefined) as Lobby, self)) return fail('Некорректный состав лобби.')
         if (pipe.handshake(raw)) return
         if (
           raw.type === 'start' &&
@@ -184,15 +218,22 @@ export function openDirect(
         closing ||
         conn.label !== label ||
         !compatiblePhysics(conn.metadata?.fresh) ||
+        conn.metadata?.join !== 1 ||
+        Object.keys(conn.metadata).some(k => k !== 'fresh' && k !== 'join') ||
         conn.serialization !== 'json' ||
         authority.game ||
         authority.lobby.racers.length >= raceCapacity(authority.lobby.event) ||
         guests.has(conn.peer) ||
+        pending.has(conn.peer) ||
+        pending.size >= maxRaceEntrants ||
         !/^driver-[A-Z2-9]{8}$/.test(conn.peer)
       ) {
         conn.close()
         return
       }
+      pending.set(conn.peer, { conn, timer: setTimeout(() => rejectJoin(), 10000) })
+      let header: { model: number; build?: unknown; plate?: unknown; name?: unknown; count: number } | undefined
+      const directory = new Map<number, Build>()
       let counter = 0,
         windowAt = performance.now(),
         lastReady = -500,
@@ -218,34 +259,72 @@ export function openDirect(
         rate,
         encodeFrame,
       )
-      conn.on('open', () => {
-        if (guests.has(conn.peer) || authority.lobby.racers.length >= raceCapacity(authority.lobby.event) || authority.game) {
-          conn.close()
-          return
-        }
+      function rejectJoin() {
+        forget(conn)
+        directory.clear()
+        header = undefined
+        pipe.close()
+        conn.close()
+      }
+      function admit() {
+        if (!header || directory.size !== header.count || !conn.open ||
+            pending.get(conn.peer)?.conn !== conn || authority!.game ||
+            authority!.lobby.racers.length >= raceCapacity(authority!.lobby.event) ||
+            guests.has(conn.peer)) return rejectJoin()
+        forget(conn)
         guests.set(conn.peer, conn)
         pipes.set(conn.peer, pipe)
-        if (!authority.join(conn.peer, conn.metadata?.model, conn.metadata?.plate, conn.metadata?.name, conn.metadata?.build)) {
+        if (!authority!.join(conn.peer, header.model, header.plate, header.name, header.build, [...directory.values()])) {
           guests.delete(conn.peer)
           pipes.delete(conn.peer)
-          pipe.close()
-          conn.close()
-        } else if (conn.metadata?.fresh === networkVersion) {
+          rejectJoin()
+        } else {
+          // Unselected builds belong only to RaceHost, never a public lobby.
+          directory.clear()
+          header = undefined
           pipe.offer()
         }
-      })
+      }
       const drop = () => {
+        forget(conn)
+        directory.clear()
+        header = undefined
+        pipe.close()
         if (guests.get(conn.peer) !== conn) return
         guests.delete(conn.peer)
         pipes.delete(conn.peer)
-        pipe.close()
         if (!closing) authority.leave(conn.peer)
       }
       conn.on('close', drop)
       conn.on('error', drop)
       conn.on('data', (raw) => {
-        if (closing || guests.get(conn.peer) !== conn || typeof raw !== 'object' || !raw || !('type' in raw))
-          return
+        if (closing || typeof raw !== 'object' || !raw || !('type' in raw)) return
+        if (pending.get(conn.peer)?.conn === conn) {
+          if (!conn.open || !rate() || !('body' in raw)) return rejectJoin()
+          if (raw.type === 'join' && !header && buildObject(raw.body)) {
+            const b = raw.body
+            if (Object.keys(b).some(k => !['model','build','plate','name','count'].includes(k)) ||
+                typeof b.model !== 'number' || !Number.isInteger(b.model) || !models[b.model] ||
+                typeof b.count !== 'number' || !Number.isInteger(b.count) || b.count < 0 || b.count > models.length ||
+                (b.name !== undefined && (typeof b.name !== 'string' || b.name.length > 64)) ||
+                (b.plate !== undefined && (typeof b.plate !== 'string' || b.plate.length > 32)) ||
+                (b.build !== undefined && !validRaceBuild(b.build, b.model))) return rejectJoin()
+            header = {model:b.model, build:b.build, name:b.name, plate:b.plate, count:b.count}
+            if (!header.count) admit()
+            return
+          }
+          if (raw.type === 'join-build' && header && directory.size < header.count) {
+            const decoded = raceGarage([raw.body])
+            if (!decoded || decoded.size !== 1) return rejectJoin()
+            const b = [...decoded.values()][0]
+            if (directory.has(b.id)) return rejectJoin()
+            directory.set(b.id, b)
+            if (directory.size === header.count) admit()
+            return
+          }
+          return rejectJoin()
+        }
+        if (guests.get(conn.peer) !== conn) return
         const now = performance.now()
         if (!rate() || pipe.handshake(raw)) return
         if (raw.type === 'pulse' && 'body' in raw) authority.pulse(conn.peer, raw.body)

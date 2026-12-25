@@ -7,6 +7,8 @@ import { clamp, ground, type Pose } from '../../shared/roads'
 import { sign } from './cityAtlas'
 import { Batch, pt, RGB, type Point } from './geometry'
 import { appendNeonKit } from './neonKit'
+import { appendBodyTuning } from './bodyTuning'
+import { film, presetFilms } from './studioTrim'
 
 const black = 0x080c15,
   metal = 0x647180,
@@ -62,7 +64,7 @@ export function trafficShell(b: Build, far = false) {
   const width = (z: number) => {
     const flare = clamp(1 - Math.abs(Math.abs(z) - 1.34) * 1.8)
     const bevel = clamp(1 - Math.min(z - rear, nose - z) / 0.31)
-    return 0.932 + p.haunch * flare - bevel * 0.084 + (b.body ? 0.042 : 0)
+    return 0.932 + p.haunch * flare - bevel * 0.084 + (b.body === 1 ? 0.042 : 0)
   }
   const edge = (z: number) =>
     (tall ? 0.834 : 0.81) + 0.016 * Math.exp(-((z + 0.55) ** 2)) - 0.024 * clamp((Math.abs(z) - 1.55) / 0.62)
@@ -112,7 +114,7 @@ export function trafficShell(b: Build, far = false) {
       for (let j = 0; j < current.length - 1; j++) {
         const top = j === current.length - 2
         if (top && z > back && z <= p.screen) continue
-        const finish = top && z > p.screen && b.hood ? accent : paint
+        const finish = top && z > p.screen && (b.hood === 1 || b.hood === 2) ? accent : paint
         if (top && shape === 'verto' && z > p.screen) {
           // The inner end of the bonnet starts farther forward than its wings.
           // Use the same UV samples as the front glass, including on far LOD.
@@ -131,7 +133,7 @@ export function trafficShell(b: Build, far = false) {
         } else body.quad(prev[j], current[j], current[j + 1], prev[j + 1], finish, 1)
       }
       if (!far && Math.abs(Math.abs(z) - 1.34) < run + 0.019) {
-        body.beam(prev[0], current[0], b.body ? 0.03 : 0.012, b.body ? accent : paint, 1)
+        body.beam(prev[0], current[0], b.body === 1 ? 0.03 : 0.012, b.body === 1 ? accent : paint, 1)
         body.quad(
           prev[0],
           current[0],
@@ -379,9 +381,9 @@ export function trafficShell(b: Build, far = false) {
     body.box(
       [s * 0.919, p.clearance + 0.029, 0],
       0.116,
-      b.body ? 0.124 : 0.062,
+      b.body === 1 ? 0.124 : 0.062,
       2 * (1.34 - run),
-      b.skirts ? accent : black,
+      b.skirts > 0 && b.skirts < 3 ? accent : black,
     )
     for (const door of doors ? [p.jamb, p.post] : [p.jamb]) {
       body.box([s * width(door + 0.186), deck(door) - 0.128, door + 0.186], 0.045, 0.031, 0.172, metal, 8)
@@ -420,10 +422,10 @@ export function trafficShell(b: Build, far = false) {
         [s * 0.947, 0.68, -0.77],
         black,
       )
-    if (b.vinyl)
+    if (b.vinyl > 0 && b.vinyl < 4)
       for (let j = 0; j < 3; j++) {
         const z = -0.8 + j * 0.26,
-          x = s * (b.body ? 0.99 : 0.95)
+          x = s * (b.body === 1 ? 0.99 : 0.95)
         body.quad(
           [x, 0.34, z],
           [x, 0.34, z + 0.17],
@@ -640,7 +642,7 @@ export function trafficShell(b: Build, far = false) {
     inside.box([s * 0.403, (shoulder + 0.436) / 2, -0.423], 0.475, shoulder - 0.436, 0.128, 0x202535)
     inside.box([s * 0.403, shoulder + 0.068, -0.473], 0.239, 0.159, 0.127, 0x161c27)
     inside.box([s * 0.753, 0.565, 0], 0.073, 0.49, 1.6, 0x111825)
-    if (b.wing && !tall) {
+    if (b.wing > 0 && b.wing < 3 && !tall) {
       const y = b.wing === 1 ? 1.115 : 1.228
       body.beam([s * 0.52, p.boot, rear + 0.3], [s * 0.52, y, rear + 0.154], 0.048, black)
       body.box([s * 0.497, y, rear + 0.125], 1.012, 0.038, 0.24, b.wing === 1 ? black : accent, 1)
@@ -654,14 +656,14 @@ export function trafficShell(b: Build, far = false) {
   if (!far) {
     body.box([0, p.plate, rear - 0.026], 0.612, 0.193, 0.045, black)
     sign(labels, { x: 0, z: rear - 0.056, yaw: 0 }, p.plate, 0.514, 0, 0.141)
-    body.box([0, p.clearance + 0.116, rear + 0.058], 1.752, 0.139, 0.202, b.rear ? accent : black)
+    body.box([0, p.clearance + 0.116, rear + 0.058], 1.752, 0.139, 0.202, b.rear > 0 && b.rear < 3 ? accent : black)
     body.box([0, p.clearance + 0.198, nose + 0.016], 0.931, 0.227, 0.056, black)
     body.box(
       [0, p.clearance + 0.033, nose - 0.061],
       1.78,
       0.073,
-      b.front ? 0.393 : 0.238,
-      b.front ? accent : black,
+      b.front > 0 && b.front < 3 ? 0.393 : 0.238,
+      b.front > 0 && b.front < 3 ? accent : black,
     )
     if (b.hood === 2)
       for (const s of [-1, 1])
@@ -669,7 +671,7 @@ export function trafficShell(b: Build, far = false) {
           const z = mix(p.screen, nose, 0.23 + i * 0.12)
           body.box([s * 0.421, deck(z) + 0.031, z], 0.32, 0.029, 0.059, black)
         }
-    if (tall && b.wing)
+    if (tall && b.wing > 0 && b.wing < 3)
       body.box([0, p.height - 0.02, p.sail - 0.081], 1.547, 0.072, b.wing === 1 ? 0.264 : 0.45, accent, 1)
   }
   body.quad(
@@ -705,7 +707,29 @@ export function trafficShell(b: Build, far = false) {
     glass.refreshNormals()
     wrap(labels)
   }
+  // Editable and preset films stay visible on network opponents using the
+  // procedural shell as well. Intersect only painted triangles in this LOD.
+  const layers = [...presetFilms(b), ...(b.layers ?? [])]
+  if (layers.length) {
+    const paintIndices = body.idx.filter((_, i, all) => {
+      const t = i - i % 3
+      return [all[t], all[t+1], all[t+2]].every(j => body.col[j*4+3] === 1)
+    })
+    const asset = [{name:'paint',positions:Float32Array.from(body.pos),normals:Float32Array.from(body.norm),
+      indices:Uint32Array.from(paintIndices)}]
+    for (const [i, layer] of layers.entries()) {
+      const f = film(asset, b, layer, i), start = body.pos.length/3
+      for (let j=0;j<f.positions.length;j+=3) {
+        body.pos.push(f.positions[j],f.positions[j+1],f.positions[j+2])
+        body.norm.push(f.normals[j],f.normals[j+1],f.normals[j+2])
+        body.col.push((f.color>>16)/255,((f.color>>8)&255)/255,(f.color&255)/255,f.kind)
+        body.uv.push(f.uvs?.[2*j/3] ?? 0,f.uvs?.[2*j/3+1] ?? 0)
+      }
+      for (const j of f.indices) body.idx.push(start+j)
+    }
+  }
   // Already in fitted body coordinates; don't bend the rail a second time.
+  appendBodyTuning(body,b,far)
   appendNeonKit(body, b)
   return { body, glass, inside, labels, effects }
 }

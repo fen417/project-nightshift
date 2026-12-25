@@ -2,50 +2,60 @@ import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
+import { confirmPilotName } from './driver-entry.mjs'
 
-const web = await createServer({server:{host:'127.0.0.1',port:5457,strictPort:true}})
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || '/usr/bin/chromium',
-  headless:true,
-  args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--mute-audio'],
-})
-const p = await browser.newPage({viewport:{width:1440,height:900}})
-await p.addInitScript(() => {
-  localStorage.setItem('nightshift.settings',JSON.stringify({quality:1,renderPercent:80,music:0,engine:0,world:0,police:0,ui:0}))
-  HTMLMediaElement.prototype.play = () => Promise.resolve()
-})
-await p.route(/\.(?:mp3|ogg|opus)(?:\?|$)/i, route=>route.fulfill({status:204,body:''}))
-const errors=[]
-p.on('pageerror',e=>errors.push(e.message))
-const loc = key => p.locator('[data-act="' + key + '"]')
-const go = async key => {
-  await loc(key).click({timeout:60000})
-}
-const b = () => p.evaluate(() => nightTest.session.player.build)
-const checkBounds = async () => {
-  const bad = await p.evaluate(() => ['.shop','.garage-camera','.purchase','.garage-style-nav']
-    .flatMap(q=>[...document.querySelectorAll(q)].map(el=>({q,r:el.getBoundingClientRect()})))
-    .filter(({r})=>r.left<-.5||r.top<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5)
-    .map(({q})=>q))
-  assert.deepEqual(bad,[])
-  assert.ok(await p.locator('.shop-body').evaluate(el=>el.clientHeight>50))
-}
+const web = await createServer({cacheDir:'/tmp/ns33-garage-vite',server:{host:'127.0.0.1',port:0,watch:null,hmr:false},logLevel:'error'})
+let browser
 try {
   await web.listen()
-  await p.goto('http://127.0.0.1:5457/?qa')
+  browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || '/usr/bin/chromium',
+    headless:true,
+    args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--mute-audio','--disable-dev-shm-usage'],
+  })
+  const p = await browser.newPage({viewport:{width:1440,height:900},hasTouch:true})
+  await p.addInitScript(() => {
+    if (!localStorage.getItem('nightshift.settings')) localStorage.setItem('nightshift.settings',JSON.stringify({quality:1,resolution:0,renderPercent:70,music:0,engine:0,world:0,police:0,ui:0}))
+    HTMLMediaElement.prototype.play = () => Promise.resolve()
+  })
+  await p.route('**/*',route=>{
+    const u=new URL(route.request().url())
+    if (u.origin!==new URL(web.resolvedUrls.local[0]).origin||(!u.searchParams.has('import')&&/\.(mp3|ogg|wav|m4a|aac|flac|opus)$/i.test(u.pathname))) return route.abort()
+    return route.continue()
+  })
+  const errors=[]
+  p.on('pageerror',e=>errors.push(e.message))
+  const loc = key => p.locator('[data-act="' + key + '"]')
+  const go = key => loc(key).click({timeout:60000})
+  const b = () => p.evaluate(() => window.nightTest.session.player.build)
+  const readyCar = async () => {
+    await p.waitForFunction(() => {
+      const v=window.nightTest?.view?.vehicles?.[0]
+      return v?.exterior?.body.isReady(true) && v.exterior.body.isEnabled() && v.exterior.glass.isReady(true)
+    },undefined,{timeout:120000})
+    await p.evaluate(async()=>{for(let i=0;i<8;i++) await new Promise(requestAnimationFrame)})
+  }
+  const field = key => p.locator('input[type=number][data-layer-coordinate="'+key+'"]')
+  const checkBounds = async () => {
+    const bad=await p.evaluate(()=>['.shop','.garage-camera','.purchase','.garage-style-nav'].flatMap(q=>[...document.querySelectorAll(q)].map(el=>({q,r:el.getBoundingClientRect()}))).filter(({r})=>r.left<-.5||r.top<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5).map(({q})=>q))
+    assert.deepEqual(bad,[])
+    assert.ok(await p.locator('.shop-body').evaluate(el=>el.clientHeight>50))
+  }
+  await p.goto(web.resolvedUrls.local[0]+'?qa')
+  await confirmPilotName(p,'Мастерская')
   await go('garage')
   await p.waitForFunction(()=>window.nightTest?.view.scene.getMeshByName('coachwork')?.isEnabled(),undefined,{timeout:120000})
   await go('tab.style')
   await go('stylegroup.lights')
-  assert.equal(await p.locator('.neon-options button').count(),19)
+  assert.equal(await p.locator('.neon-options button').count(),43)
   await loc('pick.neon:17').focus()
   await p.keyboard.press('Enter')
   assert.equal(await loc('pick.neon:17').getAttribute('aria-pressed'),'true')
   assert.equal(await p.evaluate(()=>document.activeElement.dataset.act),'pick.neon:17')
   assert.equal((await b()).neon,17)
   assert.match(await p.locator('.purchase-status strong').innerText(),/350/)
-  await p.waitForTimeout(650)
   await mkdir('test-results',{recursive:true})
+  await readyCar()
   await p.screenshot({path:'test-results/garage-neon-desktop.png'})
   await go('compare')
   assert.equal((await b()).neon,0)
@@ -54,24 +64,67 @@ try {
   await go('stylegroup.graphics')
   await go('stylesection.layers')
   await go('addlayer')
+  await go('layerpicker.motif')
+  assert.ok(await p.locator('.motif-grid button').count() >= 40)
   await go('layermotif.12')
   await go('layercolor.10')
-  assert.equal((await b()).layers[0].motif,12)
-  await p.locator('.motif-grid').scrollIntoViewIfNeeded()
-  await p.waitForTimeout(550)
+  await go('layersurface.left')
+  await field('u').fill('35')
+  await field('u').press('Tab')
+  await field('v').fill('-15')
+  await field('v').press('Tab')
+  await field('angle').fill('137')
+  await field('angle').press('Tab')
+  await field('scale').fill('145')
+  await field('scale').press('Tab')
+  assert.deepEqual((await b()).layers[0].placement,{u:.35,v:-.15,angle:137,scale:1.45})
+  const map=p.locator('[data-placement-map]')
+  await map.scrollIntoViewIfNeeded()
+  const r=await map.boundingBox()
+  await p.mouse.move(r.x+r.width*.5,r.y+r.height*.5)
+  await p.mouse.down()
+  await p.mouse.move(r.x+r.width*.3,r.y+r.height*.4,{steps:8})
+  await p.mouse.up()
+  const dragged=(await b()).layers[0].placement
+  assert.ok(dragged.u>.35 && dragged.v>.2)
+  assert.equal(dragged.angle,137)
+  await map.focus()
+  await p.keyboard.press('Shift+ArrowLeft')
+  await p.waitForFunction(v=>nightTest.session.player.build.layers[0].placement.u === v,Math.round((dragged.u+.10)*100)/100)
+  await go('layeredit.mirror')
+  assert.equal((await b()).layers[0].mirror,true)
+  await go('layeredit.copy')
+  assert.equal((await b()).layers.length,2)
+  await go('layersurface.hood')
+  await go('layerpicker.sticker')
+  assert.equal(await p.locator('.motif-grid button').count(),36)
+  await p.locator('[data-catalog-search]').fill('redline')
+  assert.equal(await p.locator('.motif-grid button:visible').count(),1)
+  await p.locator('[data-catalog-search]').fill('1С')
+  assert.equal(await p.locator('.motif-grid button:visible').count(),1)
+  await go('layerdecal.36')
+  assert.equal((await b()).layers[1].decal,36)
+  await go('layeredit.down')
+  assert.equal((await b()).layers[0].decal,36)
+  await go('layer.1')
+  await map.scrollIntoViewIfNeeded()
+  await readyCar()
   await p.screenshot({path:'test-results/garage-vinyl-desktop.png'})
   await checkBounds()
   await p.setViewportSize({width:390,height:844})
-  await go('stylegroup.lights')
+  await map.scrollIntoViewIfNeeded()
+  const mobile=await map.boundingBox()
+  await p.touchscreen.tap(mobile.x+mobile.width*.6,mobile.y+mobile.height*.45)
+  assert.ok((await b()).layers[1].placement.u<0)
   await checkBounds()
-  await p.waitForTimeout(850)
-  await p.screenshot({path:'test-results/garage-neon-mobile.png'})
-  await go('stylegroup.graphics')
-  await go('stylesection.layers')
-  await go('addlayer')
-  assert.equal((await b()).layers.length,2)
+  await readyCar()
+  await p.screenshot({path:'test-results/garage-vinyl-mobile.png'})
+  await go('layeredit.delete')
+  assert.equal((await b()).layers.length,1)
+  assert.match(await p.locator('.purchase-status strong').innerText(),/530/)
   await go('revert')
   assert.equal((await b()).neon,0)
+  assert.equal((await b()).layers,undefined)
   await go('stylegroup.lights')
   await go('pick.neon:16')
   await go('apply')
@@ -89,8 +142,8 @@ try {
   await p.keyboard.press('Escape')
   assert.ok(await loc('partgroup.drive').isVisible())
   assert.deepEqual(errors,[])
-  console.log('Garage 0.30: 19 neon choices, keyboard focus, 16 motifs, live build selection, compare, rollback, apply/reload, responsive rail and inspect Esc verified.')
+  console.log('Garage 0.33: 43 neon, 40+ motifs, 36 movable stickers, precise placement, pointer drag, touch, keyboard, mirror/copy/reorder/delete, career price, compare/revert/apply/reload and responsive bounds verified.')
 } finally {
- await browser.close()
+ await browser?.close()
  await web.close()
 }

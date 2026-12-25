@@ -1,4 +1,4 @@
-import type { VehiclePose } from './vehiclePose'
+import { trafficLodBand, type VehiclePose } from './vehiclePose'
 import { vehicleGrade, type GraphicsRecipe } from '../graphicsProfile'
 import { DriveFinish } from './driveFinish'
 import { shelter } from '../../shared/shelter'
@@ -12,6 +12,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { WheelSet, tireWidth } from './wheels'
+import { aftermarketFace, aftermarketRim, rimEdge, brakeRadius } from './rimDesign'
 import { steeringPose } from './cabinLayout'
 import { cabin } from './interior'
 import { Instruments } from './cluster'
@@ -34,8 +35,9 @@ function level(batch: Batch, lod: number) {
 }
 function wheel(b: Build, side: number, policeTier?: number) {
   const spec = policeTier === undefined ? undefined : equipment(policeTier)
+  const custom = spec ? undefined : aftermarketRim(b.rims)
   const m = new Batch(),
-    rim = spec?.rim ?? [0xb2b6c7, 0xffb465, 0x3b4053][b.rims]
+    rim = spec?.rim ?? custom?.paint ?? [0xb2b6c7, 0xffb465, 0x3b4053][b.rims] ?? 0xb2b6c7
   const v = (x: number, r: number, a: number): Point => [side * x, r * Math.sin(a), r * Math.cos(a)]
   const tire = tireWidth(b)
   const ring = (r: number, h: number, t: number, k: number, c: number, mode: number) => {
@@ -47,12 +49,39 @@ function wheel(b: Build, side: number, policeTier?: number) {
   }
   ring(0.34, -tire, 0.34, tire, 0x0c0f16, 0)
   ring(0.34, tire, 0.317, tire + 0.02, 0x171a23, 0)
-  ring(0.317, tire + 0.02, 0.265, tire + 0.02, 0x10121b, 0)
-  ring(0.265, tire + 0.02, 0.25, tire + 0.024, rim, 8)
-  ring(0.25, tire + 0.024, 0.25, 0.078, black, 0)
-  ring(0.25, 0.079, 0, 0.079, 0x2a3038, 0)
-  ring(0.19, 0.09, 0, 0.09, 0x4d535a, 0.25)
+  const cap = !spec && b.rims === 0 && models[b.id].shape === 'yarix'
+  const edge = custom || cap ? rimEdge(b) : .25
+  const lip = tire + .021
+  ring(0.317, tire + 0.02, edge + .015, tire + 0.02, 0x10121b, 0)
+  ring(edge + .015, tire + 0.02, edge, tire + 0.024, rim, 8)
+  ring(edge, tire + 0.024, edge, 0.078, black, 0)
+  ring(edge, 0.079, 0, 0.079, 0x2a3038, 0)
+  ring(custom ? brakeRadius(b) : .19, 0.09, 0, 0.09, 0x4d535a, 0.25)
   ring(0.067, tire + 0.024, 0, tire + 0.024, metal, 8)
+  if (custom) {
+    aftermarketFace(m,b,lip,edge,'proxy',side)
+    ring(.034,lip+.003,.029,lip+.007,custom.machined,16)
+    ring(.029,lip+.007,0,lip+.007,0x303944,0)
+    const studs=['yarix','hatch'].includes(models[b.id].shape)?4:5
+    for(let i=0;i<studs;i++){
+      const a=i*2*Math.PI/studs
+      m.box(v(lip+.003,.047,a),.009,.013,.013,custom.machined,16)
+    }
+    return m
+  }
+  if (cap) {
+    // Pressed OEM city hubcap, with open peripheral slots rather than a fake
+    // low-poly generic sports wheel. Matches the taller stock rubber.
+    ring(.065,lip+.014,.103,lip+.016,rim,8)
+    ring(edge-.04,lip+.009,edge-.003,lip+.004,rim,8)
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4, half=.23
+      const p=(r:number, angle:number, x:number)=>v(x,r,a+angle)
+      m.quad(p(.103,-half,lip+.016),p(.103,half,lip+.016),
+        p(edge-.039,half,lip+.009),p(edge-.039,-half,lip+.009),rim,8)
+    }
+    return m
+  }
   const count = spec?.spokes ?? [
     ({ yarix: 12, volf: 5, verto: 10 } as Record<string, number>)[models[b.id].shape] ?? 6,
     9,
@@ -104,6 +133,9 @@ export class CarView {
   private policeExteriorReady = false
   private exteriorGrade = -1
   private fade = new Vector4()
+  private signals = new Vector4()
+  private damage = new Vector4()
+  private readonly sceneryCar: boolean
   private surfaceHistory = new DriveFinish()
   private residue = new Vector4()
   private spray = new Vector4()
@@ -131,6 +163,9 @@ export class CarView {
     driving = false,
     private readonly policeTier?: number,
   ) {
+    // Only ordinary ambient cars may use the earlier compact-LOD band.
+    // A racer gets onDetail at construction; police keep their own profile.
+    this.sceneryCar = !hero && !onDetail && policeTier === undefined
     this.root = new TransformNode('car', scene)
     this.frame = new TransformNode('sprung mass', scene)
     this.frame.parent = this.root
@@ -324,9 +359,10 @@ export class CarView {
     this.root.rotation.y = pose.yaw
     this.frame.rotation.set(pose.pitch, 0, pose.roll)
     this.frame.position.y = -c.build.height * 0.027
-    const detailed = d < 69
+    const [farStart, farEnd] = trafficLodBand(grade, this.sceneryCar && outside)
+    const detailed = d < farEnd
     this.detail.setEnabled(detailed)
-    this.low.setEnabled(d > 57)
+    this.low.setEnabled(d > farStart)
     this.exterior?.setGrade(grade)
     if(this.policeTier!==undefined && this.exterior && d<35){
       if(this.exteriorGrade!==grade){this.exteriorGrade=grade;this.policeExteriorReady=false}
@@ -343,7 +379,7 @@ export class CarView {
     }
     const warming=this.policeTier!==undefined && !!this.exterior && d<35 && !this.policeExteriorReady
     const near = this.exterior && (this.policeTier===undefined||this.policeExteriorReady) ? clamp((35 - d) / 8) : 0
-    this.fade.set(near, clamp((d - 57) / 12) * coverage, grade, 0)
+    this.fade.set(near, clamp((d - farStart) / (farEnd - farStart)) * coverage, grade, 0)
     this.mat.setVector4('detailBlend', this.fade)
     this.pane?.setVector4('detailBlend', this.fade)
     this.glass.setEnabled(near < 1 && !interior)
@@ -352,10 +388,11 @@ export class CarView {
       this.exterior.body.setEnabled(near > 0 || warming)
       this.exterior.glass.setEnabled((near > 0 || warming) && !interior)
     }
-    this.plate.setEnabled(near < 0.5 && d < 63)
+    this.plate.setEnabled(near < 0.5 && d < (farStart + farEnd) * .5)
     this.rolling?.update(c, detailed, grade, pose)
     this.wheels.forEach((w, i) => {
       w.setEnabled(detailed)
+      if (!detailed) return
       w.position.y = wheelRadius(c.spec.shape) + pose.wheels[i]
       w.rotation.set(pose.tires[i].rotation, pose.tires[i].steer, 0)
     })
@@ -366,9 +403,9 @@ export class CarView {
       : 0)
     this.mat.setVector4(
       'signals',
-      new Vector4(+c.braking, +(c.gear < 0), +(indication < 0), +(indication > 0)),
+      this.signals.set(+c.braking, +(c.gear < 0), +(indication < 0), +(indication > 0)),
     )
-    this.mat.setVector4('damage', new Vector4(...c.build.wear))
+    this.mat.setVector4('damage', this.damage.set(...c.build.wear))
   }
   windshield(dt: number, t: number, velocity: number, rain: number, inside: boolean, on: boolean) {
     return this.screen!.update(dt, t, velocity, rain, inside, on, this.exterior?.glass, this.pane!)

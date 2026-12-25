@@ -446,7 +446,7 @@ p {
   inset: 0;
   display: grid;
   place-content: center;
-  background: #050e18e6;
+  background: #050e18;
   color: var(--a);
   font: italic 900 1.4rem 'Exo 2 Variable';
   letter-spacing: 0.1em;

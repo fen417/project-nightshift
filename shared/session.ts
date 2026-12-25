@@ -195,10 +195,10 @@ export class Session {
     if (!event || !drivers.length || drivers.length > raceCapacity(id)) throw Error('Invalid racing grid')
     const entrantBuild = (d: Driver, i: number) => {
       const custom = raceBuild(d.build, d.model)
-      if (custom && (!d.bot || commonCar)) return custom
+      if (custom && !d.bot) return custom
       const b = stock(d.model)
       if (!commonCar) b.paint = colors[i]
-      b.plate = plateText(d.plate)
+      b.plate = plateText(commonCar ? undefined : d.plate)
       return b
     }
     const s = new Session(entrantBuild(drivers[0], 0), 'Balanced', 2)

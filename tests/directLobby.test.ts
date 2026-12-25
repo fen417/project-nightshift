@@ -8,7 +8,8 @@ import { listing, validListing } from '../src/multiplayer/directory'
 import type { Notice } from '../shared/host'
 import type { Transport } from '../src/multiplayer/transport'
 import type { Lobby } from '../shared/network'
-import { stock } from '../shared/catalog'
+import { stock, models } from '../shared/catalog'
+import { readLayers } from '../shared/garageStudio'
 import { validLobby } from '../src/multiplayer/validation'
 const sleep = (ms = 0) => new Promise<void>((ok) => setTimeout(ok, ms))
 const waitFor = async (ok: () => boolean) => {
@@ -21,10 +22,10 @@ const waitFor = async (ok: () => boolean) => {
 for (const native of [false, true])
   test(
     'actual direct room handlers: host, guest, AI, load barrier; negotiated RTC API adapter ' + native,
-    async () => {
+    async (t) => {
       await R.init()
       const peers = new Map<string, MockPeer>(),
-        connections: MockConn[] = []
+        connections: MockConn[] = [], wire: unknown[] = []
       class MockConn extends EventEmitter {
         open = false
         label = ''
@@ -72,6 +73,9 @@ for (const native of [false, true])
         }
         send(data: unknown) {
           const copy = structuredClone(data)
+          const bytes=new TextEncoder().encode(JSON.stringify(data)).byteLength
+          assert.ok(bytes<16300,'PeerJS JSON channel would reject this packet: '+bytes)
+          wire.push(copy)
           queueMicrotask(() => this.mate.emit('data', copy))
         }
         close() {
@@ -109,9 +113,11 @@ for (const native of [false, true])
           peers.delete(this.id)
         }
       }
+      const guestTune = stock(6)
+      guestTune.paint='#11cc55'; guestTune.mods.engine=2; guestTune.plate='GUEST6'
       const open = (code: string, model: number, log: { body: Notice; self: string; room: string }[]) =>
         openDirect(
-          { code, model, name: code ? 'Ночной гость' : 'Хозяин', event: 0, server: '' },
+          { code, model, ...(code ? { garage:[guestTune] } : {}), name: code ? 'Ночной гость' : 'Хозяин', event: 0, server: '' },
           {
             receive(room, self, body) {
               log.push({ room, self, body: structuredClone(body) })
@@ -138,18 +144,20 @@ for (const native of [false, true])
         const oldRevision = grid(b).revision
         guest.changeModel(7)
         await waitFor(() => grid(b).revision !== oldRevision)
-        assert.ok(grid(a).racers.every(d => !d.ready))
-        assert.ok(grid(b).racers.every(d => !d.ready))
+        assert.deepEqual(grid(a).racers.map(d=>d.ready),[true,false])
+        assert.deepEqual(grid(b).racers.map(d=>d.ready),[true,false])
         // A delayed packet from the last configuration must not mark a seat ready.
         connections[0].send({ type: 'ready', body: { revision: oldRevision, ready: true } })
         await sleep()
-        assert.ok(grid(a).racers.every(d => !d.ready))
+        assert.deepEqual(grid(a).racers.map(d=>d.ready),[true,false])
+        host.ready()
+        await waitFor(()=>!grid(b).racers[0].ready)
         guest.ready()
         await waitFor(() => grid(a).racers[1].ready)
         host.changeModel(1)
         await waitFor(() => grid(b).racers[0].model === 1)
-        assert.ok(grid(a).racers.every(d => !d.ready))
-        assert.ok(grid(b).racers.every(d => !d.ready))
+        assert.deepEqual(grid(a).racers.map(d=>d.ready),[false,true])
+        assert.deepEqual(grid(b).racers.map(d=>d.ready),[false,true])
         host.changeModel(0)
         guest.changeModel(7)
         host.setEvent(12)
@@ -204,9 +212,9 @@ for (const native of [false, true])
         equalBuild.neon = 4
         equalBuild.plate = 'EQUAL16'
         host.changeModel({model: 6, build: equalBuild})
-        await waitFor(() => grid(b).racers.every(d => d.build?.mods.engine === 3))
+        await waitFor(() => grid(b).racers[0].build?.mods.engine === 3 && grid(b).racers[1].build?.mods.engine===2)
         assert.ok(validLobby(grid(b),b[0].self))
-        assert.deepEqual(grid(b).racers.map(d=>d.build),Array(6).fill(equalBuild))
+        assert.deepEqual(grid(b).racers.map(d=>d.build),[equalBuild,guestTune,undefined,undefined,undefined,undefined])
         guest.changeModel(1)
         guest.setCommonCar(false)
         connections[0].send({type:'common-car',body:false})
@@ -233,7 +241,7 @@ for (const native of [false, true])
         for (const log of [a, b]) {
           const start = log.find((n) => n.body.type === 'start')!.body.body as Lobby
           assert.ok(validLobby(start, log[0].self))
-          if (native) assert.deepEqual(start.racers.map(d => d.build),Array(6).fill(equalBuild))
+          if (native) assert.deepEqual(start.racers.map(d => d.build),[equalBuild,guestTune,undefined,undefined,undefined,undefined])
           assert.deepEqual(
             start.racers.filter((d) => d.bot).map((d) => d.model),
             native ? [6,6,6,6] : middle,
@@ -268,6 +276,85 @@ for (const native of [false, true])
       } finally {
         guest?.close()
         host?.close()
+      }
+
+      if(!native){
+        // Entire maximum-size workshop is delivered only over the data
+        // channel, and all six maximum-layer pilots get an intact start.
+        const logs: (typeof a)[] = Array.from({length:6},()=>[])
+        const books = logs.map((_,seat)=>models.map((_,id)=>{
+          const b=stock(id)
+          b.paint='#'+String(seat+1).repeat(6)
+          b.plate='ABCD1234'
+          b.rims=12;b.neon=42;b.hood=7;b.aero=5
+          b.mods.engine=seat%4
+          b.gearing=b.gearing.map(()=>1.0999999999999999)
+          b.layers=readLayers(Array.from({length:12},()=>({
+            motif:19,color:'#cccccc',slide:-4,rise:-2,size:3,angle:-3,surface:'right',decal:34,mirror:true,
+            placement:{u:-.999,v:-.999,angle:-179.999,scale:2.299},
+          })))
+          return b
+        }))
+        const opened: Transport[]=[]
+        const make=(id:string)=>new MockPeer(id) as unknown as Peer
+        try{
+          for(let i=0;i<6;i++){
+            const room=i?logs[0][0].room:''
+            const requested={ code:room, model:6, build:books[i][6], garage:books[i], name:'漢'.repeat(18), event:0, server:'' }
+            opened.push(await openDirect(requested,{
+              receive(room,self,body){logs[i].push({room,self,body:structuredClone(body)})},
+              recovering(){},disconnected(){},
+            },make))
+          }
+          for(const log of logs){
+            assert.equal(grid(log).racers.length,6)
+            assert.deepEqual(grid(log).racers.map(d=>d.build),books.map(b=>b[6]))
+          }
+          assert.ok(connections.every(c=>Object.keys(c.metadata as object).sort().join(',')==='fresh,join'))
+          assert.ok(wire.some(m=>m && (m as any).type==='lobby-part'))
+          for(const tr of opened) tr.ready()
+          await waitFor(()=>logs.every(log=>log.some(n=>n.body.type==='start')))
+          for(const log of logs){
+            const start=log.find(n=>n.body.type==='start')!.body.body as Lobby
+            assert.ok(validLobby(start,log[0].self))
+            assert.deepEqual(start.racers.map(d=>d.build),books.map(b=>b[6]))
+          }
+        }finally{for(const tr of opened)tr.close()}
+
+        // Malformed and partially completed handshakes cannot occupy a
+        // seat; pending timers get cleared on rejection, limit or expiry.
+        const pendingLog:typeof a=[]
+        const anchor=await open('',0,pendingLog)
+        const address=pendingLog[0].self
+        const attack=(id:string)=>new MockPeer(id).connect(address,{label:'nightshift-2',serialization:'json',metadata:{fresh:grid(pendingLog).courseVersion,join:1}})
+        try{
+          const over=attack('driver-AAAAAAA2')
+          await waitFor(()=>over.open)
+          over.send({type:'join', body:{model:0,count:11}})
+          await waitFor(()=>!over.open)
+          const duplicate=attack('driver-AAAAAAA3')
+          await waitFor(()=>duplicate.open)
+          duplicate.send({type:'join',body:{model:0,count:2}})
+          duplicate.send({type:'join-build',body:stock(0)})
+          duplicate.send({type:'join-build',body:stock(0)})
+          await waitFor(()=>!duplicate.open)
+          const malformed=attack('driver-AAAAAAA4')
+          await waitFor(()=>malformed.open)
+          malformed.send({type:'join',body:{model:0,count:1}})
+          malformed.send({type:'join-build',body:{...stock(0),wear:[1,0,0,0]}})
+          await waitFor(()=>!malformed.open)
+          // The production timer is 10s; accelerate only that timer in this
+          // isolated test without affecting normal network or wait clocks.
+          const realSetTimeout=globalThis.setTimeout
+          const mocked=t.mock.method(globalThis,'setTimeout',((f:any,n?:number,...args:any[])=>realSetTimeout(f,n===10000?25:n,...args)) as typeof setTimeout)
+          const incomplete=attack('driver-AAAAAAA5')
+          await waitFor(()=>incomplete.open)
+          incomplete.send({type:'join',body:{model:0,count:2}})
+          incomplete.send({type:'join-build',body:stock(0)})
+          await waitFor(()=>!incomplete.open)
+          mocked.mock.restore()
+          assert.equal(grid(pendingLog).racers.length,1)
+        }finally{anchor.close()}
       }
     },
   )

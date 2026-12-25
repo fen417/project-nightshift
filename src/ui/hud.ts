@@ -159,7 +159,7 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
   if (police) drawPatrol(g, police, scale, false, zoom)
   for (const u of hotSession?.racePolice?.units ?? []) {
     if (!u.siren || !u.car.body.isEnabled()) continue
-    g.beginPath(); g.arc(u.car.x, u.car.z, 6 * zoom, 0, 2 * Math.PI)
+    g.beginPath(); if(u.duty==='block')g.rect(u.car.x-7*zoom,u.car.z-7*zoom,14*zoom,14*zoom);else g.arc(u.car.x, u.car.z, 6 * zoom, 0, 2 * Math.PI)
     g.fillStyle = Math.sin(hotSession!.time * 11 + u.id) > 0 ? '#ff405f' : '#52b5ff'
     g.fill()
   }
@@ -357,7 +357,7 @@ export class HUD {
     if (session.racePolice) {
       const notice = this.el('race-police-notice')
       notice.hidden = !session.racePolice.active
-      notice.textContent = session.racePolice.active ? 'ПОЛИЦИЯ В ГОНКЕ · ЭКИПАЖИ: ' + session.racePolice.unitCount : ''
+      notice.textContent = session.racePolice.active ? (session.racePolice.blockActive ? 'КОРДОН НА МАРШРУТЕ · ' : 'ПОЛИЦИЯ В ГОНКЕ · ') + 'ЭКИПАЖИ: ' + session.racePolice.unitCount : ''
     }
     if (this.roam?.phone) updatePhone(this.roam.phone, session.time)
     if (r?.drag) shiftPanel(session)

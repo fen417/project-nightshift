@@ -1,5 +1,5 @@
-import { plateText, stock, tune, type Build, type VinylLayer, type Upgrade } from './catalog'
-import { appearance, features, prices, variants, type Feature } from './customization'
+import { plateText, stock, tune, type Build, type VinylLayer, type VinylPlacement, type VinylSurface, type Upgrade } from './catalog'
+import { appearance, features, options, prices, variants, type Feature } from './customization'
 import { automaticShiftSeconds } from './vehicle/transmission'
 import { splitTorque } from './vehicle/chassis'
 import { vinylMotifs } from './vinylShapes'
@@ -24,7 +24,8 @@ export const coatings = [
 ]
 export const marks = vinylMotifs.map((motif) => motif.name)
 export const markShapes = vinylMotifs.map((motif) => motif.polygons)
-export const MAX_VINYL_LAYERS = 6
+export const MAX_VINYL_LAYERS = 12
+export const vinylSurfaces = ['both', 'left', 'right', 'hood', 'roof', 'rear'] as const
 export const aeroKits = [
   { name: 'Без пакета', price: 0, reward: '', hint: '' },
   { name: 'Клубный', price: 650, reward: '', hint: 'Двухсекционный передний сплиттер' },
@@ -38,14 +39,22 @@ const field = (v: unknown, lo: number, hi: number, fallback: number) =>
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const color = (v: unknown, fallback: string) =>
   typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : fallback
-export const newLayer = (index: number): VinylLayer => ({
+const decimal = (v: unknown, lo: number, hi: number, fallback: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(lo, Math.min(hi, v)) * 1000) / 1000 : fallback
+export const effectivePlacement = (l: VinylLayer): VinylPlacement => l.placement ?? ({
+  u: l.slide * .08, v: l.rise * .16, scale: .72 + .22 * l.size, angle: l.angle * 10,
+})
+export const newLayer = (index: number): VinylLayer => {
+  const l: VinylLayer = {
   motif: index % marks.length,
   color: coatings[index % coatings.length],
-  slide: [-1, 1, 0, -3, 3, 0][index % MAX_VINYL_LAYERS],
-  rise: [-1, 0, 1, 1, -1, 0][index % MAX_VINYL_LAYERS],
+  slide: [-1, 1, 0, -3, 3, 0][index % 6],
+  rise: [-1, 0, 1, 1, -1, 0][index % 6],
   size: 1,
   angle: 0,
-})
+  }
+  return { ...l, surface: 'both', placement: effectivePlacement(l) }
+}
 export function readLayers(v: unknown): VinylLayer[] {
   if (!Array.isArray(v)) return []
   return v.slice(0, MAX_VINYL_LAYERS).flatMap((row) =>
@@ -59,6 +68,15 @@ export function readLayers(v: unknown): VinylLayer[] {
             rise: field(row.rise, -2, 2, 0),
             size: field(row.size, 0, 3, 1),
             angle: field(row.angle, -3, 3, 0),
+            ...(vinylSurfaces.includes(row.surface as VinylSurface) ? { surface: row.surface as VinylSurface } : {}),
+            ...(obj(row.placement) ? { placement: {
+              u: decimal(row.placement.u, -1, 1, 0),
+              v: decimal(row.placement.v, -1, 1, 0),
+              scale: decimal(row.placement.scale, .15, 2.3, .94),
+              angle: decimal(row.placement.angle, -180, 180, 0),
+            } } : {}),
+            ...(field(row.decal, 1, options.sticker.length - 2, 0) ? { decal: row.decal as number } : {}),
+            ...(row.mirror === true ? { mirror: true } : {}),
           },
         ],
   )

@@ -1,5 +1,6 @@
 import { models, type Build } from '../../shared/catalog'
 import { Batch, type Point } from './geometry'
+import { aftermarketFace, aftermarketRim, brakeRadius } from './rimDesign'
 
 const circle = Math.PI * 2
 const V = (x: number, r: number, theta: number): Point => [x, r * Math.sin(theta), r * Math.cos(theta)]
@@ -111,6 +112,7 @@ function pressed(m: Batch, lip: number, edge: number, paint: number) {
   )
 }
 export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub: number, paint: number) {
+  if (aftermarketRim(b.rims)) { aftermarketFace(m, b, lip, edge, 'high'); return }
   const shape = models[b.id].shape
   const [count, sweep, h0, h1, form]: FaceStyle =
     b.rims === 1
@@ -231,7 +233,7 @@ export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub
 }
 export function fixedHeroBrake(b: Build) {
   const m = new Batch(),
-    radius = 0.178 + 0.006 * b.mods.brakes
+    radius = brakeRadius(b)
   const city = ['yarix', 'volf', 'verto'].includes(models[b.id].shape)
   const color = b.mods.brakes === 3 ? 0xe58e32 : b.mods.brakes ? 0xba3029 : city ? 0x718089 : 0xad423a
   // Single casting with an opposed-piston bridge, discernible pad slot and
@@ -283,5 +285,6 @@ export function fixedHeroBrake(b: Build) {
   m.beam(R(-0.034, 0.012), R(-0.026, 0.026), 0.0018, 0xaca89e)
   m.beam(R(-0.026, 0.026), R(0.028, 0.026), 0.0018, 0xaca89e)
   m.beam(R(0.028, 0.026), R(0.033, 0.012), 0.0018, 0xaca89e)
+  if (aftermarketRim(b.rims)) for(let i=0;i<m.pos.length;i+=3) m.pos[i]-=.009
   return m
 }

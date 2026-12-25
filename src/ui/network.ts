@@ -1,7 +1,8 @@
 import './network.css'
 import type { Discovery, Listing } from '../multiplayer/directory'
 import { venues, raceCapacity, type Lobby, type Result } from '../../shared/network'
-import { events, kinds } from '../../shared/race'
+import { events } from '../../shared/race'
+import { raceOptions } from './raceOptions'
 import { models, tune } from '../../shared/catalog'
 import { freeBuild } from '../profiles/freeGarage'
 import { clock, icon } from './icons'
@@ -28,7 +29,7 @@ export function network(id: number, direct: boolean, name?: string) {
  <label>Машина<select id="model">${models.map((m, i) => { const b=freeBuild(i); return `<option value="${i}" ${i === id ? 'selected' : ''}>${m.name} · ${m.drive}${b?' · ТЮНИНГ · '+tune(b).hp+' л. с.':''}</option>` }).join('')}</select></label>
  ${direct ? `<p>Гонку ведёт браузер создателя. При поиске и входе в комнаты WebRTC игроки могут видеть сетевые адреса друг друга.</p>` : `<label>Сервер Colyseus<input id="endpoint" placeholder="wss://…" value="${escapeAttr(defaultEndpoint)}"${endpoints.yandex ? ' readonly' : ''}></label><p>Отдельный сервер рассчитывает физику и результаты. ${endpoints.yandex ? 'Подключение к настроенному серверу игры.' : local ? 'Локальный запуск — npm run server.' : 'Введите адрес своего WSS-сервера.'}</p>`}
  </section>
- <section><h3>02　/　Создать комнату</h3><label>Маршрут<select id="venue">${venues.map((i) => `<option value="${i}">${events[i].title} · ${kinds[events[i].kind]} · ${Math.round(events[i].length)} м · до ${raceCapacity(i)} пил.</option>`).join('')}</select></label>
+ <section><h3>02　/　Создать комнату</h3><label>Маршрут<select id="venue">${raceOptions(venues, raceCapacity)}</select></label>
  ${direct ? '<label>Доступ<select id="visibility"><option value="public">Открытая · видна в списке</option><option value="private">По коду · скрытая</option></select></label>' : ''}
  <button class="primary wide-btn" data-act="create"${disabled}>Создать ${icon('go')}</button><p>Из лобби можно скопировать приглашение.</p></section>
  <section><h3>03　/　Войти по коду</h3><label>Код комнаты<input id="code" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="32" value="${direct ? invite() : ''}" placeholder="Код от друга"></label>

@@ -43,7 +43,7 @@ test('capacity includes AI; stable bot seats, own model only, owner-only race an
     assert.ok(!h.changeModel('b', 10.5))
     h.toggle('a')
     assert.ok(h.changeModel('b', 8))
-    assert.ok(!h.lobby.racers[0].ready)
+    assert.ok(h.lobby.racers[0].ready)
     assert.deepEqual(
       h.lobby.racers.slice(0, 2).map((d) => d.model),
       [7, 8],
@@ -85,7 +85,7 @@ test('capacity includes AI; stable bot seats, own model only, owner-only race an
     h.dispose()
   }
 })
-test('car changes invalidate every human ready intent; duplicates, invalid and same-car requests do not change it', () => {
+test('car changes preserve each ready state while settings and roster changes invalidate readiness', () => {
   const host = new RaceHost(0, () => {})
   try {
     host.join('a', 0, undefined, 'Тень')
@@ -102,14 +102,15 @@ test('car changes invalidate every human ready intent; duplicates, invalid and s
     assert.ok(host.lobby.racers[0].ready && host.lobby.racers[1].ready)
     assert.ok(!host.changeModel('c', 1000))
     assert.equal(host.lobby.revision, revision)
+    assert.ok(host.changeModel('a', 6))
     assert.ok(host.changeModel('c', 3))
     assert.ok(host.lobby.revision! > revision)
-    assert.ok(host.lobby.racers.slice(0, 3).every(d => !d.ready))
+    assert.deepEqual(host.lobby.racers.slice(0, 3).map(d => d.ready), [true,true,false])
     assert.ok(host.lobby.racers.slice(3).every(d => d.ready))
     assert.equal(host.setReady('a', { revision, ready: true }), false)
     assert.equal(host.setReady('b', null), false)
     assert.equal(host.setReady(botId(1), {revision: host.lobby.revision, ready: false}), false)
-    assert.ok(host.lobby.racers.slice(0, 3).every(d => !d.ready))
+    assert.deepEqual(host.lobby.racers.slice(0, 3).map(d => d.ready), [true,true,false])
     for (const {id} of host.lobby.racers.slice(0,3)) {
       assert.ok(host.setReady(id, {revision: host.lobby.revision, ready: true}))
     }

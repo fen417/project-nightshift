@@ -19,7 +19,7 @@ import { fameDossier } from './ui/fameDossier'
 import { DriverSetup } from './ui/driverSetup'
 import { driverNameScreen } from './ui/driverName'
 import { chooseDriverName, needsDriverName } from './profiles/start'
-import { FreeGarage, freeBuild } from './profiles/freeGarage'
+import { FreeGarage, freeBuild, freeBuilds } from './profiles/freeGarage'
 import { isDifficulty, type Profile } from './profiles/codec'
 import { openVault, saveKey, type Slot } from './profiles/vault'
 import { ProfileScreen, warning } from './ui/profiles'
@@ -194,8 +194,56 @@ function highlightInterior() {
     b.setAttribute('aria-pressed', String(b.dataset.act === 'angle.' + game!.view.inspection?.key))
   }
 }
+let garagePreviewFrame = 0
+let garagePreviewTimer: ReturnType<typeof setTimeout> | undefined
+let garagePreviewTime = -Infinity
+function flushGaragePreview() {
+  if (garagePreviewTimer !== undefined) clearTimeout(garagePreviewTimer)
+  garagePreviewTimer = undefined
+  if (garagePreviewFrame) cancelAnimationFrame(garagePreviewFrame)
+  garagePreviewFrame = 0
+  if (page !== 'garage' || !game || !garage) return
+  garagePreviewTime = performance.now()
+  game.preview(garage.preview)
+}
+function queueGaragePreview() {
+  if (garagePreviewFrame || garagePreviewTimer !== undefined) return
+  // View.use reconstructs the car mesh. Throttle expensive GLB rebuilds
+  // during continuous pointer input while the SVG/fields respond immediately.
+  const delay = Math.max(0, 110 - (performance.now() - garagePreviewTime))
+  garagePreviewTimer = setTimeout(() => {
+    garagePreviewTimer = undefined
+    garagePreviewFrame = requestAnimationFrame(flushGaragePreview)
+  }, delay)
+}
+function refreshGaragePurchase() {
+  ui.querySelector('.shop .purchase')?.remove()
+  ui.querySelector('.shop')?.insertAdjacentHTML('beforeend', garage.bar())
+}
+function filterGarageCatalog(input: HTMLInputElement) {
+  const value = input.value.trim().toLocaleLowerCase('ru-RU')
+  const catalog = input.parentElement?.nextElementSibling
+  for (const item of catalog?.querySelectorAll<HTMLElement>('[data-search]') ?? []) {
+    item.hidden = !item.dataset.search!.includes(value)
+  }
+}
+let layerDrag: { map: SVGSVGElement; id: number } | undefined
+function placementPointer(map: SVGSVGElement, e: PointerEvent) {
+  const matrix = map.getScreenCTM()
+  if (!matrix) return
+  const pt = new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
+  const sign = ['left', 'both'].includes(garage.layerSurface) ? -1 : 1
+  if (garage.setLayerPlacement({ u: (pt.x - 140) / 124 * 100 * sign, v: (68 - pt.y) / 52 * 100 })) {
+    garage.syncLayerInputs(ui)
+    refreshGaragePurchase()
+    queueGaragePreview()
+  }
+}
 function showGarage(reset = false) {
   const old = ui.querySelector('.shop-body')?.scrollTop || 0
+  const layerScroll = ui.querySelector('.vinyl-layers')?.scrollLeft || 0
+  const searches = reset ? [] : Array.from(ui.querySelectorAll<HTMLInputElement>('[data-catalog-search]'), field => field.value)
+  layerDrag = undefined
   const focused =
     document.activeElement instanceof HTMLButtonElement && ui.contains(document.activeElement)
       ? document.activeElement.dataset.act
@@ -203,6 +251,20 @@ function showGarage(reset = false) {
   ui.innerHTML = garage.panel(!!street.exit)
   const body = ui.querySelector('.shop-body')
   if (body && !reset) body.scrollTop = old
+  const layerList = ui.querySelector<HTMLElement>('.vinyl-layers')
+  if (layerList) {
+    layerList.scrollLeft = reset ? 0 : layerScroll
+    const active = layerList.querySelector<HTMLElement>('.chosen')
+    if (active) {
+      if (active.offsetLeft < layerList.scrollLeft) layerList.scrollLeft = active.offsetLeft
+      else if (active.offsetLeft + active.offsetWidth > layerList.scrollLeft + layerList.clientWidth)
+        layerList.scrollLeft = active.offsetLeft + active.offsetWidth - layerList.clientWidth
+    }
+  }
+  ui.querySelectorAll<HTMLInputElement>('[data-catalog-search]').forEach((field,i) => {
+    field.value = searches[i] ?? ''
+    filterGarageCatalog(field)
+  })
   // All buttons are regenerated after preview changes. Restore focus to the
   // same control so keyboard activation and Tab navigation keep their place.
   if (focused) {
@@ -212,7 +274,7 @@ function showGarage(reset = false) {
   }
   game!.view.inspect(garage.inspect)
   game!.view.night = garage.night
-  game!.preview(garage.preview)
+  flushGaragePreview()
   highlightInterior()
 }
 new MutationObserver(() => syncGraphics(ui, !!game)).observe(canvas, {
@@ -236,6 +298,27 @@ window.addEventListener('storage', (e) => {
 ui.oninput = (e) => {
   const input = e.target as HTMLInputElement,
     k = input.dataset.opt as keyof typeof settings
+  if (page === 'garage' && input.hasAttribute('data-catalog-search')) {
+    filterGarageCatalog(input)
+    return
+  }
+  if (page === 'garage' && input.hasAttribute('data-layer-coordinate')) {
+    if (platform?.blocked || !input.value || !Number.isFinite(input.valueAsNumber)) return
+    if (garage.setLayerPlacement({ [input.dataset.layerCoordinate!]: input.valueAsNumber })) {
+      garage.syncLayerInputs(ui, input)
+      refreshGaragePurchase()
+      queueGaragePreview()
+    }
+    return
+  }
+  if (page === 'garage' && input.hasAttribute('data-layer-color')) {
+    if (garage.setLayerColor(input.value)) {
+      garage.syncLayerInputs(ui)
+      refreshGaragePurchase()
+      queueGaragePreview()
+    }
+    return
+  }
   if (input.hasAttribute('data-plate') && page === 'garage') {
     if ((e as InputEvent).isComposing) return
     const value = plateText(input.value),
@@ -247,20 +330,15 @@ ui.oninput = (e) => {
       input.setSelectionRange(cursor, cursor)
     }
     ui.querySelector('#plate-count')!.textContent = String(value.length)
-    ui.querySelector('.shop .purchase')?.remove()
-    ui.querySelector('.shop')!.insertAdjacentHTML('beforeend', garage.bar())
-    game!.preview(garage.draft)
+    refreshGaragePurchase()
+    queueGaragePreview()
     return
   }
-  if (input.dataset.color) {
+  if (page === 'garage' && input.dataset.color) {
     garage.comparing = false
     garage.draft[input.dataset.color as 'paint' | 'accent'] = input.value
-    ui.querySelector('.shop .purchase')?.remove()
-    ui.querySelector('.shop')?.insertAdjacentHTML('beforeend', garage.bar())
-    const draft = garage.draft
-    requestAnimationFrame(() => {
-      if (page === 'garage' && garage.draft === draft) game!.preview(draft)
-    })
+    refreshGaragePurchase()
+    queueGaragePreview()
     return
   }
   if (changeGraphics(input)) {
@@ -296,7 +374,13 @@ ui.onchange = (e) => {
     if (field.id === 'lobby-police') link.setPolice(field.checked)
     if (field.id === 'lobby-common-car') link.setCommonCar(field.checked)
   }
-  if ((e.target as HTMLElement).dataset.color) showGarage()
+  if (page === 'garage' && field instanceof HTMLInputElement) {
+    if (field.dataset.color || field.hasAttribute('data-layer-color')) showGarage()
+    else if (field.hasAttribute('data-layer-coordinate')) {
+      garage.syncLayerInputs(ui)
+      flushGaragePreview()
+    } else if (field.hasAttribute('data-plate')) flushGaragePreview()
+  }
 }
 const status = () =>
   `<div class="bar"><span class="wide">${icon('car')} ${models[career.build.id].name.toUpperCase()}</span><span><b class="tag">CR</b> ${career.p.credits.toLocaleString('ru-RU')}</span><span><b class="tag rp">RP</b> ${career.p.rep}</span></div>`
@@ -595,9 +679,9 @@ async function connect(create: boolean, chosen?: string) {
         toast(why || 'Соединение потеряно')
       },
     }))
-    const build = freeBuild(model)
+    const garage = freeBuilds(), build = garage.find(b => b.id === model)
     const plate = build?.plate ?? career.p.cars.find((c) => c.id === model)?.plate
-    await l.connect({ plate, build, name: career.p.name, server: address, code: create ? '' : code, model, event, publish })
+    await l.connect({ plate, build, garage, name: career.p.name, server: address, code: create ? '' : code, model, event, publish })
   } catch (e) {
     console.warn(e)
     if (page === 'joining' && attempt === ticket) {
@@ -747,6 +831,14 @@ function action(act: string, manual = false) {
     void play(undefined, false, pos)
     return
   }
+  if (page === 'garage' && ['home','street'].includes(act) && (garage.free || garage.tab === 'style') && garage.changed) {
+    if (garage.inspect) {
+      garage.inspect = false
+      showGarage()
+    }
+    toast('Сохраните или сбросьте изменения перед выходом')
+    return
+  }
   if (page === 'garage' && code === 'street' && street.exit) {
     const p = street.exit
     street.exit = undefined
@@ -797,14 +889,6 @@ function action(act: string, manual = false) {
     toast('Нажмите новую клавишу. Esc — отмена')
     return
   }
-  if (page === 'garage' && act === 'home' && garage.free && garage.changed) {
-    if (garage.inspect) {
-      garage.inspect = false
-      showGarage()
-    }
-    toast('Сохраните или сбросьте изменения перед выходом')
-    return
-  }
   if (page === 'garage' && act !== 'home') {
     if (code === 'angle') {
       game!.view.inspectAngle(arg)
@@ -815,11 +899,15 @@ function action(act: string, manual = false) {
       game!.snapshot()
       return
     }
+    if (!garage.free && garage.tab === 'style' && garage.changed && code === 'tab' && arg !== 'style') {
+      toast('Установите или сбросьте проект перед выходом')
+      return
+    }
     if (garage.act(code, arg)) {
       if (!garage.free && ['apply', 'repair', 'upgrade', 'savedesign', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
       if (code === 'savedesign' && (garage.free || !vault.problem)) toast('Проект внешности записан')
       if (code === 'aero') game!.view.inspectAngle(+arg === 5 ? 'rear' : +arg === 3 || +arg === 4 ? 'side' : 'front')
-      if (['addlayer','layeredit','layer','layermotif','layercolor'].includes(code)) game!.view.inspectAngle('side')
+      if (['addlayer','layer','layersurface','layermotif','layerdecal'].includes(code)) game!.view.inspectAngle(garage.layerCamera)
       if (code === 'style' || code === 'pick') {
         const key = arg.split(':')[0]
         game!.view.inspectAngle(key)
@@ -835,7 +923,7 @@ function action(act: string, manual = false) {
       if (code === 'kit') game!.view.inspectAngle('front')
       if (code === 'apply' && (garage.free || !vault.problem)) toast(garage.free ? 'Сборка для сети сохранена' : 'Детали установлены')
       if (code === 'buy') toast('Активная машина — ' + models[career.p.car].name)
-      showGarage(['tab', 'stylegroup', 'stylesection', 'partgroup', 'browse', 'model'].includes(code))
+      showGarage(['tab', 'stylegroup', 'stylesection', 'partgroup', 'browse', 'model', 'layerpicker'].includes(code))
     } else if (garage.free) toast(['model','browse'].includes(code) && garage.changed ? 'Сначала сохраните или сбросьте сборку' : 'Не удалось сохранить или изменить сборку')
     else toast('Не хватает кредитов')
     return
@@ -965,6 +1053,17 @@ ui.onclick = (e) => {
 }
 ui.onpointerdown = (e) => {
   if (platform?.blocked) return
+  if (page === 'garage') {
+    const map = (e.target as Element).closest<SVGSVGElement>('[data-placement-map]')
+    if (map && !layerDrag && (e.button === 0 || e.pointerType === 'touch')) {
+      e.preventDefault()
+      map.focus({ preventScroll: true })
+      map.setPointerCapture(e.pointerId)
+      layerDrag = { map, id: e.pointerId }
+      placementPointer(map,e)
+      return
+    }
+  }
   const el = e.target as HTMLElement,
     key = el.dataset.key
   if (!key || !game) return
@@ -973,7 +1072,22 @@ ui.onpointerdown = (e) => {
   else if (key === 'reset') game.reset()
   else game.controls.press(key, true, e.timeStamp)
 }
+ui.onpointermove = (e) => {
+  if (!platform?.blocked && page === 'garage' && layerDrag?.id === e.pointerId) placementPointer(layerDrag.map,e)
+}
+ui.addEventListener('lostpointercapture', e => {
+  if (layerDrag?.id === e.pointerId) {
+    layerDrag = undefined
+    flushGaragePreview()
+  }
+})
 ui.onpointercancel = ui.onpointerup = (e) => {
+  if (layerDrag?.id === e.pointerId) {
+    if (e.type === 'pointerup') placementPointer(layerDrag.map,e)
+    layerDrag = undefined
+    flushGaragePreview()
+    return
+  }
   const key = (e.target as HTMLElement).dataset.key
   if (key) game?.controls.release(key, true, e.timeStamp)
 }
@@ -994,6 +1108,29 @@ window.onkeydown = (e) => {
     return
   }
   const plain = !e.ctrlKey && !e.altKey && !e.metaKey
+  if (page === 'garage' && e.target instanceof Element && e.target.matches('[data-placement-map]') && plain) {
+    const dx = k === 'ArrowRight' ? 1 : k === 'ArrowLeft' ? -1 : 0
+    const dy = k === 'ArrowUp' ? 1 : k === 'ArrowDown' ? -1 : 0
+    if (dx || dy) {
+      e.preventDefault()
+      const u = ui.querySelector<HTMLInputElement>('[data-layer-coordinate="u"]')?.valueAsNumber ?? 0
+      const v = ui.querySelector<HTMLInputElement>('[data-layer-coordinate="v"]')?.valueAsNumber ?? 0
+      const step = e.shiftKey ? 10 : 1
+      garage.setLayerPlacement({u:u+dx*step*(['left','both'].includes(garage.layerSurface)?-1:1),v:v+dy*step})
+      garage.syncLayerInputs(ui)
+      refreshGaragePurchase()
+      queueGaragePreview()
+      return
+    }
+  }
+  if (page === 'garage' && e.target instanceof HTMLInputElement) {
+    if (k === 'Escape' || (k === 'Enter' && e.target.type !== 'range')) {
+      e.preventDefault()
+      e.target.blur()
+      flushGaragePreview()
+    }
+    return
+  }
   if (page === 'arrival') {
     if (plain && ['Enter', 'Space', 'Escape'].includes(k)) {
       if (!e.repeat) showStandings()
@@ -1093,13 +1230,6 @@ window.onkeydown = (e) => {
     return
   }
   if (e.repeat || page === 'loading') return
-  if (page === 'garage' && e.target instanceof HTMLInputElement && e.target.hasAttribute('data-plate')) {
-    if (k === 'Escape' || k === 'Enter') {
-      e.preventDefault()
-      e.target.blur()
-    }
-    return
-  }
   if (page === 'garage' && !(e.target instanceof HTMLInputElement)) {
     if (k === 'Escape' && garage.inspect) {
       action('inspect')

@@ -110,3 +110,23 @@ test('cold street shader warmup is bounded and grows only for advanced street op
   for (const g of [{...low, asphalt: 2}, {...low, environment: 3}, {...low, lightHaze: true}])
     assert.equal(surfaceWarmupMs(g, false), 24000)
 })
+
+test('startup scale samples ignore warmup/countdown/first driving seconds, then adapt in a stable window', async () => {
+  const { AdaptiveScaleClock } = await import('../src/rendering/renderBudget')
+  for (const quality of [0, 1, 2, 3]) {
+    const c = new AdaptiveScaleClock(), base = 1
+    let scale = base, wall=0, clock=400 // previous garage or previous race must not leak
+    const next = (stable:boolean, dt=.12, visible=true,enabled=true) => {
+      clock+=dt;wall+=400
+      scale=c.sample({quality,base,current:scale,clock,dt,wall,visible,enabled,stable})
+      return scale
+    }
+    for(let i=0;i<40;i++)assert.equal(next(false),1,'countdown and first seconds')
+    for(let i=0;i<20;i++)next(true)
+    assert.ok(scale>1,'automatic scale becomes responsive once race is stable')
+    const held=scale
+    for(let i=0;i<8;i++)assert.equal(next(true,0,true,false),held,'fixed and warmup frames keep target')
+    assert.equal(next(true,.016,false),held,'hidden/focus reset')
+    assert.equal(next(true,.016,true),held,'first visible frame cannot resize')
+  }
+})

@@ -992,14 +992,17 @@ void main(){
  }else if(C.a>21.5){
     vec2 decal=vec2(.5+sign(localPoint.x)*localPoint.z/.814,(localPoint.y-.369)/.291);
     vec2 uv;
-    if(sticker<3.5){
+    if(C.a>22.1){
+      // Projected sticker geometry supplies a clipped atlas UV for every vertex.
+      uv=U;
+    }else if(sticker<3.5){
       uv=vec2(decal.x,.5+.5*(.75-.25*sticker+.25*decal.y));
     } else {
-      // Bottom half of the 1024x2048 shared atlas; each 512x160 cell
+      // Bottom half of the 2048x2048 shared atlas; each 512x112 cell
       // has a transparent six-pixel inset and a clamped sampling domain.
-      float tile=clamp(floor(sticker+.5)-4.,0.,11.);
-      vec2 origin=vec2(.5*mod(tile,2.),.5-(1.+floor(tile*.5))*.078125);
-      uv=origin+vec2(.5,.078125)*clamp(decal,vec2(.004,.012),vec2(.996,.988));
+      float tile=clamp(floor(sticker+.5)-4.,0.,32.);
+      vec2 origin=vec2(.25*mod(tile,4.),.5-(1.+floor(tile*.25))*.0546875);
+      uv=origin+vec2(.25,.0546875)*clamp(decal,vec2(.004,.012),vec2(.996,.988));
     }
     vec4 mark=texture2D(livery,uv);
     if(mark.a<.47)discard;

@@ -4,6 +4,7 @@ import { splitDrive, type Pulse } from '../../shared/inputsWire'
 import { FramePriority, LatestSend } from '../../shared/freshWire'
 import { packFrame, unpackFrame } from '../../shared/raceWire'
 import type { Notice } from '../../shared/host'
+import { lobbyPackets } from './lobbyParts'
 
 type Fresh = { type: 'drive'; body: Command } | { type: 'frame'; body: Snapshot }
 // PeerJS 1.5.5 publicly exposes peerConnection. Its "reliable:false" only
@@ -184,7 +185,13 @@ export class RacePipe {
     this.roster = [...ids]
   }
   send(n: Notice) {
-    if (n.type === 'start') this.start(n.body.racers.map((d) => d.id))
+    if (n.type === 'grid' || n.type === 'start') {
+      if (n.type === 'start') this.start(n.body.racers.map((d) => d.id))
+      const packets = lobbyPackets(n)
+      if (!packets) { this.conn.close(); return }
+      for (const p of packets) this.control(p)
+      return
+    }
     if (n.type === 'frame') {
       const k = this.phase.classify(n.body, performance.now(), this.conn.dataChannel?.bufferedAmount ?? 0)
       if (k === 'skip') return

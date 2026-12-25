@@ -3,8 +3,10 @@ import profiles from '../../shared/bodyProfiles.json'
 import type { VehicleAsset } from './glb'
 import { Batch, RGB, type Point } from './geometry'
 
-type Part = VehicleAsset[number] & { kind: number; color: number }
+type Part = VehicleAsset[number] & { kind: number; color: number; uvs?: Float32Array }
 type XY = [number, number]
+import { stickerUvRect } from '../../shared/stickerAtlas'
+import { effectivePlacement } from '../../shared/garageStudio'
 import { vinylMotifs } from '../../shared/vinylShapes'
 const stamp = vinylMotifs.map((motif) => motif.polygons)
 interface Sample {
@@ -57,7 +59,7 @@ function clip(initial: Sample[], edge: XY[]) {
   }
   return poly
 }
-function film(asset: VehicleAsset, b: Build, l: VinylLayer, index: number): Part {
+function legacyFilm(asset: VehicleAsset, b: Build, l: VinylLayer, index: number): Part {
   const pos: number[] = [],
     norm: number[] = [],
     ix: number[] = [],
@@ -109,7 +111,7 @@ function film(asset: VehicleAsset, b: Build, l: VinylLayer, index: number): Part
         const begin = pos.length / 3
         for (const q of slice) {
           const d = Math.hypot(q.a, q.b, q.c) || 1,
-            sep = (0.003 + 0.00115 * index) / d
+            sep = (0.003 + 0.00085 * index) / d * (q.x*q.a < 0 ? -1 : 1)
           pos.push(q.x + sep * q.a, q.y + sep * q.b, q.z + sep * q.c)
           norm.push(q.a / d, q.b / d, q.c / d)
         }
@@ -125,6 +127,97 @@ function film(asset: VehicleAsset, b: Build, l: VinylLayer, index: number): Part
     normals: Float32Array.from(norm),
     indices: pos.length / 3 > 65535 ? Uint32Array.from(ix) : Uint16Array.from(ix),
   }
+}
+// Authored shell coordinates use X across the car, Z forward. Placement
+// never moves the underlying vertices: projected graphics are intersected with
+// the actual selected paint triangles and follow their interpolated normals.
+const rectangle: XY[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+export function film(asset: VehicleAsset, b: Build, l: VinylLayer, index: number): Part {
+  if (!l.placement && !l.surface && !l.decal && !l.mirror) return legacyFilm(asset, b, l, index)
+  const p = profiles[models[b.id].shape]
+  const placement = effectivePlacement(l)
+  const surface = l.surface ?? 'both'
+  const zones = surface === 'both' ? ['left', 'right'] : [surface]
+  const pos: number[] = [], norm: number[] = [], ix: number[] = [], uv: number[] = []
+  const angle = placement.angle * Math.PI / 180
+  const cs = Math.cos(angle), sn = Math.sin(angle)
+  const patches = l.decal ? [rectangle] : stamp[l.motif] ?? stamp[0]
+  const rect = l.decal ? stickerUvRect(l.decal) : undefined
+  const material = rect ? 22.25 : 1
+  for (const zone of zones) {
+    const side = zone === 'left' || zone === 'right'
+    const rear = zone === 'rear', hood = zone === 'hood'
+    const sign = zone === 'left' ? -1 : zone === 'right' ? 1 : 0
+    const w = (side ? .59 : rear ? .49 : .57) * placement.scale
+    const h = (side ? (l.decal ? .20 : .115) : rear ? (l.decal ? .17 : .115) : (l.decal ? .25 : .245)) * placement.scale
+    // Keep full side/roof panels available, excluding fragile geometry and glass.
+    const centerU = side ? placement.u * 1.75
+      : placement.u * (hood || rear ? .78 : p.roof_width * .92)
+    const lo = hood ? p.screen + .04 : p.sail + .03
+    const hi = hood ? p.front_end - .12 : p.crown - .03
+    const centerV = side ? p.clearance + .48 * (p.belt - p.clearance) + placement.v * .325
+      : rear ? (p.clearance + p.boot) * .5 + placement.v * (p.boot - p.clearance) * .46
+      : (lo + hi) * .5 + placement.v * Math.max(.12, (hi - lo) * .49)
+    // Babylon's left-handed camera basis: screen-right = up × look.
+    // From -X (left), screen-right points towards -Z; from +X (right)
+    // it points towards +Z. From the rear (-Z), it points towards +X.
+    // Top panels use the nose as up, also giving +X as screen-right.
+    // Placement U remains the same physical fore/aft station on both sides.
+    const flip = zone === 'left' ? -1 : 1
+    const uAxis = side ? 2 : 0, vAxis = side || rear ? 1 : 2
+    const radiusU = Math.abs(cs * w) + Math.abs(sn * h)
+    const radiusV = Math.abs(sn * w) + Math.abs(cs * h)
+    for (const part of asset) {
+      const name = part.name.split('__').at(-1)
+      if (!['paint','hood','roof','accent'].includes(name!)) continue
+      const v = part.positions, n = part.normals
+      for (let i = 0; i < part.indices.length; i += 3) {
+        const a = part.indices[i]*3, d = part.indices[i+1]*3, c = part.indices[i+2]*3
+        const V = (j:number) => (v[a+j]+v[d+j]+v[c+j])/3
+        const N = (j:number) => (n[a+j]+n[d+j]+n[c+j])/3
+        // Cheap projected AABB reject before face tests, allocating only
+        // for triangles which actually overlap the layer's rectangle.
+        const ua=v[a+uAxis], ud=v[d+uAxis], uc=v[c+uAxis]
+        const va=v[a+vAxis], vd=v[d+vAxis], vc=v[c+vAxis]
+        if(Math.min(ua,ud,uc)>centerU+radiusU || Math.max(ua,ud,uc)<centerU-radiusU ||
+          Math.min(va,vd,vc)>centerV+radiusV || Math.max(va,vd,vc)<centerV-radiusV)continue
+        if (side) {
+          // Face outwards on the requested flank; do not wrap through the
+          // wheel opening, cabin glass, deck or opposing side.
+          if (sign * V(0) < .57 || Math.abs(N(0)) < .52) continue
+        } else if (rear) {
+          if (V(2) > -p.rear_end + .35 || Math.abs(N(2)) < .55) continue
+        } else {
+          if (Math.abs(N(1)) < .58 || (hood ? V(2) < p.screen : V(1) < p.height - .19 || V(2) > p.crown + .1 || V(2) < p.sail - .15)) continue
+        }
+        const tri = [a,d,c].map(j => {
+          const du = (v[j+uAxis] - centerU) * flip, dv = v[j+vAxis] - centerV
+          // Raw authored mesh contains mirrored normals; orient projection
+          // offsets to the physical exterior, regardless of index winding.
+          const orient = Math.sign(side ? sign*n[j] : rear ? -n[j+2] : n[j+1]) || 1
+          return { u: (du * cs + dv * sn) / w * (l.mirror ? -1 : 1), v: (dv * cs - du * sn) / h,
+            x:v[j], y:v[j+1], z:v[j+2], a:n[j]*orient, b:n[j+1]*orient, c:n[j+2]*orient }
+        })
+        for (const patch of patches) {
+          const slice = clip(tri, patch)
+          if (slice.length < 3) continue
+          const begin = pos.length / 3
+          for (const q of slice) {
+            const d = Math.hypot(q.a,q.b,q.c) || 1
+            const offset = (.003 + .00085 * index) / d
+            pos.push(q.x + offset*q.a, q.y + offset*q.b, q.z + offset*q.c)
+            norm.push(q.a/d,q.b/d,q.c/d)
+            if (rect) uv.push(rect[0] + rect[2] * Math.max(0,Math.min(1,(q.u+1)/2)), rect[1] + rect[3] * Math.max(0,Math.min(1,(q.v+1)/2)))
+          }
+          for (let k=2;k<slice.length;k++) ix.push(begin,begin+k-1,begin+k)
+        }
+      }
+    }
+  }
+  return { name:'studio-film-'+index, kind: material, color:l.decal ? 0xffffff : RGB(l.color),
+    positions:Float32Array.from(pos),normals:Float32Array.from(norm),
+    indices:pos.length/3>65535?Uint32Array.from(ix):Uint16Array.from(ix),
+    ...(l.decal ? {uvs:Float32Array.from(uv)} : {}) }
 }
 export function kitTrim(b: Build): Part[] {
   const k = b.aero ?? 0
@@ -332,10 +425,35 @@ export function presetFilms(b: Build): VinylLayer[] {
     default: return []
   }
 }
+// Garage drags and color swaps rebuild the same painted shell, but need
+// only recompute the layer being edited. Weak keys tie geometry to the GLB
+// lifecycle; bound the per-shell cache so drag histories cannot accumulate.
+const filmCache = new WeakMap<Float32Array, Map<string, Part>>()
+const geometryIds = new WeakMap<Float32Array, number>()
+let nextGeometryId = 0
+const geometryId = (pts: Float32Array) => {
+  let id = geometryIds.get(pts)
+  if (id === undefined) { id = ++nextGeometryId; geometryIds.set(pts, id) }
+  return id
+}
+function cachedFilm(asset: VehicleAsset, b: Build, l: VinylLayer, index: number, signature: string) {
+  const points = asset.find(p=>p.name === 'paint')?.positions
+  if (!points) return film(asset,b,l,index)
+  let cache = filmCache.get(points)
+  if(!cache) { cache = new Map(); filmCache.set(points,cache) }
+  const key = signature + ':' + b.id + ':' + index + ':' + JSON.stringify(l)
+  const hit = cache.get(key)
+  if(hit) { cache.delete(key); cache.set(key,hit); return hit }
+  const result = film(asset,b,l,index)
+  cache.set(key,result)
+  while(cache.size>24)cache.delete(cache.keys().next().value!)
+  return result
+}
 export function studioParts(asset: VehicleAsset, b: Build): Part[] {
   const preset = presetFilms(b)
+  const signature = asset.map(p=>geometryId(p.positions)).join(',')
   return [
     ...kitTrim(b),
-    ...[...preset, ...(b.layers ?? [])].map((l, i) => film(asset, b, l, i)).filter((p) => p.indices.length),
+    ...[...preset, ...(b.layers ?? [])].map((l, i) => cachedFilm(asset, b, l, i, signature)).filter((p) => p.indices.length),
   ]
 }

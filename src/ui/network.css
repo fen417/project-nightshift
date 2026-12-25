@@ -390,7 +390,7 @@
   padding: 1rem;
   background:
     linear-gradient(100deg, #06101bf5, #0b1c2cef),
-    url(/cover.webp) center/cover;
+    url(/cover.webp) center/cover, #06101b;
 }
 .grid-load-card {
   width: min(33rem, 100%);

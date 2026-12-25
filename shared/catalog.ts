@@ -245,6 +245,8 @@ export const wheelSites = [
   [-0.83, -1.34],
   [0.83, -1.34],
 ]
+export type VinylSurface = 'both' | 'left' | 'right' | 'hood' | 'roof' | 'rear'
+export interface VinylPlacement { u: number; v: number; scale: number; angle: number }
 export interface VinylLayer {
   motif: number
   color: string
@@ -252,6 +254,10 @@ export interface VinylLayer {
   rise: number
   size: number
   angle: number
+  surface?: VinylSurface
+  placement?: VinylPlacement
+  decal?: number
+  mirror?: boolean
 }
 export interface Build {
   // Whitelisted local and multiplayer workshop settings; raw stats never come from peers.

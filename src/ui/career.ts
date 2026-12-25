@@ -1,3 +1,4 @@
+import { sortedRaceIds } from './raceOptions'
 import './career.css'
 import { districtGoals, qualifierTally } from '../careerKings'
 import { kings } from '../../shared/streetKings'
@@ -94,7 +95,7 @@ export function raceBrief(c: Career, id: number, mode?: Kind) {
           ? 'Получен личный вызов. Для захвата выиграй отдельную дуэль.'
           : 'Выиграй шесть разных заездов района, из них минимум два с соперниками. Повторы не считаются.'
   const options = mode ? events.flatMap((race, i) => (race.kind === mode ? [i] : [])) : e.lumen ? events.flatMap((race, i) => race.lumen ? [i] : []) : rounds(e.area)
-  const badges = options
+  const badges = sortedRaceIds(options)
     .map(
       (i) =>
         `<button class="${i === id ? 'chosen' : ''}" data-act="event.${i}" aria-label="${events[i].title} · ${kinds[events[i].kind]}" title="${events[i].title} · ${kinds[events[i].kind]}" aria-pressed="${i === id}">${mode ? `<small>${(events[i].length / 1000).toFixed(1).replace('.', ',')} км</small>` : raceIcon(i)}${c.p.wins.includes(i) ? icon('check') : !c.open(i) ? icon('lock') : ''}</button>`,

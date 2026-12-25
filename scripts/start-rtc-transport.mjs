@@ -4,7 +4,10 @@ import assert from 'node:assert/strict'
 import { loopbackSocketsOnly, restrictLabRequests } from './start-lab-loopback.mjs'
 import { players, bots, event, stats, output } from './start-lab.mjs'
 
+const common033 = process.env.NS_COMMON033 === '1'
+const targetClock = common033 ? 22 : 15
 export async function rtcTransport(browser, origin, port, pages = [], errors = []) {
+  assert.ok(!common033 || players === 2, 'common model scenario expects two humans')
   for (let i = 0; i < players; i++) {
     const p = await browser.newPage()
     pages.push(p)
@@ -22,7 +25,7 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
     await restrictLabRequests(p)
     await p.goto(origin + '/rtc-transport-qa')
     await p.evaluate(
-      async ({ i, port, debug }) => {
+      async ({ i, port, debug, common033,targetClock }) => {
         const [{ Link }, { options }, { autopilot }] = await Promise.all([
           import('/src/client.ts'),
           import('/src/multiplayer/directory.ts'),
@@ -36,7 +39,12 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
           path: '/',
           config: { iceServers: [] },
         })
-        const q = (window.rtcGrid = { starts: 0, peers: [], log: [] })
+        const q = (window.rtcGrid = { starts: 0, peers: [], log: [], policeSlots: 0, maxChase: 0, maxCordon: 0 })
+        if (common033) {
+          const { stock, models } = await import('/shared/catalog.ts')
+          const { newLayer, readLayers } = await import('/shared/garageStudio.ts')
+          q.garage = models.map((_,id) => { const b=stock(id); b.paint=i?'#9028c2':'#205dba'; b.rims=12; b.neon=42; b.hood=7; b.wing=8; b.mods.engine=i?2:3; b.layers=readLayers(Array.from({length:12},(_,k)=>({...newLayer(k),decal:24+k,placement:{u:(k-6)*.1,v:.2,angle:k*10,scale:1.1}}))); return b })
+        }
         const PC = window.RTCPeerConnection
         window.RTCPeerConnection = class extends PC {
           constructor(...a) {
@@ -57,9 +65,10 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
           const res = receive(...args),
             n = args[2],
             f = n.body
-          if (n.type === 'frame' && !f.loading && link.latest === f && f.clock <= 15) {
+          if (n.type === 'frame' && !f.loading && link.latest === f && f.clock <= targetClock) {
             const now = performance.now(),
               d = link.diagnostics()
+            if (common033 && f.police) { q.policeSlots=Math.max(q.policeSlots,f.police.length); q.maxChase=Math.max(q.maxChase,f.police.slice(0,2).filter(p=>p.enabled).length); q.maxCordon=Math.max(q.maxCordon,f.police.slice(2).filter(p=>p.enabled).length) }
             q.log.push({
               t: f.clock,
               dt: previous == null ? null : now - previous,
@@ -88,12 +97,12 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
           }, 10)
         }
       },
-      { i, port, debug: !!process.env.RTC_DEBUG },
+      { i, port, debug: !!process.env.RTC_DEBUG, common033,targetClock },
     )
     const code = i ? await pages[0].evaluate(() => window.rtcGrid.code) : ''
     await p.evaluate(
       ({ code, i, event }) =>
-        window.rtcGrid.link.connect({ code, model: i, event, server: '', publish: false }),
+        window.rtcGrid.link.connect({ code, model: i, event, server: '', publish: false, ...(window.rtcGrid.garage?{garage:window.rtcGrid.garage}: {}) }),
       { code, i, event },
     )
     await p.waitForFunction(() => !!window.rtcGrid?.code)
@@ -110,14 +119,23 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
     },
     { players, bots },
   )
-  await each(() => window.rtcGrid.link.ready())
+  if (common033) {
+    // Actual ordered WebRTC admission sends the complete (max-size) garage directory in bounded per-car packets.
+    await pages[0].evaluate(() => { const link=window.rtcGrid.link; link.setCommonCar(true); link.setPolice(true) })
+    await allWait(() => window.rtcGrid.lobby.commonCar && window.rtcGrid.lobby.police)
+    await pages[1].evaluate(() => window.rtcGrid.link.ready())
+    await allWait(() => window.rtcGrid.lobby.racers[1].ready)
+    await pages[0].evaluate(() => window.rtcGrid.link.changeModel({model:6,build:window.rtcGrid.garage[6]}))
+    await allWait(() => { const r=window.rtcGrid.lobby.racers; return r.every(d=>d.model===6) && r[1].ready && !r[0].ready && r[0].build.paint==='#205dba' && r[1].build.paint==='#9028c2' && r.slice(2).every(b=>!b.build) })
+    await pages[0].evaluate(() => window.rtcGrid.link.ready())
+  } else await each(() => window.rtcGrid.link.ready())
   await allWait(() => window.rtcGrid.starts === 1)
   await each(() => {
     const q = window.rtcGrid
     q.drive()
     q.link.loaded()
   })
-  await allWait(() => window.rtcGrid.link.latest?.clock >= 15 || !!window.rtcGrid.reason)
+  await allWait(t => window.rtcGrid.link.latest?.clock >= t || !!window.rtcGrid.reason,targetClock)
   const readings = await each(async () => {
     const q = window.rtcGrid,
       channels = []
@@ -131,7 +149,7 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
             state: s.state,
           })
     clearInterval(q.loop)
-    return { starts: q.starts, reason: q.reason, channels, frames: q.log, time: q.link.latest?.clock }
+    return { starts: q.starts, reason: q.reason, channels, frames: q.log, time: q.link.latest?.clock, policeSlots:q.policeSlots, maxChase:q.maxChase, maxCordon:q.maxCordon, ownBuild:q.link.s?.player.build }
   })
   // Every remote seat must have genuinely exchanged SCTP data, not a mocked pipe.
   assert.deepEqual(errors, [])
@@ -139,11 +157,18 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
     assert.ok(
       !r.reason &&
         r.starts === 1 &&
-        r.time >= 15 &&
+        r.time >= targetClock &&
         r.frames.length > 50 &&
         r.frames.some((f) => f.speed > 1),
     )
     if (players > 1) assert.ok(r.channels.some((c) => c.sent > 0) && r.channels.some((c) => c.received > 0))
+  }
+  if(common033) {
+    for (const [i,r] of readings.entries()) {
+      assert.equal(r.ownBuild.id,6); assert.equal(r.ownBuild.paint,i?'#9028c2':'#205dba'); assert.equal(r.ownBuild.layers.length,12)
+      assert.equal(r.policeSlots,4); assert.equal(r.maxChase,2); assert.equal(r.maxCordon,2)
+    }
+    console.log('Real RTC: own 12-layer tuning, preserved readiness, two chase and two roadblock slots verified.')
   }
   await output(
     {
@@ -153,6 +178,7 @@ export async function rtcTransport(browser, origin, port, pages = [], errors = [
       event,
       clients: readings.map((r) => ({
         time: r.time,
+        ...(common033?{model:r.ownBuild.id,paint:r.ownBuild.paint,policeSlots:r.policeSlots,maxChase:r.maxChase,maxCordon:r.maxCordon}:{}),
         frames: r.frames.length,
         channels: r.channels,
         gapMs: stats(r.frames.map((f) => f.dt)),

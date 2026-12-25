@@ -9,7 +9,7 @@ import type { VehicleAsset } from './glb'
 export const NEON_EMITTER = 3.25
 const HOUSING = 0x202833
 const DIFFUSER = 0xffffff
-const radiusY = 0.0105
+const radiusY = 0.0125
 export const hasNeonKit = (b: Build) => Number.isInteger(b.neon) && b.neon > 0 && b.neon < neonPresets.length
 
 export type NeonRail = {
@@ -38,8 +38,9 @@ export function neonRails(b: Build): NeonRail[] {
   const drop = (requested: number) => Math.min(requested, safeDrop)
   const run = (wheelRadius(shape) + p.gap) / length
   const limit = 1.34 - run - 0.077 / length
-  const sideX = 0.831 + (b.skirts === 2 ? 0.07 : b.skirts ? 0.035 : 0) + (b.aero === 3 ? 0.013 : 0)
-  const sideY = clearance - drop(b.skirts === 2 ? 0.034 : 0.022)
+  const skirtOffset = b.skirts === 2 ? 0.07 : b.skirts > 2 ? 0.05 : b.skirts ? 0.035 : 0
+  const sideX = 0.831 + skirtOffset + (b.aero === 3 ? 0.013 : 0)
+  const sideY = clearance - drop(b.skirts === 2 || b.skirts > 2 ? 0.034 : 0.026)
   const result: NeonRail[] = ([-1, 1] as const).map((s) => ({
     section: s < 0 ? 'left' : 'right',
     path: [
@@ -121,15 +122,25 @@ function kitBatches(b: Build): { housing: Batch; diffuser: Batch } {
     diffuser = new Batch()
   if (!hasNeonKit(b)) return { housing, diffuser }
   const [width, length] = dimensions[models[b.id].shape]
-  const lens = Array.from({ length: 8 }, (_, i): SectionPoint => {
-    const a = (i * Math.PI) / 4
-    return [0.0135 * Math.cos(a), radiusY * Math.sin(a)]
-  })
+  const fixture = neonPresets[b.neon].fixture ?? 'tube'
+  // Three commercially plausible, compact profiles. All are closed optical
+  // cross-sections in the same opaque-emissive batch; the dark aluminium
+  // shoulders keep the diffuser boundary readable in the workshop.
+  const lens: SectionPoint[] = fixture === 'blade'
+    ? [[-0.017, 0.002], [-0.015, -0.008], [-0.009, -0.012], [0.009, -0.012],
+       [0.015, -0.008], [0.017, 0.002], [0.011, 0.007], [-0.011, 0.007]]
+    : Array.from({ length: 8 }, (_, i): SectionPoint => {
+      const a = (i * Math.PI) / 4
+      return [(fixture === 'opal' ? 0.018 : 0.015) * Math.cos(a), radiusY * Math.sin(a)]
+    })
+  const shoulder = fixture === 'opal' ? 0.023 : 0.021
   const channel: SectionPoint[] = [
-    [-0.02, 0.004],
-    [0.02, 0.004],
-    [0.02, 0.02],
-    [-0.02, 0.02],
+    [-shoulder, 0.003],
+    [shoulder, 0.003],
+    [shoulder, 0.015],
+    [shoulder - 0.005, 0.021],
+    [-shoulder + 0.005, 0.021],
+    [-shoulder, 0.015],
   ]
   for (const rail of neonRails(b)) {
     sweep(housing, rail.path, channel, width, length, HOUSING, 13)
@@ -155,7 +166,10 @@ function kitBatches(b: Build): { housing: Batch; diffuser: Batch } {
     // End seals: dark metal, not another illuminated face hanging in mid-air.
     for (const i of [0, rail.path.length - 1]) {
       const [x, y, z] = rail.path[i]
-      housing.box([x, y + 0.005, z], 0.025 / width, 0.03, 0.025 / length, HOUSING, 13)
+      // A full-width seal covers the optical extrusion at its end.
+      const [tx, tz] = railTangent(rail.path, i)
+      const yaw = Math.atan2(-tz / length, tx / width)
+      housing.box([x, y + 0.004, z], 0.050 / width, 0.033, 0.022 / length, HOUSING, 13, yaw)
     }
   }
   return { housing, diffuser }

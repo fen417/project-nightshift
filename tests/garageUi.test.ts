@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Career } from '../src/career'
 import { Garage } from '../src/ui/garage'
 import { neonPresets, options, prices } from '../shared/customization'
+import { FreeGarage } from '../src/profiles/freeGarage'
 import { coatings, marks, MAX_VINYL_LAYERS } from '../shared/garageStudio'
 
 test('categorized exterior direct choices preview, compare and install without changing saved build early', () => {
@@ -33,7 +34,7 @@ test('categorized exterior direct choices preview, compare and install without c
   assert.equal(g.changed,false)
 })
 
-test('layer motif and coating grids directly select all six editable layers; revert stays free', () => {
+test('layer motif and coating grids directly select all editable layers; revert stays free', () => {
   const c = new Career(), g = new Garage(c)
   const cash = c.p.credits
   g.act('tab','style')
@@ -48,6 +49,7 @@ test('layer motif and coating grids directly select all six editable layers; rev
   assert.equal(g.act('layermotif','9999'),false)
   assert.equal(g.act('layercolor','9999'),false)
   assert.equal(g.draft.layers?.length,MAX_VINYL_LAYERS)
+  assert.ok(g.act("layerpicker","motif"))
   assert.equal((g.panel().match(/data-act="layermotif\./g) ?? []).length,marks.length)
   assert.ok(g.panel().includes('vinyl-sample'))
   assert.equal(g.price,180*MAX_VINYL_LAYERS)
@@ -60,4 +62,65 @@ test('layer motif and coating grids directly select all six editable layers; rev
   assert.equal(g.act('partgroup','chassis'),true)
   assert.ok(g.panel().includes('data-act="upgrade.brakes"'))
   assert.equal(g.act('partgroup','nonexistent'),false)
+})
+
+test('placement editor edits exact surface coordinates, mirrors, copies/reorders, compares and bills once at install', () => {
+  const c = new Career(), g = new Garage(c), initial = c.p.credits
+  g.act('tab','style')
+  g.act('stylegroup','graphics')
+  g.act('stylesection','layers')
+  assert.ok(g.act('addlayer',''))
+  assert.ok(g.act('layersurface','right'))
+  assert.ok(g.setLayerPlacement({u:27,v:-41,angle:163,scale:182}))
+  assert.ok(g.setLayerColor('#DE168F'))
+  assert.ok(g.act('layeredit','mirror'))
+  assert.equal(g.selectedLayer?.color,'#de168f')
+  assert.deepEqual(g.selectedLayer?.placement,{u:.27,v:-.41,angle:163,scale:1.82})
+  assert.equal(g.selectedLayer?.mirror,true)
+  assert.equal(g.selectedLayer?.surface,'right')
+  assert.ok(g.act('layeredit','copy'))
+  assert.ok(g.act('layersurface','hood'))
+  assert.ok(g.act('layerdecal',String(options.sticker.length-2)))
+  assert.ok(g.act('layeredit','down'))
+  assert.equal(g.draft.layers?.[0].surface,'hood')
+  assert.equal(g.draft.layers?.[1].surface,'right')
+  assert.equal(g.price,360)
+  assert.ok(g.act('compare',''))
+  assert.equal(g.preview.layers,undefined)
+  assert.ok(!g.act('apply',''))
+  assert.ok(g.act('compare',''))
+  assert.equal((g.preview as import('../shared/catalog').Build).layers?.length,2)
+  assert.ok(g.act('apply',''))
+  assert.equal(c.p.credits,initial-360)
+  assert.equal(c.build.layers?.length,2)
+  assert.ok(g.act('layeredit','delete'))
+  assert.equal(g.price,0)
+  assert.ok(g.act('revert',''))
+  assert.equal(g.draft.layers?.length,2)
+  assert.ok(g.act('layer','1'))
+  assert.ok(g.setLayerPlacement({u:400,v:-800,scale:0,angle:NaN}))
+  assert.deepEqual(g.selectedLayer?.placement,{u:1,v:-1,angle:163,scale:.15})
+  assert.equal(g.price,180)
+})
+test('free workshop persists per-car movable stickers and twelve-layer drafts without career currency', () => {
+  const rows=new Map<string,string>()
+  const free=new FreeGarage(0,{getItem:key=>rows.get(key)??null,setItem:(key,v)=>{rows.set(key,v)}})
+  let g=new Garage(new Career(free.profile('Pilot',0)),free)
+  g.act('tab','style')
+  g.act('stylegroup','graphics')
+  g.act('stylesection','layers')
+  for(let i=0;i<MAX_VINYL_LAYERS;i++) {
+    assert.ok(g.act('addlayer',''))
+    assert.ok(g.act('layerdecal',String(i+1)))
+    assert.ok(g.setLayerPlacement({u:i*11-70,v:30,angle:180-i*24,scale:120}))
+  }
+  assert.equal(g.act('layeredit','copy'),false)
+  assert.equal(g.price,0)
+  assert.ok(g.act('apply',''))
+  assert.equal(free.build(0)?.layers?.length,MAX_VINYL_LAYERS)
+  g=new Garage(new Career(free.profile('Pilot',0)),free)
+  assert.equal(g.draft.layers?.[11].decal,12)
+  assert.deepEqual(g.draft.layers?.[11].placement,{u:.51,v:.3,angle:-84,scale:1.2})
+  assert.ok(g.act('model','1'))
+  assert.equal(g.draft.layers,undefined)
 })

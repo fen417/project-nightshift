@@ -23,7 +23,7 @@ import { velocityShutter } from './streetOptics'
 import { Lens } from './lens'
 import type { PhotoCamera } from './photoCamera'
 import { liteStreet, liteVehicle, effectiveGraphics } from '../graphicsProfile'
-import { displayScale, firstRunTier, adaptScale, LowFrameClock, surfaceWarmupMs, StreetWarmupTimeout } from './renderBudget'
+import { displayScale, firstRunTier, AdaptiveScaleClock, surfaceWarmupMs, StreetWarmupTimeout } from './renderBudget'
 import { LocalCarShadow } from './localCarShadow'
 import { worldBudgets } from './detailStream'
 import '@babylonjs/core/Rendering/renderingManager'
@@ -147,10 +147,8 @@ export class View {
   }
   readonly cityStage = new CityStage()
   private rig = new CameraRig()
-  private lowFrameClock = new LowFrameClock()
-  private resetLowFrameClock = () => this.lowFrameClock.reset()
-  private average = 16
-  private adapt = 0
+  private adaptiveScale = new AdaptiveScaleClock()
+  private resetLowFrameClock = () => this.adaptiveScale.reset(this.time)
   private gfx = effectiveGraphics(settings)
   private streetMaterials = new Set<ShaderMaterial>()
   private vehicleMaterials = new Set<ShaderMaterial>()
@@ -430,6 +428,8 @@ export class View {
       ['side', 'vinyl', 'sticker', 'skirts', 'body', 'height', 'compound', 'rims', 'tint'].includes(key)
     )
       this.focus = [-1.53, 1.08, 7.78]
+    else if (key === 'left') this.focus = [1.57, 1.08, 7.78]
+    else if (key === 'right') this.focus = [-1.57, 1.08, 7.78]
     else if (key === 'neon') this.focus = [-1.65, 0.48, 6.45]
     else if (key === 'plate') this.focus = [-0.05, 0.91, 4.13]
     else if (['rear', 'wing'].includes(key)) this.focus = [-0.73, 1.54, 7.31]
@@ -443,7 +443,7 @@ export class View {
     return this.lens.ready
   }
   resize = () => {
-    this.lowFrameClock.reset()
+    this.adaptiveScale.reset(this.time)
     const canvas = this.engine.getRenderingCanvas()!
     const min = displayScale(
       settings.resolution,
@@ -846,6 +846,21 @@ export class View {
     alpha?: number,
     spectator?: number,
   ) {
+    // A hardware resize reallocates and clears the visible WebGL canvas.
+    // Commit any adaptive change before *any* rendering, never after the
+    // frame has been presented. Hold the first two racing seconds (including
+    // countdown and warmup) so shader/uploads don't trigger resize flicker.
+    const nextScale = this.adaptiveScale.sample({
+      quality: settings.quality, base: this.baseScale, current: this.scale,
+      clock: this.time, dt, wall: performance.now(),
+      visible: document.visibilityState === 'visible' && document.hasFocus(),
+      enabled: !this.photo && !replay && settings.resolution === 0 && settings.adaptive,
+      stable: garage || !run || run.time >= 2,
+    })
+    if (nextScale !== this.scale) {
+      this.engine.setHardwareScalingLevel((this.scale = nextScale))
+      this.lens.configure(settings.quality, this.photo)
+    }
     // A replay shows the race just driven, not the live post-finish city.
     this.courseMesh?.setEnabled(!garage && (!!replay || !!this.course?.routeClosuresActive))
     // Keep mesh and motion arrays in their permanent network seat order. Use
@@ -945,12 +960,12 @@ export class View {
     shadows.length = 0
     if (cars.length > this.racers) this.trafficDetail(cars, this.gfx.traffic)
     this.vehicles.forEach((v, i) => {
-      const other = cars[i],
-        d = distance(c, other)
+      const other = cars[i]
       if (!other.body.isEnabled()) {
         v.root.setEnabled(false)
         return
       }
+      const d = distance(c, other)
       const racer = i < this.racers
       const coverage = vehicleCoverage(d, this.gfx.traffic, racer, w.fog)
       v.root.setEnabled(coverage > 0)
@@ -1018,6 +1033,10 @@ export class View {
     illuminate(this.glow)
     illuminate(this.water.material)
     for (const v of this.vehicles) {
+      // Its whole hierarchy is disabled (including reflection passes).
+      // Active roots are updated above before every draw, including the
+      // first frame after entering the visibility radius.
+      if (!v.root.isEnabled()) continue
       illuminate(v.mat)
       illuminate(v.fx)
       if (v.pane) illuminate(v.pane)
@@ -1096,28 +1115,7 @@ export class View {
     this.order.move(cam.position.x, cam.position.z)
     this.engine._drawCalls.fetchNewFrame()
     this.scene.render()
-    if (replay || dt === 0) {
-      this.lowFrameClock.reset()
-      return
-    }
-    this.average += (dt * 1000 - this.average) * 0.03
-    const automatic = !photo && settings.resolution === 0 && settings.adaptive
-    if (settings.quality === 0 && automatic) {
-      const measured = this.lowFrameClock.sample(
-        performance.now(), dt, document.visibilityState === 'visible' && document.hasFocus(),
-      )
-      if (measured !== undefined) {
-        const value = adaptScale(0, this.baseScale, this.scale, measured)
-        if (this.scale !== value) this.engine.setHardwareScalingLevel((this.scale = value))
-      }
-    } else {
-      this.lowFrameClock.reset()
-      if (automatic && t - this.adapt > 2) {
-        this.adapt = t
-        const value = adaptScale(settings.quality, this.baseScale, this.scale, this.average)
-        if (this.scale !== value) this.engine.setHardwareScalingLevel((this.scale = value))
-      }
-    }
+
   }
   private clearLocalShadow() {
     if (!this.localShadow) return

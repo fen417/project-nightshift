@@ -55,4 +55,21 @@ export function validRaceBuild(data: unknown, model: number): data is Build {
   const b = raceBuild(data, model)
   return !!b && exact(b, data)
 }
+// At most one canonical, pristine build per catalog model. No profile,
+// design book, career data or arbitrary properties may cross the wire.
+// Undefined remains compatible with stock-only callers.
+export function raceGarage(data: unknown): Map<number, Build> | undefined {
+  if (data === undefined) return new Map()
+  if (!Array.isArray(data) || data.length > models.length) return
+  const garage = new Map<number, Build>()
+  for (const row of data) {
+    if (!buildObject(row) || typeof row.id !== 'number' || !Number.isInteger(row.id) ||
+        !models[row.id] || garage.has(row.id) || !validRaceBuild(row, row.id)) return
+    garage.set(row.id, raceBuild(row, row.id)!)
+  }
+  // A fixed ceiling also bounds the signaling/join payload. Measure only the
+  // validated canonical objects, never stringify an untrusted cyclic value.
+  if (JSON.stringify([...garage.values()]).length > 48000) return
+  return garage
+}
 export const sameRaceBuild = (a: Build | undefined, b: Build | undefined) => exact(a, b)

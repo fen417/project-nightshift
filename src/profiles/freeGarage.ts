@@ -57,6 +57,10 @@ export class FreeGarage {
   build(model: number): Build | undefined {
     return validModel(model) ? this.book().builds[model] : undefined
   }
+  /** Only saved, canonical builds (not a profile, designs or selection). */
+  savedBuilds(): Build[] {
+    return Object.values(this.book().builds)
+  }
   /** A synthetic local-only profile for the existing visual garage. */
   profile(name: string, initial: number): Profile {
     const b = this.book()
@@ -97,4 +101,9 @@ export class FreeGarage {
 /** A saved, validated clone for a multiplayer seat selection; undefined means stock. */
 export function freeBuild(model: number, storage: StorageLike | undefined = local()): Build | undefined {
   return new FreeGarage(activeSlot(storage), storage).build(model)
+}
+
+/** One bounded workshop directory for the authority; no profile metadata. */
+export function freeBuilds(storage: StorageLike | undefined = local()): Build[] {
+  return new FreeGarage(activeSlot(storage), storage).savedBuilds()
 }

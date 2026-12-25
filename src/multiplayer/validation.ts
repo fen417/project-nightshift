@@ -1,4 +1,4 @@
-import { sameRaceBuild, validRaceBuild } from '../../shared/buildCodec'
+import { validRaceBuild } from '../../shared/buildCodec'
 import { validTurnSide } from '../../shared/vehicle/turnSignal'
 import { divisions } from '../../shared/police/fleet'
 import { racePoliceEligible } from '../../shared/police/racePolice'
@@ -11,6 +11,7 @@ import {
   maxRaceEntrants,
   maxCivilianCars,
   racePoliceSlots,
+  racePoliceTiers,
   networkVersion,
   venues,
   raceCapacity,
@@ -46,7 +47,7 @@ export const validLobby = (l: Lobby, self: string) =>
       (d.name === undefined || (!!driverName(d.name) && d.name === driverName(d.name))) &&
       Number.isInteger(d.model) &&
       !!models[d.model] &&
-      (d.build === undefined || ((!d.bot || l.commonCar) && validRaceBuild(d.build, d.model) && (d.plate ?? '') === d.build.plate)) &&
+      (d.build === undefined || (!d.bot && validRaceBuild(d.build, d.model) && (d.plate ?? '') === d.build.plate)) &&
       typeof d.ready === 'boolean',
   ) &&
   unique(l.racers) &&
@@ -54,8 +55,7 @@ export const validLobby = (l: Lobby, self: string) =>
   l.racers.some((d) => d.id === self && !d.bot) &&
   (!l.commonCar || (() => {
     const owner = l.racers.find(d => d.id === l.owner)!
-    return l.racers.every(d => d.model === owner.model && (d.plate ?? '') === (owner.plate ?? '') &&
-      sameRaceBuild(d.build, owner.build))
+    return l.racers.every(d => d.model === owner.model && (d.build !== undefined || !d.plate))
   })())
 const validMode = (m: ModeState) => m && modeFields.every(k=>ok(m[k])) &&
   m.score>=0 && m.limit>=0 && m.split>=0 && m.trap>=0 && m.chain>=0 && m.driftDistance>=0 &&
@@ -73,7 +73,7 @@ export function validFrame(f: Snapshot, order: string[], gates: number, trafficM
   const cruiser = police === undefined ? !policeModels?.length :
     Array.isArray(police) && police.length === racePoliceSlots &&
     (!policeModels || police.length === policeModels.length) &&
-    police.every((d: CivilianState, i: number) => d && d.model === divisions[i].model &&
+    police.every((d: CivilianState, i: number) => d && d.model === divisions[racePoliceTiers[i]].model &&
       (!policeModels || d.model === policeModels[i]) &&
       [d.x,d.y,d.z,d.yaw,d.speed,d.vx,d.vz].every(ok) &&
       Math.abs(d.speed) <= 90 && typeof d.brake === 'boolean' && typeof d.enabled === 'boolean')

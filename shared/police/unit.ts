@@ -138,7 +138,7 @@ export class Unit {
       this.avoid = 0
     }
   }
-  steer(t: number, point: Pose, speed: number, cars: Car[], role: number, searching = false): Input {
+  steer(t: number, point: Pose, speed: number, cars: Car[], role: number, searching = false, raceIntercept = false): Input {
     const c = this.car,
       v = Math.max(0, c.speed),
       d = distance(c, point)
@@ -173,8 +173,8 @@ export class Unit {
       target = Math.min(target, Math.sqrt(10.9 * gap), gap * 1.42)
     } else if (chasing && !searching && d < 29) {
       const leadSpeed = speed * Math.cos(point.yaw - c.yaw)
-      const buffer = this.tier === 2 ? 7.8 : role === 0 ? 3.85 : 5.7
-      target = Math.min(target, Math.max(0, leadSpeed) + buffer + Math.max(0, d - 5) * 0.49)
+      const buffer = raceIntercept ? 12 : this.tier === 2 ? 7.8 : role === 0 ? 3.85 : 5.7
+      target = Math.min(target, Math.max(0, leadSpeed) + buffer + Math.max(0, d - 5) * (raceIntercept ? .72 : .49))
     }
     if (path && loc && loc.s + 4 < path.length) {
       const s = loc.s
@@ -190,7 +190,7 @@ export class Unit {
     } else {
       const lead = clamp(speed * (this.tier === 2 ? 0.12 : role === 0 ? 0.24 : 0.48), -3, 12)
       const pointInSight = this.direct ? point : this.target
-      const flank = role > 0 && d > 6 ? lane : 0
+      const flank = role > 0 && d > 6 && !raceIntercept ? lane : 0
       aim = offset(pointInSight, flank + this.drift * clamp((d - 5) / 10), lead)
       if (!chasing) target = Math.min(target, Math.max(0, d - 5))
     }
@@ -200,6 +200,7 @@ export class Unit {
       chasing &&
       !searching &&
       this.tier !== 2 &&
+      !raceIntercept &&
       speed > 7 &&
       Math.cos(point.yaw - c.yaw) < -0.62 &&
       ahead(c, point) > 1.9 &&

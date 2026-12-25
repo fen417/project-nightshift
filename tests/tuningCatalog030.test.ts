@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { models, stock } from '../shared/catalog'
@@ -126,7 +127,7 @@ test('all ten GLB shapes support every new body preset and vector motif, finite 
       assert.ok(Math.min(...x) < -0.65 && Math.max(...x) > 0.65, m.shape + ' ' + marks[i] + ' on both sides')
       assert.ok(p.indices.every((ix) => ix < p.positions.length / 3))
       sig.add(
-        Array.from(p.indices).slice(0, 50).join(',') + ':' + Array.from(p.positions).slice(0, 30).join(','),
+        createHash('sha256').update(JSON.stringify(p.indices)).update(':').update(JSON.stringify(p.positions)).digest('hex'),
       )
     }
     assert.equal(sig.size, marks.length, m.shape + ' distinct motifs')

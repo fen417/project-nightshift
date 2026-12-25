@@ -1,4 +1,4 @@
-import { buildObject, raceBuild, sameRaceBuild, validRaceBuild } from './buildCodec'
+import { buildObject, raceBuild, raceGarage, sameRaceBuild, validRaceBuild } from './buildCodec'
 import { warmAuthorityPhysics } from './authorityWarmup'
 import { BotGarage } from './botGarage'
 import { racePoliceEligible } from './police/racePolice'
@@ -8,7 +8,7 @@ import { validTurnSide } from './vehicle/turnSignal'
 import { Session } from './session'
 import { step, idle } from './physics'
 import { standings } from './race'
-import { models, plateText } from './catalog'
+import { models, plateText, type Build } from './catalog'
 import { driverName } from './driverName'
 import {
   botId,
@@ -64,9 +64,10 @@ export class RaceHost {
   readonly lobby: Lobby
   private readonly policeSeed: number
   private readonly garage: BotGarage
-  // Each human keeps their last independent selection while the common
-  // setup is active. Never alias a mutable Build across seats.
+  // A common car is a common model, never a shared tune. Keep the last
+  // independent selection and the validated garage private to the authority.
   private individualCars = new Map<string, CarChoice>()
+  private workshops = new Map<string, Map<number, Build>>()
   game?: Session
   private controls = new Map<string, Command>()
   private lastReset = new Map<string, number>()
@@ -92,7 +93,7 @@ export class RaceHost {
       racers: [],
     }
   }
-  join(id: string, model: number, plate?: unknown, name?: unknown, custom?: unknown) {
+  join(id: string, model: number, plate?: unknown, name?: unknown, custom?: unknown, directory?: unknown) {
     if (
       this.ended ||
       this.game ||
@@ -105,8 +106,14 @@ export class RaceHost {
       return false
     const selected = Number.isInteger(model) && models[model] ? model : 0
     if (custom !== undefined && !validRaceBuild(custom, selected)) return false
-    const build = raceBuild(custom, selected)
-    const value = build ? build.plate : plateText(plate), cleanName = driverName(name)
+    const garage = raceGarage(directory)
+    if (!garage) return false
+    const build = raceBuild(custom, selected), saved = garage.get(selected)
+    if (build && saved && !sameRaceBuild(build, saved)) return false
+    if (build) garage.set(selected, build)
+    const chosen = build ?? saved
+    this.workshops.set(id, garage)
+    const value = chosen ? chosen.plate : plateText(plate), cleanName = driverName(name)
     if (!this.lobby.owner) this.lobby.owner = id
     // Humans first so that the first view and owner metadata are never a bot.
     const firstBot = this.lobby.racers.findIndex((d) => d.bot)
@@ -115,7 +122,7 @@ export class RaceHost {
       ...(value ? { plate: value } : {}),
       ...(cleanName ? { name: cleanName } : {}),
       model: selected,
-      ...(build ? { build } : {}),
+      ...(chosen ? { build: structuredClone(chosen) } : {}),
       ready: false,
     }
     if (this.lobby.commonCar) this.individualCars.set(id, this.carChoice(driver))
@@ -130,6 +137,10 @@ export class RaceHost {
       ...(d.build ? { build: structuredClone(d.build) } : {}),
     }
   }
+  private commonChoice(id: string, model: number): CarChoice {
+    const build = this.workshops.get(id)?.get(model)
+    return build ? { model, build, ...(build.plate ? { plate: build.plate } : {}) } : { model }
+  }
   private assignCar(d: Driver, choice: CarChoice) {
     d.model = choice.model
     if (choice.plate) d.plate = choice.plate
@@ -137,29 +148,27 @@ export class RaceHost {
     if (choice.build) d.build = structuredClone(choice.build)
     else delete d.build
   }
-  private rosterChanged(count = this.lobby.racers.filter((d) => d.bot).length) {
+  private rosterChanged(count = this.lobby.racers.filter((d) => d.bot).length, resetReady = true) {
     this.lobby.revision = (this.lobby.revision ?? 0) + 1
     const humans = this.lobby.racers.filter((d) => !d.bot)
     count = Math.max(0, Math.min(count, raceCapacity(this.lobby.event) - humans.length))
-    for (const d of humans) d.ready = false
+    if (resetReady) for (const d of humans) d.ready = false
     const owner = humans.find(d => d.id === this.lobby.owner)
     if (this.lobby.commonCar && owner) {
-      // The owner's validated selection is the single source of truth, also
-      // for new entrants and bots. Names and seat IDs stay independent.
-      const common = this.carChoice(owner)
-      for (const d of humans) this.assignCar(d, common)
+      // Resolve every seat synchronously before broadcasting a revision.
+      // The owner's model ID alone is shared. A missing build is exact stock,
+      // and bots never inherit any pilot's mods, livery or registration.
+      const model = owner.model
+      for (const d of humans) this.assignCar(d, this.commonChoice(d.id, model))
       this.lobby.racers = [
         ...humans,
-        ...Array.from({ length: count }, (_, i) => {
-          const d: Driver = { id: botId(i + 1), model: common.model, bot: true, ready: true }
-          this.assignCar(d, common)
-          return d
-        }),
+        ...Array.from({ length: count }, (_, i): Driver => ({ id: botId(i + 1), model, bot: true, ready: true })),
       ]
     } else {
       if (!owner) {
         delete this.lobby.commonCar
         this.individualCars.clear()
+        this.workshops.clear()
       }
       const picks = this.garage.picks(humans.map(d => d.model), count)
       this.lobby.racers = [...humans, ...picks.map((model, i) => ({ id: botId(i + 1), model, bot: true, ready: true }))]
@@ -195,16 +204,21 @@ export class RaceHost {
         !Number.isInteger(model) || !models[model]) return false
     if (payload?.build !== undefined && !validRaceBuild(payload.build, model)) return false
     const build = raceBuild(payload?.build, model)
-    // Legacy numeric callers remain stock-only. Modern callers send the
-    // selected model's own plate together with its saved free-workshop build.
-    const value = build ? build.plate : payload ? plateText(payload.plate) : (model===d.model ? d.plate ?? '' : '')
-    if (d.model === model && value === (d.plate ?? '') && sameRaceBuild(d.build, build)) return true
-    d.model = model
-    if (build) d.build = build
-    else delete d.build
-    if (value) d.plate = value
-    else delete d.plate
-    this.rosterChanged()
+    // The selected build may have been refreshed locally; keep it in the
+    // seat's private workshop, never in another pilot's state.
+    if (build) this.workshops.get(id)?.set(model, build)
+    if (this.lobby.commonCar) {
+      const choice = this.commonChoice(id, model)
+      if (d.model === model && (choice.plate ?? '') === (d.plate ?? '') && sameRaceBuild(d.build, choice.build)) return true
+      this.assignCar(d, choice)
+    } else {
+      // Legacy numeric callers stay stock-only. Modern callers supply the
+      // selected model's saved build, and may use a personal career plate.
+      const value = build ? build.plate : payload ? plateText(payload.plate) : (model===d.model ? d.plate ?? '' : '')
+      if (d.model === model && value === (d.plate ?? '') && sameRaceBuild(d.build, build)) return true
+      this.assignCar(d, { model, build, plate: value })
+    }
+    this.rosterChanged(undefined, false)
     return true
   }
   setEvent(id: string, event: unknown) {
@@ -294,6 +308,8 @@ export class RaceHost {
     this.emit({ type: 'grid', body: this.lobby })
     if (racers.length >= 2 && racers.every((d) => d.ready)) {
       this.game = Session.grid(event, racers, true, this.lobby.police ? this.policeSeed : undefined, !!this.lobby.police, !!this.lobby.commonCar)
+      this.workshops.clear()
+      this.individualCars.clear()
       this.loading = true
       this.emit({ type: 'start', body: this.lobby })
     }
@@ -370,6 +386,7 @@ export class RaceHost {
     if (i < 0 || racers[i].bot || this.ended) return
     if (!this.game) {
       this.individualCars.delete(id)
+      this.workshops.delete(id)
       racers.splice(i, 1)
       if (id === this.lobby.owner) {
         this.lobby.owner = racers.find((d) => !d.bot)?.id ?? ''
@@ -504,6 +521,7 @@ export class RaceHost {
   }
   dispose() {
     this.ended = true
+    this.workshops.clear(); this.individualCars.clear()
     this.game?.dispose()
     this.game = undefined
   }

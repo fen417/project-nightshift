@@ -6,11 +6,11 @@ import { dedicatedEndpoint } from './endpoints'
 import type { Lobby, Snapshot, Result } from '../../shared/network'
 import type { Open } from './transport'
 
-export const open: Open = async ({ server, code, model, build, plate, name, event }, receiver) => {
+export const open: Open = async ({ server, code, model, build, garage, plate, name, event }, receiver) => {
   const client = new Client(dedicatedEndpoint(server))
   const room = code
-    ? await client.joinById(code, { model, build, plate, name, physicsVersion: networkVersion })
-    : await client.create('street', { model, build, plate, name, event, physicsVersion: networkVersion })
+    ? await client.joinById(code, { model, build, garage, plate, name, physicsVersion: networkVersion })
+    : await client.create('street', { model, build, garage, plate, name, event, physicsVersion: networkVersion })
   // Lobby departures free a seat immediately. Once the race starts the
   // server reserves it for eight seconds. Never queue old steering inputs.
   Object.assign(room.reconnection, {

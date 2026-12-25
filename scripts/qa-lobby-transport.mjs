@@ -7,6 +7,17 @@ import { Client } from '@colyseus/sdk'
 import { networkVersion } from '../shared/network.ts'
 import { Link } from '../src/client.ts'
 import { autopilot } from '../shared/race.ts'
+import { models, stock } from '../shared/catalog.ts'
+import { newLayer, MAX_VINYL_LAYERS } from '../shared/garageStudio.ts'
+const hostTune=stock(6), guestTune=stock(6)
+hostTune.mods.engine=3; hostTune.paint='#ff0088'; hostTune.plate='HOST6'
+guestTune.mods.engine=1; guestTune.paint='#11cc55'; guestTune.plate='GUEST6'
+const garage = tune => models.map((_,id)=>{
+  const b=id===6?tune:stock(id)
+  b.layers=Array.from({length:MAX_VINYL_LAYERS},(_,i)=>newLayer(i))
+  return b
+})
+const hostGarage=garage(hostTune), guestGarage=garage(guestTune)
 // Optional disconnect of the guest's actual client WebSocket, never the room
 // or authoritative sim. Keep the same Link/session and finish the entire race.
 const reconnect = process.argv.includes('--reconnect')
@@ -64,7 +75,7 @@ function seat() {
 }
 try {
   const [a, b] = [seat(), seat()]
-  await a.link.connect({ server: url, event: 0, model: 0, code: '', name: 'Ночь' })
+  await a.link.connect({ server: url, event: 0, model: 0, garage:hostGarage, code: '', name: 'Ночь' })
   await until(() => a.room)
   // A previous installation must never occupy a seat in the current world simulation.
   const stale = new Client(url)
@@ -73,7 +84,7 @@ try {
     /версии физики/,
   )
   assert.equal(a.grid.racers.length, 1)
-  await b.link.connect({ server: url, event: 0, model: 1, code: a.room, name: 'Гонщик' })
+  await b.link.connect({ server: url, event: 0, model: 1, garage:guestGarage, code: a.room, name: 'Гонщик' })
   await until(() => b.grid?.racers.length === 2 && a.grid?.racers.length === 2)
   assert.equal(a.grid.owner, a.link.self)
   assert.equal(b.grid.owner, a.link.self)
@@ -81,11 +92,13 @@ try {
   a.link.ready()
   await until(() => b.grid.racers[0].ready)
   b.link.changeModel(3)
-  await until(() => [a,b].every(s => s.grid.racers[1].model === 3 && s.grid.racers.every(d => !d.ready)))
+  await until(() => [a,b].every(s => s.grid.racers[1].model === 3 && s.grid.racers[0].ready && !s.grid.racers[1].ready))
+  a.link.ready()
+  await until(()=>!b.grid.racers[0].ready)
   b.link.ready()
   await until(() => a.grid.racers[1].ready)
   a.link.changeModel(1)
-  await until(() => [a,b].every(s => s.grid.racers[0].model === 1 && s.grid.racers.every(d => !d.ready)))
+  await until(() => [a,b].every(s => s.grid.racers[0].model === 1 && !s.grid.racers[0].ready && s.grid.racers[1].ready))
   a.link.changeModel(0)
   b.link.setBots(4)
   b.link.setEvent(12)
@@ -93,7 +106,6 @@ try {
   await until(() => a.grid.racers[1].model === 8)
   assert.equal(a.grid.event, 0)
   assert.equal(a.grid.racers.length, 2)
-  b.link.ready()
   await until(() => a.grid.racers[1].ready)
   a.link.setEvent(4)
   await until(() => b.grid.event === 4)
@@ -130,16 +142,38 @@ try {
     'authoritative guest-dependent bot draws on both SDK/Link clients',
     JSON.stringify({ low, middle, unlocked }),
   )
-  a.link.ready()
+  a.link.setCommonCar(true)
+  await until(()=>b.grid.commonCar && b.grid.racers.every(d=>d.model===0))
   b.link.ready()
+  await until(()=>a.grid.racers[1].ready)
+  a.link.changeModel(6)
+  await until(()=>b.grid.racers.every(d=>d.model===6))
+  assert.ok(b.grid.racers[1].ready)
+  assert.deepEqual(b.grid.racers.map(d=>d.build),[hostTune,guestTune,undefined,undefined,undefined,undefined])
+  assert.ok(!JSON.stringify(b.grid).includes('garage'))
+  if (!lobbyOnly) {
+    a.link.setCommonCar(false)
+    await until(()=>!b.grid.commonCar)
+    assert.deepEqual(bots(a),middle)
+    b.link.ready()
+    await until(()=>a.grid.racers[1].ready)
+  }
+  a.link.ready()
   await until(() => a.starts === 1 && b.starts === 1)
+  if(lobbyOnly){
+    assert.deepEqual(a.link.s.player.build,hostTune)
+    assert.deepEqual(b.link.s.player.build,guestTune)
+    assert.deepEqual(a.link.s.cars[1].build,guestTune)
+    assert.deepEqual(b.link.s.cars[1].build,hostTune)
+    assert.ok(a.link.s.cars.slice(2,6).every(c=>JSON.stringify(c.build)===JSON.stringify(stock(6))))
+  }
   for (const seat of [a, b])
     assert.deepEqual(
       seat.link.s.cars.slice(2, seat.link.s.runs.length).map((c) => c.build.id),
-      middle,
+      lobbyOnly ? [6,6,6,6] : middle,
     )
   if (lobbyOnly) {
-    console.log('Dedicated lobby names, car changes, ready resets and final start verified')
+    console.log('Dedicated lobby names, preserved readiness, full ten-model workshop directories, independent common-model tuning, stock bots and final start verified')
   } else {
   a.link.loaded()
   await until(() => b.link.latest?.loaded === 1 && b.link.latest?.required === 2)

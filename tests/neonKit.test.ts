@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { dimensions, models, stock, wheelRadius } from '../shared/catalog'
 import profiles from '../shared/bodyProfiles.json'
-import { neonPresets, variants } from '../shared/customization'
+import { neonLight, neonPresets, variants } from '../shared/customization'
 import { Batch } from '../src/rendering/geometry'
 import { appendNeonKit, hasNeonKit, NEON_EMITTER, neonParts, neonRails } from '../src/rendering/neonKit'
 import { trafficShell } from '../src/rendering/trafficShell'
@@ -151,6 +151,66 @@ test('all ten actual model shells have structure directly above underbody rail t
           )
         }
       }
+    }
+  }
+})
+test('all 43 neon slots fit all ten cars at every legal ride height and real presets use three distinct solid diffusers', () => {
+  assert.equal(neonPresets.length, 43)
+  assert.equal(new Set(neonPresets.map(p => p.name)).size, neonPresets.length)
+  assert.equal(new Set(neonPresets.filter(p => p.fixture).map(p => p.fixture)).size, 3)
+  for (const [id, m] of models.entries()) {
+    const p = profiles[m.shape]
+    const b = stock(id)
+    const profilesByFixture = new Map<string, string>()
+    for (let neon = 1; neon < neonPresets.length; neon++) {
+      b.neon = neon
+      for (let height = 0; height < variants(id, 'height'); height++) {
+        b.height = height
+        for (const skirt of [0, 1, 2, 3, 8]) {
+          b.skirts = skirt
+          const parts = neonParts(b)
+          assert.equal(parts.length, 2)
+          for (const part of parts) {
+            assert.ok(part.positions.length > 0 && part.positions.every(Number.isFinite))
+            assert.ok(part.indices.every(i => i < part.positions.length / 3))
+            for (let i = 0; i < part.positions.length; i += 3) {
+              const [x, y, z] = part.positions.subarray(i, i + 3)
+              assert.ok(Math.abs(x) < 1 && z < p.front_end && z > -p.rear_end, m.shape)
+              assert.ok(y - height * 0.027 >= 0.015, m.shape + ' road ' + y)
+              assert.ok(y < p.clearance + 0.04, m.shape + ' chassis')
+            }
+          }
+          if (!height && !skirt) profilesByFixture.set(neonPresets[neon].fixture ?? 'tube', Array.from(parts[1].positions).join(','))
+        }
+      }
+    }
+    assert.equal(new Set(profilesByFixture.values()).size, 3, m.shape + ' visibly different diffusers')
+  }
+})
+
+test('legacy palette slots remain intact; each animated palette is deterministic and crosses the loop seam smoothly even with huge clocks', () => {
+  const sample = (id: number, t: number) => neonLight(id, t, { x: 0, y: 0, z: 0 })
+  const color = (s: string) => {
+    const v = Number.parseInt(s.slice(1), 16)
+    return { x: ((v >> 16) & 255) / 255, y: ((v >> 8) & 255) / 255, z: (v & 255) / 255 }
+  }
+  assert.deepEqual(neonPresets.slice(0, 19).map(p => p.color), ['#000000','#00c9ff','#ff0a75','#6eff08','#9a42ff','#365dff','#ff451a','#ffb72c','#d9f4ff','#21ffba','#db25e4','#ff2339','#ffe46a','#8b9ed6','#a34eff','#00e6ca','#ff7829','#16ebc5','#46a0ff'])
+  for (const [id, p] of neonPresets.entries()) {
+    assert.deepEqual(sample(id, 0), color(p.color))
+    for (const time of [0, 1, 12.01, -0.01, 1e308, -1e308, NaN, Infinity]) {
+      assert.ok(Object.values(sample(id, time)).every(x => Number.isFinite(x) && x >= 0 && x <= 1))
+    }
+    if (!p.mode) continue
+    const period = p.mode === 'spectrum' ? 12 : p.mode === 'cycle' ? 8 : 5.6
+    if (p.mode === 'spectrum') {
+      const error = (a: ReturnType<typeof sample>, b: ReturnType<typeof sample>) =>
+        Math.abs(a.x-b.x) + Math.abs(a.y-b.y) + Math.abs(a.z-b.z)
+      assert.ok(error(sample(id, 4), color(p.secondary!)) < 1e-12)
+      assert.ok(error(sample(id, 8), color(p.tertiary!)) < 1e-12)
+    }
+    for (const seam of [0, period, -period]) {
+      const a = sample(id, seam - 0.01), b = sample(id, seam + 0.01)
+      assert.ok(Math.abs(a.x-b.x) + Math.abs(a.y-b.y) + Math.abs(a.z-b.z) < 0.0001)
     }
   }
 })

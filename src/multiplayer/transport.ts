@@ -26,6 +26,7 @@ export interface Request {
   code: string
   model: number
   build?: Build
+  garage?: Build[]
   plate?: string
   name?: string
   event: number

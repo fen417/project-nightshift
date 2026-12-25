@@ -136,3 +136,40 @@ export function displayScale(
     mode === 1 ? 1 / native : mode === 8 ? 1 / (native * mult) : Math.min(w, h) / targets[mode],
   )
 }
+
+type ScaleSample = {
+  quality: number; base: number; current: number
+  clock: number; dt: number; wall: number
+  visible: boolean; enabled: boolean; stable: boolean
+}
+
+/** Adaptive resolution only consumes advancing, visible frames. A session
+ * warmup / countdown or pause resets the sample window so stale GPU times
+ * are never applied to the first race frame. The caller commits the result
+ * before drawing, since changing canvas width/height clears its framebuffer. */
+export class AdaptiveScaleClock {
+  private readonly low = new LowFrameClock()
+  private mean = 16
+  private checked: number | undefined
+  reset(clock?: number) {
+    this.low.reset()
+    this.mean = 16
+    this.checked = clock
+  }
+  sample(s: ScaleSample) {
+    if (!s.enabled || !s.stable || !s.visible || !(s.dt > 0) || !Number.isFinite(s.clock)) {
+      this.reset(s.clock)
+      return s.current
+    }
+    if (s.quality === 0) {
+      const measured = this.low.sample(s.wall, s.dt, s.visible)
+      return measured === undefined ? s.current : adaptScale(0, s.base, s.current, measured)
+    }
+    this.low.reset()
+    this.mean += (s.dt * 1000 - this.mean) * .03
+    if (this.checked === undefined || s.clock < this.checked) this.checked = s.clock
+    if (s.clock - this.checked <= 2) return s.current
+    this.checked = s.clock
+    return adaptScale(s.quality, s.base, s.current, this.mean)
+  }
+}

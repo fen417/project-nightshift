@@ -7,6 +7,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { settings } from '../settings'
 import { vehicleGrade } from '../graphicsProfile'
 import { heroWheelFace, fixedHeroBrake } from './wheelHero'
+import { aftermarketFace, aftermarketRim, rimEdge, brakeRadius } from './rimDesign'
 import { models, wheelRadius, type Build } from '../../shared/catalog'
 import { wheelSites } from '../../shared/physics'
 import type { VehiclePose } from './vehiclePose'
@@ -312,24 +313,14 @@ function rotorFace(m: Batch, disc: number) {
 function rolling(b: Build, close = false) {
   const shape = models[b.id].shape
   const city = wheelRadius(shape) < 0.34
+  const custom = aftermarketRim(b.rims)
   const m = new Batch(),
-    paint = [city ? 0xb1b9c4 : shape === 'sedan' ? 0x677283 : 0x4a5463, 0xe29d39, 0x252a33][b.rims]
+    paint = custom?.paint ?? [city ? 0xb1b9c4 : shape === 'sedan' ? 0x677283 : 0x4a5463, 0xe29d39, 0x252a33][b.rims] ?? 0xb1b9c4
   const ring = (path: Section[], color: number, mode: number, n = 56, smooth = true) =>
     profile(m, path, color, mode, n, smooth, close)
   const t = tireWidth(b)
   const lip = t + 0.021
-  const edge =
-    b.compound === 1
-      ? 0.266
-      : b.compound === 2
-        ? 0.218
-        : shape === 'yarix'
-          ? 0.211
-          : city
-            ? 0.222
-            : shape === 'suv'
-              ? 0.232
-              : 0.253
+  const edge = rimEdge(b)
   // A single revolved casing, including its shoulder, bead seat, lip and inner barrel.
   const casing: Section[] = [
     [-t, 0.215],
@@ -384,7 +375,7 @@ function rolling(b: Build, close = false) {
   )
   // Rotor turns with the axle. Calliper stays on the steering knuckle.
   const cover = b.rims === 0 && shape === 'yarix'
-  const disc = 0.177 + 0.006 * b.mods.brakes
+  const disc = brakeRadius(b) - .001
   ring(
     [
       [0.056, disc - 0.003],
@@ -408,7 +399,7 @@ function rolling(b: Build, close = false) {
     30,
   )
   const stockSpokes = {
-    yarix: 10,
+    yarix: 8,
     volf: 5,
     verto: 5,
     coupe: 6,
@@ -419,16 +410,16 @@ function rolling(b: Build, close = false) {
     sport: 5,
     suv: 6,
   }[shape]
-  const count = b.rims === 0 ? stockSpokes : b.rims === 1 ? 10 : shape === 'suv' ? 6 : 5
+  const count = custom?.count ?? (b.rims === 0 ? stockSpokes : b.rims === 1 ? 10 : shape === 'suv' ? 6 : 5)
   if (close && !cover) rotorFace(m, disc)
-  const hub = cover ? lip + 0.008 : city ? 0.107 : 0.097
+  const hub = custom ? lip + .002 - Math.min(custom.lip === 'step' ? .045 : .034, Math.max(.008, lip - .108)) : cover ? lip + 0.008 : city ? 0.107 : 0.097
   ring(
     [
       [lip + 0.001, edge + 0.007],
       [lip + 0.006, edge + 0.003],
       [lip + 0.008, edge],
     ],
-    b.rims === 1 ? 0xffc472 : 0xb9c4d2,
+    custom?.machined ?? (b.rims === 1 ? 0xffc472 : 0xb9c4d2),
     16,
     64,
   )
@@ -449,7 +440,8 @@ function rolling(b: Build, close = false) {
   }
   if (close) heroWheelFace(m, b, lip, edge, hub, paint)
   else if (cover) wheelCover(m, count, lip, edge, paint)
-  for (let j = 0; !close && !cover && j < count; j++) {
+  else if (custom) aftermarketFace(m,b,lip,edge,'road')
+  for (let j = 0; !close && !cover && !custom && j < count; j++) {
     const a = (tau * j) / count
     if (b.rims === 0 && shape === 'volf') {
       spoke(m, a, a, 0.044, edge - 0.006, hub, lip - 0.003, 0.019, 0.033, paint)
@@ -575,7 +567,7 @@ function rolling(b: Build, close = false) {
 }
 function caliper(b: Build) {
   const m = new Batch(),
-    r = 0.178 + 0.006 * b.mods.brakes
+    r = brakeRadius(b)
   const color =
     b.mods.brakes === 3
       ? 0xff9b17
@@ -595,11 +587,12 @@ function caliper(b: Build) {
     m.quad(p, e, f, q, color, 17)
   }
   for (let i = 0; i < 4; i++) m.box([0.098, 0.018 - 0.011 * i, -r + 0.016], 0.006, 0.006, 0.018, 0xdecaba)
+  if (aftermarketRim(b.rims)) for(let i=0;i<m.pos.length;i+=3) m.pos[i]-=.009
   return m
 }
 // Offline catalog previews reuse the exact high-detail garage geometry.
-export function previewWheelMesh(build: Build) {
-  return [rolling(build, true), fixedHeroBrake(build)]
+export function previewWheelMesh(build: Build, close = true) {
+  return [rolling(build, close), close ? fixedHeroBrake(build) : caliper(build)]
 }
 export class WheelSet {
   private hubs: TransformNode[] = []
