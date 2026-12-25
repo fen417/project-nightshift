@@ -1,10 +1,11 @@
 import type { Batch } from './geometry'
 import type { Shape } from './cabinLayout'
+import { TrimBatch } from './keycaps'
 
 // Estimate contact in narrow seams and deeper recesses from surface area in
 // two grids. Accumulate area rather than vertices so that small stitches don't
 // blacken the whole seat. Run once per interior and cache only a byte per point.
-const cache = new Map<Shape, Uint8Array>()
+const cache = new Map<string, Uint8Array>()
 
 function field(m: Batch, size: number) {
   const step = 1 / size
@@ -105,7 +106,8 @@ function field(m: Batch, size: number) {
 
 export function trimOcclusion(m: Batch, shape: Shape) {
   const count = m.pos.length / 3
-  let shade = cache.get(shape)
+  const key = shape + (m instanceof TrimBatch && m.roadLod ? ':road' : ':full')
+  let shade = cache.get(key)
   if (!shade || shade.length !== count) {
     shade = new Uint8Array(count)
     const near = field(m, 0.034),
@@ -114,7 +116,7 @@ export function trimOcclusion(m: Batch, shape: Shape) {
       const dark = 0.39 * near(i * 3) + 0.243 * far(i * 3)
       shade[i] = Math.round(255 * (0.403 + 0.597 / (1 + dark * 1.64)))
     }
-    cache.set(shape, shade)
+    cache.set(key, shade)
   }
   for (let i = 0; i < count; i++) {
     const k = i * 4,

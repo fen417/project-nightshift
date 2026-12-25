@@ -64,6 +64,9 @@ export class DistrictTileCache {
   hits = 0
   misses = 0
   fallbacks = 0
+  private cancellations = 0
+  private failures = 0
+  private lastDecode = 0
   constructor(private load?: (key: string, signal: AbortSignal) => Promise<ArrayBuffer>) {}
   ready(r: DetailRecipe) {
     if (!this.load) return true
@@ -78,7 +81,9 @@ export class DistrictTileCache {
       .then((buf) => {
         if (this.pending.get(key) !== active) return
         if (buf.byteLength > maxBytes) throw Error('oversized tile')
+        const started = performance.now()
         const tile = { size: buf.byteLength, data: unpackTile(buf) }
+        this.lastDecode = performance.now() - started
         while (this.bytes + tile.size > maxBytes && this.tiles.size) {
           const first = this.tiles.keys().next().value!
           this.bytes -= this.tiles.get(first)!.size
@@ -88,13 +93,37 @@ export class DistrictTileCache {
         this.bytes += tile.size
       })
       .catch(() => {
-        if (this.pending.get(key) === active) this.failed.add(key)
+        if (this.pending.get(key) === active) {
+          this.failed.add(key)
+          this.failures++
+        }
       })
       .finally(() => {
         clearTimeout(timeout)
         if (this.pending.get(key) === active) this.pending.delete(key)
       })
     return false
+  }
+  // Do not touch the LRU/hit counters when the stream only needs admission
+  // geometry size; packedMesh copies exactly these arrays for restoration.
+  estimate(r: DetailRecipe) {
+    const part = this.tiles.get(detailTile(r))?.data.get(r.id)
+    if (!part) return undefined
+    return part.reduce((bytes, p) => bytes + (p
+      ? p.pos.byteLength + p.norm.byteLength + p.uv.byteLength + p.col.byteLength + p.idx.byteLength
+      : 0), 0)
+  }
+  retain(recipes: readonly DetailRecipe[]) {
+    const keys = new Set(recipes.map(detailTile))
+    for (const [key, controller] of this.pending) {
+      if (keys.has(key)) continue
+      this.pending.delete(key) // cancellation is not a fetch failure
+      controller.abort()
+      this.cancellations++
+    }
+    // A transient connection failure should not force procedural rebuilding
+    // for the rest of a session after leaving and returning to this area.
+    for (const key of this.failed) if (!keys.has(key)) this.failed.delete(key)
   }
   get(r: DetailRecipe) {
     const key = detailTile(r),
@@ -113,8 +142,12 @@ export class DistrictTileCache {
     return undefined
   }
   clear() {
-    for (const c of this.pending.values()) c.abort()
+    const pending = [...this.pending.values()]
     this.pending.clear()
+    for (const c of pending) {
+      c.abort()
+      this.cancellations++
+    }
     this.tiles.clear()
     this.failed.clear()
     this.bytes = 0
@@ -126,6 +159,9 @@ export class DistrictTileCache {
       tileBindings: this.hits,
       tileFallbacks: this.fallbacks,
       tilePending: this.pending.size,
+      tileCancelled: this.cancellations,
+      tileFailed: this.failures,
+      lastTileDecodeMs: this.lastDecode,
     }
   }
 }

@@ -21,10 +21,12 @@ float blockSample(vec2 uv, vec3 p, vec3 n){
  float len=length(v);
  return (1.-smoothstep(.08,1.42,len))*max(0.,dot(n,v)/max(len,.001)-.13);
 }
-vec3 streetDepthEffects(vec4 src){
+vec3 streetDepthEffects(vec4 src,out float currentDepth){
  vec3 c=src.rgb;
+ currentDepth=0.;
  if(streetDepth.z<.5)return c;
  float z=streetZ(vUV);
+ currentDepth=z;
  vec3 p=streetPoint(vUV,z);
  // Derivatives outside the distance/material branches keep neighboring lanes defined.
  vec3 raw=cross(dFdx(p),dFdy(p));

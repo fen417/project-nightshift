@@ -178,8 +178,12 @@ vec2 local(vec4 pose,vec3 p){
  return vec2(dot(delta,vec2(pose.w,-pose.z)),dot(delta,pose.zw));
 }
 float head(vec2 p){
- float w=1.+max(0.,p.y)*.24;
- return smoothstep(1.8,4.,p.y)*(1.-smoothstep(.05,1.,abs(abs(p.x)-.78)/w))*exp(-max(0.,p.y)*.049);
+ // Both cutoffs already made these contributions exactly zero.
+ if(p.y<=1.8)return 0.;
+ float w=1.+p.y*.24;
+ float side=abs(abs(p.x)-.78)/w;
+ if(side>=1.)return 0.;
+ return smoothstep(1.8,4.,p.y)*(1.-smoothstep(.05,1.,side))*exp(-p.y*.049);
 }
 `
 export const sky =
@@ -209,7 +213,9 @@ void main(){
  // Use one continuous projection across the zenith. Each star has a
  // footprint, with no bright streaks at the sides of the screen.
  vec2 uv=d.xz/(1.+elevation);
- c+=vec3(.69,.84,1.)*stars(uv*295.)*smoothstep(.066,.43,elevation)*(1.-climate.w);
+ // Keep derivative-based star footprints in uniform control flow.
+ if(climate.w<1.)
+   c+=vec3(.69,.84,1.)*stars(uv*295.)*smoothstep(.066,.43,elevation)*(1.-climate.w);
  float maria=1.;
  if(weatherTier>1.5 && moon<.025){
    vec2 discUV=vec2(dot(d-lunar,normalize(cross(lunar,vec3(0,1,0)))),(d-lunar).y)*42.;
@@ -393,27 +399,31 @@ void main(){
    float oil=length(vec2((U.x-off)*1.21,(rel+3.)*.48));
    leak=works*(1.-smoothstep(.37,1.14,oil+mid*.31))*step(.72,loc)*openRoad;
  }
- float distanceToCurb=edge+1.14-x;
- float channel=stripe(distanceToCurb-.51,.033,footprint.x);
- float slotSpan=24.+grade*9., slotCell=floor((s+signedSide*8.)/slotSpan);
- float outletPhase=mod(mod(slotCell,17.)*11.+floor(grade*255.+.5)*7.+signedSide*13.,37.)/37.;
- float slotZ=mod(s+signedSide*8.,slotSpan)-slotSpan*(.22+.56*outletPhase);
- float grate=stripe(distanceToCurb-.31,.215,footprint.x)*stripe(slotZ,.51,footprint.y);
- float slat=repeatStroke(slotZ,.108,.030,footprint.y);
- float coverSpan=59.+grade*17., coverCell=floor(s/coverSpan);
- float coverZ=mod(s,coverSpan)-coverSpan*(.25+.5*hash(vec2(coverCell+7.,grade)));
- vec2 plate=vec2(U.x+edge*(.3+.13*hash(vec2(coverCell,grade))),coverZ);
- float coverDist=length(plate);
- float lid=(1.-smoothstep(.385-aa,.385+aa,coverDist))*plumbed*openRoad;
- float rim=stripe(coverDist-.36,.022,aa);
- float castRibs=0.;
- if(roadTier>1.5 && d<42. && lid>.0001){
-  float flange=stripe(coverDist-.282,.012,aa);
-  // Intersect raised cast ridges with the circular plate (no geometry or z offset).
-  float ridges=repeatStroke(dot(plate,vec2(.707,.707)),.082,.009,aa);
-  castRibs=flange+(.22+.31*(1.-smoothstep(.26,.30,coverDist)))*ridges;
+ // Unplumbed road families have no drains or manholes. Their former
+ // masks were identically zero, so avoid all service-cell noise/math.
+ float lid=0.,rim=0.,castRibs=0.,drain=0.;
+ if(plumbed>0. && openRoad>0.){
+  float distanceToCurb=edge+1.14-x;
+  float channel=stripe(distanceToCurb-.51,.033,footprint.x);
+  float slotSpan=24.+grade*9., slotCell=floor((s+signedSide*8.)/slotSpan);
+  float outletPhase=mod(mod(slotCell,17.)*11.+floor(grade*255.+.5)*7.+signedSide*13.,37.)/37.;
+  float slotZ=mod(s+signedSide*8.,slotSpan)-slotSpan*(.22+.56*outletPhase);
+  float grate=stripe(distanceToCurb-.31,.215,footprint.x)*stripe(slotZ,.51,footprint.y);
+  float slat=repeatStroke(slotZ,.108,.030,footprint.y);
+  float coverSpan=59.+grade*17., coverCell=floor(s/coverSpan);
+  float coverZ=mod(s,coverSpan)-coverSpan*(.25+.5*hash(vec2(coverCell+7.,grade)));
+  vec2 plate=vec2(U.x+edge*(.3+.13*hash(vec2(coverCell,grade))),coverZ);
+  float coverDist=length(plate);
+  lid=(1.-smoothstep(.385-aa,.385+aa,coverDist))*plumbed*openRoad;
+  rim=stripe(coverDist-.36,.022,aa);
+  if(roadTier>1.5 && d<42. && lid>.0001){
+   float flange=stripe(coverDist-.282,.012,aa);
+   // Intersect raised cast ridges with the circular plate (no geometry or z offset).
+   float ridges=repeatStroke(dot(plate,vec2(.707,.707)),.082,.009,aa);
+   castRibs=flange+(.22+.31*(1.-smoothstep(.26,.30,coverDist)))*ridges;
+  }
+  drain=clamp(grate*(.34+.59*slat)+.19*channel,0.,1.)*plumbed*openRoad;
  }
- float drain=clamp(grate*(.34+.59*slat)+.19*channel,0.,1.)*plumbed*openRoad;
  float dark=1.-.19*rubber-.18*repair-.29*bitumen-.24*fissure-.23*leak-.29*expansion;
  dark*=1.-drain*.78-lid*(.20+.25*rim);
  float variation=.52+grit+course-rubber*.062;
@@ -422,40 +432,42 @@ void main(){
  aggregate=mix(aggregate,vec3(.106,.111,.121),apron*smoothstep(edge*.53,edge*.57,x)*.65);
  vec3 c=aggregate*(.93+grit-.081*rubber+course)+lid*(vec3(.016,.010,.008)+castRibs*vec3(.042,.035,.027));
  c*=(1.-wet*.32)*dark*(vec3(.46,.51,.54)+fillLight*vec3(1.,.89,.7));
- float line=stripe(x-edge*.5,.078,footprint.x);
- float dashed=repeatStroke(s-1.9,9.,1.9,footprint.y);
- float white=max(multi*line*dashed,stripe(x-edge,.112,footprint.x));
- float yellow=stripe(x-.14,.063,footprint.x);
- // The long apron and the promenade use the same four stripes as
- // the staging lights. The runway has threshold bars and a white axis.
- if((P.x>1525. && abs(P.z)<834.) || (P.x< -1103. && P.z> -353. && P.z<580.) ||
-    (P.z< -1250. && P.x> -513. && P.x<518.)){
-   white=max(stripe(x-4.,.076,footprint.x)*dashed,stripe(x-edge,.108,footprint.x));
-   if(P.x>1525.){
-     float bars=repeatStroke(x-.91,1.58,.44,footprint.x)*stripe(abs(P.z)-762.,9.,footprint.y);
-     white=max(white,max(bars*onRoad,stripe(x,.18,footprint.x)*repeatStroke(s,22.,5.,footprint.y)));
-     yellow=0.;
-   }
+ // Service alleys have no public-road paint in any tier; their previous
+ // final family mask was zero, including intersections.
+ float white=0.,yellow=0.;
+ if(familyIs(family,6.)<.5){
+  float line=stripe(x-edge*.5,.078,footprint.x);
+  float dashed=repeatStroke(s-1.9,9.,1.9,footprint.y);
+  white=max(multi*line*dashed,stripe(x-edge,.112,footprint.x));
+  yellow=stripe(x-.14,.063,footprint.x);
+  // The long apron and the promenade use the same four stripes as
+  // the staging lights. The runway has threshold bars and a white axis.
+  if((P.x>1525. && abs(P.z)<834.) || (P.x< -1103. && P.z> -353. && P.z<580.) ||
+     (P.z< -1250. && P.x> -513. && P.x<518.)){
+    white=max(stripe(x-4.,.076,footprint.x)*dashed,stripe(x-edge,.108,footprint.x));
+    if(P.x>1525.){
+      float bars=repeatStroke(x-.91,1.58,.44,footprint.x)*stripe(abs(P.z)-762.,9.,footprint.y);
+      white=max(white,max(bars*onRoad,stripe(x,.18,footprint.x)*repeatStroke(s,22.,5.,footprint.y)));
+      yellow=0.;
+    }
+  }
+  white*=openRoad;
+  yellow*=openRoad;
+  if(ahead<32.){
+    float zebra=repeatStroke(U.x,1.23,.278,footprint.x)*stripe(ahead-14.37,1.65,footprint.y);
+    float incoming=step(0.,U.x*along);
+    // The AI stops its centre at stopLine. Leave room for the front bumper.
+    float stop=stripe(ahead-${(stopLine - 2.49).toFixed(2)},.188,footprint.y);
+    float axis=mix(abs(x-edge*.5),min(abs(x-edge*.25),abs(x-edge*.75)),multi);
+    float shaft=stripe(axis,.135,footprint.x)*stripe(ahead-26.83,1.714,footprint.y);
+    float cone=ahead-22.94;
+    float tip=(1.-smoothstep(-aa,aa,axis-.292*cone))*stripe(cone-1.292,1.292,footprint.y);
+    float forward=max(shaft,tip)*step(0.,C.a);
+    float limits=1.-smoothstep(edge-.38,edge-.129,x);
+    float approach=limits*incoming*max(stop,.85*forward)*smoothstep(.051,.259,x);
+    white=max(white,max(zebra*onRoad,approach));
+  }
  }
- white*=openRoad;
- yellow*=openRoad;
- if(ahead<32.){
-   float zebra=repeatStroke(U.x,1.23,.278,footprint.x)*stripe(ahead-14.37,1.65,footprint.y);
-   float incoming=step(0.,U.x*along);
-   // The AI stops its centre at stopLine. Leave room for the front bumper.
-   float stop=stripe(ahead-${(stopLine - 2.49).toFixed(2)},.188,footprint.y);
-   float axis=mix(abs(x-edge*.5),min(abs(x-edge*.25),abs(x-edge*.75)),multi);
-   float shaft=stripe(axis,.135,footprint.x)*stripe(ahead-26.83,1.714,footprint.y);
-   float cone=ahead-22.94;
-   float tip=(1.-smoothstep(-aa,aa,axis-.292*cone))*stripe(cone-1.292,1.292,footprint.y);
-   float forward=max(shaft,tip)*step(0.,C.a);
-   float limits=1.-smoothstep(edge-.38,edge-.129,x);
-   float approach=limits*incoming*max(stop,.85*forward)*smoothstep(.051,.259,x);
-   white=max(white,max(zebra*onRoad,approach));
- }
- // Back-of-house passages have no public-road paint or mapped lane ID.
- white*=1.-familyIs(family,6.);
- yellow*=1.-familyIs(family,6.);
  // Chip only the paint, never its authority/position. Keep silhouettes legible
  // ahead of the car, where antipixel stripe integration already handles distance.
  float wear=(.11+.16*grade)*smoothstep(.04,.29,chip+.33*mid)*openRoad;
@@ -514,7 +526,12 @@ void main(){
  }
  vec3 mir=vec3(0.);
  float captureEdge=1.;
- if(mirrors>.5){
+ // Planar capture contributes exactly zero past the existing confidence
+ // support. Do not evaluate rain ripple math / sample the render target there.
+ // This is the same 112m fade, not a shorter reflection distance.
+ float screenFade=smoothstep(.0,.065,min(min(screen.x,screen.y),min(1.-screen.x,1.-screen.y)));
+ #ifndef LITE_STREET
+ if(mirrors>.5 && screenFade>0. && d<112.){
    vec2 ripples=vec2(macro-.5,mid+.47*(low-.5));
    float rain=climate.y*(1.-roof.x),drops=0.;
    if(roadTier>1.5 && rain>.03 && stone>.01)
@@ -563,11 +580,12 @@ void main(){
      captureEdge=smoothstep(.002,.046,min(margin.x,margin.y));
    }
  }
+ #endif
  vec3 reflected=reflect(-toward,rnWet);
  vec4 indirect=incidentProbe(P.xz,reflected);
  c+=indirect.a*aggregate*.159;
  // Off-plane rays and rays leaving the image keep the local light field.
- float reliability=smoothstep(.0,.065,min(min(screen.x,screen.y),min(1.-screen.x,1.-screen.y)));
+ float reliability=screenFade;
  reliability*=captureEdge*(1.-smoothstep(39.,112.,d));
  vec3 fallback=airGlow*.54+indirect.rgb*(.46+.41*fres)+poolLight.rgb*.21;
  mir=mix(fallback,mir,reliability*step(.5,mirrors));
@@ -611,9 +629,14 @@ void main(){
  c*=1.-(refinedWet?.24+.15*drain:.39)*gutter;
  float shade=0.;
  for(int i=0;i<8;i++){
+ // View appends this exact, non-road sentinel only after its active
+ // car poses. Its contributions already underflow to zero across the
+ // entire road domain; stop rather than run six unused car receivers.
+ if(all(equal(cars[i],vec4(-5000.,0.,0.,1.))))break;
  vec2 t=local(cars[i],P);
  float shape=exp(-pow(abs(t.x*.87),4.)-pow(abs(t.y*.43),4.));
  shade=max(shade,shape);
+ if(wet>0.){
  float strip=exp(-sq((abs(t.x)-.72)*3.5));
  // A near car with the analytic tail emitter does not also paint a fixed
  // red strip onto the road. Distant/unselected traffic retains the cheap cue.
@@ -623,12 +646,15 @@ void main(){
     (mountPeerB.w>0. && distance(cars[i].xy,beamPeerB.xy)<.15));
  c+=vec3(1.,.014,.008)*strip*exp(-abs(t.y+2.32)*.65)*wet*(.15+variation*.52)*
     (emitter ? 1.-.83*(1.-smoothstep(17.,32.,d)) : 1.);
+ }
  if(i==0){
+ if(any(notEqual(trim,vec3(0.)))){
  #ifndef LITE_STREET
  if(refinedWet&&roadTier>1.5)c+=roadNeon(t,beamMount,trim,wet,runoff);
  else
  #endif
  c+=trim*exp(-sq((abs(t.x)-.98)*3.4)-sq(t.y*.7));
+ }
  }
  else if(streetLook.x<.5 || (distance(cars[i].xy,beamPeerA.xy)>.15 && distance(cars[i].xy,beamPeerB.xy)>.15)) c+=vec3(.14,.22,.3)*head(t);
  }

@@ -50,10 +50,33 @@ export class DetailStream {
   private totalTris = 0
   private lastBuild = 0
   private rejected = new Set<Entry>()
+  private skipped = 0
+  private avoidedBytes = 0
+  private peakBuild = 0
+  private lastBytes = 0
   constructor(
     private upload: (r: DetailRecipe, reach: number) => DetailResource,
     private prepare?: (r: DetailRecipe) => boolean,
+    private estimate?: (r: DetailRecipe) => number | undefined,
+    private retainPending?: (recipes: readonly DetailRecipe[]) => void,
   ) {}
+  // Decide the entire eviction set before touching the live scene. A large
+  // incoming sector may fit only after removing a closer one; keep every
+  // existing visible group in that case, rather than making holes piecemeal.
+  private evictionPlan(entry: Entry, bytes: number, ceiling: number) {
+    if (bytes > ceiling) return undefined
+    let remaining = this.totalBytes + bytes - ceiling
+    const evict: Entry[] = []
+    if (remaining > 0) {
+      const farther = [...this.live].filter(e => e.dist > entry.dist).sort((a, b) => b.dist - a.dist)
+      for (const e of farther) {
+        evict.push(e)
+        remaining -= e.value!.bytes
+        if (remaining <= 0) break
+      }
+    }
+    return remaining <= 0 ? evict : undefined
+  }
   register(r: DetailRecipe) {
     if (this.ids.has(r.id)) throw Error('duplicate district detail ' + r.id)
     if (
@@ -150,6 +173,10 @@ export class DetailStream {
       let n = 0
       for (const e of this.queue) if (!e.value) this.queue[n++] = e
       this.queue.length = n
+      // Teleports, replays and fast travel may leave all three downloads
+      // looking at the previous neighbourhood. Release only obsolete
+      // pending requests; retain the bounded decoded LRU.
+      this.retainPending?.(this.queue.map(e => e.source))
     }
     // Request a bounded window asynchronously; if one sector is in flight, a different
     // already-ready one may upload first. Never rebuild a sector merely because its fetch is pending.
@@ -161,23 +188,26 @@ export class DetailStream {
     }
     const entry = ready < 0 ? undefined : this.queue.splice(ready, 1)[0]
     if (!entry) return
+    const known = this.estimate?.(entry.source)
+    if (known !== undefined && !this.evictionPlan(entry, known, budget.bytes)) {
+      if (known > budget.bytes) this.rejected.add(entry)
+      this.skipped++
+      this.avoidedBytes += known
+      return
+    }
     const start = performance.now()
     const resource = this.upload(entry.source, Math.min(entry.source.reach, budget.detailReach))
     this.lastBuild = performance.now() - start
-    if (resource.bytes > budget.bytes) {
+    this.peakBuild = Math.max(this.peakBuild, this.lastBuild)
+    this.lastBytes = resource.bytes
+    const evict = this.evictionPlan(entry, resource.bytes, budget.bytes)
+    if (!evict) {
       resource.dispose()
-      this.rejected.add(entry)
+      if (resource.bytes > budget.bytes) this.rejected.add(entry)
+      this.skipped++
       return
     }
-    while (this.totalBytes + resource.bytes > budget.bytes) {
-      let far: Entry | undefined
-      for (const e of this.live) if (!far || e.dist > far.dist) far = e
-      if (!far || far.dist <= entry.dist) {
-        resource.dispose()
-        return
-      }
-      this.free(far)
-    }
+    for (const e of evict) this.free(e)
     entry.value = resource
     this.live.add(entry)
     this.totalBytes += resource.bytes
@@ -204,6 +234,10 @@ export class DetailStream {
       geometryBytes: this.totalBytes,
       triangles: this.totalTris,
       lastUploadMs: this.lastBuild,
+      peakUploadMs: this.peakBuild,
+      lastUploadBytes: this.lastBytes,
+      skippedAdmissions: this.skipped,
+      avoidedUploadBytes: this.avoidedBytes,
     }
   }
 }

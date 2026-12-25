@@ -1,4 +1,5 @@
 import type { Batch, Point } from './geometry'
+import { TrimBatch } from './keycaps'
 
 const tau = Math.PI * 2
 export const curve = (v: number, sharp: number) => Math.sign(v) * Math.abs(v) ** sharp
@@ -108,7 +109,21 @@ export function padded(
 ) {
   const [x, y, z] = center,
     [a, b, c] = radii
-  const rows = detail === 12 ? 6 : 10
+  // Road-cabins preserve the original shape, materials, stitching and controls,
+  // but rounded interior trim behind tinted glass cannot resolve every tiny
+  // facet. Keep the large spans and cardinal samples; never change the full
+  // inspection/cockpit mesh or other users of this tessellator.
+  let rows = detail === 12 ? 6 : 10
+  if (m instanceof TrimBatch && m.roadLod) {
+    const span = Math.max(a, b, c)
+    if (detail >= 12) {
+      detail =
+        span > 0.36
+          ? Math.max(16, Math.round((detail * 2) / 3 / 4) * 4)
+          : Math.max(8, Math.round((detail * 2) / 3 / 4) * 4)
+      rows = Math.min(rows, span > 0.36 ? 8 : detail >= 16 ? 8 : detail >= 12 ? 6 : 4)
+    }
+  }
   const first = surface(
     m,
     detail,

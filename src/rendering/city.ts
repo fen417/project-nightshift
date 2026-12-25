@@ -71,10 +71,20 @@ export function buildCity(
   }
   // Split the terrain into independent tiles. Off-camera scenery can leave
   // the draw list without changing the 16 m tessellation along a tile seam.
+  // Adjacent terrain cells use exactly the same sample. Compute each
+  // lattice point only once (Float64 retains the original arithmetic);
+  // preserve every vertex, triangle, UV, material and tile seam.
+  const terrainWest = -1536, terrainSouth = -1920, terrainEast = 1920, terrainNorth = 1920
+  const latticeDepth = 1 + (terrainNorth - terrainSouth) / 16
+  const sampled = new Float64Array((1 + (terrainEast - terrainWest) / 16) * latticeDepth)
+  const latticeIndex = (x: number, z: number) => ((x - terrainWest) / 16) * latticeDepth + (z - terrainSouth) / 16
+  for (let x = terrainWest; x <= terrainEast; x += 16)
+    for (let z = terrainSouth; z <= terrainNorth; z += 16)
+      sampled[latticeIndex(x, z)] = terrainPoint(x, z)
+  const f = (a: number, b: number): Point => [a, sampled[latticeIndex(a, b)], b]
   for (let x0 = -1536; x0 < 1888; x0 += 384)
     for (let z0 = -1920; z0 < 1728; z0 += 384) {
       const tile = new Batch()
-      const f = (a: number, b: number): Point => [a, terrainPoint(a, b), b]
       for (let x = x0; x < x0 + 384; x += 16)
         for (let z = z0; z < z0 + 384; z += 16) {
           const color =
@@ -154,6 +164,8 @@ export function buildCity(
       }
     },
     (r) => tileCache.ready(r),
+    (r) => tileCache.estimate(r),
+    (recipes) => tileCache.retain(recipes),
   )
   scene.onDisposeObservable.addOnce(() => {
     detail.clear()
@@ -200,18 +212,27 @@ export function buildCity(
       }
     })
     if (floor.idx.length) near.push(floor.mesh('tarmac', scene, asphalt, 'precise'))
+    // Partition once instead of visiting the complete curb/signal lists for
+    // each 128 m chunk. Keep original order inside each chunk for geometry
+    // and the accumulation order of ground-light stamps.
+    const curbChunks = new Map<number, (typeof curbs)[number]>()
+    for (const curb of curbs[ri]) {
+      const chunk = Math.floor(curb.start / 128) * 128
+      let group = curbChunks.get(chunk)
+      if (!group) curbChunks.set(chunk, group = [])
+      group.push(curb)
+    }
     for (let chunk = 0; chunk < road.length; chunk += 128) {
       const geo = new Batch(),
         bloom = new Batch()
       const vegetation = ri === 14 || ri === 15 ? { low: new Batch(), high: new Batch() } : undefined
       if (ri === 2) viaduct(geo, chunk, light)
       if (ri === 5 && chunk === 512) parking(geo, light)
-      for (const signal of signals)
-        if (signal.road === ri && Math.floor(Math.min(road.length - 0.01, signal.at) / 128) * 128 === chunk)
+      for (const signal of paint)
+        if (Math.floor(Math.min(road.length - 0.01, signal.at) / 128) * 128 === chunk)
           drawSignal(geo, signal)
-      for (const curb of curbs[ri]) {
+      for (const curb of curbChunks.get(chunk) ?? []) {
         const { a, b, side, start } = curb
-        if (start < chunk || start >= chunk + 128) continue
         const A = (x: number, h: number) => pt(a, base(a) + h, x * side),
           B = (x: number, h: number) => pt(b, base(b) + h, x * side)
         roadEdge(geo, ri, curb)

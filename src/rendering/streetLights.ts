@@ -86,7 +86,11 @@ uniform vec4 lightBars[${limit * 3}];
 vec3 paintLights(vec3 pos,vec3 n,vec3 ray,vec3 base,float sheen){
  vec3 color=vec3(0.);
  for(int j=0;j<${limit * 3};j+=3){
-   vec4 origin=lightBars[j], line=lightBars[j+1], emission=lightBars[j+2];
+   vec4 emission=lightBars[j+2];
+   // Empty/faded slots have exactly zero emitted radiance. Keep the
+   // fixed six-light upper bound; no material bindings or tier changes.
+   if(emission.w<=0.)continue;
+   vec4 origin=lightBars[j], line=lightBars[j+1];
    vec3 toLight=origin.xyz-pos;
    float along=dot(ray,line.xyz);
    // Closest point on the emitter to the reflected view ray.

@@ -62,6 +62,12 @@ export class DriveStats {
         ' · ' +
         e._drawCalls.current +
         ' DC'
+      // Query already maintained scene/stream counters only at the opt-in
+      // 300 ms text cadence. No GPU synchronization, mesh walk or readback.
+      const candidates = view.scene?.getActiveMeshCandidates().length
+      const resident = view.stream?.stats().resident
+      if (candidates !== undefined && resident !== undefined)
+        text += ' · Канд. ' + candidates + ' · Дет. ' + resident
     } else if (link) text = link.localAuthority ? 'ХОСТ' : 'RTT ' + ms(link.rttMs)
     if (this.reconnecting) text = 'СЕРВЕР · НЕТ СВЯЗИ'
     if (this.line.textContent !== text) this.line.textContent = text

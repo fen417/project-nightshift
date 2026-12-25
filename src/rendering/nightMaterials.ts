@@ -61,7 +61,9 @@ vec3 shaftLight(vec3 dir,float distanceToSurface){
  float moisture=.12+climate.z*1.3+climate.y*.75;
  for(int j=0;j<12;j+=3){
    if(j>3 && airTier<2.5)break;
-   vec4 bar=lightBars[j], lamp=lightBars[j+2];
+   vec4 lamp=lightBars[j+2];
+   if(lamp.w<=0.)continue;
+   vec4 bar=lightBars[j];
    float bottom=bar.y-7.,top=bar.y+.18;
    float start=0.,end=min(distanceToSurface,100.);
    if(abs(dir.y)>.001){

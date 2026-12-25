@@ -11,7 +11,8 @@ import { rearGlass } from './rearView'
 import { effectiveGraphics } from '../graphicsProfile'
 import { settings } from '../settings'
 import { screenSurface } from './screenSurface'
-import { hdrAvailable, sceneSamples } from './renderBudget'
+import { hdrAvailable } from './renderBudget'
+import { bloomRatio, requestedSceneSamples } from './lensBudget'
 import { damping, nightFilm, shutterValid, streetExposure } from './cinematic'
 
 const start = `
@@ -144,7 +145,8 @@ void main(){
  vec4 src=texture2D(ORIGINAL,vUV);
  vec3 c=max(src.rgb,vec3(0.));
  #ifdef STREET_DEPTH
- c=streetDepthEffects(src);
+ float currentDepth;
+ c=streetDepthEffects(src,currentDepth);
  #endif
  #ifndef PHOTO
  // Expose only the periphery. The vehicle occupies the optical centre
@@ -163,7 +165,7 @@ void main(){
      float depth=0.;
      bool aligned=false;
      if(shutterTime>0. && streetDepth.z>.5){
-       depth=streetZ(vUV);
+       depth=currentDepth;
        vec4 prior=priorFromEye*vec4(streetPoint(vUV,depth),1.);
        if(prior.w>.1){
          vec2 motion=(vUV-(prior.xy/prior.w*.5+.5))/pixel;
@@ -246,7 +248,8 @@ export class Lens {
   private impact = 0
   private rearRatio = 0
   private glass = false
-  private supported?: number[]
+  private supported = new Map<number, number[]>()
+  private msaa = 0
   private screenDepth = false
   private bloom = false
   private fxaa = true
@@ -264,21 +267,50 @@ export class Lens {
   ) {}
   private sampleScene() {
     const first = this.passes[0]
-    // Only the first pass holds geometry. Use the exact pair of formats
-    // supported by this WebGL context and leave all smaller passes single-sampled.
-    if (!first || this.photo || this.screenDepth || !this.hdr || this.engine.webGLVersion < 2) return
-    if (!this.supported) {
+    if (!first) return
+    let samples = 1
+    if (this.msaa > 0 && !this.photo && !this.screenDepth && this.engine.webGLVersion >= 2) {
       const gl = this.engine.getRenderingCanvas()?.getContext('webgl2')
-      if (!gl || gl.isContextLost()) return
-      const counts = (fmt: number): number[] =>
-        Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, fmt, gl.SAMPLES) ?? [])
-      const depth = counts(gl.DEPTH_COMPONENT24)
-      const max = this.engine.getCaps().maxMSAASamples
-      this.supported = counts(gl.RGBA16F).filter((n) => n <= max && depth.includes(n))
+      if (gl && !gl.isContextLost()) {
+        const format = this.hdr ? gl.RGBA16F : gl.RGBA8
+        let supported = this.supported.get(format)
+        if (!supported) {
+          const counts = (fmt: number): number[] =>
+            Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, fmt, gl.SAMPLES) ?? [])
+          const depth = counts(gl.DEPTH_COMPONENT24)
+          const max = this.engine.getCaps().maxMSAASamples
+          supported = counts(format).filter((n) => n <= max && depth.includes(n))
+          this.supported.set(format, supported)
+        }
+        const pixels = this.engine.getRenderWidth(true) * this.engine.getRenderHeight(true)
+        samples = requestedSceneSamples(this.msaa, this.screenDepth, !!this.photo, pixels, supported)
+      }
     }
-    const pixels = this.engine.getRenderWidth(true) * this.engine.getRenderHeight(true)
-    const samples = sceneSamples(this.grade, pixels, this.supported)
     if (first.samples !== samples) first.samples = samples
+  }
+  /** Cheap opt-in diagnostic. Babylon names passes after their inputs: the
+   * Lens's quarter-sized halo input is not its full-resolution execution size. */
+  get passBudget() {
+    return this.passes.map((p) => {
+      const input = p.inputTexture
+      const output = p._outputTexture
+      return {
+        name: p.name,
+        input: input ? [input.width, input.height] : null,
+        output: output ? [output.width, output.height] : [this.engine.getRenderWidth(true), this.engine.getRenderHeight(true)],
+        samples: p.samples,
+        autoClear: p.autoClear,
+      }
+    })
+  }
+  private skipCoveredClear(pass: PostProcess, previous: PostProcess) {
+    // Every downstream shader covers the fullscreen viewport, writes all RGBA
+    // channels and never discards. Keep the clear on an incomplete warmup,
+    // camera viewport change or on an unavailable shader to avoid stale data.
+    pass.onActivateObservable.add(() => {
+      const { x, y, width, height } = this.camera.viewport
+      pass.autoClear = !previous.isReady() || x !== 0 || y !== 0 || width !== 1 || height !== 1
+    })
   }
   configure(grade: number, photo?: PhotoCamera) {
     const g = effectiveGraphics(settings),
@@ -287,6 +319,7 @@ export class Lens {
       bloom = g.bloom || !!photo,
       fxaa = g.fxaa
     this.film = g.nightGrade
+    this.msaa = g.msaa
     if (
       grade === this.grade &&
       this.photo === photo &&
@@ -335,6 +368,8 @@ export class Lens {
         defines,
         type,
       )
+      const previous = this.passes.at(-1)
+      if (previous) this.skipCoveredClear(p, previous)
       this.camera.attachPostProcess(p, this.passes.length)
       this.passes.push(p)
       return p
@@ -342,7 +377,7 @@ export class Lens {
     // Babylon names the INPUT texture after each pass. Keep the full-size
     // first input alive while the next three passes work at quarter size.
     // The player can select bloom independently of world detail.
-    const ratio = 0.25
+    const ratio = bloomRatio
     if (bloom) {
       const city = pass('Scene', 'lioraExtract', 1, ['pixel', 'streetHalo'])
       city.onApply = (e) => {
@@ -444,10 +479,14 @@ export class Lens {
         )
       }
       e.setFloat('rearRatio', this.rearRatio)
+      // Even an inactive GLSL branch's sampler must not be left pointing
+      // at the currently bound framebuffer (notably after bloom switches).
       if (this.rearRatio) e.setTexture('backView', this.rear)
+      else e.setTextureFromPostProcess('backView', first)
     }
     if (fxaa) {
       const aa = new FxaaPostProcess('AA', 1, null, Constants.TEXTURE_BILINEAR_SAMPLINGMODE, this.engine)
+      this.skipCoveredClear(aa, lens)
       this.camera.attachPostProcess(aa, this.passes.length)
       this.passes.push(aa)
     }

@@ -179,6 +179,10 @@ export function restoreSettings(data: Settings) {
     s.customRecipe = namedGraphics(s.quality)
     s.customRecipe.ao &&= s.contactShade
     s.customRecipe.ssr &&= s.wetReflection
+    // Old non-custom settings had the same implicit MSAA fallback when
+    // SSAO and SSR were both disabled on High or Ultra.
+    if (s.quality >= 2 && !s.customRecipe.ao && !s.customRecipe.ssr)
+      s.customRecipe.msaa = s.quality - 1
     if (!s.carShadows) s.customRecipe.shadow = 0
     s.customSaved = true
     s.customActive = true

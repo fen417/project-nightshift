@@ -1,0 +1,43 @@
+// Build-only small, exact probe/skyline atlases. No GPU/readback/asset changes;
+// use the identical authored base geometry and lamp placements as the client.
+import '@babylonjs/core/Meshes/instancedMesh'
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine'
+import { Scene } from '@babylonjs/core/scene'
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
+import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { buildCity } from '../src/rendering/city'
+import { GroundLight } from '../src/rendering/groundLight'
+import { bakeSurface } from '../src/rendering/surfaceBake'
+import { packSurfaceProbes, unpackSurfaceProbes } from '../src/rendering/surfacePack'
+import { worldProbeWalls } from '../src/rendering/skylineBake'
+
+export function bakeSurfaceFiles(version: string) {
+  const dir = resolve('dist', 'surfaces', version)
+  mkdirSync(dir, { recursive: true })
+  const engine = new NullEngine(), scene = new Scene(engine)
+  const materials = Array.from({ length: 5 }, (_, i) => new StandardMaterial('bake' + i, scene) as unknown as ShaderMaterial)
+  try {
+    // Only the authored light placements matter, not the ground atlas pixels.
+    const light = new GroundLight(1)
+    buildCity(scene, materials[0], materials[1], materials[2], materials[3], light, materials[4])
+    const lamps = light.lamps.snapshot(), walls = worldProbeWalls(scene)
+    let bytes = 0
+    for (const cells of [48, 96, 192]) {
+      const job = { size: 0, cells, lamps, ...walls }
+      const maps = bakeSurface(job), pack = packSurfaceProbes(job, maps)
+      const restored = unpackSurfaceProbes(pack.buffer, job)
+      if (Buffer.compare(Buffer.from(restored.probes!), Buffer.from(maps.probes!)) ||
+          Buffer.compare(Buffer.from(restored.skyline!), Buffer.from(maps.skyline!))) throw Error('probe roundtrip')
+      const zipped = gzipSync(pack, { level: 8 })
+      writeFileSync(resolve(dir, cells + '.nsg'), zipped)
+      bytes += zipped.length
+    }
+    console.log(JSON.stringify({ surfacePacks: 3, compressed: bytes, lamps: lamps.length / 4, wallSegments: walls.facades.length }))
+  } finally {
+    scene.dispose()
+    engine.dispose()
+  }
+}

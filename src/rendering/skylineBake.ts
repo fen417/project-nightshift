@@ -32,6 +32,17 @@ export function wallSegments(pos: ArrayLike<number>, col: ArrayLike<number>, out
     facades?.push(facadeWindows(col[(j / 3) * 4 + 3]))
   }
 }
+// Build-only and runtime fallback extract identical, fixed base-wall quads.
+// Do not weld or reorder vertices in these source batches.
+export function worldProbeWalls(scene: Pick<import('@babylonjs/core/scene').Scene, 'meshes'>) {
+  const values: number[] = [], facades: number[] = []
+  for (const mesh of scene.meshes) {
+    if (mesh.name !== 'Liora · distant block' && !mesh.name.startsWith('Люмен · lumen-r')) continue
+    const pos = mesh.getVerticesData('position'), col = mesh.getVerticesData('color')
+    if (pos && col) wallSegments(pos, col, values, facades)
+  }
+  return { walls: new Float32Array(values), facades: new Float32Array(facades) }
+}
 export function skylineMap(cells: number, walls: Float32Array, facades?: Float32Array) {
   const count = cells * cells * directions,
     // First page is byte-identical to the existing skyline. A second page

@@ -11,6 +11,10 @@ export function namedGraphics(t: number) {
     shadow: t === 0 ? 0 : t === 3 ? 2 : 1,
     bloom: t > 0,
     fxaa: true,
+    // 0 = no hardware multisampling, 1 = 2×, 2 = 4×.
+    // Named High/Ultra already use a single-sample depth texture. Do not
+    // secretly activate MSAA when the player disables AO/SSR.
+    msaa: 0,
     fixtureLight: t >= 2,
     coatProbes: t >= 2,
     wetFinish: t >= 2,
@@ -54,10 +58,16 @@ export function validRecipe(raw: unknown, fallback = 2): GraphicsRecipe {
       typeof v === 'number' &&
       Number.isInteger(v) &&
       v >= 0 &&
-      v <= (k === 'shadow' ? 2 : 3)
+      v <= (k === 'shadow' || k === 'msaa' ? 2 : 3)
     )
       Reflect.set(r, k, v)
   }
+  // Existing custom High/Ultra profiles with both depth effects disabled
+  // were rendered with automatic MSAA. Preserve that appearance when loading
+  // an older recipe; the new field is explicit and all future edits retain it.
+  // A missing/invalid recipe alone cannot activate MSAA.
+  if (!Object.hasOwn(d, 'msaa') && d.ao === false && d.ssr === false && base >= 2)
+    r.msaa = base - 1
   return r
 }
 export interface GraphicState {

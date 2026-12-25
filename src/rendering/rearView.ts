@@ -5,11 +5,11 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import type { Scene } from '@babylonjs/core/scene'
 import type { Car } from '../../shared/physics'
 import { offset, ground } from '../../shared/roads'
+import { scheduleCapture } from './captureVisibility'
 
 export class RearView {
   readonly camera
   readonly texture
-  private enabled = false
   private aim = new Vector3()
   private tier = 0
   quality(tier: number) {
@@ -49,11 +49,7 @@ export class RearView {
     )
   }
   update(c: Pick<Car, 'x' | 'y' | 'z' | 'yaw'>, enabled: boolean) {
-    const targets = this.scene.customRenderTargets
-    if (enabled && !targets.includes(this.texture)) targets.push(this.texture)
-    if (this.enabled && !enabled && targets.includes(this.texture))
-      targets.splice(targets.indexOf(this.texture), 1)
-    this.enabled = enabled
+    scheduleCapture(this.scene, this.texture, enabled)
     if (!enabled) return
     const p = offset(c, 0, -2.12),
       look = offset(c, 0, -24)

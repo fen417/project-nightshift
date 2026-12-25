@@ -7,8 +7,7 @@ import { studioParts } from './studioTrim'
 import { neonParts } from './neonKit'
 import { bodyTuningParts,bodyBaseSelection } from './bodyTuning'
 import { RGB } from './geometry'
-import { refineCoachwork } from './coachworkFinish'
-import { refineVehicleOptics } from './vehicleOptics'
+import { refinedVehicleAsset } from './refinedVehicleAsset'
 import { decodeShell, type VehicleAsset } from './glb'
 import { models, type Build } from '../../shared/catalog'
 const urls = import.meta.glob<string>('../../assets/models/*.glb', {
@@ -78,7 +77,7 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
   ])
   const shape = models[b.id].shape
   let high = grade >= 2
-  const source = (hi: boolean) => hi ? refineVehicleOptics(refineCoachwork(asset, shape), shape) : asset
+  const source = (hi: boolean) => hi ? refinedVehicleAsset(asset, shape) : asset
   function group(windows: boolean, partsSource: VehicleAsset, target?: Mesh) {
     const parts = partsSource.flatMap((g) => {
       const [option, name] = g.name.includes('__') ? g.name.split('__') : ['', g.name]

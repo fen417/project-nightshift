@@ -69,7 +69,8 @@ export function encodeTile(recipes: DetailRecipe[]) {
   return Buffer.concat([header, ...payload])
 }
 if (process.argv[1]?.endsWith('bake-districts.ts')) {
-  const dir = resolve('dist', 'districts', JSON.parse(readFileSync('package.json', 'utf8')).version)
+  const version = JSON.parse(readFileSync('package.json', 'utf8')).version
+  const dir = resolve('dist', 'districts', version)
   mkdirSync(dir, { recursive: true })
   const recipes = collectRecipes(),
     ids = new Set<string>(),
@@ -93,4 +94,7 @@ if (process.argv[1]?.endsWith('bake-districts.ts')) {
     max = Math.max(max, gz.length)
   }
   console.log(JSON.stringify({ recipes: recipes.length, tiles: tiles.size, compressed: size, largest: max }))
+  // Do not load the build-only NullEngine for callers importing encodeTile/collectRecipes in tests.
+  const { bakeSurfaceFiles } = await import('./bake-surfaces')
+  bakeSurfaceFiles(version)
 }

@@ -5,7 +5,8 @@ import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture
 import type { Scene } from '@babylonjs/core/scene'
 import type { StreetLights } from './streetLights'
 import type { GraphicsRecipe } from '../graphicsProfile'
-import { wallSegments } from './skylineBake'
+import { worldProbeWalls } from './skylineBake'
+import { bakedSurfaceURL } from './surfacePack'
 import { directions, skylinePages, type BakeJob, type SurfaceMaps } from './surfaceBake'
 
 /** One in-flight bake at most. Texture slots always point to a valid sampler,
@@ -28,15 +29,15 @@ export class SurfaceResources {
     this.bindCoat(m)
     m.onDisposeObservable.addOnce(() => this.carReceivers.delete(m))
   }
+  private wallCache?: ReturnType<typeof worldProbeWalls>
+  private probeSource = 'none'
+  get source() { return this.probeSource }
   private walls() {
-    const values: number[] = [], facades: number[] = []
-    for (const mesh of this.scene.meshes) {
-      if (mesh.name !== 'Liora · distant block' && !mesh.name.startsWith('Люмен · lumen-r')) continue
-      const pos = mesh.getVerticesData('position'),
-        col = mesh.getVerticesData('color')
-      if (pos && col) wallSegments(pos, col, values, facades)
-    }
-    return { walls: new Float32Array(values), facades: new Float32Array(facades) }
+    // Source wall batches are frozen for the life of this city. Keep one
+    // compact copy (not Babylon's expanded mesh arrays); a transferred job
+    // gets a copy so switching graphics cannot detach the cache.
+    const v = this.wallCache ??= worldProbeWalls(this.scene)
+    return { walls: v.walls.slice(), facades: v.facades.slice() }
   }
   private get caps() {
     return this.scene.getEngine().getCaps()
@@ -56,6 +57,7 @@ export class SurfaceResources {
   private cancel() {
     this.worker?.terminate()
     this.worker = undefined
+    this.probeSource = 'none'
     this.road.setTexture('aggregateTex', this.fallback).setFloat('hasAggregate', 0)
     for (const m of [this.city, this.road]) m.setTexture('probeTex', this.fallback).setFloat('probeCells', 0)
     this.gravel?.dispose()
@@ -89,10 +91,11 @@ export class SurfaceResources {
       w.onerror = () => {
         if (this.worker === w) this.cancel()
       }
-      w.onmessage = ({ data }: MessageEvent<SurfaceMaps>) => {
+      w.onmessage = ({ data }: MessageEvent<SurfaceMaps & { probeSource?: string }>) => {
         if (this.worker !== w || this.scene.isDisposed) return
         w.terminate()
         this.worker = undefined
+        this.probeSource = data.probeSource ?? 'worker'
         if (data.aggregate) {
           const t = (this.gravel = RawTexture.CreateRGBATexture(
             data.aggregate,
@@ -146,7 +149,10 @@ export class SurfaceResources {
       const transfer = [job.lamps.buffer]
       if (job.walls) transfer.push(job.walls.buffer)
       if (job.facades) transfer.push(job.facades.buffer)
-      w.postMessage(job, transfer)
+      const baked = import.meta.env?.PROD && cells
+        ? bakedSurfaceURL(cells, document.querySelector('meta[name="application-version"]')?.getAttribute('content') ?? undefined, document.baseURI)
+        : undefined
+      w.postMessage({ ...job, baked: baked && new URL(baked).origin === location.origin ? baked : undefined }, transfer)
     } catch {
       this.cancel()
     }

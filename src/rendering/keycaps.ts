@@ -7,6 +7,9 @@ export type Legend = {
   corners: [Point, Point, Point, Point]
 }
 export class TrimBatch extends Batch {
+  constructor(readonly roadLod = false) {
+    super()
+  }
   readonly legends: Legend[] = []
 }
 

@@ -88,6 +88,6 @@ export function refineCoachwork(asset:VehicleAsset, shape:Shape):VehicleAsset {
     }
     return changed?{...g,positions:points,normals}:g
   })
-  cache.set(asset,new WeakRef(result))
+  if(typeof WeakRef!=='undefined')cache.set(asset,new WeakRef(result))
   return result
 }

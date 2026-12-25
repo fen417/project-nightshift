@@ -69,6 +69,8 @@ test('health readout separates an application response, render cadence, host-loc
 })
 test('detailed sampling is opt-in, sampled at HUD cadence, and reconnect clears stale figures', () => {
   let pulls = 0,
+    scenePulls = 0,
+    streamPulls = 0,
     on = false
   const line = { textContent: '' },
     panel = { hidden: true, textContent: '' }
@@ -93,17 +95,24 @@ test('detailed sampling is opt-in, sampled at HUD cadence, and reconnect clears 
       getRenderHeight: () => 720,
       _drawCalls: { current: 72 },
     },
+    scene: { getActiveMeshCandidates: () => { scenePulls++; return { length: 129 } } },
+    stream: { stats: () => { streamPulls++; return { resident: 42 } } },
   }
   const run = (t: number, show: boolean) =>
     hud.update(t, show, view as unknown as View, link as unknown as Link)
   for (let t = 0; t < 900; t += 16) run(t, false)
   assert.equal(on, false)
   assert.equal(pulls, 0)
+  assert.equal(scenePulls, 0)
+  assert.equal(streamPulls, 0)
   assert.equal(panel.hidden, true)
   assert.equal(line.textContent, 'RTT 87 мс')
   for (let t = 1000; t < 2000; t += 16) run(t, true)
   assert.ok(pulls >= 3 && pulls <= 4)
   assert.match(line.textContent, /Кадр P95 16 мс/)
+  assert.match(line.textContent, /72 DC · Канд\. 129 · Дет\. 42/)
+  assert.equal(scenePulls, pulls)
+  assert.equal(streamPulls, pulls)
   assert.match(panel.textContent, /Пропуски № 2/)
   link.reconnecting = true
   run(2000, true)

@@ -31,6 +31,7 @@ const fields: [GraphicControl, string, string[] | null][] = [
   ['roadShake', 'Вибрация камеры от дороги и ударов', null],
   ['tyreSpray', 'Брызги от колёс', null],
   ['fxaa', 'Сглаживание FXAA', null],
+  ['msaa', 'Аппаратное сглаживание MSAA', ['Выкл.', '2×', '4×']],
 ]
 const option = (s: string, i: number, selected: number) =>
   `<option value="${i}" ${i === selected ? 'selected' : ''}>${s}</option>`
@@ -44,7 +45,7 @@ export function graphicsPanel() {
  <small data-render-size aria-live="off"></small><small>Меняется только 3D-кадр, не размер окна и не текст HUD. В режиме «По профилю» динамика может снижать разрешение; остальные режимы фиксированы.</small></details>
  <details class="camera-settings"><summary>Детальные настройки графики</summary>
  ${fields.map(([k, title, labels]) => `<label class="line">${title}${labels ? `<select data-detail="${k}">${labels.map((s, i) => option(s, i, Number(g[k]))).join('')}</select>` : `<input type="checkbox" data-detail="${k}" ${g[k] ? 'checked' : ''}>`}</label>`).join('')}
- <small>Изменение отдельного эффекта создаёт профиль «Свой». Он сохраняется при переключении профилей. SSAO и SSR требуют поддержки WebGL 2 и глубины.</small></details></div>`
+ <small>Изменение отдельного эффекта создаёт профиль «Свой». Он сохраняется при переключении профилей. SSAO и SSR требуют поддержки WebGL 2 и глубины. MSAA использует отдельную настройку и действует только без SSAO, SSR и фоторежима; на неподдерживаемой карте или при большом разрешении число выборок снижается.</small></details></div>`
 }
 export function syncGraphics(root: ParentNode, actual = false) {
   const box = root.querySelector<HTMLElement>('[data-graphics]')

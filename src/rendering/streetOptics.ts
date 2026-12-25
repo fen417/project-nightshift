@@ -73,7 +73,9 @@ vec3 fixtureBounce(vec3 p,vec3 n,vec4 incident){
  if(streetLook.x<.5 || lightBars[0].w<.01)return vec3(0.);
  vec3 outLight=vec3(0.);
  for(int j=0;j<6;j+=3){
-   vec4 origin=lightBars[j],axis=lightBars[j+1],power=lightBars[j+2];
+   vec4 power=lightBars[j+2];
+   if(power.w<=0.)continue;
+   vec4 origin=lightBars[j],axis=lightBars[j+1];
    vec3 nearest=origin.xyz+axis.xyz*clamp(dot(p-origin.xyz,axis.xyz),-origin.w,origin.w)-p;
    float r2=max(.02,dot(nearest,nearest));
    float lambert=max(0.,dot(n,nearest)*inversesqrt(r2));

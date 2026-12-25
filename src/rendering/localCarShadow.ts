@@ -9,6 +9,9 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import type { Scene } from '@babylonjs/core/scene'
 import type { CarView } from './car'
 import type { Car } from '../../shared/physics'
+import { Mesh } from '@babylonjs/core/Meshes/mesh'
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
+import { HeightCaptureSignature, compactStreetCaster } from './shadowCapture'
 
 /** Shared local orthographic height shadow. Low uses the contact decal,
  * Medium includes cars, High and Ultra include nearby static street furniture.
@@ -52,6 +55,9 @@ export class LocalCarShadow {
   private aim = new Vector3()
   private list: AbstractMesh[] = []
   private ids: number[] = []
+  private signature = new HeightCaptureSignature()
+  private compact = new Map<AbstractMesh, Mesh | null>()
+  private compactBytes = 0
   constructor(
     private scene: Scene,
     private road: ShaderMaterial,
@@ -82,8 +88,11 @@ export class LocalCarShadow {
     t.renderSprites = false
     t.wrapU = t.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE
     t.clearColor = new Color4(0, 0, 0, 1)
-    // Origin moves with the car. Never sample last frame's map using today's projection.
-    t.refreshRate = 1
+    // A cache is safe here, unlike the lit planar reflection: the two
+    // caster shaders depend only on world matrices, vertex buffers and the
+    // snapped origin. Invalidate before rendering whenever any changes.
+    // Babylon automatically retries a once-only target for unready meshes.
+    t.refreshRate = 0
     this.ink = new ShaderMaterial(
       'vehicle height ink',
       scene,
@@ -121,10 +130,36 @@ export class LocalCarShadow {
       { attributes: ['position', 'color'], uniforms: ['shadowOrigin'] },
     )
     this.streetInk.backFaceCulling = false
+    // Once-only targets must retry if the *shadow pass* program is still
+    // linking. Readiness of the normal paint/street shader is not enough.
+    t.customIsReadyFunction = (mesh) => mesh.isReady(false) &&
+      (mesh.name === 'block' || mesh.name === 'height caster' ? this.streetInk : this.ink).isReady(mesh)
     road.setTexture('carShadow', t)
     this.facade?.setTexture('carShadow',t)
   }
-  private streetCasters(x: number, z: number, span: number) {
+  private compactCaster(source: AbstractMesh) {
+    if (!(source instanceof Mesh) || !source.isWorldMatrixFrozen) return
+    const p = source.getVerticesData('position'), c = source.getVerticesData('color'), i = source.getIndices()
+    if (!p || !c || !i) return
+    const data = compactStreetCaster(p,c,i)
+    if (!data || data.bytes + this.compactBytes > 3*1048576) return
+    this.compactBytes += data.bytes
+    if (!data.indices.length) {
+      this.compact.set(source, null)
+      return
+    }
+    const m = new Mesh('height caster', this.scene)
+    const v = new VertexData()
+    v.positions = data.positions; v.colors = data.colors; v.indices = data.indices
+    v.applyToMesh(m)
+    m.material = this.streetInk
+    m.layerMask = 0 // explicit shadow list only; neither the main nor other capture cameras
+    m.metadata = {reflectionDetail:false}
+    m.isPickable = false
+    m.freezeWorldMatrix()
+    this.compact.set(source,m)
+  }
+  private streetCasters(x: number, z: number, span: number, allowBuild: boolean) {
     // Only identity-transform world batches. Reuse the spatially culled
     // candidate list, refreshing on travel rather than every physics tick.
     if ((this.anchorX - x) ** 2 + (this.anchorZ - z) ** 2 >= 36) {
@@ -161,9 +196,22 @@ export class LocalCarShadow {
         }
     }
     this.streetInk.setVector4('shadowOrigin', this.origin)
-    for (const m of this.casters) this.list.push(m)
+    let built = false
+    for (const m of this.casters) {
+      if (m.isDisposed() || !m.isEnabled() || !m.isVisible) continue
+      // Build at most one subset during a loading-overlay render. Never
+      // introduce a geometry upload hitch while a player is driving.
+      if (allowBuild && !built && !this.compact.has(m) && this.compact.size < 8) {
+        this.compactCaster(m)
+        if (!this.compact.has(m)) this.compact.set(m,m as Mesh)
+        built = true
+      }
+      const subset = this.compact.get(m)
+      if (subset === null) continue
+      this.list.push(subset && subset !== m && this.streetInk.isReady(subset) ? subset : m)
+    }
   }
-  update(cars: Car[], views: CarView[], environment: number, p = cars[0]) {
+  update(cars: Car[], views: CarView[], environment: number, p = cars[0], allowBuild = false) {
     const span = this.quality === 3 ? 82 : 58,
       size = this.target.getSize().width
     const step = span / size
@@ -198,9 +246,10 @@ export class LocalCarShadow {
       }
       this.list.push(m)
     }
-    if (environment >= 2) this.streetCasters(x, z, span)
+    if (environment >= 2) this.streetCasters(x, z, span, allowBuild)
     // Reapply in case the engine wrapped the supplied Array on assignment.
     if (this.target.renderList !== this.list) this.target.renderList = this.list
+    if (this.signature.changed(this.origin, this.list)) this.target.resetRefreshCounter()
     if (!this.scene.customRenderTargets.includes(this.target))
       this.scene.customRenderTargets.unshift(this.target)
   }
@@ -210,6 +259,9 @@ export class LocalCarShadow {
     const at = this.scene.customRenderTargets.indexOf(this.target)
     if (at >= 0) this.scene.customRenderTargets.splice(at, 1)
     this.target.dispose()
+    for (const [source, subset] of this.compact)
+      if (subset && subset !== source) subset.dispose()
+    this.compact.clear()
     this.ink.dispose()
     this.streetInk.dispose()
     this.camera.dispose()

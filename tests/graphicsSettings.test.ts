@@ -130,3 +130,44 @@ test('startup scale samples ignore warmup/countdown/first driving seconds, then 
     assert.equal(next(true,.016,true),held,'first visible frame cannot resize')
   }
 })
+
+test('hardware anti-aliasing is independent of depth effects and bloom; old effective AA survives', () => {
+  for (const base of [0, 1, 2, 3]) {
+    assert.equal(namedGraphics(base).msaa, 0)
+    const { msaa: _, ...legacy } = namedGraphics(base)
+    assert.equal(validRecipe({ ...legacy, ao: false, ssr: false }).msaa, Math.max(0, base - 1))
+    assert.equal(validRecipe({ ...legacy, ao: true, ssr: false }).msaa, 0)
+    const s = structuredClone(defaults)
+    selectGraphics(s, base)
+    editGraphics(s, 'ao', false)
+    editGraphics(s, 'ssr', false)
+    editGraphics(s, 'bloom', false)
+    assert.equal(effectiveGraphics(s).msaa, 0, 'effect toggles must not enable MSAA')
+    for (const v of [1, 2]) {
+      editGraphics(s, 'msaa', v)
+      editGraphics(s, 'ao', true)
+      editGraphics(s, 'ssr', true)
+      editGraphics(s, 'bloom', true)
+      assert.equal(effectiveGraphics(s).msaa, v, 'requested AA survives temporarily required depth')
+      assert.equal(effectiveGraphics(restoreSettings(JSON.parse(JSON.stringify(s)))).msaa, v)
+    }
+    assert.equal(validRecipe({ ...legacy, msaa: -1 }).msaa, 0)
+    assert.equal(validRecipe({ ...legacy, msaa: 3 }).msaa, 0)
+  }
+  assert.equal(restoreSettings({ ...defaults, quality: 2, contactShade: false, wetReflection: false }).customRecipe.msaa, 1)
+  assert.equal(restoreSettings({ ...defaults, quality: 3, contactShade: false, wetReflection: false }).customRecipe.msaa, 2)
+})
+
+test('explicit geometry samples respect depth, photo, format support and memory budget', async () => {
+  const { requestedSceneSamples } = await import('../src/rendering/lensBudget')
+  const common = [4, 2, 1], hd = 1920 * 1080
+  assert.equal(requestedSceneSamples(0, false, false, hd, common), 1)
+  assert.equal(requestedSceneSamples(1, false, false, hd, common), 2)
+  assert.equal(requestedSceneSamples(2, false, false, hd, common), 4)
+  assert.equal(requestedSceneSamples(2, true, false, hd, common), 1)
+  assert.equal(requestedSceneSamples(2, false, true, hd, common), 1)
+  assert.equal(requestedSceneSamples(2, false, false, hd, [2]), 2)
+  assert.equal(requestedSceneSamples(1, false, false, hd, [4]), 1)
+  assert.equal(requestedSceneSamples(2, false, false, 3840*2160, common), 1)
+  assert.equal(requestedSceneSamples(2, false, false, 2560*1440, common), 2)
+})

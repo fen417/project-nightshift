@@ -60,23 +60,25 @@ export class Batch {
       ny = z * l - x * n,
       nz = x * m - y * l,
       len = Math.hypot(nx, ny, nz) || 1
-    for (const p of [a, b, c, d]) {
-      this.pos.push(...p)
-      this.norm.push(nx / len, ny / len, nz / len)
-      this.col.push(((color >> 16) & 255) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255, k)
-    }
+    // Emit the very same four vertices in authored order. Avoid a temporary
+    // point array, spread calls and repeating the identical normal/colour
+    // calculation for every corner of millions of static world vertices.
+    const r = ((color >> 16) & 255) / 255, g = ((color >> 8) & 255) / 255, blue = (color & 255) / 255
+    const px = nx / len, py = ny / len, pz = nz / len
+    this.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2])
+    this.norm.push(px, py, pz, px, py, pz, px, py, pz, px, py, pz)
+    this.col.push(r, g, blue, k, r, g, blue, k, r, g, blue, k, r, g, blue, k)
     this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3)
     this.uv.push(u, v, u + w, v, u + w, v + h, u, v + h)
   }
   box([x, y, z]: Point, w: number, h: number, d: number, color: number, k = 0, yaw = 0) {
-    const pose = { x, z, yaw }
-    const low = [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ].map(([a, b]) => pt(pose, y - h / 2, (w * a) / 2, (d * b) / 2)),
-      high = low.map((p) => plus(p, [0, h, 0]))
+    const sin = Math.sin(yaw), cos = Math.cos(yaw)
+    const foot = (a: number, b: number): Point => {
+      const xx = (w * a) / 2, zz = (d * b) / 2
+      return [x + xx * cos + zz * sin, y - h / 2, z - xx * sin + zz * cos]
+    }
+    const low = [foot(-1, -1), foot(1, -1), foot(1, 1), foot(-1, 1)]
+    const high = low.map((p) => plus(p, [0, h, 0]))
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4
       this.quad(low[i], low[j], high[j], high[i], color, k, i % 2 ? d : w, h)

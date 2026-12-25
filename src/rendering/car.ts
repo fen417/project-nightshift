@@ -14,7 +14,7 @@ import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { WheelSet, tireWidth } from './wheels'
 import { aftermarketFace, aftermarketRim, rimEdge, brakeRadius } from './rimDesign'
 import { steeringPose } from './cabinLayout'
-import { cabin } from './interior'
+import { allowRoadCabin, cabin, roadCabin } from './interior'
 import { Instruments } from './cluster'
 import { Batch, type Point } from './geometry'
 import type { Car } from '../../shared/physics'
@@ -25,6 +25,7 @@ import { neonLight } from '../../shared/customization'
 import { hasNeonKit } from './neonKit'
 import { trafficShell } from './trafficShell'
 import { loadAsset, buildExterior } from './modelLibrary'
+import { immutableVehicleMesh } from './vehicleGeometryCache'
 import { equipment } from './policeAppearance'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 const black = 0x080c15,
@@ -143,7 +144,9 @@ export class CarView {
   private neonTrim?: Vector3
   private body
   private plate
-  inside
+  inside: Mesh | undefined
+  private roadInterior?: Mesh
+  private roadCabinActive = false
   steer
   wheels
   private rolling?: WheelSet
@@ -179,7 +182,14 @@ export class CarView {
     }
     const [w, l] = dimensions[models[b.id].shape]
     this.root.scaling.set(w, 1, l)
-    const m = trafficShell(b)
+    // An exact recipe fingerprint includes every authored build field (even
+    // those that do not affect geometry). Caches can miss, never incorrectly
+    // alias different player tuning. The per-car material isn't shared.
+    const style = JSON.stringify(b)
+    let shell: ReturnType<typeof trafficShell> | undefined
+    const m = () => shell ??= trafficShell(b)
+    const mesh = (key: string, name: string, material: ShaderMaterial, make: () => Batch) =>
+      immutableVehicleMesh(scene, key, name, material, make)
     const room = hero ? cabin(b) : undefined
     if (hero) this.screen = new Windscreen(scene, this.detail, models[b.id].shape)
     if (display)
@@ -190,19 +200,36 @@ export class CarView {
         models[b.id].shape,
         room?.inside.legends ?? [],
       )
-    m.effects.mesh('plume', scene, fx).parent = this.detail
-    m.body.smoothPanels()
-    level(m.body, 2)
-    level(m.glass, 2)
-    const body = (this.body = m.body.mesh('panels', scene, mat))
+    mesh('plume:'+b.id, 'plume', fx, () => m().effects).parent = this.detail
+    const body = (this.body = mesh('panels:'+style, 'panels', mat, () => {
+      const body = m().body
+      body.smoothPanels()
+      level(body, 2)
+      return body
+    }))
     body.parent = this.detail
     // Start compiling the shared vehicle shader while building the traffic meshes.
     if (hero) mat.isReady(body)
-    this.glass = m.glass.mesh('windows', scene, mat)
+    this.glass = mesh('windows:'+style, 'windows', mat, () => {
+      const glass = m().glass
+      level(glass, 2)
+      return glass
+    })
     this.glass.parent = this.detail
-    this.inside = (room?.inside ?? m.inside).mesh('dash', scene, mat)
-    this.inside.parent = this.detail
-    const plate = (this.plate = m.labels.mesh('plate', scene, signs))
+    // Ordinary scenery interiors were permanently disabled in 0.34.0.
+    // Don't allocate a Mesh/buffers for something never submitted. Racer and
+    // police simple cabins remain exactly as before.
+    if (room || onDetail) {
+      this.inside = room ? room.inside.mesh('dash', scene, mat)
+        : mesh('traffic-cabin:'+b.id, 'dash', mat, () => m().inside)
+      this.inside.parent = this.detail
+    }
+    if (room && driving) {
+      this.roadInterior = roadCabin(b).mesh('dash', scene, mat)
+      this.roadInterior.parent = this.detail
+      this.roadInterior.setEnabled(false)
+    }
+    const plate = (this.plate = mesh('plate:'+b.id, 'plate', signs, () => m().labels))
     plate.parent = this.detail
     this.steer = room ? room.wheelIn.mesh('steering', scene, mat) : new TransformNode('steering', scene)
     if (room) {
@@ -220,7 +247,6 @@ export class CarView {
       this.steer.parent = shaft
       if (driving) this.driver = new Driver(shaft, this.steer, mat, gripHasPaddles(models[b.id].shape))
     } else this.steer.parent = this.detail
-    this.inside.setEnabled(hero || !!onDetail)
     this.steer.setEnabled(hero)
     // Don't rotate wheels inside a non-uniformly scaled chassis. Only
     // the mounting points and tyre widths depend on the body dimensions.
@@ -231,48 +257,64 @@ export class CarView {
     this.wheels = hero
       ? []
       : wheelSites.map(([x, z]) => {
-          const tire = wheel(b, Math.sign(x), policeTier).mesh('rim', scene, mat)
+          // Left/right winding and all exact rim/brake/tire choices remain
+          // distinct. Front/rear of the same side and identical traffic
+          // wheel recipes share immutable GPU/CPU buffers.
+          const key = JSON.stringify([b.id,b.rims,b.compound,b.mods.tires,b.mods.brakes,!!b.body,Math.sign(x),policeTier??null])
+          const tire = mesh('rim:'+key, 'rim', mat, () => wheel(b, Math.sign(x), policeTier))
           tire.parent = axles
           const radius = wheelRadius(models[b.id].shape)
           tire.position.set(x * w, radius, z * l)
           tire.scaling.set(w, radius / 0.34, radius / 0.34)
           return tire
         })
-    const proxy = trafficShell(b, true).body
-    const r = wheelRadius(models[b.id].shape)
-    for (const [x, z] of wheelSites) {
-      // Even at the far cut, keep a dark arch and a round rim visible.
-      const side = Math.sign(x)
-      const lip = Math.max(0.97 + (b.body ? 0.042 : 0), Math.abs(x) + tireWidth(b) + 0.016)
-      const at = (i: number, d: number, width: number): Point => {
-        const a = (i * Math.PI) / 4
-        return [side * width, r + d * Math.cos(a), z + (d * Math.sin(a)) / l]
-      }
-      for (let i = 0; i < 8; i++) {
-        proxy.quad(
-          at(i, r, lip),
-          at(i + 1, r, lip),
-          at(i + 1, r * 0.62, lip + 0.002),
-          at(i, r * 0.62, lip + 0.002),
-          black,
-        )
-        if (i >= 2 && i < 6)
-          proxy.quad(at(i, r, lip), at(i + 1, r, lip), at(i + 1, r, 0.699), at(i, r, 0.699), black)
-        if (i % 2 === 0)
+    this.low = mesh('distant car:'+style, 'distant car', mat, () => {
+      const proxy = trafficShell(b, true).body
+      const r = wheelRadius(models[b.id].shape)
+      for (const [x, z] of wheelSites) {
+        // Even at the far cut, keep a dark arch and a round rim visible.
+        const side = Math.sign(x)
+        const lip = Math.max(0.97 + (b.body ? 0.042 : 0), Math.abs(x) + tireWidth(b) + 0.016)
+        const at = (i: number, d: number, width: number): Point => {
+          const a = (i * Math.PI) / 4
+          return [side * width, r + d * Math.cos(a), z + (d * Math.sin(a)) / l]
+        }
+        for (let i = 0; i < 8; i++) {
           proxy.quad(
-            at(i, r * 0.62, lip + 0.002),
+            at(i, r, lip),
+            at(i + 1, r, lip),
             at(i + 1, r * 0.62, lip + 0.002),
-            at(i + 2, r * 0.62, lip + 0.002),
-            at(0, 0, lip + 0.003),
-            metal,
-            8,
+            at(i, r * 0.62, lip + 0.002),
+            black,
           )
+          if (i >= 2 && i < 6)
+            proxy.quad(at(i, r, lip), at(i + 1, r, lip), at(i + 1, r, 0.699), at(i, r, 0.699), black)
+          if (i % 2 === 0)
+            proxy.quad(
+              at(i, r * 0.62, lip + 0.002),
+              at(i + 1, r * 0.62, lip + 0.002),
+              at(i + 2, r * 0.62, lip + 0.002),
+              at(0, 0, lip + 0.003),
+              metal,
+              8,
+            )
+        }
       }
-    }
-    level(proxy, 3)
-    this.low = proxy.mesh('distant car', scene, mat)
+      level(proxy, 3)
+      return proxy
+    })
     this.low.parent = this.frame
     if (onDetail) this.requestDetail(b, onDetail)
+  }
+  /** Only a normal, sufficiently distant chase camera can use the compact
+   * rounded trim. Full geometry is already resident before camera switches. */
+  setRoadCabin(chase: boolean, distance: number, height: number, fov: number) {
+    if (!this.roadInterior) return
+    const next = allowRoadCabin(chase, distance, height, fov, this.roadCabinActive)
+    if (next === this.roadCabinActive) return
+    this.roadCabinActive = next
+    this.inside?.setEnabled(!next)
+    this.roadInterior.setEnabled(next)
   }
   requestDetail(b: Build, onDetail: (body: Mesh, glass: Mesh) => void) {
     if (this.requested) return

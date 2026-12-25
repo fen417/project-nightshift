@@ -181,6 +181,12 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
 }
 export class HUD {
   el = (id: string) => document.getElementById(id)!
+  // HUD numbers remain live every simulation/render update; skip only writes
+  // whose exact displayed value is unchanged.
+  private text(id: string, value: string) {
+    const node = this.el(id)
+    if (node.textContent !== value) node.textContent = value
+  }
   map
   prev = 0
   private watch: HTMLElement | null
@@ -485,9 +491,10 @@ export class HUD {
         else if (!count) this.el('advice').textContent = m.phase===1 ? 'Держись ближе: каждый метр приносит очки' : 'Отрывайся: чем ближе Ида, тем больше она набирает'
       }
     }
-    this.el('signal').textContent = note
-    this.el('signal').classList.toggle('wrong', note === 'РАЗВОРОТ')
-    this.el('speed').textContent = String(Math.round(c.groundSpeed * 3.6)).padStart(3, '0')
+    const signal = this.el('signal')
+    if (signal.textContent !== note) signal.textContent = note
+    signal.classList.toggle('wrong', note === 'РАЗВОРОТ')
+    this.text('speed', String(Math.round(c.groundSpeed * 3.6)).padStart(3, '0'))
     if (!r?.drag) {
       const gauge = this.el('nitro')
       const percent = Math.round(c.nitroCharge * 100)
@@ -509,11 +516,11 @@ export class HUD {
         gauge.classList.toggle('on', c.nitroActive)
       }
     }
-    this.el('gear').textContent = c.gear < 0 ? 'R' : String(c.gear)
-    this.el('rpm').style.setProperty('--rpm', clamp(c.rpm / 7500) * 100 + '%')
-    this.el('assist').textContent = c.gearbox.limiter ? 'LIMIT' : c.abs ? 'ABS' : c.tcs ? 'TC' : ''
-    this.el('wear').innerHTML =
-      'КУЗОВ　' + (100 - Math.round(c.build.wear.reduce((a, b) => a + b) * 25)) + '%'
+    this.text('gear', c.gear < 0 ? 'R' : String(c.gear))
+    const rpm = clamp(c.rpm / 7500) * 100 + '%', dial = this.el('rpm')
+    if (dial.style.getPropertyValue('--rpm') !== rpm) dial.style.setProperty('--rpm', rpm)
+    this.text('assist', c.gearbox.limiter ? 'LIMIT' : c.abs ? 'ABS' : c.tcs ? 'TC' : '')
+    this.text('wear', 'КУЗОВ　' + (100 - Math.round(c.build.wear.reduce((a, b) => a + b) * 25)) + '%')
     if (v) this.stats.update(wall, settings.stats, v, link)
     if (now - this.prev > 0.045 || !now) {
       const range = this.radarZoom.update(c.groundSpeed, wall / 1000)

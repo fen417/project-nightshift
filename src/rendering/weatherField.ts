@@ -12,6 +12,7 @@ import { roadSurfaceTag } from './roadSurface'
 import { roofLibrary } from './roofMap'
 import { roadLayer } from './geometry'
 import { FootprintGrid } from './spatialVisibility'
+import { uploadLiveIndices, writeQuadIndices } from './liveIndices'
 
 // Budgets are GPU allocations, not just a change in indexCount. Seeds are deterministic
 // so revisiting a preset or scrubbing a replay never causes a new particle constellation.
@@ -348,6 +349,7 @@ export class LocalWeather {
   private grid?: FootprintGrid<ParticleSpan>
   private cell?: readonly ParticleSpan[]
   private indices?: Uint16Array
+  private selectedIndices = 0
   private tier = -1
   constructor(
     private scene: Scene,
@@ -367,6 +369,7 @@ export class LocalWeather {
     this.indices = undefined
     this.grid = undefined
     this.cell = undefined
+    this.selectedIndices = 0
     this.tier = -1
   }
   private build(q: number) {
@@ -442,18 +445,16 @@ export class LocalWeather {
       let n = 0
       for (const { first, end } of cell)
         for (let i = first; i < end; i++) {
-          const k = i * 4
-          indices[n++] = k
-          indices[n++] = k + 1
-          indices[n++] = k + 2
-          indices[n++] = k
-          indices[n++] = k + 2
-          indices[n++] = k + 3
+          writeQuadIndices(indices, i, n)
+          n += 6
         }
-      if (n) mesh.updateIndices(indices, 0, true)
-      mesh.subMeshes[0].indexCount = n
+      uploadLiveIndices(mesh, indices, n)
+      this.selectedIndices = n
     }
-    return cell.length > 0
+    // Context restoration can recreate the global submesh from the capacity
+    // array; retain the selected count even without another cell crossing.
+    this.field!.subMeshes[0].indexCount = this.selectedIndices
+    return this.selectedIndices > 0
   }
   update(
     eye: Vector3,

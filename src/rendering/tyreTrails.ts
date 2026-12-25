@@ -11,6 +11,7 @@ import { tireWidth } from './wheels'
 import { localWet } from '../../shared/shelter'
 import { lightLibrary } from './groundLight'
 import { WetContact } from './weatherContact'
+import { liveTrailSlots, uploadLiveIndices, writeQuadIndices } from './liveIndices'
 
 const header = `
 precision highp float;
@@ -151,6 +152,10 @@ class Strip {
   private vertices!: Float32Array
   private extra!: Float32Array
   private drift?: Float32Array
+  private indices!: Uint16Array
+  private liveSlots!: Uint16Array
+  private compact = false
+  private compactCount = 0
   private sent = 0
   private end = 0
   private capacity = 0
@@ -196,18 +201,14 @@ class Strip {
     const colors = (this.extra = new Float32Array(n * 16))
     const normals = (this.drift = this.airborne ? new Float32Array(n * 12) : undefined)
     const uvs = new Float32Array(n * 8),
-      indices = new Uint16Array(n * 6)
+      indices = (this.indices = new Uint16Array(n * 6))
+    this.liveSlots = new Uint16Array(n)
+    this.compact = false
+    this.compactCount = 0
     const corners = [0, 0, 1, 0, 1, 1, 0, 1]
     for (let i = 0; i < n; i++) {
-      const j = i * 4
       uvs.set(corners, 8 * i)
-      const k = i * 6
-      indices[k] = j
-      indices[k + 1] = j + 1
-      indices[k + 2] = j + 2
-      indices[k + 3] = j
-      indices[k + 4] = j + 2
-      indices[k + 5] = j + 3
+      writeQuadIndices(indices, i, i * 6)
     }
     const data = new VertexData()
     Object.assign(data, { positions, colors, uvs, indices, normals })
@@ -263,11 +264,46 @@ class Strip {
       const n = Math.min(count, this.capacity - first)
       this.upload(first, n)
       if (n < count) this.upload(0, count - n)
-      this.mesh.subMeshes[0].indexCount = 6 * Math.min(this.count, this.capacity)
       this.sent = this.count
     }
+    this.selectLive(t)
     this.mat.setFloat('time', t)
     if (driver) this.mat.setVector4('driver', driver).setFloat('brakes', brakes)
+  }
+  private selectLive(t: number) {
+    const span = Math.min(this.count, this.capacity), indices = this.indices
+    const n = liveTrailSlots(this.liveSlots, this.extra, this.count, t)
+    // When almost every particle is alive, preserve the static index buffer.
+    // Enter sparse mode only when the saved vertex/triangle work outweighs
+    // the index upload; use hysteresis to avoid thrashing on heavy spray.
+    const removed = span - n
+    const compact = this.compact
+      ? removed > Math.max(8, span * .1)
+      : removed > Math.max(16, span * .25)
+    if (!compact) {
+      if (this.compact) {
+        for (let i = 0; i < this.capacity; i++) writeQuadIndices(indices, i, i * 6)
+        // Restore full capacity so subsequent emissions need no index uploads.
+        uploadLiveIndices(this.mesh, indices, this.capacity * 6)
+      }
+      this.mesh.subMeshes[0].indexCount = span * 6
+    } else {
+      let changed = !this.compact || this.compactCount !== n
+      for (let i = 0; i < n; i++) {
+        const slot = this.liveSlots[i], at = i * 6
+        if (indices[at] !== slot * 4) {
+          writeQuadIndices(indices, slot, at)
+          changed = true
+        }
+      }
+      if (changed) uploadLiveIndices(this.mesh, indices, n * 6)
+      else this.mesh.subMeshes[0].indexCount = n * 6
+      this.compactCount = n
+    }
+    this.compact = compact
+    // Small sparse batches retain the shader's original clip path, but no
+    // point in submitting a batch if every slot has already expired.
+    if (!n) this.mesh.setEnabled(false)
   }
   private upload(first: number, n: number) {
     const write = (kind: string, data: Float32Array, stride: number) => {

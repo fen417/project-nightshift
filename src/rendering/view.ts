@@ -35,6 +35,7 @@ import { SurfaceResources } from './surfaceResources'
 import { HarbourWater } from './harbourWater'
 import { OpaqueOrder } from './opaqueOrder'
 import { ReflectionSet } from './reflectionSet'
+import { CaptureVisibility, scheduleCapture } from './captureVisibility'
 import { GroundLight, atlasSize } from './groundLight'
 import { dragStrip } from './dragStrip'
 import { CityStage } from './cityStage'
@@ -111,6 +112,7 @@ export class View {
   private surfaceMaps: SurfaceResources
   private water: HarbourWater
   private clipMirror = Vector4.Zero()
+  private captureVisibility = new CaptureVisibility()
   private frontSet: ReflectionSet
   private rearSet: ReflectionSet
   private renderEye = Vector3.Zero()
@@ -932,7 +934,15 @@ export class View {
       this.city.setFloat('streetRange', range)
       this.glow.setFloat('streetRange', range)
     }
-    this.water.update(cam.position.x, cam.position.z, garage ? 0 : this.gfx.mirrors, this.mirror)
+    // Never reuse a reflection with a different projection. Omit its entire
+    // draw only when there cannot be a visible receiving surface this frame.
+    // The loading overlay and workshop keep their existing unconditional pass.
+    const captureVisibility = !garage && dt > 0 && this.gfx.mirrors > 0
+      ? this.captureVisibility : undefined
+    captureVisibility?.refresh(cam)
+    scheduleCapture(this.scene, this.mirror, this.gfx.mirrors > 0 &&
+      (!captureVisibility || captureVisibility.road(this.scene, this.road, cam.position)))
+    this.water.update(cam.position.x, cam.position.z, garage ? 0 : this.gfx.mirrors, this.mirror, captureVisibility)
     if (this.gfx.mirrors > 0) {
       const plane = this.mirror.mirrorPlane
       plane.normal.set(0, 1, 0)
@@ -1004,6 +1014,11 @@ export class View {
       if (history && !photo) this.trails.wheel(other, t, w.wet, this.gfx.particles, this.gfx.tyreSpray)
       if (!i) {
         const inCabin = idx === 1 && !this.look
+        v.setRoadCabin(
+          idx === 0 && !garage && !photo && !replay && !staging && !cut && spectator === undefined && !this.look,
+          Math.hypot(cam.position.x - pose.x, cam.position.y - pose.y, cam.position.z - pose.z),
+          this.engine.getRenderHeight(), cam.fov,
+        )
         v.driver?.update(inCabin && !garage, v.steer.rotation.z, c.gear, t)
         v.cabinMirror?.setEnabled(!inCabin || this.inspection?.key === 'cabin')
       }
@@ -1014,7 +1029,7 @@ export class View {
     while (shadows.length < 32) shadows.push(-5000, 0, 0, 1)
     if (!garage && this.gfx.shadow > 0 && this.engine.getCaps().maxRenderTextureSize >= 512) {
       this.localShadow ??= new LocalCarShadow(this.scene, this.road, this.gfx.shadow + 1,this.city)
-      this.localShadow.update(cars, this.vehicles, grade, c)
+      this.localShadow.update(cars, this.vehicles, grade, c, dt === 0)
     } else if (this.localShadow) this.clearLocalShadow()
     this.raceFurniture?.update(c)
     const lamps = this.response?.update()

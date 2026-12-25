@@ -4,6 +4,7 @@ import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture'
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture'
 import { Plane } from '@babylonjs/core/Maths/math.plane'
 import { lib, vert } from './shaders'
+import { scheduleCapture, type CaptureVisibility } from './captureVisibility'
 
 export const harbours = [
   [97, 221, -438, -196, -4.5],
@@ -97,7 +98,7 @@ export class HarbourWater {
     this.target = undefined
     this.level = Infinity
   }
-  update(x: number, z: number, q: number, mirror: MirrorTexture) {
+  update(x: number, z: number, q: number, mirror: MirrorTexture, visible?: CaptureVisibility) {
     if (q !== this.tier) {
       this.release()
       this.tier = q
@@ -119,7 +120,17 @@ export class HarbourWater {
       if (this.target) this.release()
       return
     }
-    if (nearest >= 200 && !this.target) return
+    // The shader samples only when matchPlane*strength>.001. Do not
+    // allocate/render an unused sea capture while its receiving rectangle
+    // is behind the camera or its hand-off weight is exactly zero.
+    const handoff = Math.min(1, (second - nearest) / 23)
+    const strength = Math.min(1, Math.max(0, (200 - nearest) / 71)) * handoff * handoff * (3 - 2 * handoff)
+    const needed = strength > .001 && (!visible || harbours.some(([x0, x1, z0, z1, h]) =>
+      Math.abs(h-y)<.05 && visible.box({x:x0,y:h,z:z0}, {x:x1,y:h,z:z1})))
+    if (!this.target && !needed) {
+      this.material.setFloat('strength', 0)
+      return
+    }
     if (!this.target) {
       const width = Math.min(this.scene.getEngine().getCaps().maxRenderTextureSize, q === 3 ? 1024 : 512)
       const target = (this.target = new MirrorTexture(
@@ -131,7 +142,6 @@ export class HarbourWater {
       this.bindMirror(target)
       target.getCustomRenderList = mirror.getCustomRenderList
       target.renderParticles = target.renderSprites = false
-      this.scene.customRenderTargets.push(target)
       this.material.setTexture('quay', target)
     }
     if (this.level !== y) {
@@ -140,10 +150,7 @@ export class HarbourWater {
       this.material.setFloat('waterline', y)
     }
     // The road mirror excludes all water, ghost FX, the road and the player HUD.
-    const handoff = Math.min(1, (second - nearest) / 23)
-    this.material.setFloat(
-      'strength',
-      Math.min(1, Math.max(0, (200 - nearest) / 71)) * handoff * handoff * (3 - 2 * handoff),
-    )
+    this.material.setFloat('strength', strength)
+    scheduleCapture(this.scene, this.target, needed)
   }
 }

@@ -213,3 +213,84 @@ test('six wet sets of wheels: sparse writes reproduce the full CPU ring, includi
     } finally { e.updateDynamicVertexBuffer=original }
   })
 })
+
+test('sparse weather selection uploads only the live index prefix, preserving CPU restore data', () => {
+  withScene(scene => {
+    const sampler = new Texture(null, scene) as RawTexture
+    const weather = new LocalWeather(scene, sampler, sampler)
+    const eye = weatherSites().find(s => s.kind===0)!
+    const engine = scene.getEngine(), original = engine.updateDynamicIndexBuffer
+    let upload: number[] = []
+    engine.updateDynamicIndexBuffer = function(buffer, indices, offset) {
+      upload = Array.from(indices)
+      original.call(this,buffer,indices,offset)
+    }
+    try {
+      weather.update(new Vector3(eye.x, eye.y + 1.5, eye.z),1,.52,.87,.14,3,true)
+      const mesh=scene.getMeshByName('weather wisps')!
+      const count=mesh.subMeshes[0].indexCount
+      assert.equal(upload.length,count)
+      assert.ok(count < mesh.getTotalIndices())
+      assert.deepEqual(upload,Array.from(mesh.getIndices()!).slice(0,count))
+      console.log(JSON.stringify({weather:'active-cell indices',active:count,total:mesh.getTotalIndices()}))
+      weather.update(new Vector3(6200, 200, 6200),2,.52,.87,.14,3,true)
+      assert.equal(mesh.isEnabled(),false)
+      weather.update(new Vector3(eye.x, eye.y+1.5,eye.z),3,.52,.87,.14,3,true)
+      assert.equal(mesh.subMeshes[0].indexCount,count)
+      assert.deepEqual(upload,Array.from(mesh.getIndices()!).slice(0,count))
+    } finally {engine.updateDynamicIndexBuffer=original}
+  })
+})
+test('expired trail slots compact in physical transparency order without removing live fragments', () => {
+  withScene(scene => {
+    flat(scene)
+    const trails = new TyreTrails(scene)
+    const cars = Array.from({length:6},(_,i)=>driver((i-2.5)*3,0))
+    cars.forEach(c=>{c.tires.forEach(w=>w.slip=.65);trails.wheel(c,0,.6,2)})
+    for(let j=1;j<=160;j++){
+      for(const c of cars){c.z=Math.sin(j*.08)*12;trails.wheel(c,j*.04,.6,2)}
+      trails.draw(j*.04)
+    }
+    const cloud=scene.getMeshByName('tyre mist')!, colors=cloud.getVerticesData('color')!
+    const original=Array.from(cloud.getIndices()!), span=tyreBudget[2].spray
+    assert.equal(original.length,span*6)
+    const initial=cloud.subMeshes[0].indexCount
+    let observed=false
+    for(const t of [6.65,6.85,7.05,7.2,7.4]){
+      trails.draw(t)
+      if(!cloud.isEnabled())continue
+      const count=cloud.subMeshes[0].indexCount, indices=Array.from(cloud.getIndices()!).slice(0,count)
+      const visible=new Set<number>()
+      for(let i=0;i<indices.length;i+=6){
+        const slot=indices[i]/4
+        assert.ok(Number.isInteger(slot)&&slot>=0&&slot<span)
+        if(i>0)assert.ok(indices[i]>indices[i-6], 'original physical ring order changed')
+        assert.deepEqual(indices.slice(i,i+6),[slot*4,slot*4+1,slot*4+2,slot*4,slot*4+2,slot*4+3])
+        visible.add(slot)
+      }
+      let expected=0
+      for(let i=0;i<span;i++){
+        const k=i*16,age=Math.fround(Math.fround(t)-colors[k])
+        if(colors[k+1]>.001 && age>=0 && age<colors[k+2]){
+          expected++
+          assert.ok(visible.has(i),'compaction removed a potentially visible spark')
+        }
+      }
+      if(count<initial*.75 && expected>0){
+        observed=true
+        console.log(JSON.stringify({trail:'six wet cars, expired partial ring',at:t,beforeIndices:initial,afterIndices:count,live:expected}))
+      }
+    }
+    assert.ok(observed,'must show a non-empty, substantially shortened index ring')
+    // A backwards seek and a reset must retain/reintroduce earlier slots exactly.
+    trails.draw(6.4)
+    assert.ok(cloud.isEnabled())
+    trails.reset()
+    cars.forEach(c=>{c.z=0;trails.wheel(c,0,.6,2)})
+    cars.forEach(c=>{c.z=1;trails.wheel(c,.2,.6,2)})
+    trails.draw(.2)
+    const restarted=Array.from(cloud.getIndices()!).slice(0,cloud.subMeshes[0].indexCount)
+    assert.ok(restarted.length>0)
+    assert.deepEqual(restarted,original.slice(0,restarted.length),'restart did not restore original index order')
+  })
+})
