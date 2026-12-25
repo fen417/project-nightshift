@@ -144,7 +144,7 @@ export class RaceHost {
     }
     if (this.lobby.commonCar) this.individualCars.set(id, this.carChoice(driver))
     this.lobby.racers.splice(firstBot < 0 ? this.lobby.racers.length : firstBot, 0, driver)
-    this.rosterChanged()
+    this.rosterChanged(undefined, false)
     return true
   }
   private carChoice(d: Driver): CarChoice {
@@ -251,13 +251,13 @@ export class RaceHost {
       return false
     if (this.lobby.event === event) return true
     this.lobby.event = event
-    if (!racePoliceEligible(events[event])) delete this.lobby.police
+    if (!racePoliceEligible(events[event], true)) delete this.lobby.police
     this.rosterChanged()
     return true
   }
   setPolice(id: string, enabled: unknown) {
     if (this.ended || this.game || !id || id !== this.lobby.owner ||
-        typeof enabled !== 'boolean' || (enabled && !racePoliceEligible(events[this.lobby.event]))) return false
+        typeof enabled !== 'boolean' || (enabled && !racePoliceEligible(events[this.lobby.event], true))) return false
     if (!!this.lobby.police === enabled) return true
     if (enabled) this.lobby.police = true
     else delete this.lobby.police
@@ -278,7 +278,8 @@ export class RaceHost {
     )
       return false
     if (count === this.lobby.racers.length - humans.length) return true
-    this.rosterChanged(count)
+    this.rosterChanged(count, false)
+    this.startIfReady()
     return true
   }
   private presentHumans() {
@@ -314,7 +315,7 @@ export class RaceHost {
     if (d) this.setReady(id, { revision: this.lobby.revision, ready: !d.ready })
   }
   setReady(id: string, intent: unknown) {
-    const { racers, event, revision } = this.lobby
+    const { racers, revision } = this.lobby
     const d = racers.find((d) => d.id === id)
     const command = intent as ReadyIntent | null
     if (!d || d.bot || this.game || this.ended || !command || typeof command !== 'object' ||
@@ -323,13 +324,16 @@ export class RaceHost {
     if (d.ready === command.ready) return true
     d.ready = command.ready
     this.emit({ type: 'grid', body: this.lobby })
-    if (racers.length >= 2 && racers.every((d) => d.ready)) {
-      this.lobby.race = ++this.raceNumber
-      this.game = Session.grid(event, racers, true, this.lobby.police ? (this.policeSeed + this.raceNumber - 1) >>> 0 : undefined, !!this.lobby.police, !!this.lobby.commonCar, duelFirstLeader(this.raceNumber))
-      this.loading = true
-      this.emit({ type: 'start', body: this.lobby })
-    }
+    this.startIfReady()
     return true
+  }
+  private startIfReady() {
+    const { racers, event } = this.lobby
+    if (this.game || this.ended || racers.length < 2 || !racers.every(d => d.ready)) return
+    this.lobby.race = ++this.raceNumber
+    this.game = Session.grid(event, racers, true, this.lobby.police ? (this.policeSeed + this.raceNumber - 1) >>> 0 : undefined, !!this.lobby.police, !!this.lobby.commonCar, duelFirstLeader(this.raceNumber))
+    this.loading = true
+    this.emit({ type: 'start', body: this.lobby })
   }
   drive(id: string, data: unknown) {
     const s = this.game

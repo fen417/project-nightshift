@@ -250,7 +250,7 @@ export class Session {
         event.length, 0, ambient.pattern, { lane: ambient.lane, grid: s.cars })
       s.cars.push(...s.street.cars)
     }
-    if (policeSeed !== undefined) s.addRacePolice(policeSeed, forcePolice)
+    if (policeSeed !== undefined) s.addRacePolice(policeSeed, forcePolice, true)
     s.installCourse(event, false)
     return s
   }
@@ -278,9 +278,9 @@ export class Session {
     this.racePolice?.stop(this.time)
     this.openCourse()
   }
-  private addRacePolice(seed: number | true, forced = false) {
-    if (!this.event || !racePoliceEligible(this.event)) return
-    const plan = seed === true ? undefined : racePolicePlan(this.event, seed, forced)
+  private addRacePolice(seed: number | true, forced = false, online = false) {
+    if (!this.event || !racePoliceEligible(this.event, online)) return
+    const plan = seed === true ? undefined : racePolicePlan(this.event, seed, forced, online)
     if (seed !== true && !plan) return
     this.racePolice = new RacePolice(this.player, this.event, plan)
     this.cars.push(...this.racePolice.cars)

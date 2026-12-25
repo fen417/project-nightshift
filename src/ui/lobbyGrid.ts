@@ -104,7 +104,7 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
       ? 'Все едут на выбранной модели, каждый со своим сохранённым тюнингом (или стоком). Боты — сток.'
       : 'Нажми на модель, чтобы выбрать её для гонки. Сохранённый свободный тюнинг применяется автоматически.')
   el<HTMLButtonElement>('[data-act="lobbycars"]').disabled = locked
-  const police = el<HTMLInputElement>('#lobby-police'), eligible = racePoliceEligible(e)
+  const police = el<HTMLInputElement>('#lobby-police'), eligible = racePoliceEligible(e, true)
   police.disabled = grid.owner !== self || !eligible
   police.checked = !!grid.police
   setText(el('#lobby-police-note'), !eligible

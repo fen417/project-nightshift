@@ -38,7 +38,7 @@ export const validLobby = (l: Lobby, self: string) =>
   (l.revision === undefined || (Number.isSafeInteger(l.revision) && l.revision >= 0)) &&
   venues.includes(l.event) &&
   (l.commonCar === undefined || l.commonCar === true) &&
-  (l.police === undefined || (l.police === true && racePoliceEligible(events[l.event]))) &&
+  (l.police === undefined || (l.police === true && racePoliceEligible(events[l.event], true))) &&
   Array.isArray(l.racers) &&
   seat(l.racers.length) && l.racers.length<=raceCapacity(l.event) &&
   l.racers.every(

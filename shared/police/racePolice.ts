@@ -8,12 +8,13 @@ import { reserved, type Breakable, type Block, type Collapse } from './sites'
 
 // Ordinary road competitions only. Hot contracts, time/score disciplines and
 // district boss matches keep their own authored rules and fair timing lanes.
-export const racePoliceEligible = (event: Event) =>
-  !event.crown && !event.fork?.narrow &&
+// Online circuits use only the primary route, so a career-only narrow fork must not disable them.
+export const racePoliceEligible = (event: Event, online = false) =>
+  !event.crown && (!event.fork?.narrow || (online && event.kind === 'circuit')) &&
   ['sprint', 'circuit', 'highway', 'duel', 'knockout'].includes(event.kind)
 
-export function racePolicePlan(event: Event, seed: number, forced = false) {
-  if (!racePoliceEligible(event)) return
+export function racePolicePlan(event: Event, seed: number, forced = false, online = false) {
+  if (!racePoliceEligible(event, online)) return
   const roll = random(Math.imul(seed ^ 0x5e9a31d, 0x9e3779b1))
   if (roll() >= 0.26 && !forced) return
   return { at: forced ? 3.5 + roll() * 4 : 12 + roll() * 10, extra: roll() < 0.65, forced, side: roll()<.5?-1:1 }
