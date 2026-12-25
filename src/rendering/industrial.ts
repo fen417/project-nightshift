@@ -76,6 +76,9 @@ export function mill(a: Front, w: number, ri: number, style: number) {
 }
 
 export function tankFarm(a: Front, index: number) {
+  // All original opaque tank panels/frames, across every generated depot,
+  // retain their base-0 classification. Only the remaster resolves metal.
+  const steelStart=a.b.col.length
   const rust = 0x99513e,
     frost = 0x9ab2b9,
     orange = 0xe68a31
@@ -113,6 +116,7 @@ export function tankFarm(a: Front, index: number) {
   }
   for (const y of [3.69, 4.35]) a.box(0, y, -1, 22.02, 0.414, 0.51, y < 4 ? rust : steel)
   a.box(0, 0.85, -1.56, 22.47, 1.8, 0.46, 0x515965)
+  for (let i=steelStart+3;i<a.b.col.length;i+=4)if(a.b.col[i]===0)a.b.col[i]=.4375
 }
 export function lodge(a: Front, w: number) {
   const timber = 0x754432,
@@ -130,6 +134,7 @@ export function lodge(a: Front, w: number) {
       ridge(span, 6.21, 0.23),
       ridge(0, 10.18, 0.23),
       timber,
+      .3125,
     )
     a.b.quad(
       ridge(0, 10.19, -2.21),

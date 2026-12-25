@@ -1,3 +1,4 @@
+import { terrainRock } from './scenery/terrainFinish'
 import { alleyClearance, alleyHitsRect } from '../../shared/serviceAlleys'
 import { roadCouldBeCloser } from '../../shared/roadBounds'
 import { yardAt, facilityAt, facilityModel, facilities, edge } from '../../shared/curbs'
@@ -58,6 +59,9 @@ function freight(a: Front, seed: number) {
 
 function crane(a: Front) {
   quayFoundation(a, true)
+  // Existing opaque crane solids are painted metal, not facade plaster.
+  // 0.4375 retains the exact original base-0 surface family on Low.
+  const steelStart = a.b.col.length
   const orange = 0xde7331
   const pale = 0xe3af60
   for (const x of [-7.8, 7.8]) {
@@ -80,6 +84,7 @@ function crane(a: Front) {
   a.box(5.34, 17.36, -6, 3.1, 3.03, 4.18, 0x485266)
   a.panel(5.34, 17.51, -8.13, 2.91, 1.21, 0xffce8b, 2)
   a.label(0, 20.12, 0.94, 7.5, 2.1, 34, 16)
+  for (let i=steelStart+3;i<a.b.col.length;i+=4)if(a.b.col[i]===0)a.b.col[i]=.4375
 }
 
 function grove(a: Front, seed: number, rock: boolean) {
@@ -92,8 +97,8 @@ function grove(a: Front, seed: number, rock: boolean) {
       const face = (dx: number, y: number, dz: number) => a.at(x + dx, y, z + dz)
       const tint = [0x344057, 0x414755, 0x4b5263, 0x263848][i]
       const l = top * (0.71 + pick() * 0.32)
-      a.b.quad(face(-6, -4, -5), face(6, -4, -5), face(3, l, -1), face(-4, top, 0), tint, 14)
-      a.b.quad(face(-6, -4, -5), face(-4, top, 0), face(-2, l, 7), face(-5, -4, 9), 0x282c3c, 14)
+      a.b.quad(face(-6, -4, -5), face(6, -4, -5), face(3, l, -1), face(-4, top, 0), tint, terrainRock)
+      a.b.quad(face(-6, -4, -5), face(-4, top, 0), face(-2, l, 7), face(-5, -4, 9), 0x282c3c, terrainRock)
       a.b.quad(face(6, -4, -5), face(3, l, -1), face(2, top, 6), face(6, -4, 7), 0x394459, 14)
     }
   }

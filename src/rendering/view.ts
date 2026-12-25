@@ -1,4 +1,5 @@
 import { FacadeResources } from './scenery/facadeResources'
+import { TerrainResources } from './scenery/terrainResources'
 import type { Session } from '../../shared/session'
 import { routeClosureMesh } from './routeClosures'
 import { nextPaint, warmGrid, type WarmStage } from '../multiplayer/gridWarmup'
@@ -39,6 +40,7 @@ import { OpaqueOrder } from './opaqueOrder'
 import { ReflectionSet } from './reflectionSet'
 import { CaptureVisibility, scheduleCapture } from './captureVisibility'
 import { GroundLight, atlasSize } from './groundLight'
+import { DirectLightResources } from './directLightResources'
 import { dragStrip } from './dragStrip'
 import { CityStage } from './cityStage'
 import { gateTransform, raceStarts } from './raceStarts'
@@ -107,6 +109,7 @@ export class View {
   private cloudPlate?: Texture
   private cloudFailed = false
   private facadeResources = new FacadeResources()
+  private terrainResources = new TerrainResources()
   private bayCoat?: Texture
   private bayFailed = false
   private areaPractical = Vector4.Zero()
@@ -132,6 +135,7 @@ export class View {
   private neonSkirt = -1
   private neonAero?: number
   private groundLight
+  private directLight: DirectLightResources
   private cover
   private bakedLight: GroundLight
   private lamps
@@ -226,6 +230,7 @@ export class View {
     for (const m of [this.city, this.road]) m.setArray4('lightBars', light.lamps.data)
     this.groundLight = light.texture(scene)
     this.lamps = light.lamps
+    this.directLight = new DirectLightResources(scene, [this.city, this.road], this.lamps, this.atlas, this.stream.gantryIds)
     for (const material of [this.city, this.road, this.glow])
       material.setTexture('groundLight', this.groundLight)
     this.mirror = new MirrorTexture('wet asphalt', { width: 4, height: 4 }, scene, false)
@@ -538,12 +543,15 @@ export class View {
     this.rebindLight(g.environment, photographic)
     this.rear.quality(q)
     this.surfaceMaps.set(g)
+    this.directLight.configure(photographic && g.environment >= 1 ? Math.min(g.base,g.environment) : 0)
     this.streetLook.set(+g.fixtureLight, +g.surfacePbr, +g.wetFinish, +g.lightHaze)
     this.syncBooth()
+    this.water.quality(g.base)
     if (g.mirrors < 2) this.water.release()
     setFoliageTier(this.atlas, photographic && g.environment >= 1)
     this.stream.configurePalms(photographic && g.environment >= 1 ? Math.min(g.base,g.environment) : 0)
-    this.facadeResources.configure(this.scene, this.city, photographic && g.environment >= 1)
+    this.facadeResources.configure(this.scene, this.city, photographic ? Math.min(g.base,g.environment) : 0)
+    this.terrainResources.configure(this.scene,this.city,this.atlas,photographic?Math.min(g.base,g.environment):0)
     this.city.setFloat('environmentTier', g.environment)
     this.road.setFloat('roadTier', g.asphalt)
     this.road.setFloat('wetSSR', Number(g.ssr))
@@ -779,13 +787,14 @@ export class View {
       if (grace) {
         const ready = primaryReady()
         grace.observe(performance.now(), ready)
-        if (ready === 15 && this.roadDrawn() && performance.now() < grace.hardUntil) return
+        if (ready === 15 && !this.directLight.pending && this.roadDrawn() && performance.now() < grace.hardUntil) return
         if (performance.now() >= grace.until) break
       } else if (
         this.vehicles[0].mat.getEffect()?.isReady() &&
         surface.getEffect()?.isReady() &&
         (garage || this.city.getEffect()?.isReady()) &&
         this.lens.ready &&
+        (garage || !this.directLight.pending) &&
         (!advanced || this.roadDrawn())
       )
         return
@@ -822,7 +831,7 @@ export class View {
   private qualityResumeDrawn() {
     const hero = this.vehicles[0]
     if (!hero || !hero.mat.getEffect()?.isReady() || !this.road.getEffect()?.isReady() ||
-      !this.city.getEffect()?.isReady() || !this.lens.ready || this.surfaceMaps.pending ||
+      !this.city.getEffect()?.isReady() || !this.lens.ready || this.surfaceMaps.pending || this.directLight.pending ||
       !hero.shadowBody().isReady(true)) return false
     const active = this.scene.getActiveMeshes()
     let road = false, city = false
@@ -898,7 +907,7 @@ export class View {
         }
         return racers.every((v) => v.shadowBody().isReady(true))
       },
-      settled: () => !this.surfaceMaps.pending && this.stream.stats().queued === 0,
+      settled: () => !this.surfaceMaps.pending && !this.directLight.pending && this.stream.stats().queued === 0,
     })
   }
   project(p: Pose, height: number) {
@@ -1159,8 +1168,10 @@ export class View {
     // extra spatial taps still run only at its existing highest particle tier.
     const airTier = garage ? 0 : this.gfx.lightHaze ? Math.max(2,this.gfx.particles)
       : this.gfx.base >= 1 && this.gfx.particles >= 1 && !settings.customActive ? 1 : 0
+    const fogGround = this.gfx.base >= 1 ? ground(c.x,c.z) : 0
     const illuminate = (m: ShaderMaterial) => {
       m.setFloat('airTier', airTier)
+      if (this.gfx.base >= 1) m.setFloat('fogGround', fogGround)
       m.setFloat('covered', covered)
       m.setVector4('beaconA', lamps?.[0] ?? off)
       m.setVector4('beaconB', lamps?.[1] ?? off)

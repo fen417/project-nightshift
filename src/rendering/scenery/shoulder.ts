@@ -12,6 +12,7 @@ import { palmBark, strapBlade, palmStub } from './foliageFinish'
 import type { AddPalm } from './palmRemaster'
 import { noteCanopy } from './canopySites'
 import { pineAllowed } from './uplands'
+import { terrainRock } from './terrainFinish'
 
 const apricot = 0xffad52,
   soot = 0x453f42
@@ -111,7 +112,7 @@ function alps(a: Front, ri: number, s: number, side: number, lod?: VergeLods) {
     const shades = inland
       ? [0x895640, 0x986953, 0x61443a, 0x684b38]
       : [0x52605f, 0x67726e, 0x364946, 0x414f4e]
-    a.b.quad(from[j], to[j], to[j + 1], from[j + 1], shades[j], 14)
+    a.b.quad(from[j], to[j], to[j + 1], from[j + 1], shades[j], terrainRock)
   }
 }
 function lamp(a: Front, halo: Batch, light: GroundLight, side: number, ri: number) {

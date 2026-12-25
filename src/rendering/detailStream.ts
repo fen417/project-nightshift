@@ -92,6 +92,11 @@ export class DetailStream {
     const d = r.radius + Math.min(r.reach, worldBudgets[3].detailReach) + 104
     this.grid.insert(e, r.x - d, r.z - d, r.x + d, r.z + d)
   }
+  // The existing IDs are enough to locate authored fixtures in optional
+  // optics; iteration happens on remaster quality setup, never per frame.
+  *matchingIds(prefix: string) {
+    for (const id of this.ids) if (id.startsWith(prefix)) yield id
+  }
   private free(e: Entry) {
     if (!e.value) return
     this.totalBytes -= e.value.bytes

@@ -1,3 +1,4 @@
+import { terrainRock } from './terrainFinish'
 import { palmBark, featherBlade, palmRachis } from './foliageFinish'
 import type { AddPalm } from './palmRemaster'
 import { ground, random, roads } from '../../../shared/roads'
@@ -489,7 +490,7 @@ function registerCape(ctx: Pick<Landscape, 'detail'>) {
             rim(k + 1, h * 0.61, 0.71),
             rim(k, h * 0.61, 0.71),
             k % 3 ? 0x514f58 : 0x655d64,
-            14,
+            terrainRock,
           )
           b.quad(
             rim(k, h * 0.61, 0.71),
@@ -497,7 +498,7 @@ function registerCape(ctx: Pick<Landscape, 'detail'>) {
             rim(k + 1, h * 0.79, 0.46),
             rim(k, h * 0.79, 0.46),
             0x696d69,
-            14,
+            terrainRock,
           )
           b.quad(
             rim(k, h * 0.79, 0.46),
@@ -505,7 +506,7 @@ function registerCape(ctx: Pick<Landscape, 'detail'>) {
             a.at(x + h * 0.32, y + h, z),
             a.at(x + h * 0.32, y + h, z),
             0x474e46,
-            14,
+            terrainRock,
           )
         }
       }

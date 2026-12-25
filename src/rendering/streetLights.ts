@@ -2,6 +2,7 @@ import { lampColour } from './nightPhotometry'
 import type { Pose } from '../../shared/roads'
 import { clamp } from '../../shared/roads'
 import { FootprintGrid } from './spatialVisibility'
+import { roofSize, roofLeft, roofBottom } from '../../shared/shelter'
 
 interface Bar {
   x: number
@@ -28,6 +29,20 @@ export class StreetLights {
     const data = Float32Array.from(this.emitters)
     for (let i = 2; i < data.length; i += 4) data[i] = lampColour(data[i], photographic)
     return data
+  }
+  // Only remastered tiers ask for this snapshot. Reuse the pre-existing
+  // spatial index and deduplicate its overlapping cells, not a new Low list.
+  directSources() {
+    const seen = new Set<Bar>(), values: number[] = []
+    const size = this.grid.cellSize
+    for (let z = Math.floor(roofBottom / size) * size; z <= roofBottom + roofSize; z += size)
+      for (let x = Math.floor(roofLeft / size) * size; x <= roofLeft + roofSize; x += size)
+        for (const bar of this.grid.at(x + .5, z + .5)) {
+          if (seen.has(bar)) continue
+          seen.add(bar)
+          values.push(bar.x, bar.y, bar.z, bar.half, bar.radius, bar.color)
+        }
+    return Float32Array.from(values)
   }
   private nearest: Bar[] = []
   readonly data = new Array<number>(limit * 12).fill(0)

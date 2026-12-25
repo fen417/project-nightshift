@@ -1,0 +1,42 @@
+NIGHTSHIFT — natural terrain materials
+
+terrain-scan.webp (2048²) and terrain-scan-medium.webp (1024²):
+Four Poly Haven photogrammetric materials, all licensed CC0 1.0 Universal.
+RGB: original diffuse colour. Alpha: normalized, range-compressed captured
+displacement; separately padded wrap gutters preserve the tiled sample.
+The Medium atlas is a locally downsampled derivative of the same material set.
+
+Upper left / compacted ground:
+Gravel Ground 01 — Rob Tuytel, https://polyhaven.com/a/gravel_ground_01
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_ground_01/gravel_ground_01_diff_1k.jpg
+SHA256 c3a12b0e3a9399913158dd5cfa1d67ede066970acd1f99e5b89969ac13f89089
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_ground_01/gravel_ground_01_disp_1k.jpg
+SHA256 9c496aef8c0bc684cf77a40fe2f211c0521734b33bf19c54615d7864e6266690
+
+Upper right / woodland:
+Forest Ground 01 — Rob Tuytel, https://polyhaven.com/a/forrest_ground_01
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_diff_1k.jpg
+SHA256 3dd6875cb3908e022a3c45ebbffa5e84c670ff2691fbbb6dc9ea4bff88523800
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_disp_1k.jpg
+SHA256 a1ce10a2426d20d7fec2e48efa255638055922c809ff3ea03067257c0a594953
+
+Lower left / exposed rock:
+Rock Face 04 — Dimitrios Savva, https://polyhaven.com/a/rock_face_04
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_04/rock_face_04_diff_1k.jpg
+SHA256 c6be671d52946f04a270ba721b0dc5b00a3cd0ad88bd812c205fadcf642b1a75
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_04/rock_face_04_disp_1k.jpg
+SHA256 9647b69598ab9f73a1bc2824298ce6c3e2d535dbf94a6b6b316ff4472cc52250
+
+Lower right / coastal stones:
+Coast Sand Rocks 02 — Rob Tuytel, https://polyhaven.com/a/coast_sand_rocks_02
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_rocks_02/coast_sand_rocks_02_diff_1k.jpg
+SHA256 78eae8ce6209f79417a15ba863fe828f983c22f7e63a9ee3ef504a0062a05ea9
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_rocks_02/coast_sand_rocks_02_disp_1k.jpg
+SHA256 d19f27effd0cf07d40630169488cb657358881509d2c35a6bad6a1123acf0581
+
+License and redistribution: https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Far exterior ridgelines, existing-shore navigational/industrial poles and water
+wave/shore material: original procedural NIGHTSHIFT geometry and shaders.
+No external geometry, song, recording, or live texture service is incorporated.

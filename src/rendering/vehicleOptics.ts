@@ -187,7 +187,8 @@ export function refineVehicleOptics(asset: VehicleAsset, shape: string): Vehicle
   const [style, pitch, depth, tilt] = custom[shape]
   const front = new Skin(asset, ['vent'], 1),
     clear = new Skin(asset, ['opal', 'lamp'], 1),
-    red = new Skin(asset, ['ruby', 'tail'], -1)
+    rearCover = new Skin(asset, ['ruby'], -1),
+    rearEmit = new Skin(asset, ['tail'], -1)
   // Cross-section through a single blade. Sample both edges of the ACTUAL donor
   // triangles; never bridge a gap between two lamp pockets, a badge or two grilles.
   function blade(
@@ -209,6 +210,24 @@ export function refineVehicleOptics(asset: VehicleAsset, shape: string): Vehicle
     dy /= l
     const count = Math.ceil(length / step)
     let run: Rail[] = []
+    const patch = (kind: Finish,a:V,b:V,c:V,d:V) => {
+      // Rear cover/guide quads can cross a sub-centimetre gap even when
+      // all of their rail vertices are valid. Check the midpoint/centres
+      // on the same safe donor before emitting either triangle.
+      if(skin.side===-1){
+        const supported=(points:V[])=>{
+          let x=0,y=0,z=0
+          for(const p of points){x+=p[0];y+=p[1];z+=p[2]}
+          x/=points.length;y/=points.length;z/=points.length
+          const donor=skin.z(x,y)
+          const h=donor===undefined?-1:(z-donor)*skin.side
+          return h>=-.0005&&h<=.009
+        }
+        for(const [u,v,w] of [[a,b,c],[a,c,d]])
+          if(!supported([u,v,w])||!supported([u,v])||!supported([v,w])||!supported([w,u])) return
+      }
+      raw(kind).quad(a,b,c,d,skin.side)
+    }
     const flush = () => {
       if (run.length < 2) {
         run = []
@@ -230,9 +249,9 @@ export function refineVehicleOptics(asset: VehicleAsset, shape: string): Vehicle
         if (k < run.length - 1 && k - last < 7 && !bend) continue
         const end = bend && k - last > 1 ? k - 1 : k,
           next = run[end]
-        raw(shoulder).quad(left[0], next[0], next[1], left[1], skin.side)
-        raw(crown).quad(left[1], next[1], next[2], left[2], skin.side)
-        raw(shoulder).quad(left[2], next[2], next[3], left[3], skin.side)
+        patch(shoulder,left[0],next[0],next[1],left[1])
+        patch(crown,left[1],next[1],next[2],left[2])
+        patch(shoulder,left[2],next[2],next[3],left[3])
         last = end
         if (end !== k) k--
       }
@@ -296,29 +315,12 @@ export function refineVehicleOptics(asset: VehicleAsset, shape: string): Vehicle
   } else
     for (let y = 0.16; y < 0.87; y += pitch * 0.56)
       blade(front, -0.94, y, 1, tilt * 0.18, 1.89, 0.014, depth, 0.017, 'carbon', 'metal')
-  // Distinct diffusion cuts and amber-independent red baffles follow the
-  // real wraparound stop-lamp clusters; reverse and indicator meshes stay intact.
-  for (const s of [-1, 1]) {
-    const rate = style === 'cross' ? 0.061 : style === 'vertical' ? 0.071 : 0.065
-    for (let x = 0.31; x < 1.02; x += rate) {
-      blade(
-        red,
-        s * x,
-        0.43,
-        s * (style === 'vertical' ? 0.12 : 0.3),
-        1,
-        0.77,
-        0.017,
-        0.012,
-        0.009,
-        'lens',
-        'ruby',
-        true,
-      )
-    }
+  // Existing forward lens diffusion cuts. Rear optics below use measured
+  // separate ruby and emitting donor surfaces, not opaque upright baffles
+  // spanning the entire lens and obscuring its working light guides.
+  for (const s of [-1, 1])
     for (let h = 0.245; h < 1.0; h += style === 'blades' ? 0.041 : 0.045)
       blade(clear, s * 0.29, h, s, tilt, 0.69, 0.009, 0.009, 0.012, 'metal', 'opal', true)
-  }
   // Reflector slugs and the crown catch different light as the camera turns.
   // Preserve the factory emitter core, blinkers and reversing lamps rather than
   // turning the whole lens into a new emissive patch.
@@ -353,31 +355,68 @@ export function refineVehicleOptics(asset: VehicleAsset, shape: string): Vehicle
     }
   }
   const signalCover = new Skin(asset, ['reverse', 'turnL', 'turnR', 'amber'], -1)
-  const safeRuby: Pick<Skin, 'side' | 'z'> = {
+  // A true lens comprises transmitting red guides and darker pressed cover.
+  // Sample both sides of each narrow bevel on the corresponding actual
+  // donor. Never invent an emitter over a cover, badge, signal or aperture.
+  const safe: (skin: Skin, other: Skin, margin: number) => Pick<Skin, 'side' | 'z'> = (skin, other, margin) => ({
     side: -1,
     z: (x, y) => {
-      const z = red.z(x, y),
-        signal = signalCover.z(x, y)
-      return z !== undefined && (signal === undefined || signal > z + 0.004) ? z : undefined
+      const z = skin.z(x, y), signal = signalCover.z(x, y), cover = other.z(x, y)
+      return z !== undefined && (signal === undefined || signal > z + 0.006) &&
+        (cover === undefined || cover > z + margin) ? z : undefined
     },
+  })
+  const safeEmit=safe(rearEmit,rearCover,-.002),
+    safeCover=safe(rearCover,rearEmit,.001)
+  function heightsFor(name:string) {
+    const heights:number[]=[]
+    for (const g of asset)
+      if (g.name === name)
+        for (let i = 0; i < g.positions.length; i += 3)
+          if (g.positions[i + 2] < -1.53 && g.positions[i] > 0.30) heights.push(g.positions[i + 1])
+    return heights.sort((a,b)=>a-b)
   }
-  // Different coachworks carry their tail clusters at markedly different heights.
-  // Fit the glass guides within measured percentile bands rather than a nominal height.
-  const heights: number[] = []
-  for (const g of asset)
-    if (g.name === 'ruby' || g.name === 'tail')
-      for (let i = 0; i < g.positions.length; i += 3) {
-        if (g.positions[i + 2] < -1.55 && g.positions[i] > 0.32) heights.push(g.positions[i + 1])
-      }
-  heights.sort((a, b) => a - b)
+  const core=heightsFor('tail'), cover=heightsFor('ruby')
   for (const s of [-1, 1]) {
-    let last = -1
-    for (const t of [0.29, 0.58, 0.83]) {
-      const y = heights[Math.floor((heights.length - 1) * t)]
-      if (y === undefined || y - last < 0.028) continue
-      last = y
-      const slope = style === 'blades' ? 0.075 : -0.05
-      blade(safeRuby, s * 0.31, y - slope * 0.37, s, slope, 0.69, 0.018, 0.012, 0.009, 'ruby', 'tail', true)
+    // Exported emitter vertices also contain the back and upper edge of a
+    // lens housing. A percentile of those vertices can pick empty space
+    // between narrow real strips (notably the city hatchbacks and GT).
+    // Pick rows by actual four-rail occupancy on the safe donor surface.
+    const small=shape==='gt'||shape==='volf'||shape==='verto'
+    const width=small?.008:.0115,step=small?.006:.009
+    const slope=style==='blades'?.055:style==='cross'?-.040:.018
+    const rows:{y:number;score:number}[]=[]
+    if(core.length)for(let y=core[0]-.015;y<=core[core.length-1]+.015;y+=.011){
+      let run=0,best=0,count=0
+      for(let x=.30;x<=1.03;x+=.012){
+        const yy=y+slope*(x-.66)
+        if(safeEmit.z(s*x,yy-width*.49)!==undefined&&safeEmit.z(s*x,yy+width*.49)!==undefined){
+          count++;best=Math.max(best,++run)
+        }else run=0
+      }
+      if(best>=2) rows.push({y,score:count+best*.70})
+    }
+    rows.sort((a,b)=>b.score-a.score||a.y-b.y)
+    const chosen:number[]=[]
+    for(const row of rows){
+      if(chosen.some(y=>Math.abs(y-row.y)<.024))continue
+      chosen.push(row.y)
+      if(chosen.length>=4)break
+    }
+    chosen.sort((a,b)=>a-b)
+    // Leave the authored tiny upright emitter untouched when no horizontal
+    // guide physically fits; its ruby cover still receives the relief below.
+    for(const y of chosen)
+      blade(safeEmit,s*.30,y-slope*.36,s,slope,.73,width,.006,step,'ruby','tail',true)
+    let last=-1
+    // The cover's two small relief lines continue the folded surface
+    // without adding illumination at unpowered sections of the cluster.
+    for(const t of [.19,.81]){
+      const y=cover[Math.floor((cover.length-1)*t)]
+      if(y===undefined||y-last<.028)continue
+      last=y
+      const slope=style==='blades'?.055:style==='cross'?-.040:.018
+      blade(safeCover,s*.30,y-slope*.36,s,slope,.73,.009,.004,.010,'lens','ruby',true)
     }
   }
   const additions = [...parts.entries()].filter(([, r]) => r.i.length).map(([k, r]) => r.pack(k))

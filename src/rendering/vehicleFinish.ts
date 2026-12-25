@@ -114,15 +114,31 @@ vec3 vfOrangePeel(vec3 n,vec3 p,float wet,float d){
 // of an entire paint pixel. The 3D object-space field is invariant under
 // changes of panel orientation and remains inside its seeded voxel.
 vec2 vfRainDrop(vec3 p,float wet,float d){
+  #ifdef NIGHTSHIFT_ULTRA
+  // Resolve a few millimetre-scale rain clusters at chase distance; tiny
+  // drops still converge to the existing smooth wet film, not white noise.
+  vec3 q=p*31.;
+  #elif defined(NIGHTSHIFT_HIGH)
+  vec3 q=p*44.;
+  #else
   vec3 q=p*52.;
+  #endif
   vec3 cell=floor(q);
   vec2 seed=cell.xy+cell.z*vec2(17.31,39.17);
   float size=hash(seed);
   vec3 jitter=(vec3(hash(seed+3.),hash(seed-17.),hash(seed+23.))-.5)*${finishContinuity.dropJitter};
   vec3 delta=fract(q)-.5+jitter;
   float rad=mix(.12,${finishContinuity.dropRadius},size);
+  #ifdef NIGHTSHIFT_ULTRA
+  float coverage=smoothstep(1.-wet*.69,1.,size)*(1.-smoothstep(5.0,10.8,d));
+  coverage*=1.-smoothstep(.21,.93,max(length(dFdx(q)),length(dFdy(q))));
+  #elif defined(NIGHTSHIFT_HIGH)
+  float coverage=smoothstep(1.-wet*.61,1.,size)*(1.-smoothstep(3.8,8.8,d));
+  coverage*=1.-smoothstep(.18,.76,max(length(dFdx(q)),length(dFdy(q))));
+  #else
   float coverage=smoothstep(1.-wet*.57,1.,size)*(1.-smoothstep(3.2,7.8,d));
   coverage*=1.-smoothstep(.16,.65,max(length(dFdx(q)),length(dFdy(q))));
+  #endif
   float drop=coverage*(1.-smoothstep(rad-.035,rad+${finishContinuity.dropFeather},length(delta)));
   float sparkle=drop*pow(sat(dot(delta/rad,vec3(-.55,.78,-.31))),3.);
   return vec2(drop,sparkle);
@@ -188,17 +204,22 @@ vec3 vfCoachwork(vec3 rgb,vec3 env,vec3 n,float nv,float nl,float nh,float finis
     float ambientY=dot(broadEnv,vec3(.2126,.7152,.0722));
     float openSky=smoothstep(.045,.43,ambientY);
     #ifdef NIGHTSHIFT_ULTRA
-    diffuse*=.295+.191*skyFacing+.103*openSky;
-    flakes*=.79+.15*skyFacing;
-    vec3 luminous=max(vec3(0.),spread-vec3(.115));
-    coatEnv+=luminous*luminous*(.047+.33*edge)*(.65+.55*damp)*(1.-.69*satin);
+    diffuse*=.216+.148*skyFacing+.091*openSky;
+    flakes*=.74+.13*skyFacing;
+    // Suppress the neutral room approximation on broad horizontal sheets,
+    // not their pigment. A bright source survives through the actual
+    // angular environment rather than uniformly whitening the entire roof.
+    coatEnv*=.81-.32*skyFacing;
+    vec3 luminous=max(vec3(0.),env-vec3(.17));
+    coatEnv+=luminous*luminous*(.10+.53*edge)*(.70+.61*damp)*(1.-.73*satin);
     #else
     // The same two existing material lobes at High: preserve more broad
     // pigment light, with a restrained clearcoat boost over bright probes.
-    diffuse*=.49+.25*skyFacing+.15*openSky;
-    flakes*=.86+.13*skyFacing;
-    vec3 luminous=max(vec3(0.),spread-vec3(.115));
-    coatEnv+=luminous*luminous*(.039+.25*edge)*(.70+.40*damp)*(1.-.66*satin);
+    diffuse*=.419+.224*skyFacing+.13*openSky;
+    flakes*=.84+.13*skyFacing;
+    coatEnv*=.90-.19*skyFacing;
+    vec3 luminous=max(vec3(0.),env-vec3(.16));
+    coatEnv+=luminous*luminous*(.07+.37*edge)*(.70+.47*damp)*(1.-.68*satin);
     #endif
     // The shared street probe and world-light strip reflection already supply
     // the broad pearl and sharp dielectric glints. No second light lobe, no
@@ -227,13 +248,13 @@ vec3 vfGlazing(vec3 pigment,vec3 env,float nv,float nl,float nh,float damp
   // reflected window luminance surviving at grazing angles.
   #ifdef NIGHTSHIFT_ULTRA
   if(tier>2.5 && booth<.5){
-    transmitted*=mix(vec3(.29,.36,.39),vec3(.46),nv);
-    reflected*=1.20+.25*smoothstep(.16,.79,dot(env,vec3(.2126,.7152,.0722)))+.02*damp;
+    transmitted*=mix(vec3(.18,.23,.27),vec3(.30),nv);
+    reflected*=.65+1.21*smoothstep(.32,.82,dot(env,vec3(.2126,.7152,.0722)))+.05*damp;
   }
   #else
   if(tier>1.5 && booth<.5){
-    transmitted*=mix(vec3(.49,.57,.60),vec3(.71),nv);
-    reflected*=1.12+.17*smoothstep(.16,.79,dot(env,vec3(.2126,.7152,.0722)))+.02*damp;
+    transmitted*=mix(vec3(.38,.45,.49),vec3(.59),nv);
+    reflected*=.82+.77*smoothstep(.29,.78,dot(env,vec3(.2126,.7152,.0722)))+.03*damp;
   }
   #endif
   #endif
@@ -246,13 +267,15 @@ vec3 vfGlazing(vec3 pigment,vec3 env,float nv,float nl,float nh,float damp
 // continuous luminous ribbon at distance. Braking boosts the warm core
 // rather than flattening the whole red cover to uniform white.
 vec3 vfTailGuide(vec3 pigment,vec3 env,vec3 p,float nv,float brake){
-  float row=p.y*37.+.12*cos(abs(p.x)*11.);
+  // Coarse glass-guide rib resolved against the projected footprint. The
+  // true signal geometry stays powered independently of the ruby cover.
+  float row=p.y*28.+.10*cos(abs(p.x)*11.);
   float aa=fwidth(row), wave=.5+.5*cos(row*6.2831853);
   float rib=.375+(wave*wave-.375)*(1.-smoothstep(.22,.82,aa));
   float edge=vfEdge(nv,.04);
-  vec3 core=pigment*(.78+1.14*rib+brake*(1.04+.61*rib));
-  core+=vec3(.31,.10,.032)*(.33+.67*rib)+vec3(.24,.15,.029)*brake*(.35+.65*rib);
-  return core*(.87+.13*nv)+env*(.043+.21*edge);
+  vec3 core=pigment*(.88+1.29*rib+brake*(1.10+.64*rib));
+  core+=vec3(.40,.23,.080)*(.31+.69*rib)+vec3(.26,.18,.057)*brake*(.35+.65*rib);
+  return core*(.87+.13*nv)+env*(.060+.25*edge);
 }
 #endif
 
@@ -352,6 +375,13 @@ vec3 vfPressLens(vec3 pigment,vec3 env,float nv,float nl,float nh,float kind,vec
   body*=1.-f;
   vec3 reflected=env*sqrt(f)*(.65+.20*clearGlass);
   vec3 top=vec3(.76,.88,1.)*.096*vfLobe(.204,nv,nl,nh);
+  #ifdef NIGHTSHIFT_HIGH
+  if(tier>1.5){
+    body*=.87+.08*clearGlass;
+    reflected*=1.25+.24*f;
+    top*=1.13;
+  }
+  #endif
   if(tier>2.5)body+=pigment*max(facets,0.)*.12*(1.-f);
   return sqrt(body*body+reflected*reflected)+top;
 }

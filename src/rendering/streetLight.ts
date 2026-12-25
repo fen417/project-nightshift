@@ -1,6 +1,7 @@
 import { facadeRemaster } from './scenery/facadeRemaster'
 import { photometricFixtures } from './nightPhotometry'
 import { foliageFinish } from './scenery/foliageFinish'
+import { terrainFinish } from './scenery/terrainFinish'
 // City surface tags come from Batch.col.a. The upper bit marks distant terrain
 // and skyline. Buildings and props use one material for the main and mirror views.
 export const streetLight = `
@@ -17,6 +18,7 @@ uniform float palmReady;
 
 ${facadeRemaster}
 ${foliageFinish}
+${terrainFinish}
 
 vec3 glazing(vec3 c,vec3 n,float d,bool home){
  vec2 grid = U*(home?vec2(.37,.2857):vec2(.54,.303));
@@ -167,6 +169,9 @@ void main(){
  if(k>6.5&&k<7.5){gl_FragColor=texture2D(atlas,U);return;}
  float d=distance(P,eye);
  vec3 n=N*inversesqrt(max(.000001,dot(N,N))),base=C.rgb;
+ #ifdef NIGHTSHIFT_REMASTER
+ if(environmentTier>.5&&(naturalGround(k)||naturalRock(k)||naturalRidge(k)))terrainSurface(base,n,k,d);
+ #endif
  float dissolve=0.;
  if(detailRadius>.5){
    dissolve=smoothstep(detailRadius*.82,detailRadius,length((eye-P).xz));
@@ -244,6 +249,11 @@ void main(){
      // less than the lens; don't bloom the entire fixture as a fat tube.
      float aperture=smoothstep(.16,.84,abs(n.y));
      c=bulbSpectrum(base)*mix(vec3(.79,.85,.94),vec3(3.15,3.42,3.74),aperture);
+   }else if(abs(k-2.125)<.007){
+     // The small, real distant quay lenses should remain readable through
+     // ordinary atmospheric attenuation; don't raise their pole/housing or
+     // add glints at positions without an actual light.
+     c=base*(2.12+.58*smoothstep(95.,430.,d));
    }else c=base*1.53;
  }
  #else
@@ -278,7 +288,7 @@ void main(){
     float through=exp(-f.x*f.x/(spread*spread))*smoothstep(-.004,.038,drop)*(1.-smoothstep(.07,.48,drop));
     #ifdef NIGHTSHIFT_HIGH
     float ripple=.63+.37*noise(vec2(P.x*.53+P.z*.71,P.y*.58+time*.39));
-    air+=through*ripple*(.16*climate.y+.075*climate.z);
+    air+=through*ripple*(.20*climate.y+.104*climate.z);
     #else
     air+=through*(.095*climate.y+.050*climate.z);
     #endif
@@ -361,12 +371,24 @@ void main(){
    }
 #endif
  }else if(k>10.5&&k<11.5){
+#if defined(NIGHTSHIFT_REMASTER) && defined(FACADE_CAPTURE)
+   c*=1.17*(.83+.17*smoothstep(0.,.62,U.y));
+#else
    float flutes=cos(U.x*25.)*(1.-smoothstep(.026,.18,fwidth(U.x)));
    c*=(1.31+.27*flutes)*(.66+.34*smoothstep(0.,.62,U.y));
    c*=.78+.27*noise(P.xz*3.4+P.y*.29);
+#endif
  }else if(k>11.5&&k<12.5){
+#if defined(NIGHTSHIFT_REMASTER) && defined(FACADE_CAPTURE)
+   // Retain original response for foliage/trunk subtags, not scanned
+   // shutter steel or actual wood. Each true finish resolves separately.
+   if(abs(k-12.)>.035&&abs(k-12.375)>.05){
+#endif
    c*=1.+.19*cos(P.y*31.)*(1.-smoothstep(.023,.155,fwidth(P.y)));
    c+=vec3(.026,.037,.05)*(1.-smoothstep(0.,.21,fract(P.y*4.7)));
+#if defined(NIGHTSHIFT_REMASTER) && defined(FACADE_CAPTURE)
+   }
+#endif
    #if defined(NIGHTSHIFT_HIGH) || defined(NIGHTSHIFT_ULTRA)
    if(abs(k-12.1875)<.006){
      // Narrow shaded ridges and irregular bark grain on real nearby trunks.
@@ -427,8 +449,11 @@ void main(){
 #if !defined(NIGHTSHIFT_REMASTER) || !defined(FACADE_CAPTURE)
  if(k>21.5 && k<22.5)c=abs(k-22.25)<.08?dwellingPane(base,n,d):curtain(base,n,d);
 #endif
+#if !defined(NIGHTSHIFT_REMASTER) || !defined(FACADE_CAPTURE)
  if(k>22.5 && k<23.5)c=masonry(c,d);
+#endif
 #if defined(NIGHTSHIFT_REMASTER) && defined(FACADE_CAPTURE)
+ float sampledRough=-1.,sampledMetal=-1.;
  if(k>19.5&&k<20.5)c=retailWash(c,base,n,d);
  // The chalet eave is reflected brass edging, not a continuous neon tube.
  if(abs(k-2.375)<.021){
@@ -437,18 +462,34 @@ void main(){
    c=base*(light*.54+.026)+airGlow*edge*.16;
    if(d<58.)c+=irradiance(P).rgb*base*.25*(1.-smoothstep(38.,58.,d));
  }
- if(abs(n.y)<.32){
-   if((k>.5&&k<1.5)||(k>12.5&&k<13.5)||(k>21.5&&k<22.5)||abs(k-.25)<.05||abs(k-2.25)<.05)
-     c=builtWindow(c,n,d,k);
-   else if(abs(k-12.125)>.006&&abs(k-12.1875)>.006)masonryFinish(c,n,d,k);
- }
+ bool windowFinish=(k>.5&&k<1.5)||(k>12.5&&k<13.5)||(k>21.5&&k<22.5)||abs(k-.25)<.05||abs(k-2.25)<.05;
+ if(abs(n.y)<.32&&windowFinish)c=builtWindow(c,n,d,k);
+ else if(!windowFinish)masonryFinish(c,base,n,d,k,sampledRough,sampledMetal);
 #endif
  bool structural=k>14.5 && k<15.5 && abs(n.y)<.24;
  if(k<1.5 || k>8.5 && k<14.5 || k>21.5 && k<24.5 || structural){
    vec4 incident=irradiance(P);
    float fadeHeight=1.-smoothstep(2.,13.,abs(P.y-eye.y));
    c+=strobes()*(base*.31+.12)*(1.-smoothstep(4.,12.,P.y));
+   #ifdef DIRECT_LIGHT_FIELD
+   vec3 lampDirection; float lampSpread;
+   vec3 sourceEnergy=worldLamp(P,lampDirection,lampSpread)*(1.-smoothstep(98.,175.,d));
+   float energyPeak=max(sourceEnergy.r,max(sourceEnergy.g,sourceEnergy.b));
+   float confidence=smoothstep(.025,.22,energyPeak);
+   // A bright practical develops toward a golden-white highlight rather
+   // than turning warm pigments into self-luminous orange slabs. Keep
+   // ordinary lamp energy and authored cool/colored signage intact.
+   float highFlux=smoothstep(.28,2.1,energyPeak);
+   float warm=smoothstep(.12,.75,sourceEnergy.r-max(sourceEnergy.g,sourceEnergy.b));
+   float neutralize=.26*highFlux*warm;
+   sourceEnergy=mix(sourceEnergy,vec3(dot(sourceEnergy,vec3(.2126,.7152,.0722))),neutralize)
+                 /(1.+.12*max(0.,energyPeak-.65));
+   // Retain low-frequency authored/indirect spill. Where a real area source
+   // dominates, its directional key below replaces most of the flat pool.
+   c+=incident.rgb*(.082+base*.32)*fadeHeight*(1.-.54*confidence);
+   #else
    c+=incident.rgb*(.082+base*.32)*fadeHeight;
+   #endif
    if(areaPractical.w>.5 && d<75.){
      // Bounce only under local practicals, not a full-screen district colour grade.
      c+=areaPractical.rgb*incident.rgb*(.10+base*.43)*(1.-.72*incident.a)*fadeHeight*(1.-smoothstep(48.,75.,d));
@@ -463,12 +504,52 @@ void main(){
      c*=1.-.34*roadCast(P+n*.13+vec3(0.,.11,0.))*(1.-smoothstep(23.,34.,d));
      #endif
    }
+   #ifdef DIRECT_LIGHT_FIELD
+   // For two-sided cards, use the authored visible face. Opposite-facing
+   // opaque walls remain dark; opposed lights blend only their small broad
+   // component, instead of inventing illumination on the back of the wall.
+   vec3 receiverN=dot(n,eye-P)<0.?-n:n;
+   float nl=max(0.,dot(receiverN,lampDirection));
+   float receive=mix(nl,.30+.20*abs(n.y),lampSpread*.38);
+   float aperture=float(k>.5&&k<1.5 || k>12.5&&k<13.5 || k>21.5&&k<22.5 || abs(k-.25)<.05);
+   float visibility=(1.-.56*incident.a*max(0.,receiverN.y))*(1.-.67*aperture);
+   #ifdef NIGHTSHIFT_HIGH
+   float gain=mix(1.86,1.19,highFlux);
+   #else
+   float gain=mix(1.18,.97,highFlux);
+   #endif
+   float metalReceiver=float(k>10.5&&k<11.5);
+   float roughReceiver=mix(.73,.32,metalReceiver);
+   #if defined(NIGHTSHIFT_REMASTER) && defined(FACADE_CAPTURE)
+   if(sampledMetal>=0.)metalReceiver=sampledMetal;
+   if(sampledRough>=0.)roughReceiver=sampledRough;
+   #endif
+   vec3 linearKey=sourceEnergy*receive*visibility*gain;
+   vec3 litEnergy=c*c+base*base*linearKey*(1.-.43*metalReceiver);
+   #ifdef NIGHTSHIFT_HIGH
+   // Bounded, broad dielectric/metal glints from the same actual key. Use
+   // the sampled material roughness and metal, not a second fake highlight.
+   if(confidence>.003 && d<98. && aperture<.5 && abs(n.y)<.75){
+     float sheen=clamp(1.-roughReceiver+.13*climate.x,0.,1.);
+     vec3 viewRay=(eye-P)/max(.001,d);
+     vec3 halfRay=normalize(lampDirection+viewRay+vec3(.00001));
+     float nh=max(0.,dot(receiverN,halfRay));
+     float glint=pow(nh,mix(12.,44.,sheen))*(1.-.53*lampSpread);
+     vec3 reflectance=mix(vec3(.028),max(vec3(.055),base*base)*.32,metalReceiver);
+     litEnergy+=sourceEnergy*glint*reflectance*receive*visibility;
+   }
+   #endif
+   c=sqrt(max(litEnergy,vec3(0.)));
+   if(streetLook.x>.5 && d<34.)c+=fixtureBounce(P,n,incident)*(.11+base*.70)*(1.-smoothstep(23.,34.,d))*(1.-.74*confidence);
+   #else
    if(streetLook.x>.5 && d<34.)c+=fixtureBounce(P,n,incident)*(.11+base*.70)*(1.-smoothstep(23.,34.,d));
+   #endif
    // Close architectural surfaces: two filtered mineral scales, anchored in
    // world metres (no per-face dominant-axis switch or texture repetition).
    // Vertical tag 15 marks authored structural concrete/plaster. Keep the
    // generic opaque and brick response subtler, and entirely bypass on Low.
    float wallRough=0.;
+#if !defined(NIGHTSHIFT_REMASTER) || !defined(FACADE_CAPTURE)
    if(environmentTier>1.5 && d<48. && abs(n.y)<.24 && (k<.5 || k>22.5 && k<23.5 || structural)){
      bool concrete=structural;
      vec2 metric=vec2(P.x+.713*P.z,P.y+.17*P.z);
@@ -486,6 +567,11 @@ void main(){
      c*=1.+fade*(surface-foot-facet);
      wallRough=fade*strength*(.035+.085*mottling+.027*grain);
    }
+#else
+   // Physical scan already supplies relief. Preserve just the footing's
+   // architectural contact shading on the old plinth structure.
+   if(structural)c*=1.-.10*(1.-smoothstep(.10,1.22,U.y))*(1.-smoothstep(32.,64.,d));
+#endif
 #if defined(NIGHTSHIFT_REMASTER) && defined(FACADE_CAPTURE) && !defined(NIGHTSHIFT_HIGH)
    // Medium windows and paving already evaluate dedicated cheap optics;
    // avoid ALSO processing the old general-purpose six-strip PBR finish.
@@ -498,6 +584,12 @@ void main(){
      float glass=step(.5,k)*(1.-step(1.5,k))+step(12.5,k)*(1.-step(13.5,k))+step(21.5,k)*(1.-step(22.5,k));
      float wet=climate.x*max(.11,abs(n.y));
      float rough=clamp(.79-.48*metal-.55*glass-.28*wet+wallRough,.19,.94);
+#if defined(NIGHTSHIFT_REMASTER) && defined(FACADE_CAPTURE)
+     if(sampledRough>=0.){
+       rough=sampledRough;
+       metal=sampledMetal;
+     }
+#else
      // End-grain mortar and rain streaks catch the key differently to glass or sheet metal.
      // Resolve only above the pixel footprint; UV derivatives do not change the silhouette.
      if(k>22.5 && k<23.5 && environmentTier>1.5 && d<45.){
@@ -509,6 +601,7 @@ void main(){
        n=normalize(n-.075*resolve*(bevel.x*vec3(n.z,0.,-n.x)+bevel.y*vec3(0.,1.,0.)));
        rough=clamp(rough+.11*max(abs(bevel.x),abs(bevel.y))*resolve,.16,.98);
      }
+#endif
      vec3 v=(eye-P)/max(d,.001);
      vec3 lit=finishSurface(c,n,v,base,rough,metal,d,incident);
      c=mix(c,lit,(1.-smoothstep(84.,130.,d))*(.61+metal*.42));
@@ -543,6 +636,14 @@ void main(){
  }
 
  vec3 viewRay=(P-eye)/max(.001,d);
+ #ifdef NIGHTSHIFT_REMASTER
+ // The height-fog ridge blend is only landscape tag 14 outside the city
+ // block scale. Windows, skyline proxies and port structures use the same
+ // ordinary extinction as the road under them.
+ float ridge=float(k>13.5&&k<14.5&&d>650.);
+ gl_FragColor=vec4(mistLayer(c,d,ridge)+shaftLight(viewRay,d)+airBeams(viewRay,d),1.);
+ #else
  gl_FragColor=vec4(mist(c,d)+shaftLight(viewRay,d)+airBeams(viewRay,d),1.);
+ #endif
 }
 `

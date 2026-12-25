@@ -50,6 +50,8 @@ import { frontageLotSeed } from './streetscape'
 import { PalmRemaster, type PalmSite } from './scenery/palmRemaster'
 import { takeCanopies, type CanopySite } from './scenery/canopySites'
 import { TreeVolume } from './scenery/treeVolume'
+import { terrainGround } from './scenery/terrainFinish'
+import { TerrainBackdrop } from './scenery/terrainBackdrop'
 const base = (p: Pose) => ground(p.x, p.z)
 export function buildCity(
   scene: Scene,
@@ -101,7 +103,7 @@ export function buildCity(
         for (let z = z0; z < z0 + 384; z += 16) {
           const color =
             z > 732 ? 0x233a35 : z < -660 ? 0x4b3830 : x > 860 ? 0x333647 : x < -849 ? 0x36253c : 0x152339
-          tile.quad(f(x, z), f(x + 16, z), f(x + 16, z + 16), f(x, z + 16), color)
+          tile.quad(f(x, z), f(x + 16, z), f(x + 16, z + 16), f(x, z + 16), color, terrainGround)
         }
       farMesh(tile, 'Рельеф', false, 900)
     }
@@ -430,7 +432,10 @@ export function buildCity(
   const treeVolume=new TreeVolume(canopies,scene,city,
     (m)=>{candidates.register(m);candidates.visible(m,true);reflectionChange?.(m,true)},
     (m)=>{candidates.visible(m,false);reflectionChange?.(m,false)})
-  scene.onDisposeObservable.addOnce(()=>{treeVolume.reset();palmRemaster.release()})
+  const terrainBackdrop=new TerrainBackdrop(scene,city,
+    (m)=>{candidates.register(m);candidates.visible(m,true);reflectionChange?.(m,true)},
+    (m)=>{candidates.visible(m,false);reflectionChange?.(m,false)})
+  scene.onDisposeObservable.addOnce(()=>{terrainBackdrop.dispose();treeVolume.reset();palmRemaster.release()})
   let trainSkin: Array<ReturnType<Batch['mesh']> | ReturnType<typeof train.createInstance>> = []
   const releaseTrain = () => {
     for (const m of trainSkin.slice().reverse()) m.dispose()
@@ -467,6 +472,7 @@ export function buildCity(
     visibility.update(p.x, p.z, range)
     palmRemaster.update(p.x,p.z,range)
     if(treeVolume.active&&city.getEffect()?.isReady())treeVolume.update(p.x,p.z)
+    if(terrainBackdrop.active&&city.getEffect()?.isReady())terrainBackdrop.update()
     if (!quality && lastGrade) tileCache.clear()
     lastGrade = quality
     detail.update(p.x, p.z, quality)
@@ -476,13 +482,15 @@ export function buildCity(
     // samplers are already being awaited. Same planner, budget and cache as
     // driving; never wait for decoration to admit a client to the race.
     warmGridDetail: (p: Pose, quality: number) => detail.warm(p.x, p.z, quality),
+    gantryIds: () => detail.matchingIds('port-gantry-frame-'),
     onReflectionChange: (fn: (mesh: Mesh, add: boolean) => void) => {
       reflectionChange = fn
     },
-    configurePalms: (tier:number)=>{treeVolume.configure(tier);return city.setDefine('NIGHTSHIFT_PALMS',palmRemaster.configure(tier))},
+    configurePalms: (tier:number)=>{terrainBackdrop.configure(tier);treeVolume.configure(tier);return city.setDefine('NIGHTSHIFT_PALMS',palmRemaster.configure(tier))},
     reset: () => {
       palmRemaster.hide()
       treeVolume.reset()
+      terrainBackdrop.reset()
       visibility.reset()
       detail.clear()
       tileCache.clear()
@@ -494,6 +502,7 @@ export function buildCity(
       ...tileCache.stats(),
       ...palmRemaster.stats(),
       ...treeVolume.stats(),
+      ...terrainBackdrop.stats(),
       staticCandidates: visibility.candidates,
       staticVisible: visibility.activeCount,
       mainMeshCandidates: candidates.count,

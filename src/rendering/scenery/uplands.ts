@@ -8,6 +8,7 @@ import { ridgeSilhouettes, terrainBed as bed } from './taigaTerrain'
 import { roadsideGroundCover } from './taigaVerge'
 import { hillDeck, timberShell, timberJoinery } from './taigaLodge'
 import { circle, duct, type Landscape } from './kit'
+import { terrainRock } from './terrainFinish'
 
 export { bed as terrainBed }
 
@@ -311,7 +312,7 @@ function ledge(b: Batch, s: Site) {
         at(i + 1, j + 1),
         at(i, j + 1),
         colors[(j * 2 + Math.floor(i / 3)) % colors.length],
-        14,
+        terrainRock,
         3.5,
         1.3,
       )
@@ -320,7 +321,7 @@ function ledge(b: Batch, s: Site) {
         p = offset({ ...s.p, x: v[0], z: v[2] }, 0, 4.3)
       return [p.x, bed(p.x, p.z) - 0.4, p.z]
     }
-    b.quad(at(i, levels - 1), at(i + 1, levels - 1), tail(i + 1), tail(i), colors[3], 14, 3.5, 4)
+    b.quad(at(i, levels - 1), at(i + 1, levels - 1), tail(i + 1), tail(i), colors[3], terrainRock, 3.5, 4)
   }
 }
 // Mesh drapes over the *same* rock section, with bolt plates at the crest.
@@ -510,9 +511,9 @@ function drain(b: Batch, s: Site) {
       a1 = f.at(-w * 0.5, -0.06, -w * 0.35),
       a2 = f.at(w * 0.6, -0.06, -w * 0.24),
       a3 = f.at(w * 0.1, -0.06, w * 0.41)
-    tr(b, a1, a2, t, rocks[j % 3], 14)
-    tr(b, a2, a3, t, rocks[(j + 1) % 3], 14)
-    tr(b, a3, a1, t, rocks[j % 3], 14)
+    tr(b, a1, a2, t, rocks[j % 3], terrainRock)
+    tr(b, a2, a3, t, rocks[(j + 1) % 3], terrainRock)
+    tr(b, a3, a1, t, rocks[j % 3], terrainRock)
   }
 }
 

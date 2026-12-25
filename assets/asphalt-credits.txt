@@ -1,13 +1,32 @@
-Asphalt 04 (4 m photogrammetric asphalt material)
-Photography: Sergej Majboroda; processing: Jenelle van Heerden; Poly Haven.
-Asset: https://polyhaven.com/a/asphalt_04
-License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
-Policy and redistribution: https://polyhaven.com/license
-Packed derivative for Nightshift: a 1024 px diffuse luminance page and 512 px pages of signed tangent slopes and linear roughness. All four channels are locally sourced; no production requests to Poly Haven.
-Sources (Poly Haven, JPEG 1K):
-https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_diff_1k.jpg
-SHA256 837a78bb1e94864c221f847c85480484e953a9ee958772481dd2c501e18def2e
-https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_nor_gl_1k.jpg
-SHA256 18b91c2a6d83a8fbaa8d7fe84e80a66bd6451e4ec2774a09bf4429498c8f3912
-https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_rough_1k.jpg
-SHA256 0e91a8117a8ec8c89e210dcd680186e66058b92028e89a858cc2fbde4bbfe6da
+NIGHTSHIFT road material atlas: two CC0 photogrammetric asphalt surfaces.
+Asset sources and license: https://polyhaven.com/license
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+
+Asphalt 04 (4.04 m photogrammetric material)
+Photography: Sergej Majboroda; processing: Jenelle van Heerden
+https://polyhaven.com/a/asphalt_04
+2K original source maps (Poly Haven):
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_diff_2k.jpg
+SHA256 e02ac16d23ea97008c2507cf58bfad7c18a3b5933b5bdea14f7f90f33a784976
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_nor_gl_2k.jpg
+SHA256 16ab393a8e9135ff1f30545bc0bc46b7b7f79da8db881bcb0da22cd12d528257
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_rough_2k.jpg
+SHA256 4a5090564b400e481af564f97e2f8ba0db820a61f6b2d50d0cfe92160a7161ab
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_disp_2k.jpg
+SHA256 8cd3db77f2d618cb0c6ed46f043355541cc9e2b725fa335d10e0d2b0511f0aea
+
+Asphalt 02 (3.00 m photogrammetric material)
+Photography and processing: Rob Tuytel
+https://polyhaven.com/a/asphalt_02
+2K original source maps (Poly Haven):
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_diff_2k.jpg
+SHA256 28f5ba8690553f192c0e5e1a5ff40f34765b4b93f4cc7059b1a3e9c795b6c28c
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_nor_gl_2k.jpg
+SHA256 ffe49db71a0fd34c1e259625df66a302a237597d6ef655307987ec4e45bc6f21
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_rough_2k.jpg
+SHA256 b9a516b61b7040a9245ac206642d5f767ad9589a0169c4a1668221429e8a998c
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_disp_2k.jpg
+SHA256 943f254ed5e1504131547b35afe3798771cdda33842b7fdc6c0288b8312a44b0
+
+Packed derivative: a 2048 x 4096 monochrome JPEG, with two materials and four vertically packed 1024px pages per material: signed tangent height slopes X/Y, measured perceptual roughness, neutral relative albedo. Diffuse luminance converted to linear and locally detrended to retain real small aggregate/cracks without broad photographic illumination. Slope signs calibrated against the source displacement in pixel coordinates; displacement used for calibration only, not shipped. Each 896 px inner tile has a periodic 64 px gutter on every side; GPU atlas mipmaps use explicit unwrapped derivatives. Runtime output uses one 2n x n RGBA sampler at n=256/512/1024 for Medium/High/Ultra. Low never fetches either material; decode failure retains original procedural map. No production requests to Poly Haven.
+Atlas SHA256 759eb6be3a7595bf85b002d3d14e1322dbc99d3fc8a179882d0743d2bbb8fb86

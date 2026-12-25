@@ -385,7 +385,7 @@ export class CarView {
       // a just-spawned/towed vehicle; the slower persistent film still dries
       // and builds through DriveFinish. No rain baseline in shelter or dry air.
       filmWater=grade>=2 && (graphics?.base ?? 0)>=2
-        ? Math.max(h.water,grade===3 && graphics?.base===3?.46*rain:.28*rain)
+        ? Math.max(h.water,grade===3 && graphics?.base===3 ? .64*rain : .36*rain)
         : h.water
     }
     // Negative channels keep the legacy Low preview or disable new High/Ultra effects.

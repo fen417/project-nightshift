@@ -5,6 +5,7 @@ import { Front } from '../frontage'
 import { clearance } from '../streetscape'
 import { circle, type Landscape } from './kit'
 import { terrainBed } from './taigaTerrain'
+import { terrainRock } from './terrainFinish'
 
 // Roadside trees and retaining walls are fixed on a multiple of four metres.
 // Put small clusters in the downhill gaps between those trees, never through
@@ -75,9 +76,9 @@ function shale(a: Front, seed: number) {
   for (let i = 0; i < n; i++) {
     const p = ring[i],
       q = ring[(i + 1) % n]
-    a.b.quad(p[0], q[0], q[1], p[1], 0x424b4c, 14)
-    a.b.quad(p[1], q[1], q[2], p[2], i % 2 ? 0x667471 : 0x75807b, 14)
-    a.b.quad(p[2], q[2], a.at(0.02, h * 0.97, 0), a.at(0.02, h * 0.97, 0), i % 3 ? 0x657263 : 0x748483, 14)
+    a.b.quad(p[0], q[0], q[1], p[1], 0x424b4c, terrainRock)
+    a.b.quad(p[1], q[1], q[2], p[2], i % 2 ? 0x667471 : 0x75807b, terrainRock)
+    a.b.quad(p[2], q[2], a.at(0.02, h * 0.97, 0), a.at(0.02, h * 0.97, 0), i % 3 ? 0x657263 : 0x748483, terrainRock)
   }
 }
 const fronds = [0x5d7448, 0x65905d, 0x709354, 0x87a161]

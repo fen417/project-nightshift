@@ -2,6 +2,7 @@ import { type Pose, offset, random, roads } from '../../../shared/roads'
 import { Batch, type Point } from '../geometry'
 import { terrainPoint } from '../streetscape'
 import type { Landscape } from './kit'
+import { terrainRock } from './terrainFinish'
 
 // The rendered ground uses a regular 16 m mesh with the SW–NE diagonal.
 // Sample the exact triangles, not the analytical field (or the vehicle road surface).
@@ -71,11 +72,11 @@ function basalt(b: Batch, row: Face[]) {
       q = row[i + 1]
     for (let j = 0; j < 5; j++) {
       const palette = j === 0 || j === 4 ? moss : j === 2 ? silvery : slate
-      b.quad(p[j], q[j], q[j + 1], p[j + 1], palette[(i * 3 + j) % palette.length], 14)
+      b.quad(p[j], q[j], q[j + 1], p[j + 1], palette[(i * 3 + j) % palette.length], terrainRock)
     }
   }
   for (const face of [row[0], row[row.length - 1]])
-    for (let j = 1; j < face.length - 1; j++) b.quad(face[0], face[j], face[j + 1], face[j + 1], slate[j], 14)
+    for (let j = 1; j < face.length - 1; j++) b.quad(face[0], face[j], face[j + 1], face[j + 1], slate[j], terrainRock)
 }
 
 // Narrow projecting spurs break the long planar faces. Each endpoint lies
@@ -122,7 +123,7 @@ function joints(b: Batch, row: Face[], centre: Pose, seed: number) {
         const lo = levels[k],
           hi = levels[k + 1]
         for (let d = 0; d < 3; d++)
-          b.quad(lo[d], lo[d + 1], hi[d + 1], hi[d], (d === 1 ? silvery : slate)[(k + i + c + d) % 5], 14)
+          b.quad(lo[d], lo[d + 1], hi[d + 1], hi[d], (d === 1 ? silvery : slate)[(k + i + c + d) % 5], terrainRock)
       }
     }
   }

@@ -2,6 +2,7 @@ import { clamp, random } from '../../../shared/roads'
 import { Batch, type Point } from '../geometry'
 import { terrainPoint } from '../streetscape'
 import type { Landscape } from './kit'
+import { terrainRidge } from './terrainFinish'
 
 // The outer edge of the 10 north/south rows of 9 terrain tiles. No drivable surface or
 // collision mesh is extended. The first row reuses every terrain seam vertex.
@@ -40,7 +41,7 @@ export function horizon(ctx: Pick<Landscape, 'far'>) {
       for (let j = 1; j < rings.length; j++) {
         const c = rimPoint(side, i + 1, rings[j]),
           d = rimPoint(side, i, rings[j])
-        mesh.quad(a, b, c, d, [0x563e39, 0x263b38, 0x34324a, 0x303846][side], 14)
+        mesh.quad(a, b, c, d, [0x563e39, 0x263b38, 0x34324a, 0x303846][side], terrainRidge)
         a = d
         b = c
       }

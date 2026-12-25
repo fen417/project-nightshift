@@ -76,8 +76,10 @@ export class SurfaceResources {
     const cells = coat ? Math.min(requested, Math.floor(this.caps.maxTextureSize / (directions * skylinePages))) : requested
     // The remastered emitter palette also changes the environment probes,
     // even for a custom recipe without asphalt. Refresh on a palette change.
-    // Same texture footprint as the existing Medium/High/Ultra aggregate.
-    const remaster = g.base >= 1, ultra = g.base === 3, photo = remaster && size > 0
+    // One two-page sampler; respect smaller GPU limits with the original
+    // procedural single-page fallback. Low does not request either scan.
+    const remaster = g.base >= 1, ultra = g.base === 3,
+      photo = remaster && size > 0 && size * 2 <= this.caps.maxTextureSize
     const key = size + '/' + cells + '/' + +coat + '/' + +remaster + '/' + +ultra
     if (key === this.key) return
     this.key = key
@@ -103,15 +105,15 @@ export class SurfaceResources {
         if (data.aggregate) {
           const t = (this.gravel = RawTexture.CreateRGBATexture(
             data.aggregate,
-            size,
+            data.photographed ? size * 2 : size,
             size,
             this.scene,
             true,
             false,
             Constants.TEXTURE_TRILINEAR_SAMPLINGMODE,
           ))
-          t.wrapU = t.wrapV = Constants.TEXTURE_WRAP_ADDRESSMODE
-          t.name = data.photographed ? 'Liora · scanned asphalt' : 'Liora · crushed stone'
+          t.wrapU = t.wrapV = data.photographed ? Constants.TEXTURE_CLAMP_ADDRESSMODE : Constants.TEXTURE_WRAP_ADDRESSMODE
+          t.name = data.photographed ? 'Liora · two scanned asphalts' : 'Liora · crushed stone'
           t.anisotropicFilteringLevel = Math.max(
             1,
             Math.min(this.caps.maxAnisotropy || 1, [1, 4, 8, 16][g.asphalt]),

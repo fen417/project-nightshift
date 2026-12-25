@@ -88,6 +88,34 @@ export function refineCoachwork(asset:VehicleAsset, shape:Shape):VehicleAsset {
     }
     return changed?{...g,positions:points,normals}:g
   })
-  if(typeof WeakRef!=='undefined')cache.set(asset,new WeakRef(result))
-  return result
+  // The die profile is the authoritative geometry. A subtle pressed-skin
+  // optical crown is evaluated on its existing vertices, not a second mesh
+  // or displacement: broad roof/boot sheets roll real light across the paint.
+  // Position, topology, glass aperture, seals, body kit fit and pivots stay
+  // exactly as the previous high-detail refinement produced them.
+  const optical=result.map(g=>{
+    if(!/(^|__)(paint|hood|roof|accent)$/.test(g.name))return g
+    const normals=g.normals.slice(),pos=g.positions
+    let changed=false
+    for(let i=0;i<pos.length;i+=3){
+      const x=pos[i],y=pos[i+1],z=pos[i+2],nx=normals[i],ny=normals[i+1],nz=normals[i+2]
+      // Cylindrical transverse crown and a shallower longitudinal crown:
+      // cover broad roof/bonnet sheets, feather away at the seal and shoulder.
+      const upper=ramp(.54,.88,ny)*ramp(p.belt-.11,p.belt+.09,y)
+      const rear=ramp(.48,.88,-nz)*ramp(p.clearance+.13,p.clearance+.30,y)*
+        (1-ramp(p.belt+.09,p.belt+.33,y))*ramp(1.57,1.91,-z)
+      const dx=.083*x*upper+.082*x*rear
+      const dy=.064*(y-p.belt+.08)*rear
+      const dz=.038*z*upper
+      if(Math.abs(dx)+Math.abs(dy)+Math.abs(dz)<1e-8)continue
+      // Keep the authored split-normal discontinuities at real panel edges.
+      const projection=nx*dx+ny*dy+nz*dz
+      const a=nx+dx-nx*projection,b=ny+dy-ny*projection,c=nz+dz-nz*projection
+      const inv=1/(Math.hypot(a,b,c)||1)
+      normals[i]=a*inv;normals[i+1]=b*inv;normals[i+2]=c*inv;changed=true
+    }
+    return changed?{...g,normals}:g
+  })
+  if(typeof WeakRef!=='undefined')cache.set(asset,new WeakRef(optical))
+  return optical
 }

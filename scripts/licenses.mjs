@@ -51,6 +51,7 @@ for (const file of [
   'assets/foliage-credits.txt',
   'assets/sky-credits.txt',
   'assets/materials/facade-credits.txt',
+  'assets/materials/terrain-credits.txt',
 ]) {
   text.push(readFileSync(file, 'utf8'))
 }
