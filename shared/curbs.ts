@@ -61,8 +61,8 @@ interface Curb {
   start: number
   end: number
 }
-// Collect the literal openings in the existing curb chords. Joining each
-// matching side of the two mouths creates a closed, watertight union boundary.
+// Collect the curb openings for the visible alley walls. The collision mesh
+// uses the union of complete street and alley footprints in cityBoundary.ts.
 const ends = new Map<ServiceAlley, [Pose[], Pose[]]>()
 function makeCurbs(ri: number) {
   const road = roads[ri]

@@ -12,9 +12,7 @@ import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
 import { bodyDatum, LandingContacts } from './vehicle/landing'
 import { CityContactWorld } from './vehicle/contactWorld'
 import { pavementLift } from './vehicle/roadSkin'
-import { lumenBendArcs } from './lumen'
-import { sidewalkBoundary } from './sidewalks'
-import { alleyBoundaryCurbs } from './curbs'
+import { cityBoundary, crossedWall } from './cityBoundary'
 import { angle, clamp, ground, offset, type Pose } from './roads'
 import { dimensions, tune, wheelRadius, wheelSites, type Build, type Model } from './catalog'
 export const step = 1 / 100
@@ -34,20 +32,19 @@ export function worldForCity() {
   world.timestep = step
   // These faces mark the edge of the playable street, not a physical launch ramp.
   // Continue the same lateral boundary across a crest or compressed suspension;
-  // real intersections/driveways are still cut out of curbs before tessellation.
+  // all intersections and driveways are part of the same closed surface.
   const below = 6,
     above = 12
   // One fixed trimesh keeps the number of broad-phase pairs independent of street length.
   const vertices: number[] = [],
     indices: number[] = []
-  for (const section of [...sidewalkBoundary(), lumenBendArcs, alleyBoundaryCurbs])
-    for (const { a, b } of section) {
-      const start = vertices.length / 3
-      const y = ground(a.x, a.z),
-        h = ground(b.x, b.z)
-      vertices.push(a.x, y - below, a.z, b.x, h - below, b.z, b.x, h + above, b.z, a.x, y + above, a.z)
-      indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
-    }
+  for (const { a, b } of cityBoundary()) {
+    const start = vertices.length / 3
+    const y = ground(a.x, a.z),
+      h = ground(b.x, b.z)
+    vertices.push(a.x, y - below, a.z, b.x, h - below, b.z, b.x, h + above, b.z, a.x, y + above, a.z)
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
+  }
   world.createCollider(
     // Weld adjacent faces and use their surface normals, from either side. A
     // raw diagonal inside a coplanar quad can otherwise act like a ramp in CCD.
@@ -744,6 +741,19 @@ export class Car implements Pose {
   }
   after() {
     this.captureContact()
+    if (this.observing && this.world instanceof CityContactWorld) {
+      const p = this.body.translation()
+      const hit = crossedWall(this, p)
+      if (hit) {
+        // Keep the previous horizontal position and preserve tangent speed.
+        const dx = hit.b.x - hit.a.x,
+          dz = hit.b.z - hit.a.z
+        const v = this.body.linvel()
+        const t = (v.x * dx + v.z * dz) / (dx * dx + dz * dz)
+        this.body.setTranslation({ x: this.x, y: p.y, z: this.z }, true)
+        this.body.setLinvel({ x: dx * t, y: v.y, z: dz * t }, true)
+      }
+    }
     this.observing=false
     const v = this.body.linvel()
     this.acceptSupport(v)

@@ -1,5 +1,6 @@
 import { signalized } from '../../shared/roadGraph'
 import { connections, ground, offset, type Pose } from '../../shared/roads'
+import { sidewalkOffset } from '../../shared/sidewalks'
 import { edge } from '../../shared/curbs'
 import { Batch, pt } from './geometry'
 import { clearance } from './streetscape'
@@ -38,7 +39,7 @@ export function planSignals(): Signal[] {
       let post: Pose | undefined
       for (let setback = 0; setback <= 20; setback += 1) {
         const pos = at - setback * dir
-        const q = road.at(pos, edge(ri, pos, dir) + dir * 0.78)
+        const q = road.at(pos, edge(ri, pos, dir) + dir * (0.78 + sidewalkOffset(ri,pos,dir)))
         if (clearance(q) > 0.43) {
           post = q
           break

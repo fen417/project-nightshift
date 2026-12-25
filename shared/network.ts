@@ -13,7 +13,8 @@ export const courseVersion = 2
 // Protocol 19 carries cumulative zone damage and a durable contact sequence.
 // Protocol 20 adds two-leg network duels and rejects controls from the old leg.
 // Protocol 21 freezes the extended online race geometry and the host lap selection.
-export const networkVersion = 23
+// Protocol 24 requires matching drivable sidewalks and city collision contours.
+export const networkVersion = 24
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6

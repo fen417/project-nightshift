@@ -22,7 +22,7 @@ import { overpass, spanStreet, streetLamp } from './fixtures'
 import { dressing, parking } from './pavement'
 import { axis, landmarks, trainBody, trainPose, viaduct } from './landmarks'
 import { Batch, pt, type Point } from './geometry'
-import { sidewalkAccessAt } from '../../shared/sidewalks'
+import { sidewalkOffset } from '../../shared/sidewalks'
 import { curbs, facilityAt, yardAt } from '../../shared/curbs'
 import { alleyMouth } from '../../shared/serviceAlleys'
 import { cityLink, crossing, areaOf, ground, offset, roads, type Pose } from '../../shared/roads'
@@ -239,10 +239,11 @@ export function buildCity(
         roadEdge(geo, ri, curb)
         light.spot(a, 2.53, 6.54, 0, 0, 0.52)
         if (ri < 5 && !facilityAt(ri, start, side) && !yardAt(ri, start, side)) {
-          geo.beam(A(0.07, 0.53), B(0.07, 0.53), 0.13, 0x738397)
-          if (start % 4 === 0) geo.box(A(0.13, 0.32), 0.16, 0.69, 0.16, 0x475268)
+          const left = sidewalkOffset(ri, start, side), right = sidewalkOffset(ri, curb.end, side)
+          geo.beam(A(left + 0.07, 0.53), B(right + 0.07, 0.53), 0.13, 0x738397)
+          if (start % 4 === 0) geo.box(A(left + 0.13, 0.32), 0.16, 0.69, 0.16, 0x475268)
           if (start % 8 === 0)
-            geo.box(A(-0.051, 0.52), 0.056, 0.15, 0.39, side === 1 ? 0xff5533 : 0xffda66, 2, a.yaw)
+            geo.box(A(left - 0.051, 0.52), 0.056, 0.15, 0.39, side === 1 ? 0xff5533 : 0xffda66, 2, a.yaw)
         }
       }
       for (let i = chunk; i < Math.min(road.length, chunk + 128); i += 4) {
@@ -255,7 +256,7 @@ export function buildCity(
         for (const side of [-1, 1]) {
           const safe = !alleyMouth(ri, i, side, 3) && !atJunction && !yardAt(ri, i, side) && !facilityAt(ri, i, side, 27)
           if (safe && ri >= 14 && !isLumenRoad(ri)) shoulder(geo, bloom, light, ri, i, side, vegetation)
-          if (safe && ri < 14 && i % 16 === 0 && !sidewalkAccessAt(ri,i,side,5)) dressing(geo, ri, i, side, light)
+          if (safe && ri < 14 && i % 16 === 0) dressing(geo, ri, i, side, light)
           const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
           if (((ri < 14 && i % 32 === 0) || ((isLumenRoad(ri) || cityLink(ri)) && (i + (side > 0 ? 24 : 0)) % 64 === 0)) && !tunnel && !yardAt(ri, i, side))
             streetLamp(geo, bloom, light, ri, i, side)
@@ -307,7 +308,7 @@ export function buildCity(
           }
           const curve = angleDifference(road.at(i + 14).yaw, p.yaw)
           if (safe && !tunnel && i % 16 === 0 && Math.abs(curve) > 0.112 && side * curve < 0) {
-            const q = offset(p, side * (width + 1.34))
+            const q = offset(p, side * (width + 1.34 + sidewalkOffset(ri,i,side)))
             if (clearance(q) < 1) continue
             q.yaw += side * 0.46
             geo.box(pt(q, base(q) + 1.03), 0.126, 2.06, 0.13, 0x697689)

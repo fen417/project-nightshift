@@ -1,3 +1,4 @@
+import { sidewalkOffset } from '../../shared/sidewalks'
 import { areaOf, crossing, ground, offset, roads } from '../../shared/roads'
 import { facilityAt } from '../../shared/curbs'
 import { Front } from './frontage'
@@ -101,7 +102,7 @@ function streetServices(a: Front, district: number, slot: number) {
 
 export function dressing(b: Batch, ri: number, s: number, side: number, light: GroundLight) {
   const r = roads[ri]
-  const p = r.at(s, side * (r.halfWidth + 2.35))
+  const p = r.at(s, side * (r.halfWidth + 1.65 + sidewalkOffset(ri,s,side)))
   if (
     crossing(p, 9) ||
     facilityAt(ri, s, side, 24) ||

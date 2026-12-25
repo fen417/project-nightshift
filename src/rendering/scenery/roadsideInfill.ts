@@ -1,6 +1,6 @@
 import { edge, facilityAt, yardAt } from '../../../shared/curbs'
 import { isLumenRoad } from '../../../shared/lumen'
-import { sidewalkAccessAt } from '../../../shared/sidewalks'
+import { atLayBy } from '../../../shared/sidewalks'
 import { alleyHitsRect, alleyMouth } from '../../../shared/serviceAlleys'
 import { ground, offset, random, roads } from '../../../shared/roads'
 import { Batch, type Point } from '../geometry'
@@ -262,7 +262,7 @@ export function roadsideLot(
   if (
     facilityAt(ri, s, side, 52) ||
     yardAt(ri, s, side, 48) ||
-    sidewalkAccessAt(ri, s, side, 20) ||
+    atLayBy(ri, s, side, 20) ||
     alleyMouth(ri, s, side, 26)
   )
     return

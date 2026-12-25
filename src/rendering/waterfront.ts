@@ -1,3 +1,4 @@
+import { sidewalkOffset } from '../../shared/sidewalks'
 import { alleyMouth } from '../../shared/serviceAlleys'
 import { crossing, ground, offset, random, roads } from '../../shared/roads'
 import { facilityAt, yardAt } from '../../shared/curbs'
@@ -274,7 +275,7 @@ export function streetDetail(b: Batch, light: GroundLight, ri: number, i: number
   const road = roads[ri]
   const p = road.at(i)
   if (crossing(p, 15) || [-1, 1].some((s) => yardAt(ri, i, s) || facilityAt(ri, i, s, 28))) return
-  const w = road.halfWidth + 1.41
+  const w = road.halfWidth + 1.41 + Math.max(sidewalkOffset(ri,i,1), sidewalkOffset(ri,i,-1))
   const a = new Front(b, p)
   // Paired braced gates cast a warm pool on to the narrow market street.
   if ((ri === 11 && i % 56 === 0) || (ri === 10 && (i === 176 || i === 624 || i === 1344))) {

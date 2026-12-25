@@ -1,3 +1,4 @@
+import { walkLane } from '../../shared/sidewalks'
 import { addressVista } from './scenery/addressVistas'
 import { angle, ground, roads } from '../../shared/roads'
 import { Batch, pt, type Point } from './geometry'
@@ -229,11 +230,12 @@ export function viaduct(b: Batch, from: number, light: GroundLight) {
       b.beam(a(0.89 * s, -0.14), c(0.89 * s, -0.14), 0.092, steel)
       b.beam(a(3.09 * s, 0.35), c(3.09 * s, 0.35), 0.075, 0xfa8233, 2)
       if (i % 32 === 0) {
-        const q = guide(i, s * 12)
-        if (clearance(q) > 0.97) {
-          b.beam(pt(q, ground(q.x, q.z) - 0.4), a(s * 12, -1.49), 0.64, steel)
-          b.beam(a(s * 12, -1.99), a(0, -1.99), 0.61, steel)
-          b.beam(a(s * 12, -4.16), a(s * 7.2, -2.33), 0.27, steel)
+        const pillar = s * (12 + walkLane)
+        const q = guide(i, pillar)
+        if (clearance(q) > walkLane + 0.4) {
+          b.beam(pt(q, ground(q.x, q.z) - 0.4), a(pillar, -1.49), 0.64, steel)
+          b.beam(a(pillar, -1.99), a(0, -1.99), 0.61, steel)
+          b.beam(a(pillar, -4.16), a(s * 7.2, -2.33), 0.27, steel)
           b.box(a(s * 3, -2.66), 2.32, 0.17, 0.44, 0xff9857, 2, pt1.yaw)
           light.spot(guide(i, s * 3), 10, 10, 0xff934f, 0.64)
         }

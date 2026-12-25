@@ -1,4 +1,4 @@
-import { sidewalkOffset } from '../../shared/sidewalks'
+import { sidewalkOffset, walkLane } from '../../shared/sidewalks'
 import { isLumenRoad } from '../../shared/lumen'
 import { areaOf, crossing, offset, roads, type Pose } from '../../shared/roads'
 import { facilityAt } from '../../shared/curbs'
@@ -162,7 +162,7 @@ export function spanStreet(b: Batch, halo: Batch, light: GroundLight, ri: number
   if (market ? i !== 36 && (i < 60 || i > 140 || i % 20 !== 0) : ri !== 8 || (i !== 56 && i !== 176)) return false
   const road = roads[ri],
     p = road.at(i),
-    w = road.halfWidth + 1.17
+    w = road.halfWidth + walkLane + 1.17
   if (crossing(p, 8) || [-1, 1].some((s) => facilityAt(ri, i, s, 16) || clearance(offset(p, s * w)) < 0.86))
     return false
   const a = new Front(b, p)
@@ -227,11 +227,11 @@ export function overpass(b: Batch, p: Pose, station: number, area: number, tint:
   const a = new Front(b, p),
     showcase = station === 40
   for (const side of [-1, 1]) {
-    a.box(side * 13, 3.8, 0, 2.13, 8.84, 8.19, 0x3b4259)
-    a.box(side * 12.94, 7.36, 0, 3.16, 0.78, 9.46, steel)
+    a.box(side * (13 + walkLane), 3.8, 0, 2.13, 8.84, 8.19, 0x3b4259)
+    a.box(side * (12.94 + walkLane), 7.36, 0, 3.16, 0.78, 9.46, steel)
     for (const z of [-3.51, 3.51]) {
-      a.b.beam(a.at(side * 12.72, 4.15, z), a.at(side * 9.69, 7.92, z), 0.352, steel)
-      a.box(side * 11.91, 3.17, z, 0.131, 6.21, 0.151, tint, 2)
+      a.b.beam(a.at(side * (12.72 + walkLane), 4.15, z), a.at(side * 9.69, 7.92, z), 0.352, steel)
+      a.box(side * (11.91 + walkLane), 3.17, z, 0.131, 6.21, 0.151, tint, 2)
     }
     a.box(side * 5.67, 7.71, 0, 0.46, 0.076, 8.07, showcase ? 0xa4ebff : 0xffb264, 2)
   }

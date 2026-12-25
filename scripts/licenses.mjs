@@ -16,6 +16,7 @@ const packages = [
   'msgpackr',
   'tslib',
   'meshoptimizer',
+  'clipper-lib',
   'vite-plugin-wasm',
   'peerjs',
   'peerjs-js-binarypack',
@@ -27,6 +28,18 @@ const packages = [
 const text = packages.map((name) => {
   const dir = 'node_modules/' + name + '/'
   const { version, license } = JSON.parse(readFileSync(dir + 'package.json', 'utf8'))
+  // Clipper distributes its copyright and license notices in the source header.
+  if (name === 'clipper-lib') {
+    const source = readFileSync(dir + 'clipper.js', 'utf8')
+    return (
+      name +
+      ' ' +
+      version +
+      '\n' +
+      source.slice(0, source.indexOf('(function ()')) +
+      readFileSync('assets/clipper-notices.txt', 'utf8')
+    )
+  }
   const filename = readdirSync(dir).find((f) => /^license(\..*)?$/i.test(f))
   return (
     name + ' ' + version + ' (' + license + ')\n' + (filename ? readFileSync(dir + filename, 'utf8') : '')

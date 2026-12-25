@@ -385,7 +385,7 @@ export function backdrop(b: Batch) {
   }
 }
 
-export const onBridge = (ri: number, s: number) => ri === 0 && s > 1644 && s < 1792
+export { onBridge } from '../../shared/sidewalks'
 const pads = facilities.map((f) => {
   const p = facilityModel(f.ri, f.s, f.side),
     lip = offset(p, 0, -12)

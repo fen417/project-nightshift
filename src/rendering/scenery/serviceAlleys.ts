@@ -1,5 +1,6 @@
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
+import { sidewalkOffset, sidewalkReserved } from '../../../shared/sidewalks'
 import { alleyWalls, edge } from '../../../shared/curbs'
 import { alleyAt, alleyLift, type ServiceAlley } from '../../../shared/serviceAlleys'
 import { ground, random, roads } from '../../../shared/roads'
@@ -58,7 +59,8 @@ export function serviceFacadeSpan(wall: typeof alleyWalls[number][number]) {
   const { alley: a, side, start, end } = wall
   const clear = (s: number, ri: number) => [1.25, 3.8, 6.8].every(d => {
     const p=alleyAt(a,s,side*(a.width+d)), q=roads[ri].nearest(p)
-    return q.d-Math.abs(edge(ri,q.s,q.lane<0?-1:1)) >= .6
+    const laneSide=q.lane<0?-1:1
+    return q.d-Math.abs(edge(ri,q.s,laneSide))-sidewalkOffset(ri,q.s,laneSide) >= .6
   })
   let lo=start+1.8, hi=end-1.8
   while(lo<hi-8 && !clear(lo-.36,a.mouths[0].ri))lo+=.35
@@ -98,7 +100,7 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
     // Short reflective delineators trace the real curb across the recessed
     // entry apron. Positioned outside the clear span, never across the mouth.
     for(const s of [start+1.2,Math.min(lo-.6,start+4.6),Math.max(hi+.6,end-4.6),end-1.2]){
-      if(s<=start+.35 || s>=end-.35)continue
+      if(s<=start+.35 || s>=end-.35 || sidewalkReserved(pose(s,side,.22), .3))continue
       box(s,side,.22,.72,.17,1.03,.17,dark)
       box(s,side,.22,1.11,.185,.18,.185,0xd6b264)
       box(s,side,.22,1.24,.18,.075,.18,0xffe3b3,2)
