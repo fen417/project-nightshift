@@ -204,6 +204,8 @@ export class Rival {
   private stuck = 0
   private best = 0
   private reverseUntil = 0
+  private recoveryDeadline = 0
+  private recoveryDistance = 0
   constructor(
     private car: Car,
     private run: Run,
@@ -344,7 +346,8 @@ export class Rival {
       this.best = run.progress
       this.stuck = run.time
     }
-    if (run.time - this.stuck > 5.5) {
+    const returning = run.time < this.recoveryDeadline && car.speed > 1 && p.d < this.recoveryDistance - 0.4
+    if (run.time - this.stuck > 5.5 && !returning) {
       for (const lane of [0, -3.4, 3.4]) {
         const pose = road.at(run.event.start + Math.max(0, run.last - 3), lane)
         if (cars.some((c) => c !== car && c.body.isEnabled() && distance(c, pose) < 8)) continue
@@ -358,8 +361,17 @@ export class Rival {
       }
     } else if (run.time - this.stuck > 1.45 && run.time - this.stuck < 1.6 && v < 2.1) {
       const behind = road.at(p.s - 5, p.lane)
-      if (!cars.some((c) => c !== car && c.body.isEnabled() && distance(c, behind) < 5.5))
-        this.reverseUntil = run.time + 1.05
+      if (!cars.some((c) => c !== car && c.body.isEnabled() && distance(c, behind) < 5.5)) {
+        // A car squeezed onto the verge may need to back a full chassis
+        // length away from a wall/curb. Leave time to drive back into its
+        // lane before demanding a new maximum of race progress.
+        const offRoad = p.d > 5.8
+        this.reverseUntil = run.time + (offRoad ? 2.4 : 1.05)
+        if (offRoad) {
+          this.recoveryDistance = p.d
+          this.recoveryDeadline = this.reverseUntil + 3.4
+        }
+      }
     }
     if (run.time < this.reverseUntil) {
       this.state = 'recover'
