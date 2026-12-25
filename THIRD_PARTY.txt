@@ -1153,3 +1153,89 @@ Russian police radio speech generated with ElevenLabs v4 (elevenlabs.io).
 Original dialogue, contextual delivery directions and audio editing for NIGHTSHIFT.
 Premade voices: Sarah (dispatch), Charlie (North), Roger (Vector), Adam (Bars).
 This 0.28.2 radio recording is generated on the free plan and licensed for non-commercial use with attribution to elevenlabs.io. Do not reuse it commercially; generate with a commercial plan for commercial distribution.
+
+
+Asphalt 04 (4 m photogrammetric asphalt material)
+Photography: Sergej Majboroda; processing: Jenelle van Heerden; Poly Haven.
+Asset: https://polyhaven.com/a/asphalt_04
+License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+Policy and redistribution: https://polyhaven.com/license
+Packed derivative for Nightshift: a 1024 px diffuse luminance page and 512 px pages of signed tangent slopes and linear roughness. All four channels are locally sourced; no production requests to Poly Haven.
+Sources (Poly Haven, JPEG 1K):
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_diff_1k.jpg
+SHA256 837a78bb1e94864c221f847c85480484e953a9ee958772481dd2c501e18def2e
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_nor_gl_1k.jpg
+SHA256 18b91c2a6d83a8fbaa8d7fe84e80a66bd6451e4ec2774a09bf4429498c8f3912
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_rough_1k.jpg
+SHA256 0e91a8117a8ec8c89e210dcd680186e66058b92028e89a858cc2fbde4bbfe6da
+
+
+NIGHTSHIFT 0.41.0 | Urban and mountain foliage
+
+src/rendering/scenery/canopy-041.webp: original synthetic tree cutouts generated for
+this project with OpenAI ImageGen, then packed as four alpha tiles. No third-party
+tree photographs, branded game assets, or downloaded models were used.
+Species order: Douglas fir, Scots pine, London plane and copper beech.
+The original city atlas remains the Low source. Medium/High/Ultra swap only its
+canopy row; all existing city and forest tree cards in that atlas keep their
+placements, sampler, draw calls and mesh envelopes.
+
+Palm leaf and trunk surface response: original procedural GLSL for every existing
+palm family: Boulevard Mirage verge including its detailed coastal section,
+West Pier pocket gardens, and resort balcony gardens. Underlying geometry and
+Low detail/motion remain sourced from the existing NIGHTSHIFT palm generators.
+
+Tier-scaled palm models: original procedural geometry authored in
+src/rendering/scenery/palmRemaster.ts. Four variants use tapered scarred trunks,
+overlapping arching rachises and independently modelled folded/tapered pinnae.
+All 235 original sites (190 roadside, 30 pocket gardens and 15 balcony garden
+sites) retain their positions and shared material; only Medium/High/Ultra allocate shared-geometry mesh clones and substitute these
+meshes. Medium and High retain a density-adjusted subset of the same arching
+fronds and pinnae. Ultra preserves the full geometry. No third-party plant models.
+
+Roadside crown detail: High and Ultra augment the same authored tree and shrub
+locations with original tapered trunks, branch structures and inclined foliage
+clusters. The clusters use a leafy section of canopy-041.webp through the same
+city atlas, with procedural alpha edges; no extra texture or downloaded model.
+Existing distant/Medium cards remain the fallback, and Low does not allocate
+the bounded roadside mesh layer. The tier-2 retail beds also gain original
+small geometric leaf sprigs within the existing planter envelope.
+
+
+NIGHTSHIFT Medium/High/Ultra optical cloud atlas (src/rendering/night-clouds.webp)
+
+"Evening Road 01 (Pure Sky)" and "Industrial Sunset (Pure Sky)" HDR panoramas.
+Sergej Majboroda (original photography), Jarod Guest (sky edits), via Poly Haven.
+https://polyhaven.com/a/evening_road_01_puresky
+https://polyhaven.com/a/industrial_sunset_puresky
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+https://polyhaven.com/license
+
+Derivative: upper hemispheres only, direct solar/low frequency illumination
+removed, local density and cloud transmission normalized and packed into RGB
+channels of a 2048 x 512 image. Liora's atmosphere and moon provide the lighting.
+
+
+NIGHTSHIFT 0.41.0 · architecture materials
+
+facade-scan.webp (512×512, lossless)
+Derived from Preconcrete Wall 001, Dimitrios Savva (photography) and Rico Cilliers (processing).
+https://polyhaven.com/a/preconcrete_wall_001
+Source: 1k diffuse, AO and OpenGL normal. RGB packs de-lit luminance/AO, tangent normal X and Y.
+
+rooms.webp (1024×1024)
+Upper panorama: Comfy Café by Sergej Majboroda.
+https://polyhaven.com/a/comfy_cafe
+Lower panorama: Small Workshop by Dimitrios Savva (photography) and Jarod Guest (processing).
+https://polyhaven.com/a/small_workshop
+Two tonemapped, resized equirectangular panoramas arranged as a two-row, locally shipped atlas.
+No runtime network or external image service.
+
+All three original assets are CC0 1.0 Universal.
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Volume profiles and port/street detailing: original procedural geometry created
+for NIGHTSHIFT 0.41.0 from the game's existing building planes and authored
+asset positions. No external building, crane, container, railing or ship
+models were downloaded or incorporated.
