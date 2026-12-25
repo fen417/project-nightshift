@@ -1,0 +1,23 @@
+/* Two-driver duel board reuses the existing standings column, not the radar. */
+.duel-board{padding:.48rem .55rem;background:linear-gradient(110deg,#0a1c29ee,#0a1524d9);border:1px solid #7beadc55;border-left:3px solid #59d9ce;font:650 clamp(.63rem,1vw,.88rem)/1.25 'Exo 2 Variable',sans-serif;color:#e9f8f7;font-variant-numeric:tabular-nums}
+.duel-board header{position:static;display:flex;justify-content:space-between;gap:.4rem;font:700 .82em/1.2 var(--mono);color:#9fe9db;letter-spacing:.04em}
+.duel-board .duel-points{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin:.38rem 0}
+.duel-board .duel-points div{min-width:0;display:grid;gap:.12rem;color:#aabec9;font-size:.76em}
+.duel-board .duel-points b{font:800 1.5em/1.1 var(--mono);color:#ecfff9}
+.duel-board .duel-bar{height:.24rem;background:#94aebb26;overflow:hidden}
+.duel-board .duel-bar i{display:block;height:100%;width:0;background:#60e7ce}
+.duel-board .duel-points div+div .duel-bar i{background:#f5b06a}
+.duel-board .duel-gap{display:flex;justify-content:space-between;align-items:center;gap:.2rem;margin-top:.18rem}
+.duel-board #duel-warning{color:#ffd08a;min-height:1.2em;font-size:.8em}
+.duel-board[data-alert="lost"]{border-left-color:#ff6964}
+.duel-board[data-alert="pass"]{border-left-color:#8ef4aa}
+@media(max-width:650px){.duel-board{padding:.25rem .35rem}.duel-board .duel-points{margin:.22rem 0}.duel-board header{font-size:.7em}}
+
+.duel-board .duel-gap b{font:750 .9em/1.15 var(--mono);white-space:nowrap;color:#d8fff6}
+.hud:has(.duel-board) .race-stack #position b{font-size:clamp(1rem,2.1vw,1.68rem);letter-spacing:.01em;white-space:nowrap}
+.hud #signal.duel-swap{font-size:clamp(1.1rem,5vh,3rem);max-width:40vw;line-height:1.15;padding:.35em .6em;background:#091b29ce;border-bottom:2px solid #6be3d7}
+
+.duel-board{font-size:clamp(.76rem,1.15vw,.98rem)}
+.duel-board header{font-size:.9em}
+.duel-board .duel-points b{font-size:1.72em}
+.duel-board #duel-warning{font-size:.9em;min-height:1.3em}

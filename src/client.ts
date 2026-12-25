@@ -8,6 +8,8 @@ import { SnapshotMeter, type NetHealth } from './multiplayer/diagnostics'
 import { loadTimeoutSeconds, networkVersion } from '../shared/network'
 import { validFrame, validLobby, validPodium } from './multiplayer/validation'
 import { Session } from '../shared/session'
+import { Run } from '../shared/race'
+import { duelFirstLeader } from '../shared/duel'
 import { angle, clamp, mix } from '../shared/roads'
 import { type Car, type Input, idle, rotation, step } from '../shared/physics'
 import { bodyDatum } from '../shared/vehicle/landing'
@@ -229,7 +231,8 @@ export class Link {
       this.localAuthority = this.direct && l.owner === self
       this.order = l.racers.map((d) => d.id)
       const i = this.order.indexOf(self)
-      const s = (this.s = Session.grid(l.event, l.racers, false, l.police ? true : undefined, false, !!l.commonCar))
+      const s = (this.s = Session.grid(l.event, l.racers, false, l.police ? true : undefined, false, !!l.commonCar, duelFirstLeader(l.race)))
+      s.duelSeat=i
       rotateSeat(s.cars, i)
       // The camera/listener follows the locally controlled racer, not host seat 0.
       if (s.racePolice) s.racePolice.player = s.player
@@ -251,6 +254,7 @@ export class Link {
     } else if (notice.type === 'frame') {
       const f = notice.body
       if (!this.s || this.finished || (this.race !== undefined && f.race !== this.race) || !validFrame(f, this.order, this.s.run!.gates.length, this.trafficModels, this.policeModels, this.s.raceScenery?.objects.length ?? 0) || f.clock < this.s.time) return
+      if(!!this.s.duel!==!!f.duel || (this.s.duel&&(!f.duel||!this.s.duel.accepts(f.duel))))return
       if(!['sprint','circuit','duel'].includes(this.s.run!.event.kind) && !f.states.every(d=>!!d.mode))return
       const now = this.now()
       if (f.loading) {
@@ -270,7 +274,22 @@ export class Link {
         this.previous = this.latest = undefined
         this.timeline.clear()
       }
+      const swap=!!f.duel&&f.duel.phase>this.s.duel!.phase
+      if(swap){
+        this.timeline.clear();this.applied.clear();this.previous=this.latest=undefined
+        this.samples.length=0;this.pending=false;this.last=0
+        this.s.runs=this.s.runs.map(r=>new Run(r.event,false,true))
+        this.s.raceScenery?.reset(f.clock);this.s.racePolice?.stop(f.clock)
+        for(let i=0;i<this.order.length;i++){
+          const d=f.states.find(a=>a.id===this.order[i])!,c=this.s.cars[i]
+          c.body.setEnabled(!d.failed);c.reset(d);c.y=d.y;replicaAttitude(c,d.pitch,d.roll)
+          c.body.setTranslation({x:d.x,y:d.y+bodyDatum,z:d.z},true);c.body.setRotation(rotation(d.yaw),true)
+          if(i){c.body.setNextKinematicTranslation({x:d.x,y:d.y+bodyDatum,z:d.z});c.body.setNextKinematicRotation(rotation(d.yaw))}
+          c.nitroCharge=d.nitroCharge;c.nitroDelay=d.nitroDelay;c.nitroLevel=d.nitroLevel;damage(c,d)
+        }
+      }
       if (!this.timeline.push(f, now)) return
+      if(f.duel)this.s.duel!.receive(f.duel)
       this.meter?.accept(now, f.seq)
       this.replicas(this.s)
       this.reconnecting = false
@@ -452,7 +471,7 @@ export class Link {
     if (this.closed || this.finished || this.reconnecting || !this.s || this.s.run?.done || this.s.run?.failed) return
     const now = this.now()
     this.intent.observe(idle)
-    this.connection?.drive({ ...idle, race:this.race, turnEpoch: this.intent.epoch, seq: ++this.seq, sent: now })
+    this.connection?.drive({ ...idle, race:this.race, ...(this.s.duel?{leg:this.s.duel.phase}:{}), turnEpoch: this.intent.epoch, seq: ++this.seq, sent: now })
     this.last = now
   }
   predict(input: Input, frameTail = true) {
@@ -476,6 +495,7 @@ export class Link {
         sampleTick:this.sampleTick,
         ...(!frameTail || this.samples.some(n=>n!==this.samples[0]) ? { samples:this.samples.slice() } : {}),
         race:this.race,
+        ...(s.duel?{leg:s.duel.phase}:{}),
         shift,
         turnEpoch: this.intent.epoch,
         sent: now,

@@ -12,6 +12,7 @@
 
 | Версия | Основные коммиты | Что сверено |
 | --- | --- | --- |
+| 0.36.0 | Дуэль: смена ролей | Два этапа, преследование, очки, протокол 20. |
 | 0.35.0 | Плавность без компромиссов (опубликована) | [Приёмка](https://github.com/fen417/project-nightshift/blob/47b4dbdf2c00340aa65731e51e97849fa6342d6c/docs/QA_0350.md) · [Методика](https://github.com/fen417/project-nightshift/blob/47b4dbdf2c00340aa65731e51e97849fa6342d6c/docs/QA_GRAPHICS_035_HARNESS.md) |
 | 0.34.0 | Контакт с дорогой | [Приёмка](https://github.com/fen417/project-nightshift/blob/47b4dbdf2c00340aa65731e51e97849fa6342d6c/docs/QA_0340.md) |
 | 0.29.0 | Yandex Edition | [Подготовка к модерации](YANDEX_0290.md) |

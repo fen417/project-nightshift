@@ -4,6 +4,9 @@
 // binary32, quantized at the authority; integer packing refuses overflow.
 import { maxRaceEntrants, maxCivilianCars, racePoliceSlots, modeFields, blankMode, validAttitude, validDamage, validDebris, type CivilianState, type Snapshot, type State, type DebrisState } from './network'
 
+import { duelFields, validDuel, type DuelFrame } from './duel'
+
+const duelMagic=0x4e42, duelBytes=duelFields.length*8
 const fields = [
   'x',
   'y',
@@ -48,11 +51,13 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
   )
     return
   const special=f.states.some(d=>!!d.mode)
-  if(special && !f.states.every(d=>!!d.mode))return
+  const duel=f.duel
+  if(special && (!f.states.every(d=>!!d.mode)||duel))return
+  if(duel && (ids.length!==2||!validDuel(duel)))return
   const stride=baseStride+(special?modeStride:0)
   const tail = header + ids.length * stride + (traffic.length + police.length) * civilStride
-  const view = new DataView(new ArrayBuffer(tail + debris.length * debrisStride))
-  view.setUint16(0, special?modeMagic:magic)
+  const view = new DataView(new ArrayBuffer(tail + debris.length * debrisStride + (duel?duelBytes:0)))
+  view.setUint16(0, duel?duelMagic:special?modeMagic:magic)
   view.setUint8(2, ids.length)
   view.setUint8(3, traffic.length | police.length << 3 | debris.length << 6)
   view.setUint32(4, f.seq!, true)
@@ -113,6 +118,7 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
     view.setFloat32(p + 6, d.vx, true)
     view.setFloat32(p + 10, d.vz, true)
   }
+  if(duel)for(const [i,k] of duelFields.entries())view.setFloat64(tail+debris.length*debrisStride+i*8,duel[k],true)
   return view.buffer as ArrayBuffer
 }
 export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | undefined {
@@ -124,13 +130,13 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
   )
     return
   const v = new DataView(data)
-  const tag=v.getUint16(0),special=tag===modeMagic
+  const tag=v.getUint16(0),special=tag===modeMagic,isDuel=tag===duelMagic
   const stride=baseStride+(special?modeStride:0)
   const count = v.getUint8(3) & 7, policeCount = (v.getUint8(3) >> 3) & 7, debrisCount = v.getUint8(3) >> 6
   const tail = header + ids.length * stride + (count + policeCount) * civilStride
-  if ((tag !== magic && !special) || v.getUint8(2) !== ids.length ||
+  if ((tag !== magic && !special && !isDuel) || (isDuel&&ids.length!==2) || v.getUint8(2) !== ids.length ||
       count > maxCivilianCars || (policeCount !== 0 && policeCount !== racePoliceSlots) ||
-      debrisCount > 2 || data.byteLength !== tail + debrisCount * debrisStride) return
+      debrisCount > 2 || data.byteLength !== tail + debrisCount * debrisStride + (isDuel?duelBytes:0)) return
   const states: State[] = []
   for (let i = 0; i < ids.length; i++) {
     let p = header + i * stride
@@ -181,7 +187,10 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     if (!validDebris(d)) return
     debris.push(d)
   }
+  let duel:DuelFrame|undefined
+  if(isDuel){duel=Object.fromEntries(duelFields.map((k,i)=>[k,v.getFloat64(tail+debrisCount*debrisStride+i*8,true)])) as DuelFrame;if(!validDuel(duel))return}
   return {
+    ...(duel?{duel}:{}),
     ...(debris.length ? {debris}:{}),
     ...(traffic.length ? {traffic}:{}),
     ...(police.length ? {police}:{}),

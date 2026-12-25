@@ -1,5 +1,6 @@
 import { raceBuild } from './buildCodec'
 import { MountainMatch, signatureCar } from './streetKings'
+import { DuelMatch, duelLeadStart, duelLeg } from './duel'
 import { raceClosures, type RouteClosure } from './routeClosures'
 import { attachRouteClosures } from './routeClosurePhysics'
 import { HumanTurnSignal } from './vehicle/turnSignal'
@@ -28,6 +29,9 @@ export interface RaceOptions {
 export class Session {
   rivals: Rival[] = []
   mountain?: MountainMatch
+  duel?: DuelMatch
+  duelSeat = 0 // Local seat in the unrotated host roster; used only by the HUD.
+  private duelWear: number[][] = []
   pursuit?: Pursuit
   hotRun?: HotRun
   racePolice?: RacePolice
@@ -193,8 +197,9 @@ export class Session {
     }
     return input
   }
-  static grid(id: number, drivers: Driver[], authority = false, policeSeed?: number | true, forcePolice = false, commonCar = false) {
-    const event = events[id]
+  static grid(id: number, drivers: Driver[], authority = false, policeSeed?: number | true, forcePolice = false, commonCar = false, firstLeader = 0) {
+    const authored = events[id]
+    const event = authored?.kind === 'duel' ? duelLeg(authored) : authored
     if (!event || !drivers.length || drivers.length > raceCapacity(id)) throw Error('Invalid racing grid')
     const entrantBuild = (d: Driver, i: number) => {
       const custom = raceBuild(d.build, d.model)
@@ -232,6 +237,11 @@ export class Session {
       r.position = i + 1
       s.runs.push(r)
     })
+    if (event.kind === 'duel' && drivers.length === 2) {
+      s.duel = new DuelMatch(event.length, firstLeader)
+      s.duelWear = s.cars.slice(0,2).map(c=>[...c.build.wear])
+      s.stageDuel()
+    }
     const ambient = publicTrafficPattern(id)
     if (ambient) {
       // Start roster and all body models are deterministic before the first
@@ -243,6 +253,30 @@ export class Session {
     if (policeSeed !== undefined) s.addRacePolice(policeSeed, forcePolice)
     s.installCourse(event, false)
     return s
+  }
+  private stageDuel() {
+    const match=this.duel!, event=this.event!
+    this.countdown=4
+    for(let i=0;i<2;i++){
+      const c=this.cars[i], lead=i===match.leader, r=new Run(event,false,true)
+      r.progress=lead?duelLeadStart:0
+      r.position=lead?1:2
+      this.runs[i]=r
+      c.body.setEnabled(true)
+      // Offset lanes permit a physical overtake even against a stopped leader.
+      c.reset(r.route.at(event.start+r.progress,lead?-2.6:2.6))
+      c.build.wear.splice(0,4,...this.duelWear[i])
+      c.nitroCharge=1; c.nitroDelay=c.nitroLevel=0
+      if(this.networkBots.has(i))this.networkBots.set(i,new Rival(c,r,0,'network'))
+    }
+    this.racePolice?.restart(this.time)
+    this.raceScenery?.reset(this.time)
+  }
+  private finishDuel() {
+    const match=this.duel!
+    this.runs.forEach((r,i)=>{r.done=true;r.position=match.frame.winner===-1||match.frame.winner===i?1:2;r.time=this.time})
+    this.racePolice?.stop(this.time)
+    this.openCourse()
   }
   private addRacePolice(seed: number | true, forced = false) {
     if (!this.event || !racePoliceEligible(this.event)) return
@@ -264,6 +298,10 @@ export class Session {
     this.peak = Math.max(this.peak, c.groundSpeed * 3.6)
   }
   tick(input: Input, network?: Input[]) {
+    if(network && this.duel){
+      if(this.duel.finished)return
+      if(this.duel.forfeit(this.runs.map(r=>r.failed))){this.finishDuel();return}
+    }
     if (!network && this.complete && (!this.options.finishField || this.hotRun || this.mountain)) {
       this.racePolice?.stop(this.time)
       return
@@ -353,6 +391,11 @@ export class Session {
     }
     const order = [...this.runs].sort(standings)
     order.forEach((r, i) => (r.position = i + 1))
+    if(network && this.duel){
+      const action=this.duel.advance(this.runs,this.time,step)
+      if(action==='swap'){this.stageDuel();return}
+      if(action==='finish'){this.finishDuel();return}
+    }
     const match = this.mountain
     if (match && !network) {
       const lead = match.phase === 1 ? this.runs[1] : this.runs[0], trail = match.phase === 1 ? this.runs[0] : this.runs[1]

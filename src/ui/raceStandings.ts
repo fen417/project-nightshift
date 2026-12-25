@@ -28,9 +28,9 @@ export class RaceStandings {
     this.root.hidden = !run || s.runs.length < 2 || !!s.hotRun?.postFinish
     if (this.root.hidden || !run) return
     const reconnecting = !!link?.reconnecting
-    const unit = gapUnit(s.time)
+    const unit = s.duel ? 'distance' : gapUnit(s.time)
     const stamp = [
-      unit,
+      unit, +!!s.countdown, s.duel?.phase??0,
       ...s.runs.map((r) => [r.position, +r.done, +r.failed].join(':')),
       +reconnecting,
     ].join('|')
@@ -48,7 +48,7 @@ export class RaceStandings {
       done: r.done,
       failed: r.failed,
     }))
-    const { rows } = standingsRows(entries, run.event.kind, s.time, s.countdown > 0)
+    const { rows } = standingsRows(entries, run.event.kind, s.time, s.countdown > 0, !!s.duel)
     this.root.dataset.unit = unit
     this.caption.textContent = reconnecting ? 'НЕТ СВЯЗИ' : unit === 'time' ? 'ОТРЫВ ≈ С' : 'ОТРЫВ · М'
     // Text nodes (never HTML) are used for every driver's chosen name. Reuse

@@ -3,6 +3,7 @@ import { validTurnSide } from '../../shared/vehicle/turnSignal'
 import { divisions } from '../../shared/police/fleet'
 import { racePoliceEligible } from '../../shared/police/racePolice'
 import { events } from '../../shared/race'
+import { validDuel, duelReasons } from '../../shared/duel'
 import { nitroRules } from '../../shared/vehicle/nitro'
 import { models, plateText } from '../../shared/catalog'
 import { driverName } from '../../shared/driverName'
@@ -90,6 +91,7 @@ export function validFrame(f: Snapshot, order: string[], gates: number, trafficM
 
   return (
     !!f && civil && cruiser &&
+    (f.duel===undefined||(order.length===2&&validDuel(f.duel)&&Array.isArray(f.states)&&f.states.every(d=>d&&!d.mode))) &&
     (f.debris === undefined || (Array.isArray(f.debris) &&
       f.debris.length <= debrisSlots && f.debris.every(d => validDebris(d) && d.id < debrisSlots) &&
       new Set(f.debris.map(d=>d.id)).size === f.debris.length)) &&
@@ -143,6 +145,6 @@ export const validPodium = (rows: Result[], order: string[]) =>
   rows.length === order.length &&
   rows.every(
     (d) =>
-      d && order.includes(d.id) && seat(d.pos) && ok(d.time) && ok(d.prize) && (d.score===undefined || (ok(d.score)&&d.score>=0)) && typeof d.failed === 'boolean',
+      d && order.includes(d.id) && seat(d.pos) && ok(d.time) && ok(d.prize) && (d.score===undefined || (ok(d.score)&&d.score>=0)) && typeof d.failed === 'boolean' && (d.duelReason===undefined||(Number.isInteger(d.duelReason)&&d.duelReason>=0&&d.duelReason<duelReasons.length)) && (d.draw===undefined||d.draw===true),
   ) &&
   unique(rows)

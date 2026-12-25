@@ -5,6 +5,9 @@ import type { Spectator } from '../multiplayer/spectator'
 import { spectatorPanel, updateSpectator } from './spectator'
 import { DriveStats } from './driveStats'
 import { RaceStandings, raceStack } from './raceStandings'
+import { duelHoldSeconds, duelStallSeconds, duelReasons } from '../../shared/duel'
+import './duel.css'
+const duelBoard = '<section class="duel-board" aria-label="Очки дуэли"><header><span id="duel-phase"></span><span id="duel-role"></span></header><div class="duel-points"><div>ТВОИ ОЧКИ <b id="duel-self">0</b><span class="duel-bar"><i id="duel-self-bar"></i></span></div><div>СОПЕРНИК <b id="duel-other">0</b><span class="duel-bar"><i id="duel-other-bar"></i></span></div></div><div class="duel-gap"><span id="duel-gap"></span><b id="duel-balance"></b></div><div id="duel-warning"></div></section>'
 import { raceBearing } from './raceBearing'
 import type { Link } from '../client'
 import './nitro.css'
@@ -216,7 +219,7 @@ export class HUD {
  ${session.pursuit ? chaseMarkup() : ''}
  ${session.racePolice ? '<div id="race-police-notice" role="status" hidden></div>' : ''}
  ${roam?.phone ? phoneHUD() : ''}
- ${session.runs.length > 1 ? raceStack : '<aside id="position"></aside><div id="split"></div>'}
+ ${session.runs.length > 1 ? (session.duel ? raceStack.replace('<div id="split"></div>',duelBoard+'<div id="split"></div>') : raceStack) : '<aside id="position"></aside><div id="split"></div>'}
  <section id="nav"></section>
  <aside id="time"></aside>
  ${roam ? `<div id="route-beacon" hidden></div><button class="street-link" data-act="map">${icon('map')} Карта　${keyText('map')}</button><button class="street-prompt" data-act="use" hidden></button>` : ''}
@@ -346,13 +349,13 @@ export class HUD {
     const e = r?.event,
       competing = session.runs.length > 1
     const count = Math.ceil(session.countdown)
-    if (!this.roam)
+    if (!this.roam && !session.duel)
       this.el('position').innerHTML = r
         ? competing
           ? `МЕСТО <b>${pad(r.position)}<small> / ${pad(session.runs.length - session.eliminated)}</small></b>`
           : `ЗАЕЗД <b>${Math.max(0, Math.floor((r.progress / r.event.length) * 100))}%</b>`
         : 'ЛИОРА<b>ГОРОД</b>'
-    if (!this.roam?.delivery)
+    if (!this.roam?.delivery && !session.duel)
       this.el('time').innerHTML =
         r?.event.kind === 'checkpoint' || e?.kind === 'time'
           ? `ОСТАЛОСЬ<b>${clock(Math.max(0, r!.limit - now))}</b>`
@@ -491,7 +494,28 @@ export class HUD {
         else if (!count) this.el('advice').textContent = m.phase===1 ? 'Держись ближе: каждый метр приносит очки' : 'Отрывайся: чем ближе Ида, тем больше она набирает'
       }
     }
+    if(session.duel){
+      const m=session.duel,f=m.frame,self=session.duelSeat, chase=self!==f.leader
+      const score=Math.round(m.points(self)),other=Math.round(m.points(1-self))
+      this.text('duel-phase','ЭТАП '+f.phase+' / 2');this.text('duel-role',chase?'ПРЕСЛЕДУЙ':'УХОДИ В ОТРЫВ')
+      this.text('duel-self',String(score));this.text('duel-other',String(other))
+      this.text('duel-gap',f.gap<0?'ОБГОН '+Math.round(-f.gap)+' М':'РАЗРЫВ '+Math.round(f.gap)+' М')
+      this.text('duel-balance',(score>=other?'+':'−')+Math.abs(score-other))
+      const bar=(id:string,points:number)=>{const n=this.el(id),width=(100*points/Math.max(1,m.maxScore)).toFixed(1)+'%';if(n.style.width!==width)n.style.width=width}
+      bar('duel-self-bar',score);bar('duel-other-bar',other)
+      const warning=f.lostFor>0?'ПОТЕРЯ КОНТАКТА: '+Math.max(0,duelHoldSeconds-f.lostFor).toFixed(1)+' с':f.passedFor>0?'ОБГОН: '+Math.max(0,duelHoldSeconds-f.passedFor).toFixed(1)+' с':f.stallFor>=3?'ЛИДЕР СТОИТ: '+Math.max(0,duelStallSeconds-f.stallFor).toFixed(1)+' с':count&&f.phase===2?'СМЕНА РОЛЕЙ · '+duelReasons[m.reason(f.leader)]:chase?'Держись ближе, набирай очки':'Не дай сопернику набрать очки'
+      this.text('duel-warning',warning)
+      const board=this.el('duel-warning').parentElement!;const alert=f.lostFor>0?'lost':f.passedFor>0?'pass':'';if(board.dataset.alert!==alert)board.dataset.alert=alert
+      const title='ДУЭЛЬ <b>'+(chase?'В ПОГОНЕ':'ЛИДЕР')+'</b>',position=this.el('position')
+      if(position.innerHTML!==title)position.innerHTML=title
+      const time='ВРЕМЯ ЭТАПА<b>'+clock(f.legTime)+'</b>',timer=this.el('time')
+      if(timer.innerHTML!==time)timer.innerHTML=time
+      this.text('split','')
+      if(count && f.phase===2)note='СМЕНА РОЛЕЙ · '+count
+      else if(!count&&f.legTime<0.9)note='СТАРТ'
+    }
     const signal = this.el('signal')
+    signal.classList.toggle('duel-swap',!!session.duel&&session.duel.phase===2&&count>0)
     if (signal.textContent !== note) signal.textContent = note
     signal.classList.toggle('wrong', note === 'РАЗВОРОТ')
     this.text('speed', String(Math.round(c.groundSpeed * 3.6)).padStart(3, '0'))

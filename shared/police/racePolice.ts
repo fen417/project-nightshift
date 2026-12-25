@@ -36,6 +36,7 @@ export class RacePolice {
   readonly lastFall?: Collapse
   readonly progress = 0
   now = 0
+  private legStart = 0
   private nextAttempt = 0
   private nextBlock = 0
   private blockProgress = 0
@@ -146,12 +147,13 @@ export class RacePolice {
     if(!active.length)return this.stop(now)
     const leader=active[0].i
     this.target=leader
-    if(now>=this.nextAttempt&&now>=this.plan.at&&(this.plan.forced||now<this.plan.at+22||this.dispatched.size)){
+    const arrival=this.legStart+this.plan.at
+    if(now>=this.nextAttempt&&now>=arrival&&(this.plan.forced||now<arrival+22||this.dispatched.size)){
       this.nextAttempt=now+.45
-      const slot=this.units.slice(0,blockStart).find(u=>!u.siren&&(!u.id||now>=this.plan!.at+3.25))
+      const slot=this.units.slice(0,blockStart).find(u=>!u.siren&&(!u.id||now>=arrival+3.25))
       if(slot)this.spawn(slot,runs,cars)
     }
-    if(now>=this.nextBlock&&now>=this.plan.at+6&&!this.blockActive){
+    if(now>=this.nextBlock&&now>=arrival+6&&!this.blockActive){
       this.nextBlock=now+1
       this.deployBlock(runs,cars)
     }
@@ -183,6 +185,10 @@ export class RacePolice {
   stop(now: number) {
     this.now=now;this.stopped=true;this.target=-1;this.block=undefined
     for(const u of this.units)if(u.duty!=='reserve')u.set('reserve',now)
+  }
+  restart(now: number) {
+    this.stop(now);this.legStart=now;this.stopped=false
+    this.nextAttempt=this.nextBlock=now;this.blockProgress=0;this.dispatched.clear()
   }
   snapshot(): CivilianState[] {
     return this.cars.map(c=>{

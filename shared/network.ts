@@ -3,6 +3,7 @@ import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
 import type { Pose } from './roads'
 import { events } from './race'
+import type { DuelFrame } from './duel'
 // Course geometry/record IDs are unchanged for existing profiles.
 // Protocol 16 added the owner-controlled model selector.
 // Existing centreline routes, course IDs and saved record keys are unchanged.
@@ -10,7 +11,8 @@ export const courseVersion = 2
 // Protocol 17 adds expanded appearance IDs and movable body-layer coordinates.
 // Protocol 18 tags each attempt in a persistent room to reject prior-race traffic.
 // Protocol 19 carries cumulative zone damage and a durable contact sequence.
-export const networkVersion = 19
+// Protocol 20 adds two-leg network duels and rejects controls from the old leg.
+export const networkVersion = 20
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
@@ -69,6 +71,7 @@ export function readyIntent(lobby: Lobby, self: string): ReadyIntent | undefined
 }
 export interface Command extends Input {
   race?: number
+  leg?: number
   seq: number
   sent: number
   turnEpoch?: number
@@ -144,6 +147,7 @@ export interface Snapshot {
   seq?: number // Host frame counter; gaps can be coalescing, reordering, or loss.
   clock: number
   countdown: number
+  duel?: DuelFrame
   states: State[]
   traffic?: CivilianState[]
   police?: CivilianState[] // Fixed cruiser slots, never race entrants.
@@ -159,5 +163,7 @@ export interface Result {
   prize: number
   failed: boolean
   score?: number
+  duelReason?: number
+  draw?: true
 }
 export const colors = ['#dceaff', '#ff6433', '#377dff', '#b677ff', '#55cc90', '#ffc65a']

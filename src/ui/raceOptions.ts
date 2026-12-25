@@ -18,7 +18,7 @@ export function raceOptions(ids: readonly number[], capacity?: (id: number) => n
     const group = sorted.filter(id => events[id].kind === mode)
     if (!group.length) return ''
     return `<optgroup label="${kinds[mode]}">${group.map(id =>
-      `<option value="${id}">${events[id].title} · ${raceDistance(events[id].length)}${capacity ? ' · до ' + capacity(id) + ' пил.' : ''}</option>`
+      `<option value="${id}">${events[id].title} · ${capacity&&mode==='duel'?'2 × '+raceDistance(events[id].length/2):raceDistance(events[id].length)}${capacity ? ' · до ' + capacity(id) + ' пил.' : ''}</option>`
     ).join('')}</optgroup>`
   }).join('')
 }

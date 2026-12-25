@@ -3,6 +3,7 @@ import { warmAuthorityPhysics } from './authorityWarmup'
 import { BotGarage } from './botGarage'
 import { racePoliceEligible } from './police/racePolice'
 import { events } from './race'
+import { duelFirstLeader } from './duel'
 import { historyTicks, unpackAxes, validSamples, type Pulse } from './inputsWire'
 import { validTurnSide } from './vehicle/turnSignal'
 import { Session } from './session'
@@ -40,6 +41,7 @@ export function validInput(data: unknown): data is Command {
   if (!data || typeof data !== 'object') return false
   const d = data as Command
   return (
+    (d.leg===undefined||d.leg===1||d.leg===2) &&
     Number.isSafeInteger(d.seq) &&
     d.seq >= 0 &&
     Number.isFinite(d.sent) &&
@@ -323,7 +325,7 @@ export class RaceHost {
     this.emit({ type: 'grid', body: this.lobby })
     if (racers.length >= 2 && racers.every((d) => d.ready)) {
       this.lobby.race = ++this.raceNumber
-      this.game = Session.grid(event, racers, true, this.lobby.police ? (this.policeSeed + this.raceNumber - 1) >>> 0 : undefined, !!this.lobby.police, !!this.lobby.commonCar)
+      this.game = Session.grid(event, racers, true, this.lobby.police ? (this.policeSeed + this.raceNumber - 1) >>> 0 : undefined, !!this.lobby.police, !!this.lobby.commonCar, duelFirstLeader(this.raceNumber))
       this.loading = true
       this.emit({ type: 'start', body: this.lobby })
     }
@@ -337,6 +339,7 @@ export class RaceHost {
       this.ended ||
       (isBotId(id) || this.departed.has(id)) ||
       !validInput(data) ||
+      (s.duel ? data.leg!==s.duel.phase : data.leg!==undefined) ||
       (data.race === undefined ? this.raceNumber > 1 : !this.matchesRace(data.race)) ||
       data.seq <= (this.controls.get(id)?.seq ?? -1)
     )
@@ -359,7 +362,7 @@ export class RaceHost {
       if (q.length > historyTicks) q.splice(0,q.length-historyTicks)
       this.axes.set(id,q)
     }
-    this.controls.set(id, { seq, sent, gas, brake, hand, steer, nitro, turnIntent, turnEpoch, sampleTick:data.sampleTick })
+    this.controls.set(id, { seq, sent, gas, brake, hand, steer, nitro, turnIntent, turnEpoch, sampleTick:data.sampleTick, leg:data.leg })
     this.lastInput.set(id, this.elapsed)
     if (data.reset || data.shift) this.pulse(id, data)
     return true
@@ -374,6 +377,7 @@ export class RaceHost {
       (isBotId(id) || this.departed.has(id)) ||
       !p ||
       typeof p !== 'object' ||
+      (s.duel ? p.leg!==s.duel.phase : p.leg!==undefined) ||
       (p.race === undefined ? this.raceNumber > 1 : !this.matchesRace(p.race)) ||
       !Number.isSafeInteger(p.seq) ||
       p.seq < 0 ||
@@ -489,14 +493,18 @@ export class RaceHost {
             return { ...d, shift }
           })
         : input
+      const leg=s.duel?.phase
       s.tick(idle, tickInput)
+      if(leg!==s.duel?.phase){
+        this.controls.clear();this.axes.clear();this.shifts.clear();this.lastInput.clear();this.lastReset.clear();this.actionSeq.clear()
+      }
       this.acc -= step
     }
     const kind=s.event!.kind
     const scoreRace=kind==='drift'||kind==='trap'
     const deadlineRace=kind==='time'||kind==='checkpoint'
-    if (!this.firstFinish && s.runs.some(r=>r.done&&!r.failed)) this.firstFinish=s.time
-    const timedOut=!this.loading && (
+    if (!s.duel && !this.firstFinish && s.runs.some(r=>r.done&&!r.failed)) this.firstFinish=s.time
+    const timedOut=!s.duel && !this.loading && (
       (!scoreRace && !deadlineRace && this.firstFinish>0 && s.time-this.firstFinish>30) ||
       s.time>Math.max(210,s.event!.length/(scoreRace?7:15),deadlineRace?s.event!.target+s.runs[0].gates.length*3.35+1:0)
     )
@@ -514,6 +522,7 @@ export class RaceHost {
       ...(this.loading ? { loaded: this.loadedSeats.size, required: this.presentHumans().length } : {}),
       clock: s.time,
       countdown: s.countdown,
+      ...(s.duel?{duel:s.duel.snapshot()}:{}),
       ...(s.street ? { traffic: s.street.snapshot() } : {}),
       ...(s.racePolice ? { police: s.racePolice.snapshot() } : {}),
       ...(debris?.length ? {debris} : {}),
@@ -568,15 +577,16 @@ export class RaceHost {
     if (s.runs.every((r) => r.done)) {
       this.ended = this.completed = true
       const podium: Result[] = frame.states
-        .map((d) => {
+        .map((d,i) => {
+          const match=s.duel
           const failed = d.failed || !d.done
           return {
             id: d.id,
             time: d.time,
             pos: d.pos,
-            prize: failed ? 0 : ([1800, 1200, 800, 500, 300, 150][d.pos - 1] ?? 0),
+            prize: failed ? 0 : match?.frame.winner===-1 ? 1200 : ([1800, 1200, 800, 500, 300, 150][d.pos - 1] ?? 0),
             failed,
-            ...(scoreRace ? {score:d.mode?.score??0} : {}),
+            ...(match?{score:Math.round(match.points(i)),duelReason:match.reason(i),...(match.frame.winner===-1?{draw:true as const}:{})}:scoreRace ? {score:d.mode?.score??0} : {}),
           }
         })
         .sort((a, b) => a.pos - b.pos)

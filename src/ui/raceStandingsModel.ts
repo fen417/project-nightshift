@@ -40,13 +40,13 @@ const signed = (n: number, decimals: number, suffix: string) => {
   return (value ? (n > 0 ? '+' : '−') : '') + value.toFixed(decimals).replace('.', ',') + ' ' + suffix
 }
 
-export function standingsRows(entries: readonly Entrant[], kind: Kind, raceTime: number, staging: boolean) {
-  const unit = gapUnit(raceTime)
+export function standingsRows(entries: readonly Entrant[], kind: Kind, raceTime: number, staging: boolean, fixedDistance = false) {
+  const unit = fixedDistance ? 'distance' : gapUnit(raceTime)
   const scored = kind === 'drift' || kind === 'trap'
   const rows = entries
     .map((entry, seat) => {
       const own = seat === 0
-      const delta = staging || own ? undefined : approximateGap(entry, entries[0], unit)
+      const delta = (staging&&!fixedDistance) || own ? undefined : approximateGap(entry, entries[0], unit)
       return {
         seat,
         position: entry.position,

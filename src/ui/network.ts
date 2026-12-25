@@ -2,6 +2,7 @@ import './network.css'
 import type { Discovery, Listing } from '../multiplayer/directory'
 import { venues, raceCapacity, rematchSeconds, type Lobby, type Result } from '../../shared/network'
 import { events } from '../../shared/race'
+import { duelReasons } from '../../shared/duel'
 import { raceOptions } from './raceOptions'
 import { models, tune } from '../../shared/catalog'
 import { freeBuild } from '../profiles/freeGarage'
@@ -38,11 +39,13 @@ export function network(id: number, direct: boolean, name?: string) {
 export function podium(rows: Result[], self: string, grid: Lobby) {
   const result = rows.find((d) => d.id === self)!
   points.played++
-  if (!result.failed && result.pos === 1) points.wins++
+  if (!result.failed && result.pos === 1 && !result.draw) points.wins++
   points.sp += Math.min(1800, Math.max(0, Math.trunc(result.prize)))
   write('network', points)
-  return `<div class="panel"><h3>Сетевой заезд / ${events[grid.event].title}</h3><h2>Результаты</h2>
- ${rows.map((d) => `<div class="line">${Number(d.pos)}　${d.id === self ? 'Вы' : escapeAttr((grid.racers.find((r) => r.id === d.id)! as {name?:string}).name ?? models[grid.racers.find((r) => r.id === d.id)!.model].name)}<span>${d.failed ? 'Сход · ' : ''}${d.score!==undefined ? Math.floor(d.score) + (events[grid.event].kind==='trap'?' км/ч':' очк.') : clock(Number(d.time))}</span><em>+${Number(d.prize)} SP</em></div>`).join('')}
+  const duel=events[grid.event].kind==='duel'
+  return `<div class="panel"><h3>${duel?'Дуэль':'Сетевой заезд'} / ${events[grid.event].title}</h3><h2>${duel?(result.draw?'Ничья':!result.failed&&result.pos===1?'Победа в дуэли':'Поражение в дуэли'):'Результаты'}</h2>
+  ${duel?(rows.some(d=>d.duelReason===5)?'<p>Дуэль завершена досрочно: один из участников сошёл.</p>':'<p>Итог по двум этапам: очки каждого пилота в роли преследователя. При равном счёте — ничья.</p>'):''}
+ ${rows.map((d) => `<div class="line">${Number(d.pos)}　${d.id === self ? 'Вы' : escapeAttr((grid.racers.find((r) => r.id === d.id)! as {name?:string}).name ?? models[grid.racers.find((r) => r.id === d.id)!.model].name)}<span>${d.failed ? 'Сход · ' : ''}${duel&&d.duelReason?duelReasons[d.duelReason]+' · ':''}${d.score!==undefined ? Math.floor(d.score) + (events[grid.event].kind==='trap'?' км/ч':' очк.') : clock(Number(d.time))}</span><em>+${Number(d.prize)} SP</em></div>`).join('')}
  <p>Сетевые очки сохраняются в браузере отдельно от карьеры. Ваш результат за все заезды — ${points.sp} SP.</p>
  <p role="status">${grid.owner === self ? 'Верните игроков в ту же комнату или подождите.' : 'Хост может вернуть всех в ту же комнату раньше.'} Автовозврат через <strong id="rematch-seconds">${rematchSeconds}</strong> сек.</p>
  ${grid.owner === self ? '<button class="primary wide-btn" data-act="next-race">Следующий заезд</button>' : ''}

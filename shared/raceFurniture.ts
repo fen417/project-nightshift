@@ -58,6 +58,10 @@ export class RaceFurniture {
 
   // Immutable on the authority: a Tape or next snapshot may retain this
   // array after another slot breaks.
+  reset(now: number) {
+    this.now=now;this.states=undefined
+    for(const p of this.objects){p.broken=-1;p.vx=p.vz=undefined;p.dir=1}
+  }
   debris() {
     return this.states
   }

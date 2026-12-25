@@ -5,6 +5,7 @@ import { freeBuild } from '../profiles/freeGarage'
 import { colors, venues, maxRaceEntrants, raceCapacity, type Lobby } from '../../shared/network'
 import { events, kinds } from '../../shared/race'
 import { raceOptions } from './raceOptions'
+import { duelRules } from '../../shared/duel'
 import { racePoliceEligible } from '../../shared/police/racePolice'
 import { starterMetrics } from '../profiles/starterSpecs'
 const ids = models.map((_, id) => id)
@@ -52,7 +53,7 @@ export function lobbyShell(id: string, direct: boolean, visibility?: string, cod
       <div class="pit-models">${modelRows()}</div><p class="pit-note">Шкалы сравнения — заводские замеры. У выбранной тюнингованной машины показаны фактические мощность и масса. Смена машины и её тюнинга сохраняет готовность. Изменение состава, маршрута или правил снимает готовность.</p>
     </section>
     <aside class="pit-stack"><section class="pit-selected" aria-label="Выбранная модель"><img alt="" width="360" height="240" decoding="async"><div><span class="pit-kicker">ВЫБРАНО</span><strong></strong><small></small><button class="pit-jump" data-act="lobbycars">К выбору машины ↓</button></div></section>
-    <section class="pit-race"><div class="pit-strip"><span>02　/　МАРШРУТ</span></div><h3 class="pit-route-name"></h3><p class="pit-route-facts"></p>
+    <section class="pit-race"><div class="pit-strip"><span>02　/　МАРШРУТ</span></div><h3 class="pit-route-name"></h3><p class="pit-route-facts"></p><p id="pit-duel-rules" hidden></p>
       <div class="pit-owner" hidden><label>Сменить гонку<select id="lobby-event">${raceOptions(venues, raceCapacity)}</select></label>
       <label>Боты на старте<select id="lobby-bots">${Array.from({ length: maxRaceEntrants }, (_, i) => `<option value="${i}">${i}</option>`).join('')}</select></label><button class="ghost" data-act="fillbots">Заполнить ботами</button></div>
       <label class="pit-police pit-common-car"><input type="checkbox" id="lobby-common-car" aria-describedby="lobby-common-car-note"> Одна модель для всех</label><p id="lobby-common-car-note"></p>
@@ -79,7 +80,8 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
     capacity = raceCapacity(grid.event),
     available = Math.max(0, capacity - humans)
   setText(el('.pit-route-name'), e.title)
-  setText(el('.pit-route-facts'), kinds[e.kind] + ' · ' + fmt(Math.round(e.length)) + ' м')
+  setText(el('.pit-route-facts'), kinds[e.kind] + ' · ' + (e.kind==='duel'?'2 × '+fmt(Math.round(e.length/2)):fmt(Math.round(e.length))) + ' м')
+  const duel=el('#pit-duel-rules');duel.hidden=e.kind!=='duel';setText(duel,e.kind==='duel'?duelRules:'')
   const owner = grid.owner === self, common = !!grid.commonCar, locked = common && !owner
   el('.pit-owner').hidden = !owner
   for (const control of el('.pit-owner').querySelectorAll<HTMLButtonElement | HTMLSelectElement>(

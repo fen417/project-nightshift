@@ -40,8 +40,9 @@ export class FramePriority {
   private loaded = ''
   private beat = -Infinity
   private running = false
+  private duelLeg = 0
   classify(
-    f: { loading?: boolean; loaded?: number; required?: number; states?: { done: boolean }[] },
+    f: { loading?: boolean; loaded?: number; required?: number; duel?: {phase:number}; states?: { done: boolean }[] },
     now = performance.now(),
     buffered = 0,
   ) {
@@ -52,6 +53,7 @@ export class FramePriority {
       this.beat = now
       return 'control'
     }
+    if(f.duel && f.duel.phase>this.duelLeg){this.duelLeg=f.duel.phase;this.running=true;return 'control'}
     if (!this.running) {
       this.running = true
       return 'control'
