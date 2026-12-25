@@ -43,6 +43,7 @@ import { registerLumen } from './scenery/lumenQuarter'
 import { forestLine } from './scenery/treeLine'
 import { StaticVisibility } from './spatialVisibility'
 import { CityMeshCandidates } from './meshCandidates'
+import { roadsideLot } from './scenery/roadsideInfill'
 const base = (p: Pose) => ground(p.x, p.z)
 export function buildCity(
   scene: Scene,
@@ -262,6 +263,8 @@ export function buildCity(
             const start = geo.pos.length
             const kind = lot(geo, ri, i, side, urbanLot)
             if (kind && kind !== 'forest') shells.collect(geo, start)
+            const infillStart=geo.pos.length
+            if(roadsideLot(geo,light,ri,i,side)?.shell)shells.collect(geo,infillStart)
             if ((ri === 4 || ri === 8) && (kind === 'crane' || kind === 'port'))
               registerQuayLot(landscape, ri, i, side, kind)
             const front = offset(p, side * (width + 2.77))
