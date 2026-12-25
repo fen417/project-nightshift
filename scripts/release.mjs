@@ -1,4 +1,4 @@
-import { confirmFirstCareer } from './driver-entry.mjs'
+import { confirmFirstCareer, confirmPilotName } from './driver-entry.mjs'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -105,6 +105,7 @@ async function tab(hash = '', instance = browser) {
     (await p.locator('script[type=module]').first().getAttribute('src')).includes(expected),
     'Wrong build on ' + url + ' (expected ' + expected + ')',
   )
+  await confirmPilotName(p)
   return p
 }
 async function drive(p) {

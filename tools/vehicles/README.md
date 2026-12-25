@@ -1,5 +1,7 @@
 # Кузова NIGHTSHIFT
 
+> Исторические команды QA ниже относятся к [архивному снимку 0.35.0](https://github.com/fen417/project-nightshift/tree/47b4dbdf2c00340aa65731e51e97849fa6342d6c). В текущем дереве оставлены только команды сборки и release smoke (см. README).
+
 Клиент получает готовые GLB из `assets/models`. Для изменения сетки установите Blender 5.3 и выполните `npm run models` после установки зависимостей. Исполняемый файл ищется по BLENDER_BIN, стандартному пути в Windows или имени blender в PATH. Для одной формы доступно, например, `npm run models -- coupe`. Скрипт запускает отдельный фоновый процесс с заводскими настройками и не изменяет открытые сцены.
 
 - `profiles.py` читает сечения десяти кузовов из `shared/bodyProfiles.json`. Координаты по Z заданы до масштабирования базы. Радиус из `Profile.wheel` совпадает с `wheelRadius` в каталоге. Тот же JSON читают `windscreen.ts`, `cabinShell.ts` и `trafficShell.ts`. Прогиб стёкол хранится отдельно в `shared/glazing.json`. При изменении скругления кормы в `Body.form` учитывайте зависимую от высоты форму задней обшивки в `cabinShell.ts`.

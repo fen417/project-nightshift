@@ -6,3 +6,12 @@ test-results/
 *.blend1
 .DS_Store
 __pycache__/
+
+# Local QA output; never commit evidence or generated artifacts.
+/captures/
+/screenshots/
+/qa-results/
+/qa-artifacts/
+/playwright-report/
+/coverage/
+/artifacts/

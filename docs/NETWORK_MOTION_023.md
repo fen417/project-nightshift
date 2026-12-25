@@ -1,9 +1,0 @@
-# Race replicas and contact in 0.23
-
-WebRTC's room owner and the Colyseus room run the same 100 Hz RaceHost. A driver sends only bounded controls for its own seat; only the host decides contact, velocity, checkpoint order, finish, or rewards. The save/course ID remains 2. The simulation handshake is version 5: a 0.22.x driver must update before joining.
-
-The previous client placed a dynamic opponent at an older pose every step. Rapier could resolve the same impact several times before host reconciliation arrived. Remote movement also restarted a 40 ms interpolation on each packet. The client now uses non-contact kinematic replicas and a short timestamped playout buffer. Near the player it shortens the visual delay. Between updates a small positional guard can stop this tick's inward travel; it does not apply any velocity, yaw, wear or reward for the opponent. The real impulse comes from the host. Prediction still interacts with the road and walls. Corrections settle over fixed steps; tows, reconnects and finishes cut immediately. Height, vertical velocity and angular velocity survive replication.
-
-* Repeatable two-seat contact, including variable delays, dropped, bunched and old packets: `node --import tsx --test tests/networkMotion.test.ts tests/velocitySnapshot.test.ts tests/host.test.ts`.
-* Two actual Chromium contexts via WebRTC/SCTP, with loopback signaling only: `CHROME_PATH=/path/to/chromium node scripts/qa-network-contact.mjs`. A working local ICE route is required. It never publishes a room to the public directory.
-* The playout buffer is not an unlimited extrapolator: after 65 ms beyond its newest remote sample it holds. If updates are interrupted for more than 200 ms, local prediction stops chasing an obsolete host pose. This is bounded prediction, not rollback networking. The existing reliable data channel can still stall after substantial loss.
