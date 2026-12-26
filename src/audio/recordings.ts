@@ -5,7 +5,17 @@ export const recordings = {
   roof: new URL('../../assets/sounds/rain-roof.mp3', import.meta.url).href,
   thunder: new URL('../../assets/sounds/thunder.mp3', import.meta.url).href,
   spray: new URL('../../assets/sounds/spray.mp3', import.meta.url).href,
-  tread: new URL('../../assets/sounds/tread.mp3', import.meta.url).href,
+  rolling: new URL('../../assets/sounds/rolling.mp3', import.meta.url).href,
+  grit: new URL('../../assets/sounds/grit.mp3', import.meta.url).href,
+  rattle: new URL('../../assets/sounds/rattle.mp3', import.meta.url).href,
+  puddle: new URL('../../assets/sounds/puddle.mp3', import.meta.url).href,
+  'crush-a': new URL('../../assets/sounds/crush-a.mp3', import.meta.url).href,
+  'crush-b': new URL('../../assets/sounds/crush-b.mp3', import.meta.url).href,
+  'dent-a': new URL('../../assets/sounds/dent-a.mp3', import.meta.url).href,
+  'dent-b': new URL('../../assets/sounds/dent-b.mp3', import.meta.url).href,
+  shards: new URL('../../assets/sounds/shards.mp3', import.meta.url).href,
+  jounce: new URL('../../assets/sounds/jounce.mp3', import.meta.url).href,
+  latch: new URL('../../assets/sounds/latch.mp3', import.meta.url).href,
   skid: new URL('../../assets/sounds/skid.mp3', import.meta.url).href,
 }
 
@@ -35,20 +45,22 @@ export function joinLoop(data: Float32Array, pad: number, length: number) {
 
 export class RoadLoop {
   readonly volume: GainNode
-  private backup: GainNode
+  private backup?: GainNode
   private loop?: AudioBufferSourceNode
   private loading = false
   private rate = 1
   constructor(
     private mixer: Mixer,
     to: AudioNode,
-    private file: Exclude<keyof typeof recordings, 'thunder'>,
+    private file: 'street' | 'roof' | 'spray' | 'rolling' | 'skid' | 'grit' | 'rattle',
     hz: number,
     private fade: number,
   ) {
     this.volume = gain(to)
-    this.backup = mixer.noise(this.volume, hz, 0.9).volume
-    this.backup.gain.value = 0.37
+    if (file === 'street' || file === 'roof') {
+      this.backup = mixer.noise(this.volume, hz, 0.9).volume
+      this.backup.gain.value = 0.37
+    }
   }
   prepare() {
     if (this.loading) return
@@ -72,7 +84,7 @@ export class RoadLoop {
       loop.connect(entry)
       loop.start(ctx.currentTime, loop.loopStart)
       smooth(entry.gain, 1, ctx.currentTime, 0.08)
-      smooth(this.backup.gain, 0, ctx.currentTime, 0.08)
+      if (this.backup) smooth(this.backup.gain, 0, ctx.currentTime, 0.08)
       this.loop = loop
     })
   }

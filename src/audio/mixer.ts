@@ -178,19 +178,24 @@ export class Mixer {
     src.start(t, this.rng() * this.buffer.duration)
     src.stop(t + duration + 0.006)
   }
-  clip(bus: AudioNode, buffer: AudioBuffer, level: number, rate: number) {
+  clip(bus: AudioNode, buffer: AudioBuffer, level: number, rate: number, pan = 0, delay = 0) {
     const src = this.ctx.createBufferSource(),
       volume = gain(bus, level)
     src.buffer = buffer
     src.playbackRate.value = rate
-    src.connect(volume)
+    const panner = pan ? this.ctx.createStereoPanner() : undefined
+    if (panner) {
+      panner.pan.value = pan
+      src.connect(panner).connect(volume)
+    } else src.connect(volume)
     this.active.add(src)
     src.onended = () => {
       this.active.delete(src)
       src.disconnect()
+      panner?.disconnect()
       volume.disconnect()
     }
-    src.start()
+    src.start(this.ctx.currentTime + delay)
   }
   clear() {
     // On restart there can still be scheduled hi-hats or a thunder tail.

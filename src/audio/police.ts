@@ -22,10 +22,6 @@ export class PoliceAudio {
   private loading?: Promise<void>
   private busy = 0
   private speechEnd = 0
-  private lastBreak = -100
-  private lastCrash = -100
-  private lastFlat = -100
-  private lastFall = -100
   private bus
   private text = ''
   constructor(private m: Mixer) {
@@ -36,7 +32,6 @@ export class PoliceAudio {
     for (const a of this.sources) a.stop()
     this.sources.clear()
     this.speechEnd = this.busy = 0
-    this.lastBreak = this.lastFlat = this.lastFall = this.lastCrash = -100
     this.text = ''
     this.dispatch = new Dispatcher()
     this.m.duck = false
@@ -90,44 +85,15 @@ export class PoliceAudio {
     this.speechEnd = at
     this.busy = at + (line.priority > 4 ? 0.35 : 0.72)
   }
-  private effects(s: Pursuit, t: number) {
-    const m = this.m,
-      bus = m.buses.world
-    if (s.lastBreak > this.lastBreak) {
-      this.lastBreak = s.lastBreak
-      m.hit(bus, t, 213, 0.9, 0.26)
-      for (let i = 0; i < 6; i++) m.hit(bus, t + 0.022 * i, 380 + i * 319, 0.47 - i * 0.06, 0.23, 2.47)
-    }
-    if (s.lastFlat > this.lastFlat) {
-      if (s.lastFlat - this.lastFlat > 0.44) {
-        m.hit(bus, t, 302, 0.94, 0.17)
-        m.hit(bus, t + 0.04, 4837, 0.32, 1.74, 0.6)
-      }
-      this.lastFlat = s.lastFlat
-    }
-    if (s.lastCrash > this.lastCrash) {
-      this.lastCrash = s.lastCrash
-      m.hit(bus, t, 117, 1.39, 0.584)
-      m.hit(bus, t + 0.025, 2114, 0.434, 0.693)
-      m.note(bus, t + 0.035, 226, 0.131, 0.6, 38, 'triangle')
-    }
-    const fall = s.lastFall
-    if (fall && fall.at > this.lastFall) {
-      this.lastFall = fall.at
-      m.hit(bus, t, 803, 0.66, 0.84)
-      m.note(bus, t, 530, 0.082, 1.49, 103, 'sawtooth', 0.18, 0.56)
-      for (let j = 0; j < 3; j++) m.hit(bus, t + 0.3 + j * 0.53, 134 - j * 33, 1.45, 1.08, 0.73, 0.03, 0.1)
-      for (let j = 0; j < 9; j++) m.hit(bus, t + 1.27 + j * 0.083, 440 + j * 466, 0.536 - j * 0.047, 0.74, 2)
-    }
-  }
   update(s: Pursuit, cabin: boolean) {
     const m = this.m,
       t = m.ctx.currentTime
     if (settings.police > 0) this.loading ??= this.load()
     this.dispatch.update(s)
-    this.effects(s, t)
     const enabled = settings.police > 0
-    if (t >= this.busy && (this.audio || !enabled || s.elapsed > 2.7 || !s.active)) {
+    // Leave a short gap for the crash transient without interrupting an active call.
+    const clear = s.now - s.lastCrash > .58 && s.player.impact < .12
+    if (clear && t >= this.busy && (this.audio || !enabled || s.elapsed > 2.7 || !s.active)) {
       const next = this.dispatch.next()
       if (next) this.transmit(next, t)
     }

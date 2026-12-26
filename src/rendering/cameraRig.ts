@@ -10,6 +10,7 @@ import { angle, clamp, ground, offset } from '../../shared/roads'
 import { velocityAperture, roadVibration } from './streetOptics'
 import { settings } from '../settings'
 import { chaseIntent, damping } from './cinematic'
+import { ImpactMotion } from './impactMotion'
 
 export const cameraNames = ['Погоня', 'Салон', 'Капот', 'Бампер']
 export interface Orbit {
@@ -70,6 +71,7 @@ export class CabinInspection {
 }
 
 export class CameraRig {
+  private readonly recoil = new ImpactMotion()
   private heading = 0
   private height = 0
   private speedFov = 0
@@ -80,6 +82,7 @@ export class CameraRig {
   private chaseLift = 0
   private chaseGaze = 10
   snap(car: Car) {
+    this.recoil.reset(car)
     this.heading = car.yaw
     this.height = car.y
     this.speedFov = this.forward = this.lean = 0
@@ -164,7 +167,7 @@ export class CameraRig {
     cam.rotation.z = 0
     cam.fov = fov
   }
-  position(cam: FreeCamera, c: Car, index: number, back: boolean, dt: number, time: number, orbit: Orbit, pose: VehiclePose = c, dynamicFov = true, vibration = true, live = dynamicFov) {
+  position(cam: FreeCamera, c: Car, index: number, back: boolean, dt: number, _time: number, orbit: Orbit, pose: VehiclePose = c, dynamicFov = true, vibration = true, live = dynamicFov) {
     const aspect = innerWidth / innerHeight
     if (index === 4) {
       const p = offset({ x: pose.x, z: pose.z, yaw: orbit.orbit }, 0, -orbit.zoom)
@@ -212,7 +215,8 @@ export class CameraRig {
           : index === 2
             ? 1.08 * length
             : 2.465 * length
-    const pos = offset(anchor, x, z)
+    const recoil = this.recoil.sample(c, dt, vibration && live, back, chase)
+    const pos = offset(anchor, x + (recoil?.lateral ?? 0), z + (recoil?.forward ?? 0))
     const high = retreat
       ? 1.32
       : chase
@@ -222,7 +226,7 @@ export class CameraRig {
           : index === 2
             ? panelHeight + settings.hoodHeight - c.build.height * 0.027
             : 0.49 + settings.bumperHeight
-    const shake = vibration ? c.impact * Math.sin(time * 109) * 0.073 + roadVibration(pose.x, pose.z, velocity, c.slip, driver) : 0
+    const shake = vibration ? (recoil?.height ?? 0) + roadVibration(pose.x, pose.z, velocity, c.slip, driver) : 0
     const anglePitch = chase ? 0 : (-pose.pitch * z + pose.roll * x) * (back ? -0.4 : 0.74)
     const y = chase ? this.height : pose.y
     cam.position.set(pos.x, y + high + anglePitch + shake, pos.z)
@@ -235,6 +239,11 @@ export class CameraRig {
         : (index === 1 ? high - 1.54 : index === 2 ? 0.49 : 1.16) - pose.pitch * 9
     cam.setTarget(this.aim.set(look.x, pose.y + target, look.z))
     cam.rotation.z = driver ? this.lean : 0
+    if (recoil) {
+      cam.rotation.x += recoil.pitch
+      cam.rotation.y += recoil.yaw
+      cam.rotation.z += recoil.roll
+    }
     const fov = retreat
       ? settings.fov + 3
       : [settings.fov, settings.cabinFov, settings.hoodFov, settings.bumperFov][index]

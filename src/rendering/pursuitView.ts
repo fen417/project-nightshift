@@ -12,6 +12,7 @@ import { beamPose, structures, type Breakable, type Block, type Structure } from
 import { policeUnit, type Unit } from '../../shared/police/unit'
 import type { Car } from '../../shared/physics'
 import type { CarView } from './car'
+import { WreckSmoke } from './wreckSmoke'
 import { Batch, RGB } from './geometry'
 import { item, policeKit, roadblock, span, support } from './pursuitProps'
 
@@ -76,6 +77,7 @@ export class ResponseView {
   private barricade?: Block
   private group?: TransformNode
   private traps: Array<() => void> = []
+  private smoke?: WreckSmoke
   private bursts
   // Clones share GPU geometry per division; siren visibility is independent.
   private readonly fleetKits = new Map<number, { shell: Mesh; lenses: Mesh[] }>()
@@ -114,27 +116,11 @@ export class ResponseView {
       shared.shell.clone('unit equipment', view.frame, true)
       lenses = shared.lenses.map((mesh) => mesh.clone('lightbar', view.frame, true))
     }
-    const plume = new Batch()
-    for (let i = 0; i < 3; i++) {
-      const y = 0.27 + i * 0.55,
-        r = 0.61 + i * 0.31,
-        x = i * 0.17
-      plume.quad([x - r, y - r, 0], [x + r, y - r, 0], [x + r, y + r, 0], [x - r, y + r, 0], 0xefae8e, 6)
-      plume.quad([0, y - r, x - r], [0, y - r, x + r], [0, y + r, x + r], [0, y + r, x - r], 0xb9b7bf, 6)
-    }
-    const smoke = plume.mesh('plume', this.scene, view.fx)
-    smoke.parent = view.frame
-    smoke.position.set(0.08, 0.86, 1.54)
     this.props.push(() => {
       const t = this.pursuit.now
       const state = this.pursuit.units.find((q) => q.id === u.id) ?? u
       const hot = flash(state, t)
       lenses.forEach((m, i) => m.setEnabled(state.siren && hot === (i % 2 === 0)))
-      smoke.setEnabled(state.health < 0.27 && state.duty !== 'reserve')
-      if (smoke.isEnabled()) {
-        view.fx.setVector4('spray', new Vector4(1, state.duty === 'wreck' ? 1.26 : 0.65, 0, 0))
-        smoke.scaling.setAll(0.83 + 0.14 * Math.sin(t * 7))
-      }
     })
   }
   private structure(q: Structure) {
@@ -256,8 +242,11 @@ export class ResponseView {
       (freight ? 1.02 : behind ? 0.93 + 0.086 * x : 0.98 - 0.22 * x) +
       Math.max(0, 1.36 - innerWidth / innerHeight) * 0.41
   }
-  update() {
+  update(eye: Vector3, particles: number) {
     const sim = this.pursuit
+    if (!this.smoke && sim.units.some(u => u.duty !== 'reserve' && u.health < .27))
+      this.smoke = new WreckSmoke(this.scene)
+    this.smoke?.update(sim.units, sim.now, eye, particles)
     this.checkpoint(sim.block)
     for (const fn of this.props) fn()
     for (const fn of this.traps) fn()
@@ -270,6 +259,7 @@ export class ResponseView {
     return [beacon(closest[0]), beacon(closest[1])]
   }
   dispose() {
+    this.smoke?.dispose()
     this.root.dispose()
   }
 }

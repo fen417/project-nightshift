@@ -45,6 +45,8 @@ export default defineConfig({
       '@babylonjs/core/Maths/math.color',
       '@babylonjs/core/Materials/Textures/renderTargetTexture',
       '@babylonjs/core/Materials/Textures/rawTexture',
+      '@babylonjs/core/Materials/Textures/rawTexture3D',
+      '@babylonjs/core/Meshes/Builders/icoSphereBuilder.pure',
       'meshoptimizer/decoder',
       '@colyseus/sdk',
       'peerjs',

@@ -511,6 +511,21 @@ export class Car implements Pose {
   hitSerial = 0
   hitPeak = 0
   lastHit?: HitEvent
+  // Presentation reads the same tyre footprints and live manifold as the solver.
+  get looseSurface() {
+    let loose = 0, total = 0
+    for (let i = 0; i < 4; i++) {
+      const grip = this.landing.grip[i]
+      if (!grip) continue
+      loose += this.loads[i] * clamp((0.92 - grip) / 0.135)
+      total += this.loads[i]
+    }
+    return total > 0 ? loose / total : 0
+  }
+  get scraping() {
+    const h = this.lastHit
+    return !!h?.scrape && h.serial === this.hitSerial && this.clock - (this.pairs.get(h.pair)?.at ?? -Infinity) <= 4
+  }
   alignHull() {
     this.hull.align(this.body.collider(0), this)
   }

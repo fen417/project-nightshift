@@ -182,7 +182,6 @@ export class Motor {
   private prevGas = 0
   lastGear = 1
   impact = 0
-  private thump = 0
   private lift = 0
   private startAt = 0
   constructor(studio: Mixer) {
@@ -228,7 +227,8 @@ export class Motor {
     this.inlet = filter(this.mouth, 1200, 'bandpass', 1.1)
     this.oscillators[0].connect(this.pipe)
     this.oscillators[1].connect(this.inlet)
-    const mechanical = studio.noise(this.engine, 138, 0.65)
+    // Keep broadband mechanical wash below the intake harmonics under load.
+    const mechanical = studio.noise(filter(this.engine, 840), 138, 0.82)
     this.texture = mechanical.volume
     this.hiss = mechanical.tone
     const air = studio.noise(this.filter, 2170, 2.1)
@@ -242,7 +242,7 @@ export class Motor {
   start() {
     this.brakes.reset()
     const now = (this.startAt = this.mixer.ctx.currentTime)
-    this.prevGas = this.impact = this.lift = this.thump = 0
+    this.prevGas = this.impact = this.lift = 0
     this.lastGear = 1
     this.mixer.hit(this.filter, now, 786, 0.19, 0.16)
     this.mixer.note(this.filter, now + 0.018, 47, 0.34, 0.57, 163, 'triangle', 0.072, 0.34)
@@ -254,7 +254,7 @@ export class Motor {
     this.lastGear = car.gear
     this.prevGas = gas
     this.impact = car.impact
-    this.lift = this.thump = 0
+    this.lift = 0
   }
   private voice(shape: Shape) {
     if (this.shape === shape) return
@@ -271,7 +271,6 @@ export class Motor {
     reverse: number,
     wet: number,
     enclosed: number,
-    bridge: boolean,
     hand: boolean,
   ) {
     this.voice(c.spec.shape)
@@ -305,7 +304,7 @@ export class Motor {
     smooth(this.chamber.frequency, model.resonance * (0.8 + 0.32 * rev), t)
     smooth(this.chamber.gain, 2.9 + 1.54 * load + exhaust * 0.52, t)
     smooth(this.hiss.frequency, 142 + 231 * rev + 179 * load, t)
-    smooth(this.texture.gain, 0.069 + 0.21 * load + 0.13 * rev + engine * 0.017, t)
+    smooth(this.texture.gain, 0.052 + 0.095 * load + 0.074 * rev + engine * 0.012, t)
     smooth(this.filter.frequency, signature.cabinHz, t, 0.084)
     smooth(
       this.engine.gain,
@@ -335,23 +334,11 @@ export class Motor {
       }
     }
     this.prevGas = throttle
-    if (t > this.thump && speed > 7 && (bridge || c.loads?.some((l) => l > c.spec.kg * 4.3))) {
-      this.thump = t + 9 / speed
-      s.note(this.filter, t, 85, 0.17, 0.147, 24, 'triangle')
-      s.hit(this.filter, t, 340, 0.16, 0.114)
-      if (bridge) s.hit(this.filter, t + 2.65 / speed, 294, 0.118, 0.094)
-    }
     if (c.gear !== this.lastGear) {
       const a = shiftAccent(c.spec, this.lastGear, c.gear, throttle)
       s.note(this.filter, t, a.hz, a.level, a.decay, a.hz * 0.39, 'triangle')
       s.hit(this.filter, t, a.click, a.level * 0.54, a.decay * 0.52, 0.93)
       this.lastGear = c.gear
-    }
-    if (c.impact > this.impact + 0.08) {
-      const strength = 0.46 + 0.54 * c.impact
-      s.note(this.filter, t, 110, 0.5 * strength, 0.32, 21, 'sawtooth')
-      s.hit(this.filter, t, 529, 0.71 * strength, 0.22)
-      s.hit(this.filter, t + 0.053, 2968, 0.18 * strength, 0.21)
     }
     this.impact = c.impact
   }

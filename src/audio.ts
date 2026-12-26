@@ -9,6 +9,7 @@ import type { Run } from '../shared/race'
 import type { Weather } from '../shared/weather'
 import type { WiperMotor } from './rendering/wiperMotor'
 import { Mixer } from './audio/mixer'
+import { ImpactAudio } from './audio/impacts'
 import { Motor } from './audio/engine'
 import { CityAudio } from './audio/city'
 import { Score } from './audio/score'
@@ -29,6 +30,7 @@ export class Sound extends Mixer {
   private shiftCue = 0
   private warned?: Closure
   private response?: PoliceAudio
+  readonly impacts = new ImpactAudio(this)
   readonly motor = new Motor(this)
   readonly city = new CityAudio(this)
   readonly score = new Score(this)
@@ -124,6 +126,7 @@ export class Sound extends Mixer {
     this.levels(true)
     this.lastCue = -1
     this.warned = undefined
+    this.impacts.reset()
     this.motor.start()
     this.city.reset()
     this.score.start()
@@ -133,6 +136,7 @@ export class Sound extends Mixer {
     this.clear()
     this.playlist.resetPursuit()
     this.lastCue = 0
+    this.impacts.reset(car)
     this.motor.seek(car, gas)
     this.city.reset()
     this.score.start()
@@ -160,6 +164,7 @@ export class Sound extends Mixer {
       frame.clock,
       !!frame.pursuit || !!frame.racePolice,
     )
+    this.impacts.update(c, others, cabin, bridge, frame.pursuit)
     this.motor.update(
       c,
       gas,
@@ -168,7 +173,6 @@ export class Sound extends Mixer {
       frame.reverse ?? 0,
       wet,
       enclosed,
-      bridge,
       !!frame.hand,
     )
     if (this.playlist.update(countdown, frame.pursuit)) this.score.update(c.speed, area, countdown, frame.run)

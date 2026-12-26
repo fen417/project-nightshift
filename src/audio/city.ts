@@ -49,7 +49,7 @@ class PassBy {
     this.gain = gain(this.source)
     this.color = filter(this.gain, 766)
     this.engine = oscillator(this.color, 'sine', 38)
-    this.tire = studio.noise(this.source, 1350).volume
+    this.tire = studio.noise(this.source, 630).volume
   }
   move(driver: Car, car: Car | undefined, t: number, wet: number) {
     if (!car) {
@@ -78,7 +78,7 @@ class PassBy {
       0.09,
     )
     smooth(this.gain.gain, scale * (0.047 + 0.116 * clamp(speed / 29)), t)
-    smooth(this.tire.gain, scale * clamp(speed / 29) * (0.11 + wet * 0.18), t)
+    smooth(this.tire.gain, scale * clamp(speed / 29) * (0.044 + wet * 0.064), t)
     this.car = car
   }
 }
@@ -119,7 +119,7 @@ export class CityAudio {
     this.glass = filter(studio.buses.world, 13800)
     const out = (this.outside = gain(this.glass))
     this.surroundings = new NightStreets(studio, out)
-    this.wind = studio.noise(out, 412, 0.72).volume
+    this.wind = studio.noise(filter(out, 900), 292, 0.82).volume
     this.rainfall = new RainAudio(studio, out)
     this.rain = this.rainfall.street.volume
     this.street = studio.noise(out, 162, 0.93).volume
@@ -263,7 +263,7 @@ export class CityAudio {
     const gust = 0.75 + 0.19 * Math.sin(t * 1.17) + 0.13 * Math.sin(t * 2.57)
     smooth(
       this.wind.gain,
-      ((this.area === 2 ? 0.19 : 0.062) * gust + 0.41 * clamp(speed / 55)) * (1 - 0.68 * enclosed),
+      ((this.area === 2 ? 0.19 : 0.062) * gust + 0.17 * clamp(speed / 55)) * (1 - 0.68 * enclosed),
       t,
       0.16,
     )

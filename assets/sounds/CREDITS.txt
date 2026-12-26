@@ -1,5 +1,16 @@
 NIGHTSHIFT · Sound effects
 
+Original effects for NIGHTSHIFT 0.43.0 generated with OpenAI Sound.
+Edited, filtered, level-matched and encoded for Web Audio playback.
+These files are separate from the CC0 field recordings below.
+rolling.mp3 | rolling tires
+grit.mp3 | gravel against wheel arches
+puddle.mp3 | water displacement
+dent-a.mp3, dent-b.mp3, jounce.mp3, latch.mp3 | bumper and chassis impacts
+crush-a.mp3, crush-b.mp3 | heavy metal impacts
+rattle.mp3 | guardrail contact
+shards.mp3 | breaking headlamp
+
 The Freesound field recordings below were released under CC0 1.0.
 https://creativecommons.org/publicdomain/zero/1.0/
 

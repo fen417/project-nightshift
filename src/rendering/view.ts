@@ -1159,7 +1159,7 @@ export class View {
       this.localShadow.update(cars, this.vehicles, grade, c, dt === 0)
     } else if (this.localShadow) this.clearLocalShadow()
     this.raceFurniture?.update(c)
-    const lamps = this.response?.update()
+    const lamps = this.response?.update(cam.position, this.gfx.particles)
     const off = this.unlit
     this.renderEye.copyFrom(cam.position)
     const covered = garage ? 0 : shelter(cam.position.x, cam.position.z)

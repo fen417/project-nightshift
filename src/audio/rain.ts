@@ -9,13 +9,13 @@ export function rainLevels(rain: number, wet: number, speed: number, water: numb
   const moving = clamp((Math.abs(speed) - 1.25) / 27)
   const intensity = Math.pow(clamp(rain), 0.78)
   return {
-    falling: intensity * (0.57 + 0.12 * moving) * (cabin ? 0.38 : 1),
+    falling: intensity * (0.39 + 0.04 * moving) * (cabin ? 0.38 : 1),
     tapping: intensity * (0.65 + 0.18 * moving) * (cabin ? 1 : 0.125),
-    spray: Math.sqrt(moving) * (0.416 * wet + 0.32 * water) * (cabin ? 0.68 : 1),
+    spray: Math.sqrt(moving) * (0.108 * wet + 0.16 * water) * (cabin ? 0.68 : 1),
   }
 }
 
-// Contact patches retain a wet hiss after rain stops. Entry into standing
+// The spray recording follows wetness. Entry into standing
 // water adds a short, sided fan of droplets; a held puddle is not retriggered.
 export function wetContact(
   speed: number,
@@ -30,8 +30,7 @@ export function wetContact(
   const pool = clamp(Math.max(left, right)),
     moisture = clamp(wet)
   return {
-    air: rolling * (0.057 + 0.39 * slide) * moisture * (cabin ? 0.55 : 1),
-    cutoff: 1260 + 2190 * rolling + 940 * slide,
+    cutoff: 680 + 640 * rolling + 560 * slide * moisture + 920 * pool,
     throw: rolling * (0.25 + 0.75 * Math.sqrt(pool)) * (cabin ? 0.61 : 1),
     pan: 0.66 * (clamp(right) - clamp(left)),
   }
@@ -60,7 +59,8 @@ export class RainAudio {
   private rainTone: BiquadFilterNode
   private roofTone: BiquadFilterNode
   private splash: StereoPannerNode
-  private treadAir: ReturnType<Mixer['noise']>
+  private sprayTone: BiquadFilterNode
+  private puddle?: AudioBuffer
   private fans: StereoPannerNode[]
   private edges = [new PuddleEdge(), new PuddleEdge()]
   private thunder?: AudioBuffer
@@ -77,14 +77,15 @@ export class RainAudio {
     this.roof = new RoadLoop(mixer, this.roofTone, 'roof', 946, 1.91)
     this.splash = mixer.ctx.createStereoPanner()
     this.splash.connect(outside)
-    this.treadAir = mixer.noise(this.splash, 2340, 0.81)
+    this.sprayTone = filter(this.splash, 980)
+    void decode(mixer, 'puddle').then((buffer) => (this.puddle = buffer))
     this.fans = [-0.74, 0.74].map((side) => {
       const node = mixer.ctx.createStereoPanner()
       node.pan.value = side
       node.connect(outside)
       return node
     })
-    this.spray = new RoadLoop(mixer, this.splash, 'spray', 2580, 0.78)
+    this.spray = new RoadLoop(mixer, this.sprayTone, 'spray', 640, 0.78)
     this.storm = gain(outside)
     this.reset()
   }
@@ -103,19 +104,17 @@ export class RainAudio {
     const gust = 0.94 + 0.036 * Math.sin(t * 0.89) + 0.073 * Math.sin(t * 1.33)
     this.street.set(layers.falling * gust, 0.982 + k * 0.056, t, 0.093)
     this.roof.set(layers.tapping, 1 + 0.049 * k, t, 0.081)
-    smooth(this.rainTone.frequency, 5200 + rain * 6700, t, 0.19)
+    smooth(this.rainTone.frequency, 3800 + rain * 3800, t, 0.19)
     smooth(this.roofTone.frequency, 3320 + rain * 3330 + 1550 * k, t, 0.21)
-    this.spray.set(layers.spray, 0.77 + 0.45 * k, t, 0.049)
+    this.spray.set(c.loads.some((l) => l > 0) ? layers.spray : 0, 0.77 + 0.45 * k, t, 0.049)
     const contact = wetContact(speed, c.slip, wet, left, right, cabin)
     smooth(this.splash.pan, contact.pan, t, 0.049)
-    smooth(this.treadAir.volume.gain, contact.air, t, 0.062)
-    smooth(this.treadAir.tone.frequency, contact.cutoff, t, 0.084)
+    smooth(this.sprayTone.frequency, contact.cutoff, t, 0.084)
     for (let i = 0; i < 2; i++) {
       const depth = i ? right : left
       if (!this.edges[i].update(depth, t, speed)) continue
-      const amp = contact.throw * clamp(depth) * 0.24
-      s.hit(this.fans[i], t, 730 + 610 * k, amp, 0.122, 0.7, 0.011, 0.11)
-      s.hit(this.fans[i], t + 0.023, 2540 + 920 * k, amp * 0.64, 0.21, 0.78, 0.016)
+      const amp = contact.throw * clamp(depth) * 0.46
+      if (this.puddle) s.clip(this.fans[i], this.puddle, amp, 0.91 + 0.29 * k + i * 0.074)
     }
     smooth(this.storm.gain, 1 - enclosed * 0.92, t, 0.17)
     if (rain > 0.78 && !this.stormLoading) {
