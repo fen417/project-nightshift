@@ -124,7 +124,7 @@ export function roadEdge(
     }
   }
   const marker = ri >= 5 && start % 16 === 8 && !crossing(a, 4) && apron + 0.3 < walk
-  if (apron > 1 && (bay ? start % 8 === 0 : marker) && clearance(offset(a,side*(apron+.21)))>.36) {
+  if (apron > 1 && (bay ? start % 8 === 0 : marker) && clearance(offset(a, side * (apron + 0.21))) > 0.36) {
     // Reflective posts delineate the protected pedestrian strip outside the drivable apron.
     const post = (height: number, diameter: number, dy: number, col: number, kind: number) =>
       geo.box(A(apron + 0.21, deck + height), diameter, dy, diameter, col, kind, a.yaw)

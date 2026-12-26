@@ -56,13 +56,17 @@ function plan() {
     }
   }
   const bars: Rail[] = []
+  const slivers = new Map<string, XY>()
   const ends = new Map<string, Rail>()
   const id = (p: XY) => p.x + ',' + p.z
   for (const { a, b } of cityBoundary()) {
     const dx = b.x - a.x,
       dz = b.z - a.z,
       len = Math.hypot(dx, dz)
-    if (len < 0.035) continue
+    if (len < 0.035) {
+      slivers.set(id(b), a)
+      continue
+    }
     const x = (a.x + b.x) / 2,
       z = (a.z + b.z) / 2
     let best: Source | undefined,
@@ -109,6 +113,18 @@ function plan() {
     }
     bars.push(rail)
     ends.set(id(b), rail)
+  }
+  // At a street corner a millimetre-scale remainder can sit between
+  // two full runs. Extend the outgoing sheet to the preceding endpoint
+  // so neither run gets a separate end cap at the same corner.
+  for (const r of bars) {
+    const a = slivers.get(id(r.a))
+    if (!a || !ends.has(id(a))) continue
+    const dx = r.b.x - a.x,
+      dz = r.b.z - a.z
+    r.length = Math.hypot(dx, dz)
+    r.a = { ...a, y: ground(a.x, a.z), yaw: Math.atan2(dx, dz), scale: 1 }
+    r.b.yaw = r.a.yaw
   }
   // Clipping a four-metre span at a junction sometimes leaves a few
   // centimetres. Absorb that sliver before cutting the corner profile.

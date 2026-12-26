@@ -78,6 +78,39 @@ for (const [id, r] of starts) {
   assert.ok(!prev.end && prev.b === r.a, 'Split rail profile ' + id)
   joins++
 }
+// A pair of distinct end caps can still intersect if a tiny wall was
+// skipped at a corner. Check the full plan outline, including the back.
+const cells = new Map<number, Rail[]>()
+const turn = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)
+function outline(r: Rail) {
+  const at = (j: Rail['a'], d: number) => ({
+    x: j.x + Math.cos(j.yaw) * j.scale * d,
+    z: j.z - Math.sin(j.yaw) * j.scale * d,
+  })
+  const [l, h] = r.concrete ? [0, 1.08] : [-0.101, 0.056]
+  const p = [at(r.a, l), at(r.b, l), at(r.b, h), at(r.a, h)]
+  return p.map((a, i) => [a, p[(i + 1) % 4]])
+}
+for (const r of starts.values()) {
+  const p = outline(r)
+  const home = Math.floor(r.a.x / 12) * 65536 + Math.floor(r.a.z / 12)
+  for (let i = -1; i <= 1; i++)
+    for (let j = -1; j <= 1; j++) {
+      for (const s of cells.get(home + i * 65536 + j) ?? []) {
+        if (r.b === s.a || s.b === r.a) continue
+        const q = outline(s)
+        const intersects = p.some(([a, b]) =>
+          q.some(
+            ([c, d]) => turn(a, b, c) * turn(a, b, d) < -1e-10 && turn(c, d, a) * turn(c, d, b) < -1e-10,
+          ),
+        )
+        assert.ok(!intersects, 'Crossed profiles ' + [r.ri, r.station, s.ri, s.station])
+      }
+    }
+  const list = cells.get(home) ?? []
+  list.push(r)
+  cells.set(home, list)
+}
 assert.ok(joins > 9000)
 console.log(starts.size, 'rail sections,', joins, 'welded profiles')
 const fixtures = [...world.sidewalkFixtures]

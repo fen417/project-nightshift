@@ -256,12 +256,11 @@ export function buildCity(
       for (const signal of paint)
         if (Math.floor(Math.min(road.length - 0.01, signal.at) / 128) * 128 === chunk)
           drawSignal(geo, signal)
-      for (const bar of railSpans(ri,chunk)) cityRail(geo,bar)
+      for (const bar of railSpans(ri, chunk)) cityRail(geo, bar)
       for (const curb of curbChunks.get(chunk) ?? []) {
         const { a } = curb
         roadEdge(geo, ri, curb, paint)
         light.spot(a, 2.53, 6.54, 0, 0, 0.52)
-
       }
       for (let i = chunk; i < Math.min(road.length, chunk + 128); i += 4) {
         const p = road.at(i),

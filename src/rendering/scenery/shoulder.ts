@@ -211,6 +211,6 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
   const works = ri === 17 || ri === 20 || ri === 21
   if (ri !== 16 && ri !== 17 && ri !== 20) alps(a, ri, s, side, lod)
   if (s % 36 === 0) light.spot(offset(p, -side * 1.05), 4.7, 6.9, works ? 0xff8220 : 0xffad52, 0.39)
-  if (s % (works ? 48 : 64) === (side > 0 ? 0 : works ? 24 : 32) && clearance(p)>.3)
+  if (s % (works ? 48 : 64) === (side > 0 ? 0 : works ? 24 : 32) && clearance(p) > 0.3)
     lamp(a, halo, light, side, ri)
 }
