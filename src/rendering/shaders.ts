@@ -414,7 +414,8 @@ vec4 roadScan(vec2 uv,float page){
  vec2 q=vec2(.0625)+fract(uv)*.875;
  vec2 uvAtlas=vec2((page+q.x)*.5,q.y);
  vec2 dx=dFdx(uv),dy=dFdy(uv);
- float limit=min(1.,.105/max(.0001,max(length(dx),length(dy))));
+ float span=max(length(dx),length(dy));
+ float limit=min(1.+.23*smoothstep(.008,.065,span),.105/max(.0001,span));
  return textureGrad(aggregateTex,uvAtlas,dx*vec2(.4375,.875)*limit,dy*vec2(.4375,.875)*limit);
 }
 // Bounded anisotropic rough-dielectric lobe. The projected view direction
@@ -828,6 +829,13 @@ void main(){
    }
 #endif
  }
+ #if defined(NIGHTSHIFT_HIGH) && !defined(LITE_STREET)
+ // Fold unresolved aggregate into roughness before sampling any highlight.
+ // Derivatives are evaluated outside the material-specific branches.
+ vec3 nxWet=dFdx(rnWet),nyWet=dFdy(rnWet);
+ float normalVariance=min(.052,.33*(dot(nxWet,nxWet)+dot(nyWet,nyWet)));
+ rough=sqrt(rough*rough+normalVariance*wet*(1.-.86*pool));
+ #endif
  vec3 mir=vec3(0.);
  float captureEdge=1.;
  // Planar capture contributes exactly zero past the existing confidence

@@ -92,8 +92,11 @@ vec3 vfFacadeGlints(vec3 p,vec3 ray,float chassisHeight,vec4 meta,float occupied
 // footprint broadens the source where a pixel covers several normal
 // directions, without welding geometry normals or flattening clear panel gaps.
 float vfFilteredRough(float rough,vec3 n){
-  float footprint=max(length(dFdx(n)),length(dFdy(n)));
-  float variance=clamp((footprint-.02)*.38,0.,.13);
+  // Integrate both principal screen directions. A diagonal crease should
+  // not flash brighter than a vertical one as the car turns.
+  vec3 dx=dFdx(n),dy=dFdy(n);
+  float spread=dot(dx,dx)+dot(dy,dy);
+  float variance=clamp((sqrt(spread)-.014)*.34,0.,.13);
   return sqrt(min(.93,rough*rough+variance));
 }
 

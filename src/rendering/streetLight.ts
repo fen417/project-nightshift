@@ -275,8 +275,11 @@ void main(){
  }else if(k>1.5&&k<2.5)c=base*1.53;
  #endif
  else if(k>2.5&&k<3.5){
-   // A slightly wider mip footprint stabilizes thin high-contrast lettering.
-   c=texture2D(atlas,U,.35).rgb*1.22;
+   // Widen only when a pixel covers multiple atlas texels. A shallow
+   // view of street lettering otherwise oscillates between adjacent mips.
+   vec2 span=fwidth(U)*2048.;
+   float bias=.25+.47*smoothstep(1.4,7.,max(span.x,span.y));
+   c=texture2D(atlas,U,bias).rgb*1.22;
  }else if(k>3.5&&k<6.5){
   vec2 f=U-.5;float r=length(f);
   if(k>4.5){

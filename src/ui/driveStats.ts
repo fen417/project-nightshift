@@ -61,7 +61,7 @@ export class DriveStats {
         e.getRenderHeight() +
         ' · ' +
         e._drawCalls.current +
-        ' DC'
+        ' DC' + (view.temporalMode === 2 ? ' · TAA 75%' : view.temporalMode === 1 ? ' · TAA' : '')
       // Query already maintained scene/stream counters only at the opt-in
       // 300 ms text cadence. No GPU synchronization, mesh walk or readback.
       const candidates = view.scene?.getActiveMeshCandidates().length

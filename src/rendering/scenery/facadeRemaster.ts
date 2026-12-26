@@ -49,7 +49,11 @@ vec3 facadePage(vec2 metric,float page){
 #ifdef FACADE_GRAD
  vec2 dx=dFdx(metric),dy=dFdy(metric);
  float largest=max(length(dx),length(dy));
- float guard=min(1.,.025/max(.0001,largest))*.234375;
+ // Bias oblique, minified scan texels towards a wider mip footprint
+ // without softening nearby mortar or sampling a neighbouring page.
+ float minor=min(length(dx),length(dy));
+ float bias=1.+.32*smoothstep(.003,.019,largest)*(1.-.55*minor/max(.0001,largest));
+ float guard=min(bias,.025/max(.0001,largest))*.234375;
  return textureGrad(facadeScan,atlas,dx*guard,dy*guard).rgb;
 #else
  return texture2D(facadeScan,atlas).rgb;
@@ -300,7 +304,11 @@ void masonryFinish(inout vec3 c,inout vec3 base,inout vec3 n,float d,float k,
  float strength=brick?.63:concrete?.53:plaster?.31:corrugated?(detailRadius>.5?.27:.64):shutter?.69:timber?.43:.43;
  float nz=sqrt(max(.09,1.-dot(normalXY,normalXY)));
  n=normalize(n*mix(1.,nz,weight*strength)+weight*strength*(normalXY.x*t+normalXY.y*b));
- rough=data.b;
+ // A filtered normal shorter than the source loses subpixel facets.
+ // Account for both axes of the remaining variation in the specular lobe.
+ vec2 sx=dFdx(normalXY),sy=dFdy(normalXY);
+ float variance=min(.075,.29*(dot(sx,sx)+dot(sy,sy)))*weight*strength;
+ rough=sqrt(min(1.,data.b*data.b+variance));
 #endif
  if(corrugated||steel||shutter){
    // Actual scan luminance, corrosion stains and roughness govern the

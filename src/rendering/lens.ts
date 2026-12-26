@@ -1,5 +1,7 @@
 import type { PhotoCamera } from './photoCamera'
-import { Matrix } from '@babylonjs/core/Maths/math.vector'
+import type { CarView } from './car'
+import { FrameMotion, motionUniforms, velocityShader } from './frameMotion'
+import { TemporalResolve } from './temporal'
 import { Effect } from '@babylonjs/core/Materials/effect'
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess'
 import { FxaaPostProcess } from '@babylonjs/core/PostProcesses/fxaaPostProcess'
@@ -72,7 +74,7 @@ uniform vec4 optics;
 uniform vec2 nightOptics; // colour grade and normalized shutter travel
 uniform vec2 filmAir; // outdoor film enabled, local warmth
 #ifdef STREET_DEPTH
-uniform mat4 priorFromEye;
+${velocityShader}
 uniform float shutterTime;
 #endif
 #ifdef BLOOM
@@ -169,17 +171,16 @@ void main(){
    float edge=max(side,upper*.55)*smoothstep(.23,.61,length(radial*vec2(1.05,.93)));
    float shutter=edge*nightOptics.y;
    if(shutter>.008){
-     // Re-use two colour taps in every preset. A resolution-independent
-     // radius gives the same shutter angle on native and scaled displays.
+     // A resolution-independent radius gives the same shutter angle on native and scaled displays.
      vec2 reach=radial*min(25.*pixel.y,.024)*shutter;
      #ifdef STREET_DEPTH
      float depth=0.;
      bool aligned=false;
      if(shutterTime>0. && streetDepth.z>.5){
        depth=currentDepth;
-       vec4 prior=priorFromEye*vec4(streetPoint(vUV,depth),1.);
+       vec4 prior=historyPosition(streetPoint(vUV,depth));
        if(prior.w>.1){
-         vec2 motion=(vUV-(prior.xy/prior.w*.5+.5))/pixel;
+         vec2 motion=(vUV-jitter-(prior.xy/prior.w*.5+.5))/pixel;
          motion*=shutterTime;
          float maxTravel=min(24.,.022/pixel.y);
          reach=pixel*motion*min(1.,maxTravel/max(.01,length(motion)))*shutter*smoothstep(8.,15.,depth);
@@ -187,6 +188,24 @@ void main(){
        }
      }
      #endif
+     #ifdef NIGHTSHIFT_HIGH
+     #ifdef STREET_DEPTH
+     if(aligned){
+       // Integrate symmetrically around the exposure centre. Reject taps
+       // across depth breaks instead of dragging a wall across the car.
+       vec3 sum=vec3(0.);float mass=0.;
+       for(int j=-2;j<=2;j++){
+         if(j==0)continue;
+         vec2 st=clamp(vUV+reach*(float(j)*.25),pixel,1.-pixel);
+         float w=(abs(j)==1?.26:.14)*(1.-smoothstep(.08,.30,abs(streetZ(st)-depth)/max(depth,2.)));
+         sum+=texture2D(ORIGINAL,st).rgb*w;
+         mass+=w;
+       }
+       c=max(vec3(0.),c+sum-src.rgb*mass);
+     }else
+     #endif
+     #endif
+     {
      // The shutter is one-sided in time, anchored at the current image.
      vec2 uvA=clamp(vUV-reach*.39,pixel,1.-pixel);
      vec2 uvB=clamp(vUV-reach*.92,pixel,1.-pixel);
@@ -201,6 +220,7 @@ void main(){
      }
      #endif
      c=max(vec3(0.),c+wa*(a-src.rgb)+wb*(b-src.rgb));
+     }
    }
  }
  #endif
@@ -273,10 +293,10 @@ export class Lens {
   private film = true
   private shutter = 0
   private frameSeconds = 0
-  private shutterHistory = false
-  private previousVP = Matrix.Identity()
-  private inverseView = Matrix.Identity()
-  private priorFromEye = Matrix.Identity()
+  private motion = new FrameMotion()
+  private history?: TemporalResolve
+  private temporal = 0
+  get temporalMode() { return this.temporal }
   private gain = 1
   private gainReady = false
   private warmth = 0
@@ -348,12 +368,17 @@ export class Lens {
       pass.autoClear = !previous.isReady() || x !== 0 || y !== 0 || width !== 1 || height !== 1
     })
   }
-  configure(grade: number, photo?: PhotoCamera) {
+  configure(grade: number, photo?: PhotoCamera, garage = false) {
     const g = effectiveGraphics(settings),
       contact = g.ao,
       reflect = g.ssr,
       bloom = g.bloom || !!photo,
-      fxaa = g.fxaa
+      caps = this.engine.getCaps(),
+      pixels = this.engine.getRenderWidth(true) * this.engine.getRenderHeight(true),
+      temporal = !garage && !photo && pixels <= 4200000 && this.engine.webGLVersion >= 2 &&
+        caps.depthTextureExtension && caps.maxTexturesImageUnits >= 6 && hdrAvailable(2,caps)
+        ? g.temporal : 0,
+      fxaa = !temporal && g.fxaa
     this.film = g.nightGrade
     this.msaa = g.msaa
     if (
@@ -362,7 +387,7 @@ export class Lens {
       this.contact === contact &&
       this.reflect === reflect &&
       this.bloom === bloom &&
-      this.fxaa === fxaa
+      this.temporal === temporal && this.fxaa === fxaa
     )
       return this.sampleScene()
     this.bloom = bloom
@@ -372,12 +397,13 @@ export class Lens {
     this.dispose()
     this.photo = photo
     this.grade = grade
-    this.hdr = hdrAvailable(contact || reflect ? Math.max(2, grade) : grade, this.engine.getCaps())
-    const caps = this.engine.getCaps()
+    this.temporal = temporal
+    const sceneScale = temporal === 2 ? .75 : 1
+    this.hdr = hdrAvailable(contact || reflect || temporal ? Math.max(2, grade) : grade, this.engine.getCaps())
     // Use a sampleable single-sample main depth rather than an extra scene pass or
-    // driver-dependent multisample depth resolve. FXAA remains present for all profiles.
+    // driver-dependent multisample depth resolve. Spatial AA remains the fallback.
     this.screenDepth =
-      (contact || reflect) &&
+      (contact || reflect || !!temporal) &&
       this.hdr &&
       this.engine.webGLVersion >= 2 &&
       caps.depthTextureExtension &&
@@ -413,11 +439,11 @@ export class Lens {
     // Babylon names the INPUT texture after each pass. Keep the full-size
     // first input alive while the next three passes work at quarter size.
     // The player can select bloom independently of world detail.
-    const ratio = bloomRatio
+    const ratio = bloomRatio * sceneScale
     const remasterDefines = (g.base >= 1 ? '#define NIGHTSHIFT_REMASTER\n' : '') +
       (g.base >= 2 ? '#define NIGHTSHIFT_HIGH\n' : '') + (g.base === 3 ? '#define NIGHTSHIFT_ULTRA\n' : '')
     if (bloom) {
-      const city = pass('Scene', 'lioraExtract', 1, ['pixel', 'streetHalo'], [], remasterDefines || null)
+      const city = pass('Scene', 'lioraExtract', sceneScale, ['pixel', 'streetHalo'], [], remasterDefines || null)
       city.onApply = (e) => {
         e.setFloat2('pixel', 1 / city.width, 1 / city.height)
         e.setFloat('streetHalo', Number(this.film && this.streetEnabled && !this.photo))
@@ -430,7 +456,7 @@ export class Lens {
     const lens = pass(
       'Lens',
       'lioraLens',
-      bloom ? ratio : 1,
+      bloom ? ratio : sceneScale,
       [
         'optics',
         'nightOptics',
@@ -438,7 +464,7 @@ export class Lens {
         'pixel',
         'rearRatio',
         ...(this.screenDepth
-          ? ['streetProjection', 'streetDepth', 'groundUp', 'priorFromEye', 'shutterTime']
+          ? ['streetProjection', 'streetDepth', 'groundUp', ...motionUniforms, 'shutterTime']
           : []),
         ...(photo ? ['corrections', 'stock', 'focus'] : []),
       ],
@@ -457,12 +483,12 @@ export class Lens {
         (photo ? '#define PHOTO' : '') || null,
     )
     const first = this.passes[0]
-    // Photo frames use the first pass at full resolution with a sampleable
-    // depth texture. Normal driving keeps its multisample renderbuffer.
+    // TAA, the lens and photo focus read the same first-pass depth attachment.
     if ((photo || this.screenDepth) && this.engine.webGLVersion >= 2) {
       first.onSizeChangedObservable.add(() => {
         const target = first.inputTexture
-        this.shutterHistory = false
+        this.motion.reset()
+        this.history?.reset()
         if (!target.depthStencilTexture)
           target.createDepthStencilTexture(0, false, false, 1, Constants.TEXTUREFORMAT_DEPTH24, 'Photo depth')
       })
@@ -485,18 +511,9 @@ export class Lens {
           0,
         )
         e.setFloat3('groundUp', view[4], view[5], view[6])
-        // No extra camera, velocity buffer, depth pass or history colour target.
-        let exposure = 0
-        if (!photo && this.shutter > 0.002 && depth && this.streetEnabled && shutterValid(this.frameSeconds)) {
-          if (this.shutterHistory) {
-            this.camera.getViewMatrix().invertToRef(this.inverseView)
-            this.inverseView.multiplyToRef(this.previousVP, this.priorFromEye)
-            e.setMatrix('priorFromEye', this.priorFromEye)
-            exposure = Math.min(1, 0.0115 / Math.max(0.001, this.frameSeconds))
-          }
-          this.camera.getViewMatrix().multiplyToRef(this.camera.getProjectionMatrix(), this.previousVP)
-          this.shutterHistory = true
-        } else this.shutterHistory = false
+        this.motion.bind(e)
+        const exposure = this.motion.valid && depth && this.streetEnabled && !photo
+          ? Math.min(1, .0115 / Math.max(.001, this.frameSeconds)) : 0
         e.setFloat('shutterTime', exposure)
       }
       e.setFloat2('nightOptics', Number(this.film), this.shutter)
@@ -523,7 +540,12 @@ export class Lens {
       if (this.rearRatio) e.setTexture('backView', this.rear)
       else e.setTextureFromPostProcess('backView', first)
     }
-    if (fxaa) {
+    if (temporal) {
+      const resolve = pass('Temporal resolve','lioraHistory',sceneScale,
+        ['opticsZ','pixel','weight','rearRatio',...motionUniforms],['sceneDepth','history'])
+      const display = pass('Temporal present','lioraPresent',1,['stepUV','sharp'])
+      this.history = new TemporalResolve(this.engine,this.camera,this.motion,first,resolve,display,sceneScale)
+    } else if (fxaa) {
       const aa = new FxaaPostProcess('AA', 1, null, Constants.TEXTURE_BILINEAR_SAMPLINGMODE, this.engine)
       this.skipCoveredClear(aa, lens)
       this.camera.attachPostProcess(aa, this.passes.length)
@@ -556,11 +578,23 @@ export class Lens {
     this.rearRatio = rearRatio
     this.glass = glass
   }
+  beginFrame(cars: readonly CarView[], cameraMode: number) {
+    if (!this.screenDepth) return
+    const enabled = this.streetEnabled && !this.photo && cameraMode >= 0 && shutterValid(this.frameSeconds)
+    this.motion.jx = this.motion.jy = 0
+    if (enabled && (this.history || this.shutter > .002)) this.motion.prepare(this.camera,cars,cameraMode)
+    else this.motion.reset()
+    this.history?.begin(enabled,this.rearRatio)
+  }
+  endFrame() { this.history?.end() }
   cut() {
-    this.shutterHistory = false
+    this.motion.reset()
+    this.history?.reset()
     this.gainReady = false
   }
   dispose() {
+    this.history?.dispose()
+    this.history = undefined
     for (const p of this.passes) p.dispose(this.camera)
     this.passes = []
     this.cut()

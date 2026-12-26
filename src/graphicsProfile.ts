@@ -11,6 +11,8 @@ export function namedGraphics(t: number) {
     shadow: t === 0 ? 0 : t === 3 ? 2 : 1,
     bloom: t > 0,
     fxaa: true,
+    // 0 = spatial AA, 1 = native temporal, 2 = temporal from 75% per axis.
+    temporal: t >= 2 ? 1 : 0,
     // 0 = no hardware multisampling, 1 = 2×, 2 = 4×.
     // Named High/Ultra already use a single-sample depth texture. Do not
     // secretly activate MSAA when the player disables AO/SSR.
@@ -58,10 +60,12 @@ export function validRecipe(raw: unknown, fallback = 2): GraphicsRecipe {
       typeof v === 'number' &&
       Number.isInteger(v) &&
       v >= 0 &&
-      v <= (k === 'shadow' || k === 'msaa' ? 2 : 3)
+      v <= (k === 'shadow' || k === 'msaa' || k === 'temporal' ? 2 : 3)
     )
       Reflect.set(r, k, v)
   }
+  // Preserve existing custom AA choices; named profiles get the new defaults.
+  if (!Object.hasOwn(d, 'temporal')) r.temporal = 0
   // Existing custom High/Ultra profiles with both depth effects disabled
   // were rendered with automatic MSAA. Preserve that appearance when loading
   // an older recipe; the new field is explicit and all future edits retain it.

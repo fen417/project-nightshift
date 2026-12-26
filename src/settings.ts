@@ -177,6 +177,7 @@ export function restoreSettings(data: Settings) {
     ((s.quality >= 2 && (!s.contactShade || !s.wetReflection)) || (s.quality >= 1 && !s.carShadows))
   ) {
     s.customRecipe = namedGraphics(s.quality)
+    s.customRecipe.temporal = 0
     s.customRecipe.ao &&= s.contactShade
     s.customRecipe.ssr &&= s.wetReflection
     // Old non-custom settings had the same implicit MSAA fallback when

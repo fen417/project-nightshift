@@ -71,6 +71,7 @@ export class View {
   renderGpuMs?: number
   private gpuToken?: ReturnType<Engine['startTimeQuery']>
   private nextQuery = 0
+  get temporalMode() { return this.lens.temporalMode }
   get captureRejects() {
     return this.frontSet.rejected + this.rearSet.rejected
   }
@@ -512,7 +513,7 @@ export class View {
     if (this.engine.getHardwareScalingLevel() !== photoScale)
       this.engine.setHardwareScalingLevel(photoScale) // Babylon resizes internally.
     else this.engine.resize()
-    this.lens.configure(settings.quality, photo)
+    this.lens.configure(settings.quality, photo, this.garage)
   }
   private rebindLight(tier: number, photographic: boolean) {
     const limit = this.engine.getCaps().maxTextureSize
@@ -689,6 +690,7 @@ export class View {
       }
       this.look = false
       this.garage = garage
+      this.lens.configure(settings.quality, this.photo, garage)
       if (garage) this.workshop ??= new Workshop(this.scene, this.mirror)
       this.workshop?.visible(garage)
       this.exterior.forEach((mesh) => mesh.setEnabled(!garage))
@@ -1025,7 +1027,7 @@ export class View {
     })
     if (nextScale !== this.scale) {
       this.engine.setHardwareScalingLevel((this.scale = nextScale))
-      this.lens.configure(settings.quality, this.photo)
+      this.lens.configure(settings.quality, this.photo, garage)
     }
     // A replay shows the race just driven, not the live post-finish city.
     this.courseMesh?.setEnabled(!garage && (!!replay || !!this.course?.routeClosuresActive))
@@ -1327,7 +1329,13 @@ export class View {
     } else this.lastGate = undefined
     this.order.move(cam.position.x, cam.position.z)
     this.engine._drawCalls.fetchNewFrame()
-    this.scene.render()
+    this.lens.beginFrame(this.vehicles,
+      cut || staging ? -1 : replay ? 30 + replay.shot : this.look ? 10 + idx : idx)
+    try {
+      this.scene.render()
+    } finally {
+      this.lens.endFrame()
+    }
     if (startCpu) this.renderCpuMs += (performance.now() - startCpu - this.renderCpuMs) * .12
     if (this.gpuToken) {
       const ns = this.engine.endTimeQuery(this.gpuToken)

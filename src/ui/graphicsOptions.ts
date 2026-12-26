@@ -30,7 +30,8 @@ const fields: [GraphicControl, string, string[] | null][] = [
   ['speedBlur', 'Размытие периферии на скорости (камера сзади)', null],
   ['roadShake', 'Вибрация камеры от дороги и ударов', null],
   ['tyreSpray', 'Брызги от колёс', null],
-  ['fxaa', 'Сглаживание FXAA', null],
+  ['temporal', 'Временное сглаживание', ['Выкл.', 'TAA', 'TAA · 75% → 100% (эксперимент)']],
+  ['fxaa', 'FXAA без TAA', null],
   ['msaa', 'Аппаратное сглаживание MSAA', ['Выкл.', '2×', '4×']],
 ]
 const option = (s: string, i: number, selected: number) =>
@@ -45,7 +46,7 @@ export function graphicsPanel() {
  <small data-render-size aria-live="off"></small><small>Меняется только 3D-кадр, не размер окна и не текст HUD. В режиме «По профилю» динамика может снижать разрешение; остальные режимы фиксированы.</small></details>
  <details class="camera-settings"><summary>Детальные настройки графики</summary>
  ${fields.map(([k, title, labels]) => `<label class="line">${title}${labels ? `<select data-detail="${k}">${labels.map((s, i) => option(s, i, Number(g[k]))).join('')}</select>` : `<input type="checkbox" data-detail="${k}" ${g[k] ? 'checked' : ''}>`}</label>`).join('')}
- <small>Изменение отдельного эффекта создаёт профиль «Свой». Он сохраняется при переключении профилей. SSAO и SSR требуют поддержки WebGL 2 и глубины. MSAA использует отдельную настройку и действует только без SSAO, SSR и фоторежима; на неподдерживаемой карте или при большом разрешении число выборок снижается.</small></details></div>`
+ <small>Изменение отдельного эффекта создаёт профиль «Свой». Он сохраняется при переключении профилей. SSAO и SSR требуют поддержки WebGL 2 и глубины. TAA использует историю кадров и заменяет FXAA и MSAA. В экспериментальном режиме каждая сторона 3D-сцены уменьшается до 75%, а изображение восстанавливается до выбранного разрешения. В гараже, фоторежиме, при выводе свыше 4,2 Мп или без поддержки TAA действует настройка FXAA. MSAA работает без TAA, SSAO, SSR и фоторежима.</small></details></div>`
 }
 export function syncGraphics(root: ParentNode, actual = false) {
   const box = root.querySelector<HTMLElement>('[data-graphics]')
