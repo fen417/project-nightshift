@@ -1,9 +1,10 @@
 """Model-specific front masks, rear signatures, diffusers and optional aero parts."""
 from math import sin,cos,pi,exp
-from mesh import mix,ramp,steps,lerp
+from mesh import mix,ramp,steps,lerp,signed_cube
 from surfaces import END
 from optics import Optics
-from panel_gaps import cut_skin
+from headlamps import openings
+from panel_gaps import cut_skin,aperture
 from city_series import compact
 
 
@@ -66,6 +67,8 @@ def trim(body):
                     x,y,z=lerp(foot,shoulder,t)
                     return x,y,z+direction*.008*sin(t*pi)
                 m.patch(key,steps(-1,1,20),[0,.43,1],flange)
+        if direction>0:
+            openings(body)
         if p.compact:
             compact(body,direction,face,segment,rect,lip)
             cut_apertures()
@@ -147,7 +150,20 @@ def trim(body):
                     o.ruby(s*.71,y+.006,.101)
                     segment('ruby',(s*.221,y-.022),(s*.362,y+.018),.007,.019)
                 else:
-                    patch('black',[(0,y-.079),(s*.764,y-.082),(s*.854,y+.119),(0,y+.069)],.011,24)
+                    # Return the light bridge into the tail panel; keep a
+                    # continuous channel across the centreline.
+                    channel=[(0,y-.079),(s*.764,y-.082),(s*.854,y+.119),(0,y+.069)]
+                    def inset(q):
+                        x,h=q
+                        return x*.979,y+(h-y)*.82
+                    hole=[inset(v) for v in channel]
+                    body.fascia_apertures.extend(aperture(hole))
+                    patch('black',hole,-.026,24)
+                    for a,b,c,d in zip(channel,channel[1:],hole,hole[1:]):
+                        patch('rubber',[a,b,d,c],.004,12)
+                        us=steps(0,1,18)
+                        m.strip('black',[face(*lerp(c,d,t),.005) for t in us],
+                                [face(*lerp(c,d,t),-.03) for t in us])
                     patch('lens',[(0,y-.04),(s*.74,y-.041),(s*.825,y+.086),(0,y+.023)],.016,24)
                     if p.name=='coupe':
                         o.line('ruby',[(s*.396,y+.036),(s*.697,y+.073),(s*.828,y+.079)],.023,.016)
@@ -255,9 +271,9 @@ def front_mask(body,face,patch,segment,rect):
             width=w*(.928-.027*i*i)
             segment('metal' if key=='gt' else 'rubber',(-width,mid+i*h*.31),(width,mid+i*h*.31),.007,.029)
     if key=='fastback':
-        o.bowl([(-.757,.739),(-.709,.562),(-.489,.496),(0,.489),(.489,.496),(.709,.562),(.757,.739),(0,.74)],1,'vent',.009,'metal')
+        o.bowl([(-.436,.72),(-.415,.561),(-.335,.496),(0,.489),(.335,.496),(.415,.561),(.436,.72),(0,.74)],1,'vent',.009,'metal')
         for h in [.562,.659]:
-            segment('rubber',(-.45,h),(.45,h),.012,.034)
+            segment('rubber',(-.406,h),(.406,h),.012,.034)
         o.emblem(.612,.056,.074)
     elif key in ('coupe','sedan','sport','gt'):
         a={'coupe':.365,'gt':.248,'sedan':.257,'sport':.187}[key]
@@ -268,7 +284,7 @@ def front_mask(body,face,patch,segment,rect):
             segment('metal',(s*.051,level-.014),(s*a*.926,level+.012),.006,.034)
         o.emblem(level,.052,.044)
     elif key=='suv':
-        o.bowl([(-.451,.837),(-.404,.529),(.404,.529),(.451,.837)],1,'vent',.011)
+        o.bowl([(-.446,.831),(-.414,.546),(-.338,.524),(.338,.524),(.414,.546),(.446,.831),(.349,.866),(-.349,.866)],1,'vent',.011)
         for x in steps(-.393,.393,10):
             segment('metal',(x*.948,.526),(x,.844),.022,.037)
         o.emblem(.693,.071,.081)
@@ -281,69 +297,15 @@ def front_mask(body,face,patch,segment,rect):
     else:
         o.emblem(p.nose-.091,.039,.046)
     for s in [-1,1]:
-        turn='turnL' if s<0 else 'turnR'
         def drl(coords,r=.011,d=.049,k='lamp'):
             o.line(k,[(x*s,y) for x,y in coords],d,r)
-        if key=='coupe':
-            o.bowl([(.303,.539),(.389,.506),(.754,.488),(.832,.587),(.78,.677),(.628,.656)],s,'black')
-            for x,y,r in [(.503,.563,.042),(.652,.578,.059),(.762,.604,.037)]:
-                o.projector(s*x,y,r)
-            drl([(.338,.542),(.482,.517),(.745,.514),(.816,.589)])
-            drl([(.479,.626),(.668,.663),(.767,.678)],.006,.035,'mirror')
-            drl([(.697,.487),(.761,.488)],.009,.044,turn)
-        elif key=='fastback':
-            o.bowl([(.411,.655),(.474,.574),(.785,.563),(.852,.738),(.808,.779),(.566,.744)],s,'black',.029,'rubber')
-            o.projector(s*.662,.659,.075,.054)
-            for j in range(3):
-                a=.448+j*.046
-                drl([(a,.644),(a+.03,.711)],.009,.065)
-            drl([(.444,.72),(.672,.752),(.816,.754),(.807,.581)],.013,.068)
-            drl([(.649,.558),(.786,.562)],.008,.041,turn)
-        elif key=='sedan':
-            o.bowl([(.23,.646),(.458,.567),(.742,.569),(.841,.688),(.762,.741),(.427,.701)],s,'black')
-            for i in range(3):
-                o.projector(s*(.458+.125*i),.641+i*.009,.043+i*.003)
-            drl([(.266,.643),(.461,.581),(.725,.585),(.816,.682)])
-            drl([(.336,.644),(.468,.603),(.66,.606)],.005)
-            drl([(.688,.712),(.798,.715)],.009,.039,turn)
-        elif key=='hatch':
-            o.ellipse('black',s*.641,.62,.173,.155,[(1,.016),(.98,.025),(.001,.026)],40,.91)
-            o.ellipse('mirror',s*.641,.62,.17,.153,[(1,.017),(.958,.035),(.882,.03)],40)
-            o.ellipse('lamp',s*.641,.62,.152,.132,[(1,.031),(.917,.039),(.867,.038)],40)
-            o.projector(s*.645,.647,.083,.045)
-            drl([(.536,.597),(.613,.573),(.742,.592)],.009,.063,'mirror')
-            drl([(.595,.537),(.69,.537)],.012,.041,turn)
-        elif key=='suv':
-            o.bowl([(.492,.594),(.814,.568),(.854,.872),(.791,.927),(.491,.906)],s,'black',.02)
-            for x in (.594,.737):
-                o.projector(s*x,.805,.054,.047)
-            for i in range(2):
-                rect('opal',s*(.592+i*.14),.675,.109,.046,.041)
-            drl([(.513,.89),(.784,.896),(.817,.865),(.793,.614),(.713,.614)],.018)
-            drl([(.52,.612),(.677,.612)],.012,.051,turn)
-        elif key=='gt':
-            o.bowl([(.359,.511),(.441,.475),(.741,.516),(.845,.631),(.784,.687),(.602,.626)],s,'black')
-            o.projector(s*.717,.596,.061)
-            o.projector(s*.574,.554,.034)
-            drl([(.378,.515),(.501,.497),(.718,.531),(.826,.627)])
-            drl([(.448,.53),(.573,.591),(.773,.658)],.007)
-            drl([(.662,.507),(.778,.531)],.008,.043,turn)
-        else:
-            o.bowl([(.24,.502),(.443,.443),(.76,.439),(.841,.602),(.712,.636),(.521,.569)],s,'black',.017)
-            for j in range(3):
-                x=.439+.11*j
-                y=.497+.026*j
-                o.projector(s*x,y,.029,.034)
-                drl([(x-.051,y+.018),(x-.008,y+.051),(x+.048,y+.053)],.009,.056)
-            drl([(.291,.508),(.49,.46),(.743,.454),(.812,.59)],.01)
-            drl([(.577,.435),(.732,.437)],.01,.038,turn)
         # The outer inlets have metal returns, transverse vanes or ram-air strakes.
         if key=='hatch':
-            o.ellipse('rubber',s*.688,.327,.115,.109,[(1,.006),(.86,.022),(.001,.024)],26,.73)
-            o.projector(s*.688,.329,.059,.03)
+            o.intake_ellipse(s*.688,.327,.115,.109,.73,26)
+            o.projector(s*.688,.329,.059,-.007)
         elif key=='suv':
-            o.bowl([(.527,.286),(.815,.281),(.82,.506),(.576,.462)],s,'rubber')
-            o.projector(s*.714,.397,.057)
+            o.bowl([(.527,.286),(.815,.281),(.82,.506),(.576,.462)],s,'vent')
+            o.projector(s*.714,.397,.057,-.007)
             drl([(.493,.399),(.551,.304),(.816,.311)],.022,.049,'metal')
         elif key=='sport':
             o.bowl([(.414,.195),(.782,.167),(.833,.396),(.468,.353)],s,'vent',.019,'carbon')
@@ -359,12 +321,21 @@ def front_mask(body,face,patch,segment,rect):
                 y=base+.049+.046*j
                 segment('metal' if key=='sedan' else 'rubber',(s*(a+.034+.019*j),y),(s*.79,y+.011),.01,.036)
             if key=='fastback':
-                drl([(.583,.422),(.798,.432)],.012)
+                # Running light set into the grille crossbar.
+                def rail(key,profile):
+                    body.m.patch(key,steps(0,1,12),profile,
+                        lambda t,q:o.face(s*(.624+.166*t),.42+.01*t+q[0],q[1]))
+                rail('rubber',[(-.017,.002),(-.017,.019),(-.013,.023),
+                               (-.01,.009),(.01,.009),(.013,.023),(.017,.019),(.017,.002)])
+                rail('lamp',[(-.009,.011),(0,.015),(.009,.011)])
+                rail('opticglass',[(-.013,.023),(0,.026),(.013,.023)])
             else:
                 drl([(.487,base+.019),(.598,.43),(.781,.452)],.012,.039,'metal')
         segment('front1__accent',(s*.849,base-.046),(s*.511,base+.087),.026,.063)
         for j in range(2):
-            segment('front2__carbon',(s*.86,base+.127*j),(s*.657,base-.018+.099*j),.025,.102)
+            # The upper fin ends at the outside of the fog-light bezel.
+            tip = .792 if j and key in ('hatch','suv') else .657
+            segment('front2__carbon',(s*.86,base+.127*j),(s*tip,base-.018+.099*j),.025,.102)
 
 
 def spoiler(body):
@@ -376,7 +347,16 @@ def spoiler(body):
         height=p.height+(.001 if level==1 else .032) if p.tall else p.boot+.176+(level-1)*.152
         def foil(x,t):
             return (x,height+.02*cos(t*pi)-.036*abs(x)**2,z+.124*t+.07*(x/width)**2)
-        m.patch(key+'carbon',steps(-width,width,30),steps(-1,1,8),foil)
+        # A closed airfoil with tapered tips and a thicker leading edge.
+        xs=steps(-width,width,30)
+        def underside(x,t):
+            x,y,z=foil(x,t)
+            return x,y-.014-.019*(1-t*t)*(1-.27*(x/width)**4),z
+        chord=steps(-1,1,8)
+        m.patch(key+'carbon',xs,chord,foil)
+        m.patch(key+'carbon',xs,chord,underside)
+        for t in (-1,1):
+            m.strip(key+'carbon',[foil(x,t) for x in xs],[underside(x,t) for x in xs])
         m.tube(key+'carbon',[foil(x,-1) for x in steps(-width,width,26)],.017)
         m.tube(key+'metal',[foil(x,1) for x in steps(-width,width,26)],.011)
         for s in [-1,1]:
@@ -385,9 +365,15 @@ def spoiler(body):
             if p.tall:
                 x,y,bottom=body.roof(.81*s,.032)
             target=foil(root,.22)
-            m.strip(key+'carbon',[(x-.017,y-.004,bottom),(x-.017,y-.002,bottom+.136)],
-                    [(root-.017,target[1],target[2]-.102),(root-.017,target[1],target[2]+.061)])
-            m.tube(key+'metal',[(x,y,bottom+.114),target],.014)
+            # Closed, flared stanchion on a conforming deck saddle.
+            def mount(a,t):
+                f=1+.56*(1-t)**5+.42*t**5
+                return (mix(x,root,t)+.022*f*signed_cube(cos(a),.66),
+                        mix(y-.018,target[1]-.012,t),
+                        mix(bottom+.054,target[2],t)+.055*f*signed_cube(sin(a),.58))
+            m.patch(key+'carbon',steps(0,2*pi,14)[:-1],[0,.17,.47,.82,1],mount,loop=True)
+            m.pod(key+'rubber',(x,y,bottom+.047),(.088,.032,.198),.58,12,5)
+            m.tube(key+'metal',[mount(0,t) for t in steps(.1,.92,6)],.005,5)
             # Clip both corners of the end plate to follow the chord.
             span=.087 if level==1 else .148
             rail=[(-.071,-.43),(.157,-.45),(.196,.17),(.151,.43),(-.032,.47),(-.086,.096)]

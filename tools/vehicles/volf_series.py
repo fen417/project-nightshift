@@ -4,8 +4,8 @@ Dimensions here are ours, not copied meshes. Applied only to the fictional Volf.
 def grille(o,line,segment):
     # Low, horizontal opening between the inner lamp tips. Three recessed
     # cooling bars, not a chrome shield or Mk VI / later facelift grille.
-    o.bowl([(-.519,.744),(-.480,.686),(-.384,.596),(0,.592),(.384,.596),(.480,.686),(.519,.744),(0,.748)],1,'black',.009,'rubber')
-    for i,(y,w) in enumerate([(.618,.389),(.666,.432),(.715,.475)]):
+    o.bowl([(-.485,.744),(-.453,.686),(-.384,.596),(0,.592),(.384,.596),(.453,.686),(.485,.744),(0,.748)],1,'black',.009,'rubber')
+    for i,(y,w) in enumerate([(.618,.389),(.666,.419),(.715,.453)]):
         pts=[(-w,y+.002),(-.18,y),(0,y-.001),(.18,y),(w,y+.002)]
         line('rubber',pts,.027,.010)
         if i:line('metal',[(x,y+.004) for x,y in pts],.032,.0035)
@@ -14,23 +14,15 @@ def grille(o,line,segment):
     for y,w in [(.283,.408),(.315,.397),(.347,.380),(.379,.36)]:
         segment('rubber',(-w,y),(w,y),.005,.028)
 
-def head(o,s,line,segment,turn):
-    # Both round reflectors are visible; the warm inboard indicator flanks
-    # the grille, the larger outer bowl turns onto the wing. No long LED strip.
-    o.bowl([(.493,.624),(.511,.665),(.575,.711),(.682,.736),(.821,.745),(.962,.737),(1.047,.721),(1.055,.684),(.967,.655),
-            (.893,.612),(.817,.590),(.689,.592),(.591,.602)],s,'metal',.011,'black')
-    o.projector(s*.761,.657,.073,.023)
-    o.projector(s*.609,.656,.052,.023)
-    o.ellipse('amber',s*.553,.625,.033,.024,[(1,.028),(.80,.036),(.004,.039)],18,.86)
-    o.ellipse(turn,s*.553,.625,.022,.017,[(1,.042),(.004,.045)],16)
-    line('mirror',[(s*.584,.603),(s*.706,.592),(s*.819,.594),(s*.878,.619)],.024,.0034)
+def cheeks(o,s,line,segment):
     # The launch bumper has three separate cooling apertures interrupted
     # by painted webs (~75 mm), fogs in the two cheeks; no continuous LED bar.
     o.bowl([(.495,.402),(.488,.367),(.517,.270),(.766,.263),(.853,.278),(.865,.361),(.835,.407)],s,'vent',.007,'rubber')
     for i,(y,left,right) in enumerate([(.282,.533,.795),(.311,.523,.801),(.341,.511,.809),(.371,.510,.816)]):
-        segment('rubber',(s*left,y),(s*right,y+.003),.005,.028)
-    o.projector(s*.723,.325,.044,.029)
-    line('seam',[(s*.305,.480),(s*.465,.486),(s*.703,.508),(s*.899,.524),(s*.954,.518)],.008,.0036)
+        segment('rubber',(s*left,y),(s*.663,y+.002),.005,.014)
+        segment('rubber',(s*.783,y+.002),(s*right,y+.003),.005,.014)
+    o.projector(s*.723,.325,.042,-.003)
+    line('seam',[(s*.25,.480),(s*.465,.486),(s*.703,.508),(s*.846,.521),(s*.889,.524)],.008,.0036)
 
 def rear(o,s,line,turn):
     # Separate leaves at the moving tailgate shut-line: outer lamp wraps onto

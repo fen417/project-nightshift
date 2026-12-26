@@ -13,35 +13,20 @@ def grille(o,line):
         o.bowl([(.018,.617),(.105,.624),(.158,.639),(.485,.642),
                 (.471,.617),(.151,.610),(.092,.593),(.017,.596)],s,'black',.008,'rubber',3)
         line('paint',[(0,.629),(s*.071,.628),(s*.153,.647),(s*.478,.655)],.028,.012)
-        line('seam',[(0,.724),(s*.096,.724),(s*.15,.743),(s*.509,.75)],.009,.003)
     o.emblem(.687,.041,.064)
     # Broad low intake, shallow-radius rolled corners and a real painted bridge.
     o.bowl([(-.493,.385),(-.441,.246),(-.367,.229),(.362,.229),
             (.442,.246),(.493,.385),(.417,.392),(-.417,.392)],1,'vent',.007,'black',3)
 
 
-def headlamp(o,line,s,turn):
-    # Flat bottom points inward; the upswept clear crest turns over the wing.
-    o.bowl([(.506,.564),(.576,.562),(.789,.566),(.885,.58),(.990,.624),
-            (1.125,.71),(1.252,.806),(1.205,.812),(.995,.765),
-            (.828,.74),(.713,.722),(.593,.662)],s,'metal',.009,'black',4)
-    # Pre-facelift optics: large outboard reflector and a smaller inboard bowl;
-    # an amber bulb is visible through the otherwise clear outer lamp carrier.
-    o.projector(s*.761,.626,.084,.026)
-    o.projector(s*.596,.609,.050,.025)
-    o.ellipse('opal',s*.843,.714,.041,.033,[(1,.025),(.69,.03),(.002,.033)],20,.83)
-    o.ellipse(turn,s*.844,.714,.017,.014,[(1,.032),(.01,.037)],16)
-    # Ribs in the translucent side return run across the surface, not on the door.
-    for n in range(5):
-        u=.973+.043*n
-        y=.645+.029*n
-        line('opal',[(s*u,y),(s*(u+.010),y+.044)],.031,.0026)
+def cheeks(o,line,s):
     # Small round lamp at the OUTER end of a broad horizontal black recess.
     o.bowl([(.534,.378),(.557,.279),(.786,.276),(.837,.294),
-            (.845,.381),(.794,.389)],s,'black',.01,'rubber',3)
+            (.845,.381),(.794,.389)],s,'vent',.01,'rubber',3)
     for y in (.302,.337,.364):
         line('vent',[(s*.56,y),(s*.721,y+.002)],.025,.004)
-    o.projector(s*.777,.336,.044,.031)
+    o.projector(s*.777,.336,.041,-.003)
+    line('seam',[(s*.244,.464),(s*.538,.471),(s*.802,.49),(s*.89,.492)],.005,.0036)
 
 
 def tail(o,line,s,turn):

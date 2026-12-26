@@ -99,59 +99,6 @@ class Raw {
   }
 }
 
-/** Identify each actual emitter's optical bowl. Seams split by Blender's normals
- * are welded by the identical 16-bit source position, not by rounding off a gap. */
-function projectors(asset: VehicleAsset) {
-  const mesh = asset.find((p) => p.name === 'opal')
-  if (!mesh) return []
-  const p = mesh.positions,
-    link = new Int32Array(p.length / 3)
-  for (let i = 0; i < link.length; i++) link[i] = i
-  const root = (i: number) => {
-    while (link[i] !== i) {
-      link[i] = link[link[i]]
-      i = link[i]
-    }
-    return i
-  }
-  const two = (i: number, j: number) => {
-    link[root(i)] = root(j)
-  }
-  const verts = new Map<string, number>()
-  for (let i = 0; i < link.length; i++) {
-    const k = p[3 * i] + ':' + p[3 * i + 1] + ':' + p[3 * i + 2],
-      other = verts.get(k)
-    if (other === undefined) verts.set(k, i)
-    else two(other, i)
-  }
-  for (let i = 0; i < mesh.indices.length; i += 3) {
-    const t = mesh.indices
-    two(t[i], t[i + 1])
-    two(t[i], t[i + 2])
-  }
-  const bounds = new Map<number, [number, number, number, number]>()
-  for (let i = 0; i < link.length; i++) {
-    const x = p[i * 3],
-      y = p[i * 3 + 1],
-      z = p[i * 3 + 2]
-    if (Math.abs(x) < 0.25 || z < 1.55) continue
-    const id = root(i),
-      b = bounds.get(id)
-    if (!b) bounds.set(id, [x, y, x, y])
-    else {
-      b[0] = Math.min(b[0], x)
-      b[1] = Math.min(b[1], y)
-      b[2] = Math.max(b[2], x)
-      b[3] = Math.max(b[3], y)
-    }
-  }
-  return [...bounds.values()].filter(([x, y, xx, yy]) => {
-    const w = xx - x,
-      h = yy - y
-    return w > 0.038 && w < 0.167 && h > 0.036 && h / w > 0.68 && h / w < 1.36
-  })
-}
-
 const custom = {
   coupe: ['blades', 0.068, 0.018, 0.08],
   fastback: ['cross', 0.078, 0.015, 0.11],
@@ -186,7 +133,6 @@ export function refineVehicleOptics(asset: VehicleAsset, shape: string): Vehicle
   }
   const [style, pitch, depth, tilt] = custom[shape]
   const front = new Skin(asset, ['vent'], 1),
-    clear = new Skin(asset, ['opal', 'lamp'], 1),
     rearCover = new Skin(asset, ['ruby'], -1),
     rearEmit = new Skin(asset, ['tail'], -1)
   // Cross-section through a single blade. Sample both edges of the ACTUAL donor
@@ -315,43 +261,24 @@ export function refineVehicleOptics(asset: VehicleAsset, shape: string): Vehicle
   } else
     for (let y = 0.16; y < 0.87; y += pitch * 0.56)
       blade(front, -0.94, y, 1, tilt * 0.18, 1.89, 0.014, depth, 0.017, 'carbon', 'metal')
-  // Existing forward lens diffusion cuts. Rear optics below use measured
-  // separate ruby and emitting donor surfaces, not opaque upright baffles
-  // spanning the entire lens and obscuring its working light guides.
-  for (const s of [-1, 1])
-    for (let h = 0.245; h < 1.0; h += style === 'blades' ? 0.041 : 0.045)
-      blade(clear, s * 0.29, h, s, tilt, 0.69, 0.009, 0.009, 0.012, 'metal', 'opal', true)
-  // Reflector slugs and the crown catch different light as the camera turns.
-  // Preserve the factory emitter core, blinkers and reversing lamps rather than
-  // turning the whole lens into a new emissive patch.
-  const emitting = new Skin(asset, ['lamp'], 1)
-  for (const [x, y, xx, yy] of projectors(asset)) {
-    const cx = (x + xx) * 0.5,
-      cy = (y + yy) * 0.5,
-      rx = (xx - x) * 0.5,
-      ry = (yy - y) * 0.5
-    if (emitting.z(cx, cy) === undefined) continue
-    const sectors = rx > 0.039 ? 14 : 10,
-      lip = Math.min(0.012, rx * 0.23)
-    const dot = (ang: number, r: number, h: number): V | undefined => {
-      const px = cx + Math.cos(ang) * rx * r,
-        py = cy + Math.sin(ang) * ry * r,
-        base = clear.z(px, py)
-      return base === undefined ? undefined : [px, py, base + h]
-    }
-    for (let j = 0; j < sectors; j++) {
-      const a = (Math.PI * 2 * (j + 0.035)) / sectors,
-        b = (Math.PI * 2 * (j + 0.953)) / sectors
-      const strip = (lo: number, hi: number, l: number, h: number, k: Finish) => {
-        const aa = dot(a, lo, l),
-          bb = dot(b, lo, l),
-          cc = dot(b, hi, h),
-          dd = dot(a, hi, h)
-        if (aa && bb && cc && dd) raw(k).quad(aa, bb, cc, dd, 1)
+  // Small refracting facets on the *inside* of each projector. Barycentric
+  // edges stay on a single opal triangle even on the raked outer bowls.
+  // Only a millimetre of relief, below the separate convex cover.
+  const diffuser=asset.find(g=>g.name==='opal')
+  if (diffuser) {
+    const {positions:p,indices:ix}=diffuser
+    for (let i=0;i<ix.length;i+=3) {
+      const a=3*ix[i], b=3*ix[i+1], c=3*ix[i+2]
+      // Side-facing prisms are already moulded into the corner return.
+      // A front-facing relief there would cut through the cover.
+      if (p[a+2]<1.55 || p[a+1]<.43 || Math.abs(p[a])<.32 || Math.abs(p[a])>.836) continue
+      const area=Math.abs(cross(p[b]-p[a],p[b+1]-p[a+1],p[c]-p[a],p[c+1]-p[a+1]))
+      if (area<.000001) continue
+      const cut=(t:number,u:number,h:number):V=>{
+        const x=(1-t)*(1-u),y=t*(1-u)
+        return [x*p[a]+y*p[b]+u*p[c],x*p[a+1]+y*p[b+1]+u*p[c+1],x*p[a+2]+y*p[b+2]+u*p[c+2]+h]
       }
-      strip(0.52, 0.63, lip * 0.08, lip * 0.75, j % 3 ? 'metal' : 'opal')
-      strip(0.63, 0.82, lip * 0.75, lip * 1.05, j % 4 ? 'metal' : 'opal')
-      strip(0.82, 0.93, lip * 1.05, lip * 0.11, 'carbon')
+      raw('opal').quad(cut(.08,.1,.00035),cut(.91,.1,.00035),cut(.91,.55,.0013),cut(.08,.55,.0013),1)
     }
   }
   const signalCover = new Skin(asset, ['reverse', 'turnL', 'turnR', 'amber'], -1)
@@ -383,12 +310,15 @@ export function refineVehicleOptics(asset: VehicleAsset, shape: string): Vehicle
     // between narrow real strips (notably the city hatchbacks and GT).
     // Pick rows by actual four-rail occupancy on the safe donor surface.
     const small=shape==='gt'||shape==='volf'||shape==='verto'
-    const width=small?.008:.0115,step=small?.006:.009
+    // The Volf uses narrow annular emitters around the turn and reverse lamps.
+    const annular = shape === 'volf'
+    const width = annular ? .003 : small ? .008 : .0115
+    const step = annular ? .003 : small ? .006 : .009
     const slope=style==='blades'?.055:style==='cross'?-.040:.018
     const rows:{y:number;score:number}[]=[]
-    if(core.length)for(let y=core[0]-.015;y<=core[core.length-1]+.015;y+=.011){
+    if(core.length)for(let y=core[0]-.015;y<=core[core.length-1]+.015;y += annular ? .004 : .011){
       let run=0,best=0,count=0
-      for(let x=.30;x<=1.03;x+=.012){
+      for(let x=.30;x<=1.03;x += annular ? .008 : .012){
         const yy=y+slope*(x-.66)
         if(safeEmit.z(s*x,yy-width*.49)!==undefined&&safeEmit.z(s*x,yy+width*.49)!==undefined){
           count++;best=Math.max(best,++run)

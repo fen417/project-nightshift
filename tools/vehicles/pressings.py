@@ -46,7 +46,7 @@ def seams(body,s):
         # bumper shut-line neatly underneath the outboard corner.
         front=direction>0
         height={
-            'yarix':(.549,.674),'volf':(.542,.762),'verto':(.549,.669),
+            'yarix':(.381,.674),'volf':(.524,.762),'verto':(.492,.669),
             'gt':(.48,.559),'sport':(.433,.584),'suv':(.563,.671),
             'fastback':(.537,.582),'hatch':(.484,.579),
         }.get(p.name,(.47,.606))[int(not front)]

@@ -2,7 +2,6 @@
 from math import sin, pi
 from mesh import steps, mix, ramp
 from optics import Optics
-from surfaces import END
 
 
 def rear_return(v):
@@ -46,61 +45,9 @@ def nose_grilles(body,o,face):
             (.447,.270),(.48,.350),(0,.341)],1,'vent',.006,'rubber')
 
 
-def front_lamp(body,s):
-    """A single tall clear lens flows up *onto* the bonnet.
-    Below the corner it stands vertically on the mask; above the corner the
-    lens follows the actual bonnet / shoulder, never floating above a flat face.
-    Left and right use the same shell plus independent turn/beam emitters."""
-    m=body.m
-    def upper(x,z):
-        ax=abs(x); w=body.base(z)
-        if ax<=w: return body.top(x,z)[1]
-        a,b=0.,1.
-        for _ in range(10):
-            v=(a+b)/2
-            if abs(body.shoulder_point(1,z,v)[0])>ax: a=v
-            else: b=v
-        return body.shoulder_point(1,z,(a+b)*.5)[1]
-    def carrier(x,y,d):
-        # y is a developed lens coordinate, not a plane in world space.
-        x=(1 if x>=0 else -1)*(.866-(.866-abs(x))*.815)
-        t=(y-.535)/.26
-        join=.505
-        retreat=max(0.,(t-join)/(1-join))
-        z=END-.37*retreat
-        h=upper(x,z)
-        # The upper lens follows the raised stock bonnet. Seat its lower lip
-        # on the same stamping, preserving the early lamp's frontal aspect.
-        height=mix(.568,h,min(1,t/join))
-        crown=ramp(.36,.61,t)
-        return (x, height+d*(.28+.86*crown), z+d*(1-.44*crown))
-    o=Optics(body,carrier,recess=False)
-    # Blunt inner foot, rounded upper shoulder and tapered return towards the wing.
-    perimeter=[(.405,.545),(.49,.535),(.70,.536),(.811,.546),(.862,.575),
-               (.866,.645),(.839,.723),(.793,.777),(.731,.791),(.652,.779),
-               (.553,.729),(.462,.655),(.414,.592)]
-    o.bowl(perimeter,s,'metal',.009,'rubber')
-    # Silver multi-facet cup and small centre bulb under a single clear cover.
-    o.ellipse('black',s*.630,.635,.157,.089,[(1,.018),(.93,.025),(.68,.011),(.01,.013)],32,.85)
-    o.ellipse('mirror',s*.630,.635,.151,.082,[(1,.030),(.93,.036),(.82,.029),(.65,.018),(.20,.022)],32,.85)
-    for i in range(11):
-        x=.486+.024*i
-        o.line('metal',[(s*x,.566),(s*(x+.019),.597),(s*(x+.024),.622)],.034,.0024,4)
-    o.ellipse('opal',s*.633,.642,.096,.066,[(1,.036),(.79,.039),(.003,.042)],28)
-    o.ellipse('lamp',s*.638,.639,.036,.026,[(1,.043),(.45,.051),(.005,.055)],24)
-    # Outer chamber is mainly clear; the amber bulb does not colour the whole lamp.
-    o.bowl([(.765,.562),(.809,.555),(.847,.578),(.849,.640),(.831,.673),
-            (.799,.664),(.779,.626)],s,'opal',.030,'mirror')
-    o.ellipse('amber',s*.818,.601,.016,.022,[(1,.049),(.01,.052)],18)
-    o.ellipse('turnL' if s<0 else 'turnR',s*.822,.605,.021,.019,[(1,.053),(.01,.055)],18)
-    for j in range(4):
-        y=.58+.024*j
-        o.line('metal',[(s*.799,y),(s*.839,y+.007)],.043,.002,4)
-
-
 def front_bumper(body,s,wrapped):
     o=Optics(body,wrapped)
-    o.line('seam',[(s*x,y) for x,y in [(.25,.365),(.48,.365),(.69,.369),(.85,.381),(.99,.396)]],.008,.0036)
+    o.line('seam',[(s*x,y) for x,y in [(.25,.365),(.48,.365),(.69,.369),(.85,.381),(.89,.381)]],.008,.0036)
     # Oval blind cover; on this early standard bumper it is body-coloured.
     o.ellipse('seam',s*.648,.311,.073,.042,[(1,.009),(.94,.010),(.04,.009)],26,.83)
     o.ellipse('paint',s*.648,.311,.07,.039,[(1,.011),(.82,.014),(.02,.015)],26,.83)

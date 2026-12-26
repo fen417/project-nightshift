@@ -35,7 +35,9 @@ class Optics:
             return False
         if max(abs(x) for x,y in curve)>.868 or min(y for x,y in curve)<self.p.clearance+.014:
             return False
-        self.body.fascia_apertures.extend(aperture(list(curve)))
+        # Project the actual carrier into sheet coordinates. The Verto
+        # pressing raises the upper grille relative to the nominal mask.
+        self.body.fascia_apertures.extend(aperture([self.face(x,y,0)[:2] for x,y in curve]))
         return True
 
     def intake_ellipse(self,x,y,w,h,sharp=.52,n=36):
@@ -58,6 +60,10 @@ class Optics:
         def row(scale,h):
             return [self.face(x,y,h) for x,y in xy(scale)]
         opened=finish in ('vent','metal','black') and self.open_recess(xy(.94))
+        if (self.body.fascia_direction<0 and finish in ('lens','black') and
+            max(abs(x) for x,y in curve)<.872 and b>.56):
+            self.body.fascia_apertures.extend(aperture(xy(.935)))
+            opened=True
         # A sealing lip lies outside the cut, then a painted or dark bezel
         # leads to a well. Emitters and projector components remain separate.
         self.m.strip('rubber',row(1.033,-.004),row(1.027,d),loop=True)
@@ -86,26 +92,8 @@ class Optics:
             loop=True)
 
     def projector(self,x,y,r,d=.034):
-        # A reflector is a circular component, even on a sharply raked housing.
-        # Invert the wing lift locally before projecting each ring onto the shell.
-        if self.p.compact and y>.48:
-            height=y+self.body.brow(x,y)
-            def point(a,t):
-                u=x+r*t[0]*cos(a)
-                v=height+r*t[0]*sin(a)
-                lo,hi=v-.16,v
-                for i in range(11):
-                    mid=(lo+hi)*.5
-                    if mid+self.body.brow(u,mid)>v:
-                        hi=mid
-                    else:
-                        lo=mid
-                return self.face(u,(lo+hi)*.5,t[1])
-            def ring(k,q):
-                self.m.patch(k,steps(0,TAU,28)[:-1],q,point,loop=True)
-        else:
-            def ring(k,q):
-                self.ellipse(k,x,y,r,r*.976,q,24)
+        def ring(k,q):
+            self.ellipse(k,x,y,r,r*.976,q,24)
         # Deep black housing, a metal retaining ring and an inward-curving
         # specular reflector. A smaller convex emitter sits in the optic,
         # rather than painting the whole opal circle white.
@@ -114,6 +102,7 @@ class Optics:
         ring('mirror',[(.943,d+.009),(.84,d+.004),(.745,d-.002),(.556,d-.005),(.41,d-.002)])
         ring('opal',[(.585,d+.004),(.468,d+.014),(.237,d+.021),(.001,d+.023)])
         ring('lamp',[(.282,d+.020),(.223,d+.024),(.109,d+.029),(.001,d+.031)])
+        ring('opticglass',[(.979,d+.013),(.824,d+.025),(.47,d+.034),(.001,d+.037)])
         # Cut facets on the lower silvered reflector.
         for a in steps(3.41,5.92,9):
             self.line('mirror',[(x+r*t*cos(a),y+r*t*sin(a)) for t in [.64,.86]],d+.010,.0019,4)

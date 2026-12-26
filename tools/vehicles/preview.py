@@ -32,6 +32,10 @@ def material(name,value,kind):
         metallic=.16; rough=.15
     node.inputs['Metallic'].default_value=metallic
     node.inputs['Roughness'].default_value=rough
+    if kind=='polycarbonate':
+        node.inputs['Alpha'].default_value=.135
+        node.inputs['Roughness'].default_value=.09
+        node.inputs['Coat Weight'].default_value=.68
     if kind=='paint':
         node.inputs['Coat Weight'].default_value=.65
         node.inputs['Coat Roughness'].default_value=.15
@@ -59,6 +63,7 @@ def area(name, position, watts, size, tint, target=(0,0,.75), y=None):
 
 palette={
  'plate':('#c3cbd9','lens'),'frontplate':('#c3cbd9','lens'),
+ 'opticglass':('#b7d9eb','polycarbonate'),
  'tint':('#172e46','glass'),'mirror':('#adb6c2','metal'),'wingglass':('#314457','glass'),
  'lamp':('#c6ecff','lens'),'tail':('#be081b','lens'),'reverse':('#d6e4ec','lens'),
  'turnL':('#e88308','lens'),'turnR':('#e88308','lens'),'lens':('#6a1222','lens'),
@@ -121,11 +126,11 @@ for src in sorted(source.glob('*.json')):
     scene.camera=cam
     scene.render.engine='CYCLES'
     scene.cycles.device='CPU'
-    scene.cycles.samples=32
-    scene.cycles.use_denoising=False
+    scene.cycles.samples=16
+    scene.cycles.use_denoising=True
     scene.render.resolution_x=900;scene.render.resolution_y=600;scene.render.resolution_percentage=100
     if os.environ.get('NS_LOBBY_PREVIEW'):
-        scene.cycles.samples=8
+        scene.cycles.samples=12
         scene.render.resolution_x=360;scene.render.resolution_y=240
     scene.render.image_settings.file_format='PNG'
     scene.render.film_transparent=False

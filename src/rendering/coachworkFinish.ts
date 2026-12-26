@@ -54,7 +54,8 @@ export function refineCoachwork(asset:VehicleAsset, shape:Shape):VehicleAsset {
     const scuttle=p.screen+(shape==='verto'?glazing.vertoCowl*Math.max(0,1-(x/.834)**2):0)
     if(z<=scuttle+.10||z>=p.front_end-.09||Math.abs(x)>=.87)return 0
     const u=Math.min(1,(z-p.screen)/(p.front_end-p.screen))
-    const deck=p.belt+(p.nose-p.belt)*u*(shape==='verto'?1.08-.08*u:.68+.32*u)
+    const bend=shape==='verto'?-.08:shape==='yarix'?.46:shape==='volf'?.21:.32
+    const deck=p.belt+(p.nose-p.belt)*u*(1-bend+bend*u)
     const gate=ramp(scuttle+.10,scuttle+.26,z)*(1-ramp(p.front_end-.34,p.front_end-.09,z))*
       ramp(deck-.06,deck-.008,y)*(1-ramp(deck+.13,deck+.22,y))
     const rail=.46+.18*u

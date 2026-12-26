@@ -1721,5 +1721,12 @@ void main(){
  #endif
  #endif
  c=c*(1.-.22*bead)+vec3(.58,.78,1.)*glint*1.2;
+ // Headlight polycarbonate shares the transparent batch, independently
+ // of cabin tint. Reflect the environment while transmitting the recess.
+ if(C.a>2.18 && C.a<2.32){
+    float edge=pow(1.-facing,4.);
+    c=vec3(.085,.14,.18)+env*.78+spec*.49;
+    alpha=.115+.52*edge;
+ }
  gl_FragColor=vec4(mist(c,d),alpha);
 }`

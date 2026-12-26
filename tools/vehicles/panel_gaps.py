@@ -61,7 +61,7 @@ def region(points,heights,kind):
     if area<0: points.reverse();heights.reverse()
     return (points,heights,kind,bounds(points))
 
-def channels(paths,project,outer=.006,inner=.002,depth=.0055):
+def channels(paths,project,outer=.007,inner=.0036,depth=.0046):
     """Miter the 8–12 mm game-readable channel at every polyline joint.
     Triangles share the same depths at every edge, including the bevel-floor seam.
     """

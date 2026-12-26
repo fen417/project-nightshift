@@ -7,6 +7,7 @@ from mesh import Shell
 from profiles import profiles
 from surfaces import Body
 from details import trim
+from headlamps import install
 from hardware import hardware
 from pressings import pressings
 
@@ -29,6 +30,7 @@ for profile in profiles:
     # Apply one continuous end section to the metal, lamp pockets and trims.
     for part in shell.parts.values():
         part.points = [body.form(*point) for point in part.points]
+    install(body)
     shell.build(profile.color)
     target=str(Path(out)/(profile.name+'.glb'))
     bpy.ops.export_scene.gltf(filepath=target,export_format='GLB',export_yup=True,

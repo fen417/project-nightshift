@@ -45,7 +45,7 @@ class Body:
         h=y-p.clearance
         wraps=.32*u*u+.47*u**5+.21*u**12
         if front:
-            rake={'yarix':.139,'volf':.122,'verto':.148,'suv':.047,'fastback':.058,
+            rake={'yarix':.179,'volf':.108,'verto':.172,'suv':.047,'fastback':.058,
                   'gt':.122,'sport':.135}.get(p.name,.089)
             cut=rake*ramp(p.nose-.247,p.nose+.074,y)
             cut+=.053*(1-ramp(-.012,.154,h))+.009*exp(-((h-.171)/.092)**2)
@@ -53,6 +53,12 @@ class Body:
                 cut+=.017*ramp(.57,.855,abs(x))*ramp(.43,.61,y)
             elif not p.tall:
                 cut+=.029*(1-ramp(.27,.453,y))*ramp(.63,.867,abs(x))
+            # The crash rail defines the fullest section. Roll the wing
+            # into the light surround, leaving a softer centre on the XP.
+            if p.compact:
+                rail={'yarix':.435,'volf':.49,'verto':.488}[p.name]
+                cut-=.023*exp(-((y-rail)/.063)**2)*(.7+.3*u)
+                cut+=.024*u**4*ramp(.43,.74,y)
             target=p.front_end-p.roundness*wraps-cut
         else:
             fall=.039*ramp(.39,.585,y)+.029*ramp(p.boot-.135,p.boot+.02,y)
@@ -64,6 +70,10 @@ class Body:
             fall+=.014*exp(-((y-(.538 if p.compact else .585))/.071)**2)
             fall+=.015*(1-ramp(.232,.34,abs(x)))*exp(-((y-self.plate)/.11)**6)
             target=p.rear_end-corner*wraps-fall
+        # Seat the rear lighting stack closer to the body. Preserve the
+        # lower diffuser, registration pad and full-depth spoiler mounts.
+        if not front and d>END and abs(x)>.24 and y>.55 and y<p.boot+.028:
+            d=END+(d-END)*(1-.38*ramp(.55,.673,y)*ramp(.24,.35,abs(x)))
         # Rational interpolation approaches the corners without inverting a
         # row of panels on the short hatchbacks.
         span=max(.034,target-lock)
@@ -78,7 +88,7 @@ class Body:
 
     def brow(self,x,y):
         p=self.p
-        head={'yarix':.069,'volf':.081,'verto':.127}[p.name]
+        head={'yarix':.132,'volf':.052,'verto':.138}[p.name]
         return head*ramp(.39,.858,abs(x))*ramp(p.nose-.203,p.nose+.012,y)
 
     @property
@@ -91,7 +101,10 @@ class Body:
         h=p.belt+p.kick*(.48*rise+.52*ramp(.0,1.,rise))
         if z>p.screen:
             t=(z-p.screen)/(END-p.screen)
-            h=mix(p.belt,p.nose,t*(1.08-.08*t) if p.name=='verto' else t*(.68+.32*t))
+            # Match the three different bonnet profiles without moving
+            # the glass foot, wheelbase, hinge or leading edge.
+            bend={'yarix':.46,'volf':.21,'verto':-.08}.get(p.name,.32)
+            h=mix(p.belt,p.nose,t*(1-bend+bend*t))
         if z<p.back:
             h=mix(h,p.boot,ramp(p.back,-END,z))
         return h
@@ -256,6 +269,11 @@ class Body:
         ridge=.56+.122*(z-1.)
         rib=exp(-((abs(u)-ridge)/.096)**2)-.78*exp(-((abs(u)-ridge+.13)/.145)**2)
         h=self.deck(z)+crown+rise+t*(.005 if p.compact else .013 if p.tall else .021)*rib
+        if p.name=='yarix':
+            h+=.019*t*(1-u*u)**2
+        elif p.name=='verto':
+            ridge=.49+.24*ramp(p.screen,END,z)
+            h+=t*(.014*exp(-((abs(u)-ridge)/.083)**2)-.007*exp(-((abs(u)-ridge+.10)/.135)**2))
         if p.name=='volf':
             # Paired bonnet pressings fade before the wiper plenum and fascia.
             # Unlike a uniformly inflated deck, this keeps both seams registered.
@@ -335,7 +353,7 @@ class Body:
         # The bumper/quarter joint is part of the same stamped sheet, not a wire.
         for direction in (-1,1):
             height={
-              'yarix':(.549,.674),'volf':(.542,.762),'verto':(.549,.669),
+              'yarix':(.381,.674),'volf':(.524,.762),'verto':(.492,.669),
               'gt':(.48,.559),'sport':(.433,.584),'suv':(.563,.671),
               'fastback':(.537,.582),'hatch':(.484,.579),
             }.get(p.name,(.47,.606))[int(direction<0)]
@@ -414,15 +432,27 @@ class Body:
                     skin.hints[i]=self.flank_normal(side,z,y)
                 inner_x=.432 if center>0 else .584
                 liner=[(side*inner_x,y,z) for x,y,z in edge]
-                m.strip('black',edge,liner)
+                # Roll the liner in from the stamped lip. A second,
+                # downward-facing return hides the inside of the engine bay.
+                inner=[(x-side*.042,y+.009,z) for x,y,z in edge]
+                lip=[(x-side*.028,y-.008,z) for x,y,z in edge]
+                m.parts['rubber'].grid([edge,lip,inner])
+                m.strip('black',inner,liner)
                 m.strip('rubber',[(x-side*.018,y,z) for x,y,z in edge],
                         [(x-side*.022,y,z) for x,y,z in rim])
-                m.strip('rubber',liner,[(side*(inner_x-.008),.38,center)]*len(edge))
+                m.strip('black',liner,[(side*(inner_x-.008),.38,center)]*len(edge))
                 widened=self.opening(side,center,self.base_radius+.069)
-                for j,(a,b,offset) in enumerate([(edge,rim,.067),(rim,widened,.067)]):
-                    inner=[(x+side*(.014 if not j else offset),y,z) for x,y,z in a]
-                    outer=[(x+side*(offset if not j else .005),y,z) for x,y,z in b]
-                    m.strip('body1__accent' if not j else 'body1__paint',inner,outer)
+                # Rolled extension with a return into the actual painted arch.
+                def extension(pair,t):
+                    a,b=pair
+                    _,y,z=lerp(a,b,t)
+                    return self.flank_point(side,z,y,-.006+.071*sin(pi*t)**.68)
+                profile=list(zip(edge,widened))
+                m.patch('body1__accent',profile,[0,.06,.17,.34,.5],extension)
+                m.patch('body1__paint',profile,[.5,.67,.84,.95,1],extension)
+                for pair in (profile[0],profile[-1]):
+                    m.strip('body1__rubber',[extension(pair,t) for t in steps(0,1,8)],
+                            [lerp(*pair,t) for t in steps(0,1,8)])
                 if p.name in ('suv','hatch'):
                     # The sill cladding returns around the wheels in one piece.
                     band=list(zip(edge,rim,widened))
@@ -456,7 +486,13 @@ class Body:
                 h=p.clearance+t*(.057+lift)
                 return self.sill(s,z,h,max((.066 if j==1 else .085)*(1-t*.94),self.rocker_offset(z,h)+.003))
             key='skirts'+str(j)+'__'
-            m.patch(key+'accent',pts,[0,.35,.81,1],skirt)
+            m.patch(key+'accent',pts,[0,.18,.44,.72,.93,1],skirt)
+            for z in (pts[0],pts[-1]):
+                def seat(t):
+                    x,y,_=skirt(z,t)
+                    return self.flank_point(s,z,y,-.009)
+                ts=[0,.18,.44,.72,.93,1]
+                m.strip(key+'carbon',[skirt(z,t) for t in ts],[seat(t) for t in ts])
             m.strip(key+'carbon',[skirt(z,0) for z in pts],[(s*.81,p.clearance+.012,z) for z in pts])
             m.tube(key+'metal',[skirt(z,.08) for z in pts],.008,5)
             if j==2:
@@ -497,8 +533,11 @@ class Body:
                 def inset(q,d):
                     x,y,z=self.top_surface(q)
                     return x,y-d,z
-                cut_skin(m,key,start,len(m.parts[key].faces),channels(paths,project,.0055,.0019,.005),project,
+                cut_skin(m,key,start,len(m.parts[key].faces),channels(paths,project,.0065,.0034,.0032),project,
                          inset,self.top_surface)
+                if key=='hood':
+                    # Rolled leading hem where the side cuts meet the fascia.
+                    m.tube('seam',[self.top(x,END,.0007) for x in steps(-abs(paths[0][-1][0]),abs(paths[0][-1][0]),40)],.0028,5)
             top=m.parts[key]
             for i in range(vertex_start,len(top.points)):
                 x,y,z=top.points[i]
@@ -512,8 +551,13 @@ class Body:
         for s in [-1,1]:
             for j in range(6):
                 z=p.screen+.139+.073*j
-                m.patch('hood2__vent',steps(.255,.476,8),[0.,1.],lambda x,t:self.top(s*x,z+.052*t,.009))
-                m.patch('hood2__carbon',steps(.25,.483,8),[0.,1.],lambda x,t:self.top(s*x,z+.024*t,.011+.023*t))
+                def blade(u,t):
+                    x=.365+.115*u
+                    return self.top(s*x,z+.046*t,.002+.024*(1-t)*(1-u**6))
+                xs=steps(-1,1,12)
+                m.patch('hood2__vent',xs,[0.,1.],lambda u,t:self.top(s*(.365+.115*u),z-.014+.056*t,.003))
+                m.patch('hood2__carbon',xs,[0,.3,.85,1],blade)
+                m.strip('hood2__black',[blade(u,0) for u in xs],[self.top(s*(.365+.115*u),z,.002) for u in xs])
 
     def window(self,s,u,v,extrude=0):
         p=self.p
@@ -554,7 +598,7 @@ class Body:
         m.patch('roof',steps(-1,1,20),steps(0,1,18),self.roof)
         sides=steps(0,1,28)
         height=steps(0,1,16)
-        trim=steps(.012,.942,15)
+        trim=steps(.012,.945,18)
         for s in [-1,1]:
             m.patch('stripe__accent',steps(.15,.245,4),steps(0,1,16),lambda x,u:self.roof(s*x/p.roof_width,u,.004))
             # Specify the corners of the side lights in metres. The rear
@@ -583,11 +627,22 @@ class Body:
                 return rail(a-t*inset,v,.003+.011*sin(t*pi*.75))
             for edge in [pillar,post]:
                 m.patch('paint',steps(0,1,8),height,edge)
-                m.tube('black',[edge(1,v) for v in trim],.012,6)
+                # Return each flange toward the glass. The gasket follows
+                # the same curve and meets the waist and roof seals at both ends.
+                def fold_back(v):
+                    x,y,z=edge(1,v)
+                    return x-s*.017,y,z
+                m.strip('rubber',[edge(1,v) for v in trim],[fold_back(v) for v in trim])
+                m.tube('black',[edge(1,v) for v in trim],.009,7)
             def divider(z,lean,w,material='black',distance=.013):
                 def line(t,v):
                     return rail(z+lean*v+t*w,v,distance+.005*(1-t*t))
                 m.patch(material,[-1,-.78,0,.78,1],trim,line)
+                for t in (-1,1):
+                    edge=[line(t,v) for v in trim]
+                    m.strip('rubber',edge,[(x-s*.017,y,z) for x,y,z in edge])
+                    if material=='black':
+                        m.tube('rubber',edge,.004,5)
                 m.tube('seam',[line(.03,v) for v in trim],.0042,5)
                 if material=='paint':
                     for t in [-1,1]:
@@ -624,11 +679,17 @@ class Body:
                 b=mix(p.screen,p.crown,v)
                 end=b-(self.aperture['post'] if self.aperture else .093)-.082*(1-v)**6-.085*v**8
                 return rail(mix(limit(v),end,u),v,d)
-            m.tube('black',[belt(u,.018) for u in sides],.014,6)
+            for h in (.018,.943):
+                m.patch('rubber',sides,[-1,0,1],
+                        lambda u,t:belt(u,h+.017*t,.012-.006*t*t))
+            m.tube('black',[belt(u,.018) for u in sides],.009,6)
+            # Continuous roof ditch under the outer edge of the pressing.
+            ditch=steps(.014,.986,28)
+            m.patch('rubber',ditch,[-1,0,1],lambda u,t:self.roof(s*(.934+.012*t),u,.002-.001*t*t))
             if p.name in ('sedan','gt','suv','verto','volf'):
                 m.tube('metal',[belt(u,.012,.017) for u in sides],.005,5)
             m.patch('paint',sides,steps(0,1,7),lambda u,t:self.roof_edge(s,u,t))
-            m.tube('black',[belt(u,.943,.012) for u in sides],.012,6)
+            m.tube('black',[belt(u,.943,.012) for u in sides],.008,6)
             if p.name in ('gt','sedan','fastback','volf'):
                 m.tube('metal',[belt(u,.953,.023) for u in sides],.005,5)
             if p.name=='suv':

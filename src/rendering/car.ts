@@ -330,7 +330,7 @@ export class CarView {
       .then(async (asset) => {
         if (this.compactOpponent) await raceMeshReady
         if (this.root.isDisposed() || ticket !== this.detailRequest) return
-        const high = (this.exterior = buildExterior(asset, style, this.root.getScene(), this.mat, vehicleGrade(settings), this.compactOpponent))
+        const high = (this.exterior = buildExterior(asset, style, this.root.getScene(), this.mat, vehicleGrade(settings), this.compactOpponent, !!this.pane))
         high.body.parent = high.glass.parent = this.detail
         high.body.setEnabled(false)
         high.glass.setEnabled(false)

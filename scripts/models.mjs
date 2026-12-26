@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
 import { MeshoptEncoder } from 'meshoptimizer/encoder'
 import assert from 'node:assert/strict'
 const shapes = ['coupe', 'hatch', 'fastback', 'sedan', 'suv', 'gt', 'sport', 'yarix', 'volf', 'verto']
@@ -37,7 +38,7 @@ console.log(
     .filter((x) => x.startsWith('NIGHTSHIFT'))
     .join('\n'),
 )
-await MeshoptEncoder.ready
+await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready])
 for (const shape of pick) pack(shape)
 
 function pad(n) {
@@ -93,6 +94,8 @@ function pack(shape) {
   const source = gltf.accessors
   gltf.accessors = []
   const views = []
+  const faceCount = gltf.meshes.reduce((sum, m) => sum + source[m.primitives[0].indices].count / 3, 0)
+  const retention = Math.max(.72, Math.min(.8, 74000 / faceCount))
   for (const mesh of gltf.meshes) {
     assert.equal(mesh.primitives.length, 1)
     const prim = mesh.primitives[0]
@@ -111,7 +114,29 @@ function pack(shape) {
       points[i] = Math.round((bin.readFloatLE(offset(pos) + 4 * i) * 32767) / 3)
     const input = new Uint32Array(ix.count)
     for (let i = 0; i < ix.count; i++) input[i] = bin.readUInt16LE(offset(ix) + 2 * i)
-    const indices = surfaceIndices(input, points)
+    let indices = surfaceIndices(input, points)
+    // Coalesce redundant interior samples before packing. Preserve the exact
+    // split boundaries of panel gaps, windows, emitters and option mounts.
+    if (indices.length > 360 && !/^(tint|plate|frontplate|lamp|tail|reverse|turnL|turnR|opticglass)$/.test(mesh.name)) {
+      const vectors = new Float32Array(normal.count * 3)
+      for (let i = 0; i < vectors.length; i++) vectors[i] = bin.readFloatLE(offset(normal) + 4*i)
+      // Keep the vertical edge of each arch exact. Short triangles at
+      // the junction of the lip and the flank must not collapse sideways.
+      let locked = null
+      if (mesh.name === 'paint') {
+        locked = new Uint8Array(pos.count)
+        for (let i = 0; i < pos.count; i++) {
+          const x = Math.abs(points[3*i])*3/32767, y = points[3*i+1]*3/32767
+          const dz = Math.abs(Math.abs(points[3*i+2])*3/32767 - 1.34)
+          if (x > .74 && y < .68 && dz > .35 && dz < .47) locked[i] = 1
+        }
+      }
+      const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
+        Uint32Array.from(indices), Float32Array.from(points, n => n * 3 / 32767), 3, vectors, 3,
+        [.014, .014, .014], locked, Math.floor(indices.length * retention / 3) * 3, .00034,
+        ['LockBorder','ErrorAbsolute','PreserveFolds'])
+      indices = surfaceIndices(reduced, points)
+    }
     ix.count = indices.length
     const [map, len] = MeshoptEncoder.reorderMesh(indices, true, true)
     const packed = Buffer.alloc(len * 12)

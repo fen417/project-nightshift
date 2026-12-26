@@ -59,14 +59,12 @@ def compact(body,direction,face,segment,rect,lip):
         else:
             verto.grille(o,line)
         for s in [-1,1]:
-            turn='turnL' if s<0 else 'turnR'
             if small:
-                yarix.front_lamp(body,s)
                 yarix.front_bumper(body,s,wrapped)
             elif plus:
-                volf_series.head(o,s,line,segment,turn)
+                volf_series.cheeks(o,s,line,segment)
             else:
-                verto.headlamp(o,line,s,turn)
+                verto.cheeks(o,line,s)
             segment('front1__accent',(s*.854,.244),(s*.494,.207),.024,.054)
             for i in range(2):
                 segment('front2__carbon',(s*.87,.204+i*.09),(s*.561,.176+i*.064),.022,.086)
@@ -81,14 +79,6 @@ def compact(body,direction,face,segment,rect,lip):
     elif not plus:
         rect('paint',0,plate+.107,.68,.035,.037,23)
         segment('mirror',(-.311,plate+.091),(.311,plate+.091),.004,.048)
-    def optic(x,y,r,inner,mode):
-        o.ellipse('lens',x,y,r,r,[(1.04,.015),(.96,.022),(.006,.023)],28)
-        o.ellipse('opal' if plus else 'metal',x,y,r,r,[(.974,.023),(.892,.031),(.03,.029)],28)
-        o.ellipse('tail',x,y,r,r,[(.886,.031),(.752,.034),(.659,.031)],28)
-        o.ellipse(inner,x,y,r,r,[(.639,.032),(.491,.038),(.004,.039)],24)
-        o.ellipse(mode,x,y,r*.327,r*.332,[(1,.041),(.003,.043)],16)
-        for angle in steps(0,2*pi,14)[:-1]:
-            o.ellipse('ruby',x+cos(angle)*r*.766,y+sin(angle)*r*.766,r*.049,r*.054,[(1,.032),(.01,.036)],6)
     for s in [-1,1]:
         turn='turnL' if s<0 else 'turnR'
         if small:

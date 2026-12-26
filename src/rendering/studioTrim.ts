@@ -1,6 +1,7 @@
 import { models, wheelRadius, dimensions, type Build, type VinylLayer } from '../../shared/catalog'
 import profiles from '../../shared/bodyProfiles.json'
 import type { VehicleAsset } from './glb'
+import { fitBumperTips } from './bumperFit'
 import { Batch, RGB, type Point } from './geometry'
 
 type Part = VehicleAsset[number] & { kind: number; color: number; uvs?: Float32Array }
@@ -228,6 +229,13 @@ export function kitTrim(b: Build): Part[] {
     base = p.clearance,
     front = p.front_end,
     rear = -p.rear_end
+  const scale = dimensions[shape][1]
+  const arch = (wheelRadius(shape) + p.gap) * 1.015 / scale
+  const sillEnd = 1.34 - arch - .025
+  const wrap = (x: number) => {
+    const u = Math.min(1, Math.abs(x) / .906)
+    return p.roundness * (.32*u*u + .47*u**5 + .21*u**12)
+  }
   const parts: Part[] = [],
     graphite = 0x283038,
     accent = RGB(b.accent),
@@ -261,7 +269,12 @@ export function kitTrim(b: Build): Part[] {
         (dy * ez - dz * ey) * (v[0] - center[0]) +
         (dz * ex - dx * ez) * (v[1] - center[1]) +
         (dx * ey - dy * ex) * (v[2] - center[2])
-      if (dot >= 0) g.quad(v, w, x, y, 0)
+      if (x === y) {
+        // End fans have three corners. Drop the duplicate cap triangle.
+        if (dot >= 0) g.quad(v,w,x,x,0)
+        else g.quad(v,x,w,w,0)
+        g.idx.length -= 3
+      } else if (dot >= 0) g.quad(v, w, x, y, 0)
       else g.quad(v, y, x, w, 0)
     }
     for (let i = 0; i < a.length; i++) {
@@ -276,20 +289,22 @@ export function kitTrim(b: Build): Part[] {
   if (k === 1 || k === 2) {
     builder('lip', graphite, 14, (g) => {
       for (const s of [-1, 1]) {
-        const shape: Point[] = [
-          [0.025, 0, 0.9],
-          [0.71, 0, 0.9],
-          [0.95, 0, 0.74],
-          [0.97, 0, 0.21],
-          [0.86, 0, -0.04],
-          [0.64, 0, 0.49],
-          [0.025, 0, 0.51],
-        ].map(([x, _, z]) => [s * x, base + 0.024, front - 0.18 + z * 0.31])
-        extrusion(
-          g,
-          shape,
-          shape.map(([x, y, z]) => [x * 0.994, y + 0.04, z - 0.008]),
-        )
+        // A continuous curved blade, closed under the nose and bent into
+        // both cheeks. The root stays ahead of the front wheel opening.
+        const edge=(u:number,inner:boolean,top:boolean):Point=>{
+          const x=.009+.928*u
+          const y=base+.007+.026*u**4+(top?.036:0)
+          const z=front-wrap(x)*.78+(inner?-.12:.096)-.046*u**4
+          return [s*x,y,Math.max(1.34+arch+.012,z)]
+        }
+        for(let i=0;i<18;i++){
+          const a=i/18,b=(i+1)/18
+          for(const h of [false,true]){
+            g.quad(edge(a,false,h),edge(b,false,h),edge(b,true,h),edge(a,true,h),0)
+            g.quad(edge(a,h,false),edge(b,h,false),edge(b,h,true),edge(a,h,true),0)
+          }
+        }
+        for(const t of [0,1])g.quad(edge(t,false,false),edge(t,true,false),edge(t,true,true),edge(t,false,true),0)
       }
     })
     if (k === 2)
@@ -297,12 +312,12 @@ export function kitTrim(b: Build): Part[] {
         for (const s of [-1, 1])
           for (let n = 0; n < 2; n++) {
             const y = base + 0.135 + n * 0.084,
-              z = front - 0.073 - n * 0.102
+              z = front - wrap(.76) - .016 - n * .071
             const q: Point[] = [
               [s * 0.76, y, z],
               [s * 0.94, y, z - 0.075],
-              [s * 1.02, y + 0.078, z - 0.245],
-              [s * 0.89, y + 0.059, z - 0.213],
+              [s * .999, y + .078, Math.max(1.34+arch+.035,z-.206)],
+              [s * .855, y + .059, Math.max(1.34+arch+.048,z-.163)],
             ]
             extrusion(
               g,
@@ -322,6 +337,7 @@ export function kitTrim(b: Build): Part[] {
           [s * 0.91, base + 0.034, 0.94],
           [s * 0.86, base + 0.035, 0.94],
         ]
+        for (const point of q) point[2] *= sillEnd / .96
         extrusion(
           g,
           q,
@@ -332,8 +348,8 @@ export function kitTrim(b: Build): Part[] {
     builder('rail-fins', accent, 1, (g) => {
       for (const s of [-1, 1])
         for (let j = 0; j < 3; j++) {
-          const z = -0.8 + j * 0.13,
-            y = base + 0.059,
+          const z = -sillEnd + .135 + j * .13,
+            y = base + .044,
             q: Point[] = [
               [s * 0.981, y, z],
               [s * 1.02, y, z + 0.08],
@@ -348,12 +364,11 @@ export function kitTrim(b: Build): Part[] {
         }
     })
   } else if (k === 4) {
-    const r = wheelRadius(shape),
-      len = dimensions[shape][1]
+    const r = wheelRadius(shape)
     builder('mudflaps', 0x2b3037, 0, (g) => {
       for (const s of [-1, 1])
         for (const ax of [-1.34, 1.34]) {
-          const z = ax - r / len - 0.041,
+          const z = ax - arch - .005,
             q: Point[] = [
               [s * 0.735, r + 0.051, z],
               [s * 0.996, r + 0.051, z],
@@ -371,18 +386,19 @@ export function kitTrim(b: Build): Part[] {
     builder('flap-retainers', bolt, 13, (g) => {
       for (const s of [-1, 1])
         for (const ax of [-1.34, 1.34]) {
-          const z = ax - r / len - 0.06
+          const z = ax - arch - .019
           g.box([s * 0.872, r + 0.02, z - 0.019], 0.235, 0.024, 0.019, 0)
           g.beam([s * 0.946, 0.12, z - 0.055], [s * 0.922, r - 0.015, z - 0.042], 0.013, 0)
         }
     })
   } else if (k === 5) {
+    const tray = Math.min(.42, p.rear_end - 1.34 - arch - .018)
     builder('venturi-undertray', graphite, 14, (g) => {
       const q: Point[] = [
         [-0.8, base + 0.034, rear - 0.044],
         [0.8, base + 0.034, rear - 0.044],
-        [0.69, base + 0.034, rear + 0.42],
-        [-0.69, base + 0.034, rear + 0.42],
+        [0.69, base + 0.034, rear + tray],
+        [-0.69, base + 0.034, rear + tray],
       ]
       extrusion(
         g,
@@ -392,20 +408,24 @@ export function kitTrim(b: Build): Part[] {
       for (const x of [-0.62, -0.32, 0, 0.32, 0.62]) {
         const f: Point[] = [
           [x, base + 0.094, rear - 0.05],
-          [x, base + 0.1, rear + 0.37],
-          [x, base + 0.042, rear + 0.43],
+          [x, base + 0.1, rear + tray*.86],
+          [x, base + 0.042, rear + tray],
           [x, base - 0.025, rear + 0.017],
           [x, base - 0.013, rear - 0.047],
         ]
         extrusion(
           g,
           f,
-          f.map(([x, y, z]) => [x + 0.027, y, z]),
+          f.map(([x, y, z]) => [x + .018, y, z]),
         )
       }
     })
-    builder('rear-edge', accent, 1, (g) => g.box([0, base + 0.088, rear - 0.026], 1.57, 0.034, 0.046, 0))
+    builder('rear-edge', accent, 1, (g) => {
+      const point=(u:number):Point=>[u*.78,base+.077+.009*u**4,rear-.03+.24*wrap(u*.78)]
+      for(let i=0;i<16;i++)g.beam(point(i/8-1),point((i+1)/8-1),.019,0)
+    })
   }
+  if (k===1 || k===2 || k===5) for (const part of parts) fitBumperTips(shape,part.positions,part.normals)
   return parts
 }
 // Garage drags and color swaps rebuild the same painted shell, but need

@@ -44,6 +44,7 @@ function materials(b: Build): Record<string, [number, number]> {
     tint: [[0x1c334a, 0x071121, 0x020509][b.tint], 2],
     mirror: [0xafbbcb, 8],
     wingglass: [0x9aadbb, 27],
+    opticglass: [0xc5e0ff, 2.25],
     lamp: [0xa3dfff, 3],
     tail: [0xff0912, 4],
     reverse: [0xc6ddff, 5],
@@ -63,7 +64,7 @@ function materials(b: Build): Record<string, [number, number]> {
 }
 
 // Batch the selected parts by visibility, keeping the glass independent for cockpit mode.
-export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: Material, grade: number, compactOpponent = false) {
+export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: Material, grade: number, compactOpponent = false, translucent = true) {
   const palette = materials(b)
   const enabled = new Set([
     '',
@@ -82,7 +83,9 @@ export function buildExterior(asset: VehicleAsset, b: Build, scene: Scene, mat: 
   function group(windows: boolean, partsSource: VehicleAsset, target?: Mesh) {
     const original = partsSource.flatMap((g) => {
       const [option, name] = g.name.includes('__') ? g.name.split('__') : ['', g.name]
-      if (!enabled.has(option) || (name === 'tint') !== windows) return []
+      if (!enabled.has(option) || (name === 'tint' || name === 'opticglass') !== windows) return []
+      // Civilian LODs share an opaque material with the body.
+      if (name === 'opticglass' && !translucent) return []
       const [color, mode] = palette[name]
       const kind = option === 'vinyl' && b.vinyl === 2 ? 3 : mode
       return [{ ...g, kind, color }]
