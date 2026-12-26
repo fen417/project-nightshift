@@ -1,10 +1,8 @@
-import { curbs, facilityAt, yardAt } from '../../../shared/curbs'
-import { sidewalkOffset } from '../../../shared/sidewalks'
-import { ground, roads } from '../../../shared/roads'
+import { roads } from '../../../shared/roads'
 import { pt, type Batch, type Point } from '../geometry'
+import { railSpans, type Rail, type Joint } from './railPlan'
 import type { Landscape } from './kit'
 
-type Span = (typeof curbs)[number][number]
 const steel = 88
 
 type Edge = (x: number, y: number) => Point
@@ -40,25 +38,50 @@ export function marker(b: Batch, A: Edge, h: number, yaw: number, color: number)
   }
 }
 
-export function cityRail(b: Batch, ri: number, c: Span) {
-  const { a, b: end, side, start } = c
-  const left = sidewalkOffset(ri, start, side),
-    right = sidewalkOffset(ri, c.end, side)
-  const y = ground(a.x, a.z),
-    finish = ground(end.x, end.z)
-  const A: Edge = (x, h) => pt(a, y + h, (left + x) * side)
-  const B: Edge = (x, h) => pt(end, finish + h, (right + x) * side)
-  rolledRail(b, A, B, 0.557, c.end - start)
-  if (start % 4 === 0) b.box(A(0.091, 0.343), 0.138, 0.71, 0.139, 0x475966, steel, a.yaw)
-  if (start % 8 === 0) marker(b, A, 0.557, a.yaw, side > 0 ? 0xff5532 : 0xffce65)
+const profile =
+  (p: Joint) =>
+  (x: number, y: number, z = 0) =>
+    pt(p, p.y + y, x * p.scale, z)
+
+export function cityRail(b: Batch, r: Rail) {
+  const A = profile(r.a),
+    B = profile(r.b)
+  if (r.concrete) {
+    const toe = (f: Edge) => (x: number, h: number) => f(x + 0.62, h)
+    const works = r.ri !== 15
+    concreteBarrier(b, toe(A), toe(B), works, r.station, r.start, r.end)
+    if (r.station % 12 === 0 && r.length > 1.1) {
+      b.box(A(0.472, 0.917), 0.166, 0.106, 0.381, 0x343a43, 0, r.a.yaw)
+      b.box(A(0.386, 0.926), 0.012, 0.066, 0.307, works ? 0xffb023 : 0xffad52, 2, r.a.yaw)
+    }
+    return
+  }
+  const h = r.ri < 5 ? 0.557 : 0.77
+  rolledRail(b, A, B, h, r.length)
+  function leg(p: Joint, terminal: boolean) {
+    const f = profile(p)
+    b.box(f(0.091, (h + 0.124) * 0.5), 0.138, h + 0.15, 0.139, 0x475966, steel, p.yaw)
+    if (terminal) {
+      b.box(f(-0.015, h), 0.225, 0.353, 0.19, 0x455367, steel, p.yaw)
+      b.box(f(-0.134, h), 0.018, 0.234, 0.148, 0xffcb65, 2, p.yaw)
+    }
+  }
+  if (r.post) leg(r.a, r.start)
+  if (r.end) leg(r.b, true)
+  if (r.reflector && !r.start) marker(b, A, h, r.a.yaw, r.side > 0 ? 0xff5532 : 0xffce65)
+  if (r.bridge) {
+    b.box(A(0.124, 0.649), 0.218, 1.26, 0.234, 0x434d59, steel, r.a.yaw)
+    b.beam(A(0.124, 1.177), B(0.124, 1.177), 0.169, 0x34464b, steel)
+    b.beam(A(0.124, 1.303), B(0.124, 1.303), 0.081, 0x2bcada, 2)
+    b.beam(A(0.124, 0.34), B(0.124, 1.157), 0.046, 0x697781, steel)
+    b.beam(A(0.124, 1.157), B(0.124, 0.34), 0.046, 0x697781, steel)
+  }
 }
 
-function railFace(b: Batch, ri: number, c: Span) {
-  if (c.start % 4 !== 0) return
-  const { a, side } = c
-  const left = sidewalkOffset(ri, c.start, side),
-    base = ground(a.x, a.z)
-  const A = (x: number, y: number, z = 0) => pt(a, base + y, (left + x) * side, z)
+function railFace(b: Batch, r: Rail) {
+  if (!r.post || r.start) return
+  const a = r.a,
+    A = profile(a)
   b.box(A(0.097, 0.159), 0.26, 0.073, 0.285, 0x333f47, steel, a.yaw)
   b.box(A(0.091, 0.364), 0.181, 0.327, 0.062, 0x76848e, steel, a.yaw)
   for (const s of [-1, 1]) {
@@ -86,7 +109,15 @@ function railFace(b: Batch, ri: number, c: Span) {
 
 // Cast segments, low sloped toe, vertical upper wall and distinct shoulders.
 // The contours and inlaid hazard bands use the same cross-section on bends.
-export function concreteBarrier(b: Batch, A: Edge, B: Edge, works: boolean, s: number) {
+export function concreteBarrier(
+  b: Batch,
+  A: Edge,
+  B: Edge,
+  works: boolean,
+  s: number,
+  start: boolean,
+  end: boolean,
+) {
   const yellow = works && s % 12 === 0
   const face = yellow ? 0xdaa647 : works ? 0x777572 : s % 8 === 0 ? 0x49515b : 0xb3b0a6
   const shape = [
@@ -106,6 +137,7 @@ export function concreteBarrier(b: Batch, A: Edge, B: Edge, works: boolean, s: n
   }
   // Close exposed ends at driveways. Inset hardware stays within the span.
   for (const F of [A, B]) {
+    if (F === A ? !start : !end) continue
     b.quad(F(-0.62, -0.19), F(-0.62, 0.21), F(-0.43, 0.415), F(0.46, -0.19), 0x46484a)
     b.quad(F(-0.43, 0.415), F(-0.31, 0.816), F(0.16, 0.817), F(0.46, -0.19), 0x5e6265)
     b.quad(F(-0.31, 0.816), F(-0.267, 0.875), F(0.11, 0.875), F(0.16, 0.817), 0x767b80)
@@ -129,16 +161,10 @@ export function concreteBarrier(b: Batch, A: Edge, B: Edge, works: boolean, s: n
  * the bounded streamer never builds/uploads these groups on Low. */
 export function registerRoadsideHardware(ctx: Pick<Landscape, 'detail'>) {
   for (let ri = 0; ri < 5; ri++) {
-    const road = roads[ri],
-      groups = new Map<number, Span[]>()
-    for (const c of curbs[ri]) {
-      if (facilityAt(ri, c.start, c.side) || yardAt(ri, c.start, c.side)) continue
-      const key = Math.floor(c.start / 128) * 128
-      let spans = groups.get(key)
-      if (!spans) groups.set(key, (spans = []))
-      spans.push(c)
-    }
-    for (const [start, spans] of groups) {
+    const road = roads[ri]
+    for (let start = 0; start < road.length; start += 128) {
+      const spans = railSpans(ri, start).filter((r) => r.post && !r.start)
+      if (!spans.length) continue
       const p = road.at(Math.min(start + 64, road.length))
       let radius = 0
       for (const c of spans)
@@ -151,7 +177,7 @@ export function registerRoadsideHardware(ctx: Pick<Landscape, 'detail'>) {
         minTier: 1,
         reach: 108,
         build(b) {
-          for (const c of spans) railFace(b, ri, c)
+          for (const c of spans) railFace(b, c)
         },
       })
     }

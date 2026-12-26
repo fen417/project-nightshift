@@ -12,6 +12,7 @@ import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
 import { bodyDatum, LandingContacts } from './vehicle/landing'
 import { CityContactWorld } from './vehicle/contactWorld'
 import { pavementLift } from './vehicle/roadSkin'
+import { sidewalkPosts } from './sidewalkPosts'
 import { cityBoundary, crossedWall } from './cityBoundary'
 import { angle, clamp, ground, offset, type Pose } from './roads'
 import { dimensions, tune, wheelRadius, wheelSites, type Build, type Model } from './catalog'
@@ -56,6 +57,16 @@ export function worldForCity() {
       .setFriction(0.02)
       .setRestitution(0.025),
   )
+  // The envelope permits driving on sidewalks. Only the visible supports
+  // inside it need finite, oriented contacts of their own.
+  for (const [x, y, z, w, h, d, yaw] of sidewalkPosts) {
+    const post = R.ColliderDesc.cuboid(w / 2000, h / 2000, d / 2000)
+      .setTranslation(x / 1000, y / 1000, z / 1000)
+      .setRotation(rotation(yaw / 100000))
+      .setFriction(0.1)
+      .setRestitution(0.035)
+    world.sidewalkFixtures.add(world.createCollider(post).handle)
+  }
   return world
 }
 export { wheelSites } from './catalog'

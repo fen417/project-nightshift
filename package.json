@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.48.0",
+  "version": "0.48.1",
   "private": true,
   "type": "module",
   "imports": {
@@ -19,7 +19,8 @@
     "render:starters": "node --import tsx scripts/render-starter-models.mjs",
     "qa:network": "node --import tsx scripts/check-network.ts",
     "qa:traffic": "node --import tsx scripts/check-traffic.ts",
-    "qa:collisions": "node --import tsx scripts/check-collisions.ts",
+    "bake:posts": "node --import tsx scripts/bake-posts.ts",
+    "qa:collisions": "node --import tsx scripts/check-collisions.ts && node --import tsx scripts/bake-posts.ts --check",
     "qa:release": "node scripts/release.mjs",
     "models": "node scripts/models.mjs",
     "verify:pages": "node scripts/verify-pages.mjs",

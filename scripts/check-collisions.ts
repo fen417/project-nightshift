@@ -12,17 +12,24 @@ import { attachRouteClosures } from '../shared/routeClosurePhysics'
 import { ground, ring, roads, type Pose } from '../shared/roads'
 import { alleyAt, serviceAlleys } from '../shared/serviceAlleys'
 import { sidewalkOffset, sidewalkLift } from '../shared/sidewalks'
+import { sidewalkPosts } from '../shared/sidewalkPosts'
+import { railSpans, type Rail } from '../src/rendering/scenery/railPlan'
 import { hullSize } from '../shared/vehicle/hull'
 
 await R.init()
 const world = worldForCity()
 world.step()
 type Point = Pick<Pose, 'x' | 'z'>
-function ray(a: Point, b: Point) {
+function ray(a: Point, b: Point, envelopeOnly = false) {
   return world.castRay(
     new R.Ray({ x: a.x, y: ground(a.x, a.z) + 0.6, z: a.z }, { x: b.x - a.x, y: 0, z: b.z - a.z }),
     1,
     true,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    envelopeOnly ? (q) => !world.sidewalkFixtures.has(q.handle) : undefined,
   )
 }
 
@@ -40,10 +47,68 @@ for (const { a, b } of walls) {
     z: (a.z + b.z) / 2 + (d * (b.x - a.x)) / len,
   })
   assert.ok(crossedWall(at(0.1), at(-0.1)))
-  assert.ok(ray(at(0.1), at(-0.1)), 'Missing mesh face at ' + JSON.stringify(a))
+  assert.ok(ray(at(0.1), at(-0.1), true), 'Missing mesh face at ' + JSON.stringify(a))
 }
 for (const [key, n] of ends) assert.equal(n, 2, 'Open or branching seam at ' + key)
 console.log(walls.length, 'wall segments, closed at float32 precision')
+const starts = new Map<string, Rail>(),
+  finishes = new Map<string, Rail>()
+const key = (p: Point) => p.x + ',' + p.z
+for (const [ri, road] of roads.entries()) {
+  for (let s = 0; s < road.length; s += 128) {
+    for (const rail of railSpans(ri, s)) {
+      const { a, b, length, concrete } = rail
+      assert.ok(!starts.has(key(a)) && !finishes.has(key(b)), 'Duplicate rail')
+      starts.set(key(a), rail)
+      finishes.set(key(b), rail)
+      // The front and rear folds must both run forwards through a miter.
+      for (const offset of concrete ? [0, 1.08] : [-0.101, 0.056]) {
+        const x = b.x - a.x + offset * (b.scale * Math.cos(b.yaw) - a.scale * Math.cos(a.yaw))
+        const z = b.z - a.z - offset * (b.scale * Math.sin(b.yaw) - a.scale * Math.sin(a.yaw))
+        assert.ok(x * (b.x - a.x) + z * (b.z - a.z) > 0 && length > 0, 'Folded rail ' + [ri, s])
+      }
+    }
+  }
+}
+let joins = 0
+for (const [id, r] of starts) {
+  const prev = finishes.get(id)
+  assert.equal(!prev, r.start, 'Unwelded corner ' + id)
+  if (!prev) continue
+  assert.ok(!prev.end && prev.b === r.a, 'Split rail profile ' + id)
+  joins++
+}
+assert.ok(joins > 9000)
+console.log(starts.size, 'rail sections,', joins, 'welded profiles')
+const fixtures = [...world.sidewalkFixtures]
+assert.equal(fixtures.length, sidewalkPosts.length)
+for (const [i, [x, y, z, w, h, d, angle]] of sidewalkPosts.entries()) {
+  const p = { x: x / 1000, z: z / 1000, yaw: angle / 100000 }
+  for (const road of roads) {
+    assert.ok(road.nearest(p).d - road.halfWidth > Math.hypot(w, d) / 2000, 'Post on asphalt ' + [x, z])
+  }
+  for (const [yaw, size] of [
+    [p.yaw, d],
+    [p.yaw + Math.PI / 2, w],
+  ]) {
+    const dir = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }
+    for (const height of [-0.4, 0.4]) {
+      const from = { x: p.x - dir.x, y: (y + height * h) / 1000, z: p.z - dir.z }
+      const hit = world.castRay(
+        new R.Ray(from, dir),
+        2,
+        true,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        (q) => q.handle === fixtures[i],
+      )
+      assert.ok(hit && Math.abs(hit.timeOfImpact - 1 + size / 2000) < 0.001, 'Wrong post shape ' + [x, z])
+    }
+  }
+}
+console.log(4 * fixtures.length, 'support rays,', roads.length, 'roads')
 let probes = 0,
   walk = 0
 for (const [ri, r] of roads.entries()) {
@@ -53,7 +118,8 @@ for (const [ri, r] of roads.entries()) {
       const e = edge(ri, s, side)
       const a = r.at(s),
         b = r.at(s, e + side * (w - 0.55))
-      assert.ok(!ray(a, b) && !crossedWall(a, b), 'Blocked road ' + [ri, s, side])
+      assert.ok(!ray(a, b, true) && !crossedWall(a, b), 'Blocked road ' + [ri, s, side])
+      assert.ok(!ray(a, r.at(s, side * (r.halfWidth - 0.55))), 'Blocked lane ' + [ri, s, side])
       probes++
       if (w >= 2.25) walk++
     }
@@ -113,6 +179,30 @@ function tick() {
   car.before(idle, 0)
   world.step()
   car.after()
+}
+// Signal by the photographed crossing and a hotel column. Strike both
+// from the road, with enough free space behind to distinguish the wall.
+for (const [x, z] of [
+  [13.683, 145.43],
+  [12.767, 29.507],
+]) {
+  const r = roads[0],
+    lane = r.at(r.nearest({ x, z, yaw: 0 }).s)
+  const yaw = Math.atan2(x - lane.x, z - lane.z),
+    dx = Math.sin(yaw),
+    dz = Math.cos(yaw)
+  for (const speed of [10, 60, 95, 120]) {
+    const p = { x: x - 7 * dx, z: z - 7 * dz, yaw }
+    launch(p, speed)
+    let peak = 0,
+      hit = false
+    for (let i = 0; i < Math.ceil(1200 / speed); i++) {
+      tick()
+      hit ||= !!car.lastHit
+      peak = Math.max(peak, (car.x - p.x) * dx + (car.z - p.z) * dz)
+    }
+    assert.ok(hit && peak > 3 && peak < 6.2, 'Missed sidewalk impact ' + [x, z, speed, peak, hit])
+  }
 }
 // Both of these T joints in Lumen used to have a 2 m opening.
 for (const speed of [10, 60, 95, 120])

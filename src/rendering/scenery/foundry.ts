@@ -187,7 +187,8 @@ export function foundry(ctx: Landscape) {
     [434, -1170, 0],
     [94, -1162, 0],
     [-344, -1165, 0],
-    [-436, -1389, Math.PI],
+    // Keep the tank battery and the feet of the pipe rack east of road 44.
+    [-337, -1389, Math.PI],
     [18, -1400, Math.PI],
     [415, -1385, Math.PI],
   ]) {

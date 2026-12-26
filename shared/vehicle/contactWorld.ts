@@ -22,6 +22,7 @@ function travel(a:Candidate,bx:number,by:number,bz:number,bvx:number,bvz:number,
   return dv
 }
 export class CityContactWorld extends R.World {
+  readonly sidewalkFixtures = new Set<number>()
   private cars:Candidate[]=[]
   private count=0
   noteDriver(car:Car,x:number,y:number,z:number,vx:number,vz:number){

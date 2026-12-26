@@ -45,6 +45,7 @@ import { forestLine } from './scenery/treeLine'
 import { StaticVisibility } from './spatialVisibility'
 import { CityMeshCandidates } from './meshCandidates'
 import { roadsideLot } from './scenery/roadsideInfill'
+import { railSpans } from './scenery/railPlan'
 import { registerRoadsideHardware, cityRail } from './scenery/roadsideHardware'
 import { frontageLotSeed } from './streetscape'
 import { PalmRemaster, type PalmSite } from './scenery/palmRemaster'
@@ -255,13 +256,12 @@ export function buildCity(
       for (const signal of paint)
         if (Math.floor(Math.min(road.length - 0.01, signal.at) / 128) * 128 === chunk)
           drawSignal(geo, signal)
+      for (const bar of railSpans(ri,chunk)) cityRail(geo,bar)
       for (const curb of curbChunks.get(chunk) ?? []) {
-        const { a, side, start } = curb
+        const { a } = curb
         roadEdge(geo, ri, curb, paint)
         light.spot(a, 2.53, 6.54, 0, 0, 0.52)
-        if (ri < 5 && !facilityAt(ri, start, side) && !yardAt(ri, start, side)) {
-          cityRail(geo,ri,curb)
-        }
+
       }
       for (let i = chunk; i < Math.min(road.length, chunk + 128); i += 4) {
         const p = road.at(i),
@@ -342,16 +342,6 @@ export function buildCity(
           for (const side of [-1, 1]) {
             const hi = offset(p, side * 11.91)
             light.spot(hi, 11, 7.23, 0x3fddea, 0.44)
-            const next=road.at(i+4,side*11.91)
-            const bridge=(y:number)=>pt(hi,base(hi)+y)
-            const far=(y:number)=>pt(next,base(next)+y)
-            geo.box(bridge(.649),.218,1.26,.234,0x434d59,88,p.yaw)
-            geo.box(bridge(.173),.368,.221,.354,0x667280,88,p.yaw)
-            geo.beam(bridge(.33),far(.33),.091,0x64737c,88)
-            geo.beam(bridge(1.177),far(1.177),.169,0x34464b,88)
-            geo.beam(bridge(1.303),far(1.303),.081,0x2bcada,2)
-            geo.beam(bridge(.34),far(1.157),.046,0x697781,88)
-            geo.beam(bridge(1.157),far(.34),.046,0x697781,88)
             if (i === 1680 || i === 1752) {
               geo.beam(pt(hi, base(hi) - 1), pt(hi, base(hi) + 28), 1.34, 0x63758b)
               geo.beam(pt(hi, base(hi) + 28), pt(p, base(hi) + 28, -11.91 * side), 1.21, 0x435d78)

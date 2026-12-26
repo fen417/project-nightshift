@@ -11,11 +11,9 @@ import { sculptFir, sculptPalm } from './vergeVegetation'
 import { palmBark, strapBlade, palmStub } from './foliageFinish'
 import type { AddPalm } from './palmRemaster'
 import { noteCanopy } from './canopySites'
-import { rolledRail, marker, concreteBarrier } from './roadsideHardware'
 import { pineAllowed } from './uplands'
 import { terrainRock } from './terrainFinish'
 
-const apricot = 0xffad52
 function palm(a: Front, i: number) {
   const h = 9.6 + Math.sin(i * 1.76) * 1.95
   const lean = 0.84 * Math.sin(i * 0.273)
@@ -212,23 +210,7 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
   }
   const works = ri === 17 || ri === 20 || ri === 21
   if (ri !== 16 && ri !== 17 && ri !== 20) alps(a, ri, s, side, lod)
-  const e = road.at(s + 4, side * (road.halfWidth + 1.16))
-  const h = ground(e.x, e.z)
-  const end = (x: number, y: number): Point => pt(e, h + y, x * side)
-  const start = (x: number, y: number): Point => a.at(x * side, y, 0)
-  if (works || ri === 15) {
-    concreteBarrier(b,start,end,works,s)
-  } else {
-    rolledRail(b,start,end,.77,4)
-    a.box(side*.084,.45,0,.139,.923,.14,steel,88)
-    a.box(side*.084,.143,0,.249,.094,.278,0x494f57,88)
-  }
-  if (s % 12 === 0) {
-    if(works||ri===15){
-      a.box(-side*.148,.917,0,.166,.106,.381,0x343a43)
-      a.box(-side*.234,.926,0,.012,.066,.307,works?0xffb023:apricot,2)
-    }else marker(b,start,.77,p.yaw,apricot)
-    if (s % 36 === 0) light.spot(offset(p, -side * 1.05), 4.7, 6.9, works ? 0xff8220 : apricot, 0.39)
-  }
-  if (s % (works ? 48 : 64) === (side > 0 ? 0 : works ? 24 : 32)) lamp(a, halo, light, side, ri)
+  if (s % 36 === 0) light.spot(offset(p, -side * 1.05), 4.7, 6.9, works ? 0xff8220 : 0xffad52, 0.39)
+  if (s % (works ? 48 : 64) === (side > 0 ? 0 : works ? 24 : 32) && clearance(p)>.3)
+    lamp(a, halo, light, side, ri)
 }

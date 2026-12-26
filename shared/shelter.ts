@@ -3,7 +3,7 @@ import { clamp, mix, offset, roads, type Pose } from './roads'
 
 // Two independent quantities. Rainfall stops at the portal, but tyres carry
 // water several metres inside. A short overpass never dries like a tunnel.
-export const pipeBridges = [1372, 1715, 1954, 2140]
+export const pipeBridges = [1372, 1715, 1954, 2174]
 export const bridges = [40, 336, 940, 1440, 1940]
 export const tunnelStart = 700,
   tunnelEnd = 828
