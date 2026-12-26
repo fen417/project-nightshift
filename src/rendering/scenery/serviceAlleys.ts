@@ -1,5 +1,6 @@
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
+import { printFace } from './streetPrints'
 import { sidewalkOffset, sidewalkReserved } from '../../../shared/sidewalks'
 import { alleyWalls, edge } from '../../../shared/curbs'
 import { alleyAt, alleyLift, type ServiceAlley } from '../../../shared/serviceAlleys'
@@ -286,8 +287,16 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
       }
       if (recessed) {
         // The skip, pallets and bins are in a recess behind the collision kerb.
+        const packageFace=(station:number,d:number,h:number,w:number)=>{
+          const p=(u:number,y:number)=>at(station+u*side,side,d,y)
+          printFace(geo,[p(-w,h-.39),p(w,h-.39),p(w,h+.39),p(-w,h+.39)],0,false)
+          const label=(u:number,y:number)=>at(station+u*side,side,d-.022,y+h)
+          printFace(geo,[label(-.172,-.159),label(.172,-.159),label(.172,.159),label(-.172,.159)],1,false)
+          for(const k of [-1,1])box(station,side,d-.018,h+k*.38,.061,.098,w*2+.06,0xb37a45)
+        }
         if (iron) {
           for (let j=0;j<2;j++) {
+            packageFace(s+(j-.5)*1.39,.52,.84,.59)
             box(s+(j-.5)*1.39,side,1.12,.84,1.17,.91,1.23,0x8d8265)
             for (const k of [-1,1]) box(s+(j-.5)*1.39+k*.42,side,1.12,.79,1.2,.94,.074,dark)
             box(s+(j-.5)*1.39,side,1.12,.32,1.3,.14,1.35,0x6f543a)
@@ -302,6 +311,7 @@ export function buildServiceAlleyScenery(a: ServiceAlley, pair: typeof alleyWall
             box(s-.7+end*.57,side,.48,1.32,.06,.11,.21,0xe6a558)
             box(s-.7+end*.41,side,.439,1.52,.065,.09,.14,0x727a79)
           }
+          packageFace(s+1.25,.64,.83,.49)
           box(s+1.25,side,1.19,.83,1.06,1.04,1.01,0x755c42)
           box(s+1.25,side,1.19,1.44,.91,.24,.87,0x9a744d)
           for(const k of [-1,1]) box(s+1.25+k*.42,side,1.19,.81,1.1,1.06,.07,0x4e4435)

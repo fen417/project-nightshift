@@ -74,7 +74,10 @@ function fence(a: Front, x: number, z: number, w: number) {
   for (let i = 0; i <= 4; i++) {
     const xx = x - w / 2 + (w * i) / 4
     a.box(xx, 1.39, z, 0.17, 2.6, 0.18, zinc)
+    a.box(xx,.226,z,.318,.289,.329,0x545a61)
+    a.box(xx,2.689,z,.227,.11,.232,rail,88)
     if (i === 4) continue
+    for(let j=1;j<=5;j++)a.box(xx+j*w/24,1.54,z,.04,1.896,.041,zinc,88)
     for (const y of [0.56, 2.49]) a.box(xx + w / 8, y, z, w / 4, 0.12, 0.12, rail)
     a.b.beam(a.at(xx, 0.65, z), a.at(xx + w / 4, 2.37, z), 0.075, rail)
   }

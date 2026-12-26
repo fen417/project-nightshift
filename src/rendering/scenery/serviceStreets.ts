@@ -78,7 +78,12 @@ export function sidewalkRailing(a: Front, x: number, z: number, w: number, y = 0
     a.box(u, y + 0.04, z, 0.19, 0.08, 0.18, zinc)
     a.box(u, y + 0.53, z, 0.071, 0.98, 0.075, finish, 88)
   }
-  for (const h of [0.32, 0.98]) a.box(x, y + h, z, w + 0.07, 0.057, 0.055, finish, 88)
+  for (const h of [0.27,.89,.99]) a.box(x, y + h, z, w + 0.07, 0.057, 0.055, h>.9?zinc:finish, 88)
+  for(let i=0;i<3;i++){
+    const u=x-w*.5+i*w/3
+    for(const s of [-1,1])a.b.beam(a.at(u,y+.58+.31*s,z),a.at(u+w/3,y+.58-.31*s,z),.028,finish,88)
+    a.box(u+w/6,y+.58,z,.104,.104,.084,brass,88)
+  }
 }
 export function urbanServiceDetail(a: Front, p: CityPlot, tier: 1 | 2 | 3) {
   const seed = Math.floor(p.station / 24) + p.road * 7 + (p.side > 0 ? 2 : 0)

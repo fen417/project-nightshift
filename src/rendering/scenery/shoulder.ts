@@ -11,11 +11,11 @@ import { sculptFir, sculptPalm } from './vergeVegetation'
 import { palmBark, strapBlade, palmStub } from './foliageFinish'
 import type { AddPalm } from './palmRemaster'
 import { noteCanopy } from './canopySites'
+import { rolledRail, marker, concreteBarrier } from './roadsideHardware'
 import { pineAllowed } from './uplands'
 import { terrainRock } from './terrainFinish'
 
-const apricot = 0xffad52,
-  soot = 0x453f42
+const apricot = 0xffad52
 function palm(a: Front, i: number) {
   const h = 9.6 + Math.sin(i * 1.76) * 1.95
   const lean = 0.84 * Math.sin(i * 0.273)
@@ -177,12 +177,21 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
       const railPost = offset(p, side * 5.13)
       const f = new Front(b, railPost)
       f.box(0, 0.72, 0, 0.7, 1.46, 0.7, 0xc8a88e)
-      f.box(0, 1.48, 0, 0.84, 0.12, 0.84, brass)
+      f.box(0,.212,0,.814,.218,.814,0x967c62)
+      f.box(0,1.344,0,.776,.076,.776,0x756454)
+      f.box(0, 1.48, 0, 0.84, 0.12, 0.84, brass,88)
+      f.box(.356,.72,0,.04,.832,.349,0x4e443c,88)
       f.box(0.358, 0.72, 0, 0.045, 0.64, 0.23, 0xffb34c, 2)
       const next = road.at(s + 4, side * (road.halfWidth + 6.29))
       const y1 = ground(next.x, next.z)
-      if (s !== 1336 && s < 1808)
-        for (const y of [0.414, 1.24]) b.beam(f.at(0, y, 0), pt(next, y1 + y), 0.091, steel)
+      if (s !== 1336 && s < 1808) {
+        const baluster=(u:number,y:number):Point=>[railPost.x+(next.x-railPost.x)*u,f.y+(y1-f.y)*u+y,railPost.z+(next.z-railPost.z)*u]
+        for(const y of [.414,1.12,1.24]) b.beam(f.at(0,y,0),pt(next,y1+y),y===1.12?.026:.073,y===1.24?brass:steel,88)
+        for(let j=2;j<15;j++){
+          const t=j/16
+          b.beam(baluster(t,.418),baluster(t,1.24),j%4?.026:.046,steel,88)
+        }
+      }
     } else if (s % 20 === 0) {
       const tree = offset(p, side * (coast ? 3.86 : 6.14))
       if ((tree.x > -1140 || tree.z > 730) && clearance(tree) > 3.3) {
@@ -208,33 +217,17 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
   const end = (x: number, y: number): Point => pt(e, h + y, x * side)
   const start = (x: number, y: number): Point => a.at(x * side, y, 0)
   if (works || ri === 15) {
-    const ink = works ? (s % 12 === 0 ? brass : soot) : s % 8 === 0 ? 0x303947 : 0x889091
-    b.quad(start(-0.62, -0.19), end(-0.62, -0.19), end(-0.3, 0.87), start(-0.3, 0.87), ink)
-    b.quad(start(-0.3, 0.87), end(-0.3, 0.87), end(0.14, 0.87), start(0.14, 0.87), 0xa7aaac)
-    b.quad(start(0.14, 0.87), end(0.14, 0.87), end(0.46, -0.19), start(0.46, -0.19), 0x555760)
-    if (works && s % 12 === 0) {
-      const stripeAt = (u: number, y: number): Point => {
-        const dx = -0.62 + (y + 0.19) * (0.32 / 1.06) - 0.019
-        const l = start(dx, y),
-          r = end(dx, y)
-        return [l[0] + (r[0] - l[0]) * u, l[1] + (r[1] - l[1]) * u, l[2] + (r[2] - l[2]) * u]
-      }
-      for (let i = 0; i < 4; i++)
-        b.quad(
-          stripeAt((i + 0.1) / 4, 0.17),
-          stripeAt((i + 0.54) / 4, 0.17),
-          stripeAt((i + 0.92) / 4, 0.78),
-          stripeAt((i + 0.48) / 4, 0.78),
-          night,
-        )
-    }
+    concreteBarrier(b,start,end,works,s)
   } else {
-    b.beam(start(0, 0.77), end(0, 0.77), 0.119, rail)
-    a.box(0, 0.45, 0, 0.14, 0.93, 0.14, steel)
+    rolledRail(b,start,end,.77,4)
+    a.box(side*.084,.45,0,.139,.923,.14,steel,88)
+    a.box(side*.084,.143,0,.249,.094,.278,0x494f57,88)
   }
   if (s % 12 === 0) {
-    const dx = works || ri === 15 ? -0.28 : -0.09
-    a.box(side * dx, works || ri === 15 ? 0.872 : 0.794, 0, 0.14, 0.14, 0.36, works ? 0xffb023 : apricot, 2)
+    if(works||ri===15){
+      a.box(-side*.148,.917,0,.166,.106,.381,0x343a43)
+      a.box(-side*.234,.926,0,.012,.066,.307,works?0xffb023:apricot,2)
+    }else marker(b,start,.77,p.yaw,apricot)
     if (s % 36 === 0) light.spot(offset(p, -side * 1.05), 4.7, 6.9, works ? 0xff8220 : apricot, 0.39)
   }
   if (s % (works ? 48 : 64) === (side > 0 ? 0 : works ? 24 : 32)) lamp(a, halo, light, side, ri)

@@ -1,6 +1,7 @@
 import { sidewalkOffset } from '../../shared/sidewalks'
 import { areaOf, crossing, ground, offset, roads } from '../../shared/roads'
 import { facilityAt } from '../../shared/curbs'
+import { printFace } from './scenery/streetPrints'
 import { Front } from './frontage'
 import { type Batch, pt } from './geometry'
 import type { GroundLight } from './groundLight'
@@ -20,17 +21,33 @@ function shelter(a: Front) {
   a.box(0, 2.18, 0.9, 5.24, 0.81, 0.21, 0x112436)
   a.label(0, 2.19, 0.76, 3.57, 0.69, 35)
   for (const x of [-1.8, 1.8]) a.box(x, 0.52, 0.54, 0.31, 0.56, 0.46, 0x43516b)
-  a.box(0, 0.82, 0.52, 4.54, 0.105, 0.57, 0xa38152)
+  for (let j = 0; j < 4; j++) a.box(0, 0.82, 0.306 + j * 0.144, 4.54, 0.105, 0.123, 0xa38152)
+  for (const x of [-2.75, 2.75]) {
+    a.box(x, 1.511, 0, 0.188, 0.126, 2.22, 0x445569, 88)
+    a.box(x, 2.607, 0, 0.18, 0.102, 2.29, 0x959ca2, 88)
+    a.box(x, 0.414, 0, 0.19, 0.105, 2.32, 0x445569, 88)
+  }
+  a.box(0, 2.814, -1.316, 5.966, 0.175, 0.087, 0x252e3a, 88)
+  a.box(0, 2.814, -1.366, 5.793, 0.03, 0.018, 0xffc485, 2)
+  for (const x of [-1.48, 0, 1.48]) a.box(x, 0.872, 0.487, 0.09, 0.155, 0.652, 0x495666, 88)
 }
 function bench(a: Front) {
-  a.box(0, 0.58, 0, 2.64, 0.14, 0.68, 0x977859)
-  a.box(0, 0.94, 0.29, 2.64, 0.37, 0.1, 0x806142)
+  for (let i = 0; i < 5; i++)
+    a.box(0, 0.58, -0.26 + i * 0.128, 2.64, 0.082, 0.111, i % 2 ? 0x995e3c : 0xb88359)
+  for (let i = 0; i < 3; i++)
+    a.box(0, 0.767 + 0.138 * i, 0.29, 2.64, 0.118, 0.082, i % 2 ? 0x865236 : 0x9e6745)
   for (const x of [-1, 1]) {
     a.box(x, 0.34, 0, 0.18, 0.52, 0.62, 0x415364)
     a.box(x, 0.81, 0.36, 0.18, 0.69, 0.11, 0x415364)
+    a.box(x, 0.714, -0.224, 0.06, 0.213, 0.058, 0x474f53, 88)
+    a.box(x, 0.831, 0, 0.084, 0.049, 0.512, 0x707c81, 88)
   }
   a.box(2, 0.71, 0, 0.67, 1.2, 0.65, 0x516070, 12)
   a.box(2, 1.08, 0, 0.72, 0.23, 0.67, 0x202334)
+  for (let j = -2; j <= 2; j++) a.panel(2 + j * 0.115, 0.574, -0.337, 0.044, 0.64, 0x394753)
+  a.panel(2, 1.067, -0.342, 0.512, 0.149, 0x090f15)
+  a.box(2, 1.218, 0, 0.758, 0.086, 0.704, 0x677782, 88)
+  a.box(2, 1.296, 0, 0.622, 0.073, 0.537, 0x343c41)
 }
 function kiosk(a: Front, ad: number) {
   a.box(0, 0.25, 0, 2.13, 0.23, 0.63, 0x223445)
@@ -83,7 +100,12 @@ function streetServices(a: Front, district: number, slot: number) {
       a.box(x, 0.695, 0, 1.103, 0.865, 0.87, 0x354547, 12)
       a.box(x, 1.134, 0, 1.148, 0.101, 0.926, x < 0 ? 0x287b76 : 0x3d6083)
       a.box(x, 1.058, -0.466, 0.415, 0.053, 0.11, seam)
-      a.panel(x, 0.763, -0.444, 0.278, 0.219, trim)
+      for (let j = -2; j <= 2; j++) a.panel(x + j * 0.183, 0.682, -0.44, 0.025, 0.65, 0x18262b)
+      a.panel(x, 0.763, -0.444, 0.318, 0.267, trim)
+      const face = (u: number, h: number) => a.at(x + u, h, -0.452)
+      printFace(a.b, [face(-0.135, 0.65), face(0.135, 0.65), face(0.135, 0.88), face(-0.135, 0.88)], 1, false)
+      for (const d of [-1, 1]) a.box(x + d * 0.482, 1.014, 0.29, 0.106, 0.119, 0.276, 0x232c33)
+
       for (const d of [-1, 1]) a.panel(x + 0.389 * d, 0.939, -0.444, 0.123, 0.092, 0xcc9350)
     }
   } else {
@@ -102,7 +124,7 @@ function streetServices(a: Front, district: number, slot: number) {
 
 export function dressing(b: Batch, ri: number, s: number, side: number, light: GroundLight) {
   const r = roads[ri]
-  const p = r.at(s, side * (r.halfWidth + 1.65 + sidewalkOffset(ri,s,side)))
+  const p = r.at(s, side * (r.halfWidth + 1.65 + sidewalkOffset(ri, s, side)))
   if (
     crossing(p, 9) ||
     facilityAt(ri, s, side, 24) ||

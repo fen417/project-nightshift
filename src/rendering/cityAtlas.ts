@@ -1,6 +1,7 @@
 import type { Scene } from '@babylonjs/core/scene'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { facilities } from '../../shared/curbs'
+import { streetPrints } from './scenery/streetPrints'
 import { shopSign } from './scenery/shopSigns'
 import { type Pose } from '../../shared/roads'
 import { Batch, pt } from './geometry'
@@ -210,11 +211,16 @@ export function cityAtlas(scene: Scene) {
         g.scale(0.5, 1)
         wordmark(g, print)
       } else paintPrint(g, print)
-    } else if (i < 36) wordmark(g, i)
+    } else if (i < 36) {
+      if (i === 2) g.scale(224 / 512, 1)
+      if (i === 27 || i === 15) g.scale(0.5, 1)
+      if (i !== 3) wordmark(g, i)
+    }
     else if (i < 52) drawWindow(g, i - 36)
     else drawCanopy(g, i - 52)
     g.restore()
   }
+  streetPrints(g)
   t.update()
   // The four rows already belong to the interior dioramas. Keep the painted
   // fallback for slow connections and leave slot 15 (the fruit stand) intact.
@@ -243,11 +249,11 @@ export function sign(
   const a = w * 0.5,
     l = h * 0.5
   const extra = id >= Print.Astra
-  const tile = atlasTile(id)
+  const tile = id === 3 ? 2 : atlasTile(id)
   // Preserve exact original cards/UVs; only note their physical site for
   // the optional High/Ultra near canopy layer. Crossed copies deduplicate.
   if(kind===9 && id>=52 && id<=55)noteCanopy(b,{foot:[p.x,y-h*.475,p.z],height:h,width:w,species:id-52,yaw:p.yaw},b.pos.length)
-  const width = extra || shortTiles.includes(tile) ? 0.125 : 0.25
+  const width = tile === 2 ? 224 / 2048 : extra || tile === 27 || tile === 15 || shortTiles.includes(tile) ? 0.125 : 0.25
   const rows = tile >= 52 ? 3 : 1
   const bleed = 3 / 2048
   const points = [pt(p, y - l, -a), pt(p, y - l, a), pt(p, y + l, a), pt(p, y + l, -a)]
@@ -259,9 +265,9 @@ export function sign(
     points[3],
     color,
     kind,
-    width - 2 * bleed,
+    (id === 3 ? -1 : 1) * (width - 2 * bleed),
     rows / 16 - 2 * bleed,
-    (tile % 4) / 4 + bleed + (extra ? 0.125 : 0),
+    (tile % 4) / 4 + (id === 3 ? width - bleed : bleed) + (extra ? 0.125 : 0),
     1 - (Math.floor(tile / 4) + rows) / 16 + bleed,
   )
 }

@@ -14,7 +14,7 @@ import type { Car } from '../../shared/physics'
 import type { CarView } from './car'
 import { WreckSmoke } from './wreckSmoke'
 import { Batch, RGB } from './geometry'
-import { item, policeKit, roadblock, span, support } from './pursuitProps'
+import { damagedDisplay, item, policeKit, roadblock, span, support } from './pursuitProps'
 
 function place(m: TransformNode, p: Pose, h = 0) {
   m.position.set(p.x, ground(p.x, p.z) + h, p.z)
@@ -22,8 +22,13 @@ function place(m: TransformNode, p: Pose, h = 0) {
 }
 const zero = new Vector4(0, 0, 0, 0)
 const flash = (u: Unit, t: number) => Math.sin(t * 11 + u.id * 1.74) > 0
-function breakableMesh(scene: Scene, city: ShaderMaterial, parent: TransformNode, kind: Breakable['kind']) {
-  const mesh = item(kind).mesh('breakable', scene, city)
+function breakableMesh(scene: Scene, city: ShaderMaterial, parent: TransformNode, kind: Breakable['kind'],
+  kits?: Map<Breakable['kind'], Mesh>) {
+  // Instanced transforms must remain independently breakable. Share immutable
+  // vertex and index buffers for each of the three rigid bodies.
+  const source=kits?.get(kind)
+  const mesh = source ? source.clone('breakable',parent,true) : item(kind).mesh('breakable', scene, city, 'static')
+  if(!source) kits?.set(kind,mesh)
   mesh.parent = parent
   return (o: Breakable, now: number, eye: Pose) => {
     const d = distance(o.point, eye)
@@ -41,13 +46,17 @@ function breakableMesh(scene: Scene, city: ShaderMaterial, parent: TransformNode
         : Math.abs(Math.sin(t * 12)) * Math.exp(-t * 4) * 0.33
     const travel = delta * Math.min(0.7, 8 / Math.max(0.1, speed))
     const p = { x: o.point.x + travel * (o.vx ?? 0), z: o.point.z + travel * (o.vz ?? 0) }
-    const h = ground(p.x, p.z) + (o.kind === 'barrier' ? 0.5 : 0.538)
-    mesh.position.set(
-      p.x,
-      h + up * scale - (o.kind === 'barrier' ? delta * 0.28 : 0) - clamp(age - 3.34) * 1.33,
-      p.z,
-    )
-    mesh.rotation.set(delta * o.dir * 4.691, o.point.yaw + delta * 2.69, delta * 0.26)
+    // Use the rotated support radius at contact, including the narrow
+    // edge of a fallen barricade. Rest on a face instead of burying a corner.
+    const pitch=delta*o.dir*Math.PI*(kind==='crate'?1:kind==='barrier'?.5:1.5)
+    const roll=Math.sin(Math.PI*delta)*.31
+    const a=Math.abs(Math.cos(pitch)), z=Math.abs(Math.sin(pitch))
+    const x=a*Math.abs(Math.sin(roll)), y=a*Math.abs(Math.cos(roll))
+    const contact=kind==='drums' ? .538*y+.46*Math.hypot(x,z) :
+      kind==='crate' ? .55*x+.538*y+.606*z : 1.06*x+.5*y+.105*z
+    const h=ground(p.x,p.z)+contact
+    mesh.position.set(p.x,h+up*scale-clamp(age-3.34)*1.33,p.z)
+    mesh.rotation.set(pitch,o.point.yaw+delta*2.69,roll)
   }
 }
 
@@ -80,6 +89,7 @@ export class ResponseView {
   private smoke?: WreckSmoke
   private bursts
   // Clones share GPU geometry per division; siren visibility is independent.
+  private readonly rubbleKits = new Map<Breakable['kind'], Mesh>()
   private readonly fleetKits = new Map<number, { shell: Mesh; lenses: Mesh[] }>()
   constructor(
     private scene: Scene,
@@ -137,6 +147,8 @@ export class ResponseView {
     })
     const beam = span(q).mesh('suspended load', this.scene, this.city)
     beam.parent = frame
+    let broken: Mesh | undefined
+    let damagedSide=0
     this.props.push(() => {
       const sim = this.pursuit,
         fall = sim.fallen.get(q.id)
@@ -149,6 +161,15 @@ export class ResponseView {
       const {x,y,z,pitch,yaw,roll,settle}=beamPose(q,age,side,dir)
       beam.rotation.set(pitch,yaw,roll)
       beam.position.set(x,y,z)
+      if(q.kind==='sign'){
+        if(age>=.79 && damagedSide!==side){
+          broken?.dispose()
+          broken=damagedDisplay(q,side).mesh('damaged light panels',this.scene,this.city,'static')
+          broken.parent=beam
+          damagedSide=side
+        }
+        broken?.setEnabled(age>=.79)
+      }
       for (const [i, post] of feet.entries()) {
         const hit = (i === 0 ? -1 : 1) === side
         const phase = clamp((age - (hit ? 0 : 0.14)) / (hit ? 0.59 : 0.73))
@@ -159,7 +180,7 @@ export class ResponseView {
     })
   }
   private obstacle(o: Breakable, parent: TransformNode) {
-    const draw=breakableMesh(this.scene,this.city,parent,o.kind)
+    const draw=breakableMesh(this.scene,this.city,parent,o.kind,parent===this.root ? this.rubbleKits : undefined)
     return () => draw(o,this.pursuit.now,this.pursuit.player)
   }
   private checkpoint(b?: Block) {

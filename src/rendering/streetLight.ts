@@ -352,7 +352,7 @@ void main(){
      c*=1.+stone*.34;
    }else{
      float coast=step(P.x,-660.)*step(-490.,P.z);
-     vec2 pitch=kerb?vec2(1.,1.24):(island?vec2(.92,.72):mix(vec2(.64,.38),vec2(.76),coast));
+     vec2 pitch=kerb?vec2(1.,1.08):(island?vec2(.92,.72):mix(vec2(.64,.38),vec2(.76),coast));
      vec2 cell=m/pitch;
      if(!kerb && !island)cell.x+=.5*mod(floor(cell.y),2.)*(1.-coast);
      vec2 uv=fract(cell);
@@ -378,9 +378,9 @@ void main(){
        float inlay=(1.-smoothstep(.009,.023+fw.x*.5,abs(uv.x-.5)*pitch.x))*resolve.x;
        if(mod(floor(cell.x),6.)==0.)c=mix(c,vec3(.54,.40,.22),.65*inlay);
      }else if(along && !kerb){
-       float band=1.-smoothstep(.117,.14+fw.x*.5,abs(m.x-.51));
+       float band=1.-smoothstep(.176,.22+fw.x*.5,abs(m.x-.412));
        float groove=cos(m.y*64.)*(1.-smoothstep(.016,.08,fw.y));
-       c=mix(c,c*vec3(1.32,.89,.39)+vec3(.088,.049,.014),band*.86);
+       c=mix(c,c*vec3(.54,.59,.66),band);
        pavingLight*=1.+band*groove*.13;
      }
    }
@@ -413,7 +413,7 @@ void main(){
    #endif
  }else if(k>13.5&&k<14.5){
    c*=.43+.76*noise(P.xz*.21+P.y*.28)+.32*noise(P.xz*2.1+P.y*1.3);
- }else if(k>15.5&&k<16.5)c=texture2D(atlas,U).rgb*light;
+ }else if(k>15.5&&k<16.5)c=texture2D(atlas,U).rgb*(light+vec3(k>16.06?.24:0.));
  else if(k>16.5&&k<17.5){
    vec3 info=floor(C.rgb*255.+.5);
    float word=mix(signalMask.y,signalMask.x,info.g);

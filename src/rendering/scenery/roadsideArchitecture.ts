@@ -1,3 +1,4 @@
+import { printFace } from './streetPrints'
 import { bayNumber } from './depotFacades'
 import { roofPlant } from './cityElevations'
 import { offset, random } from '../../../shared/roads'
@@ -475,10 +476,15 @@ function cargo(a: Front, x: number, z: number, w: number, d: number, h: number, 
 }
 function pallet(a: Front, x: number, z: number, seed: number) {
   for (const dz of [-0.32, 0, 0.32]) a.box(x, 0.11, z + dz, 1.24, 0.12, 0.13, 0x78654b, 12)
+  for(let j=-2;j<=2;j++)a.box(x+j*.258,.202,z,.214,.071,.826,0xa98056)
   const h = 0.58 + (seed % 3) * 0.18
   for (const s of [-1, 1]) {
     a.box(x + s * 0.28, 0.24 + h * 0.5, z, 0.49, h, 0.72, seed % 2 ? 0x8c7656 : 0x76685a, 12)
-    a.panel(x + s * 0.28, 0.24 + h * 0.68, z - 0.365, 0.28, 0.12, 0xb5a38d)
+    const p=(u:number,v:number)=>a.at(x+s*.28+u,.24+h*.6+v,z-.373)
+    printFace(a.b,[p(-.107,-.104),p(.107,-.104),p(.107,.104),p(-.107,.104)],1,false)
+    a.box(x+s*.46,.24+h*.5,z,.042,h+.018,.751,0x374740,88)
+    a.box(x+s*.28,h+.25,z,.492,.014,.093,0xc5ac80)
+
   }
 }
 function shutter(a: Front, x: number, z: number, w: number, h: number, seed: number) {

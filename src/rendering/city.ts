@@ -45,7 +45,7 @@ import { forestLine } from './scenery/treeLine'
 import { StaticVisibility } from './spatialVisibility'
 import { CityMeshCandidates } from './meshCandidates'
 import { roadsideLot } from './scenery/roadsideInfill'
-import { registerRoadsideHardware } from './scenery/roadsideHardware'
+import { registerRoadsideHardware, cityRail } from './scenery/roadsideHardware'
 import { frontageLotSeed } from './streetscape'
 import { PalmRemaster, type PalmSite } from './scenery/palmRemaster'
 import { takeCanopies, type CanopySite } from './scenery/canopySites'
@@ -256,17 +256,11 @@ export function buildCity(
         if (Math.floor(Math.min(road.length - 0.01, signal.at) / 128) * 128 === chunk)
           drawSignal(geo, signal)
       for (const curb of curbChunks.get(chunk) ?? []) {
-        const { a, b, side, start } = curb
-        const A = (x: number, h: number) => pt(a, base(a) + h, x * side),
-          B = (x: number, h: number) => pt(b, base(b) + h, x * side)
-        roadEdge(geo, ri, curb)
+        const { a, side, start } = curb
+        roadEdge(geo, ri, curb, paint)
         light.spot(a, 2.53, 6.54, 0, 0, 0.52)
         if (ri < 5 && !facilityAt(ri, start, side) && !yardAt(ri, start, side)) {
-          const left = sidewalkOffset(ri, start, side), right = sidewalkOffset(ri, curb.end, side)
-          geo.beam(A(left + 0.07, 0.53), B(right + 0.07, 0.53), 0.13, 0x738397)
-          if (start % 4 === 0) geo.box(A(left + 0.13, 0.32), 0.16, 0.69, 0.16, 0x475268)
-          if (start % 8 === 0)
-            geo.box(A(left - 0.051, 0.52), 0.056, 0.15, 0.39, side === 1 ? 0xff5533 : 0xffda66, 2, a.yaw)
+          cityRail(geo,ri,curb)
         }
       }
       for (let i = chunk; i < Math.min(road.length, chunk + 128); i += 4) {
@@ -334,7 +328,13 @@ export function buildCity(
             const q = offset(p, side * (width + 1.34 + sidewalkOffset(ri,i,side)))
             if (clearance(q) < 1) continue
             q.yaw += side * 0.46
-            geo.box(pt(q, base(q) + 1.03), 0.126, 2.06, 0.13, 0x697689)
+            const h=base(q)
+            for(const x of [-.778,.778]){
+              geo.box(pt(q,h+1.04,x,.14),.089,2.08,.1,0x697689,88,q.yaw)
+              geo.box(pt(q,h+.196,x,.14),.23,.211,.234,0x505866,88,q.yaw)
+            }
+            geo.box(pt(q,h+1.83,0,.081),2.448,1.13,.122,0x80878d,88,q.yaw)
+            for(const y of [1.49,2.154])geo.box(pt(q,h+y,0,.174),2.291,.08,.086,0x3c454d,88,q.yaw)
             sign(geo, q, base(q) + 1.83, 2.34, curve > 0 ? 2 : 3, 1.02)
           }
         }
@@ -342,7 +342,16 @@ export function buildCity(
           for (const side of [-1, 1]) {
             const hi = offset(p, side * 11.91)
             light.spot(hi, 11, 7.23, 0x3fddea, 0.44)
-            geo.box(pt(hi, base(hi) + 1.21), 0.25, 0.17, 5.15, 0x2bcada, 2, p.yaw)
+            const next=road.at(i+4,side*11.91)
+            const bridge=(y:number)=>pt(hi,base(hi)+y)
+            const far=(y:number)=>pt(next,base(next)+y)
+            geo.box(bridge(.649),.218,1.26,.234,0x434d59,88,p.yaw)
+            geo.box(bridge(.173),.368,.221,.354,0x667280,88,p.yaw)
+            geo.beam(bridge(.33),far(.33),.091,0x64737c,88)
+            geo.beam(bridge(1.177),far(1.177),.169,0x34464b,88)
+            geo.beam(bridge(1.303),far(1.303),.081,0x2bcada,2)
+            geo.beam(bridge(.34),far(1.157),.046,0x697781,88)
+            geo.beam(bridge(1.157),far(.34),.046,0x697781,88)
             if (i === 1680 || i === 1752) {
               geo.beam(pt(hi, base(hi) - 1), pt(hi, base(hi) + 28), 1.34, 0x63758b)
               geo.beam(pt(hi, base(hi) + 28), pt(p, base(hi) + 28, -11.91 * side), 1.21, 0x435d78)

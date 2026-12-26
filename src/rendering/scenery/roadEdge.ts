@@ -2,7 +2,9 @@ import { isLumenRoad, lumenFirstRoad, lumenBlocks, lumenRoads, lumenWalk } from 
 import { cityLink, areaOf, crossing, ground, roadLayer, offset, type Pose } from '../../../shared/roads'
 import { atLayBy, pavingWidth, sidewalkDeck, sidewalkOffset, sidewalkRamp } from '../../../shared/sidewalks'
 import { facilityAt, type curbs } from '../../../shared/curbs'
-import { pt, type Batch } from '../geometry'
+import type { Signal } from '../signals'
+import { pavementInset } from './streetPrints'
+import { pt, type Batch, type Point } from '../geometry'
 import { hasFrontageLot, onBridge } from '../streetscape'
 import { blockUse } from '../blocks'
 
@@ -26,7 +28,12 @@ type Curb = (typeof curbs)[number][number]
 
 /** Compose the lid and the backing with shared vertices along the actual
  * asymmetric physics curb. Never bridge a split at a junction or driveway. */
-export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Curb) {
+export function roadEdge(
+  geo: Batch,
+  ri: number,
+  { a, b, side, start, end }: Curb,
+  signals: readonly Signal[],
+) {
   const A = (x: number, h: number) => pt(a, ground(a.x, a.z) + h, x * side)
   const B = (x: number, h: number) => pt(b, ground(b.x, b.z) + h, x * side)
   const landscape = areaOf(ri, start) === 2
@@ -83,11 +90,48 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
       B(apronEnd - 0.16, deck + 0.012),
       0xc6a06a,
     )
+  // Keep details inside an actual uncut walking strip. Interpolate both
+  // edges of the original quad so insets track its local grade and bend.
+  if (hasWalk && !shoulder && ds > 0.94 && walk > 1.84 && Math.min(apron, apronEnd) > 1.54) {
+    const slot = (start / 4 + ri * 3 + (side > 0 ? 4 : 0)) % 12
+    const inset = (x: number, along: number, w: number, len: number, id: number) => {
+      const p = (u: number, v: number, rise = 0): Point => {
+        const left = A(x + u, deck + 0.009),
+          right = B(x + u, deck + 0.009)
+        const t = (along + v) / ds
+        return [
+          left[0] + (right[0] - left[0]) * t,
+          left[1] + (right[1] - left[1]) * t + rise,
+          left[2] + (right[2] - left[2]) * t,
+        ]
+      }
+      geo.quad(
+        p(-0.021, -0.021),
+        p(w + 0.021, -0.021),
+        p(w + 0.021, len + 0.021),
+        p(-0.021, len + 0.021),
+        0x342e29,
+      )
+      pavementInset(geo, [p(0, 0, 0.006), p(w, 0, 0.006), p(w, len, 0.006), p(0, len, 0.006)], id)
+    }
+    // Junction strips are subdivided every metre. Follow the same stop
+    // approach and 14.37 m zebra centre as the asphalt program.
+    const crossingTile = ds <= 1 && signals.some((s) => Math.abs((s.at - mid) * s.dir - 14.37) < 1.65)
+    if (crossingTile) inset(0.238, 0.046, 0.361, ds - 0.092, 2)
+    else if (ds > 3.8) {
+      if (slot === 3 || slot === 9) inset(0.23, 1.19, 0.369, 0.686, 0)
+      else if (slot === 5) inset(0.727, 1.33, 0.677, 0.818, 1)
+    }
+  }
   const marker = ri >= 5 && start % 16 === 8 && !crossing(a, 4) && apron + 0.3 < walk
   if (apron > 1 && (bay ? start % 8 === 0 : marker)) {
     // Reflective posts delineate the protected pedestrian strip outside the drivable apron.
-    geo.box(A(apron + 0.21, deck + 0.43), 0.17, 0.86, 0.17, 0x384653, 0, a.yaw)
-    geo.box(A(apron + 0.21, deck + 0.74), 0.18, 0.12, 0.18, 0xf2c783, 2, a.yaw)
+    const post = (height: number, diameter: number, dy: number, col: number, kind: number) =>
+      geo.box(A(apron + 0.21, deck + height), diameter, dy, diameter, col, kind, a.yaw)
+    post(0.057, 0.281, 0.114, 0x343c43, 88)
+    post(0.454, 0.154, 0.68, bay ? 0x344d57 : 0x475461, 88)
+    post(0.685, 0.164, 0.084, 0xe8c18d, 2)
+    post(0.814, 0.184, 0.065, 0x8c9396, 88)
   }
   if (island) return
   if (hasWalk) {
@@ -95,14 +139,20 @@ export function roadEdge(geo: Batch, ri: number, { a, b, side, start, end }: Cur
     // of each existing chalet. Its subtag still enters the original soil
     // shader on Low, including all collision/sidewalk data.
     const station = Math.round(mid / 24) * 24
-    const lodgeApron = shoulder && blockUse(ri, station, side, areaOf(ri, station)) === 'chalet' && hasFrontageLot(ri, station, side)
+    const lodgeApron =
+      shoulder &&
+      blockUse(ri, station, side, areaOf(ri, station)) === 'chalet' &&
+      hasFrontageLot(ri, station, side)
+    const industrial =
+      link?.role === 'industry' || ri === 4 || ri === 8 || ri === 12 || ri === 16 || ri === 17 || ri === 20
+    const stone = urban ? 10.25 : ri === 14 || ri === 10 ? 10.0625 : industrial ? 10.09375 : 10
     geo.quad(
       A(0.19, deck),
       A(walk, deck),
       B(walk, deck),
       B(0.19, deck),
       urban ? lumenRoads[ri - lumenFirstRoad].finish : (link?.finish ?? stoneFinish[ri]),
-      shoulder ? (lodgeApron ? 10.4375 : 10.375) : urban ? 10.25 : 10,
+      shoulder ? (lodgeApron ? 10.4375 : 10.375) : stone,
       walk - 0.19,
       -ds,
       0.19,

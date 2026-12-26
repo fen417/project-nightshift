@@ -398,7 +398,8 @@ vec3 wetFlagstone(vec3 c,vec3 base,vec3 n,float d,float k,inout float paving){
  // opposite winding. Orient the visible normal BEFORE any reflection,
  // rather than omitting those entire stretches of sidewalk.
  bool forecourt=abs(k-14.375)<.02;
- bool kerb=!forecourt&&k<10.31&&U.y<0.&&U.x<0.;
+ bool island=k>10.125&&k<10.31;
+ bool kerb=!forecourt&&!island&&k<10.31&&U.y<0.&&U.x<0.;
  bool gravel=k>10.31&&k<10.40;
  if(!forecourt&&!kerb&&abs(n.y)<.32)return c;
  if(forecourt&&abs(n.y)<.55)return c;
@@ -428,25 +429,62 @@ vec3 wetFlagstone(vec3 c,vec3 base,vec3 n,float d,float k,inout float paving){
 #endif
  }
  float bed=clamp(dot(floorColor,vec3(.2126,.7152,.0722))/dot(facadeSwatch(6.),vec3(.2126,.7152,.0722))-1.,-.35,.38);
- float detail=1.+normalFade*(.40*bed+.09*(mottling-.5));
+ float grain=(noise(plane*32.)-.5)*(1.-smoothstep(.012,.048,length(fwidth(plane))));
+ float detail=1.+normalFade*(.64*bed+.19*(mottling-.5)+.27*grain);
  // Smaller bonded slabs, including the apron and the previously bare chalet
  // slab. Grooves are world-metric and mipped; dark mortar separates each stone
  // instead of treating the sidewalk as a series of giant pale plates.
  float joint=0., lip=0., slabVariation=0.;
  if(!gravel){
-   vec2 metric=forecourt?U*vec2(21.13,15.34):U.y<0.?vec2(U.x,-U.y-1.):P.xz;
-   vec2 pitch=kerb?vec2(1.,1.08):k>10.125&&k<10.31?vec2(.92,1.05):vec2(.82,1.06);
+   // Road strips share a station coordinate at cut edges. Lumen island
+   // corners use the same world orientation across all clipped polygons.
+   bool strip=!forecourt&&!island&&!kerb&&U.y<0.;
+   bool coast=abs(k-10.0625)<.013, dock=abs(k-10.09375)<.013;
+   vec2 metric=forecourt?U*vec2(21.13,15.34):island||U.y>=0.?P.xz:vec2(U.x,-U.y-1.);
+   vec2 fw=clamp(fwidth(metric),vec2(.002),vec2(.56));
+   bool course=strip&&metric.x<.64;
+   vec2 pitch=kerb?vec2(1.,1.08):island?vec2(.84,.7):coast?vec2(.56,.56):
+              dock?vec2(1.34,1.6):vec2(.68,.46);
+   if(strip)metric.x-=course?.19:.64;
+   if(course)pitch=vec2(.45,.25);
    vec2 cell=metric/pitch;
-   if(!kerb)cell.x+=.5*mod(floor(cell.y),2.);
-   vec2 uv=fract(cell),fw=clamp(fwidth(metric),vec2(.002),vec2(.3));
+   if(!kerb&&!island&&!course&&!coast&&!dock)cell.x+=.5*mod(floor(cell.y),2.);
+   vec2 uv=fract(cell);
    vec2 gap=min(uv,1.-uv)*pitch;
    vec2 resolved=1.-smoothstep(.055,.39,fw/pitch);
-   vec2 edges=(1.-smoothstep(vec2(.002),vec2(.0085)+fw*.34,gap))*resolved;
+   vec2 edges=(1.-smoothstep(vec2(.002),vec2(.011)+fw*.41,gap))*resolved;
    if(kerb)edges.x=0.;
    joint=max(edges.x,edges.y);
    vec2 bevel=(1.-smoothstep(vec2(.009),vec2(.022)+fw*.32,gap))*resolved;
    lip=max(kerb?0.:bevel.x,bevel.y)*(1.-joint);
-   slabVariation=(hash(floor(cell))-.5)*.115*max(resolved.x,resolved.y);
+   float tile=hash(floor(cell));
+   float visibility=min(resolved.x,resolved.y);
+   slabVariation=(tile-.5)*(dock?.16:.27)*visibility;
+   // Salt-stained lower edge, darker basal course, bronze strip at the
+   // seafront and alternating graphite borders around municipal plazas.
+   if(kerb){
+     float top=step(-1.1,U.x);
+     float bevelLine=1.-smoothstep(.002,.014+fw.x,abs(U.x+.98));
+     float soot=1.-smoothstep(.0,.087+fw.x,U.x+1.);
+     stoneTone*=mix(.61,1.12,top)-top*(.22*soot-.17*bevelLine)*visibility;
+   }else if(island){
+     float border=max(step(5.,mod(floor(cell.x),6.)),step(7.,mod(floor(cell.y),8.)));
+     stoneTone*=1.-border*visibility*.29;
+     float brass=1.-smoothstep(.008,.016+fw.x*.5,abs(uv.x-.5)*pitch.x);
+     stoneTone=mix(stoneTone,vec3(.74,.54,.28),brass*visibility*border);
+   }else if(strip){
+     float line=1.-smoothstep(.012,.024+fw.x*.5,abs(U.x-.634));
+     stoneTone*=course?vec3(.57,.63,.69):vec3(1.05,1.,.97);
+     stoneTone=mix(stoneTone,coast?vec3(.91,.65,.36):vec3(.66,.64,.6),line*resolved.x);
+     if(coast&&!course)stoneTone*=mix(vec3(1.),vec3(1.25,1.09,.88),mod(floor(cell.y),2.)*visibility);
+     if(dock)stoneTone*=.84+.18*mottling;
+   }
+   // Opposite sides of each joint pick up different light. Keep the
+   // derivative footprint from the undisplaced coordinates to avoid moiré.
+   float edgeSign=(gap.y<gap.x||kerb?uv.y:uv.x)<.5?1.:-.46;
+   lip*=edgeSign;
+   joint*=.89+.18*tile;
+
  }
 #ifdef NIGHTSHIFT_HIGH
  vec3 normal=normalize(n+normalFade*mix(.14,.055,damp)*clamp(vec3(relief.g-.5,0.,relief.b-.5),vec3(-.105),vec3(.105)));
@@ -504,7 +542,7 @@ vec3 wetFlagstone(vec3 c,vec3 base,vec3 n,float d,float k,inout float paving){
    reflected+=energy*sheen*2.2;
  }
 #endif
- paving=1.+slabVariation-.35*joint+.11*lip;
+ paving=1.+slabVariation-.51*joint+.19*lip;
  vec3 grounded=stoneTone*localLight*detail*(.91-damp*.49)*paving*occ;
  // Keep the original distant and headlamp cues, without importing its pale
  // or yellow strip into the wet material.

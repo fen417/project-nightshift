@@ -41,7 +41,18 @@ export function routeClosureMesh(plan: readonly RouteClosure[], scene: Scene, ma
           b.quad(v(l0, h0), v(r0, h0), v(r1, h1), v(l1, h1), color, color === shell ? 0 : 2)
         }
         const fill = (h0: number, h1: number, color = shell) => band(h0, h1, left, right, left, right, color)
-        fill(-0.1, 0.19)
+        // Split the perimeter into a dark plinth, anchor recesses and
+        // retroreflective tabs, keeping every point on the shared shell.
+        const rim = (h: number, k: number, lo: number, hi: number, col: number, light = 0) => {
+          const v = (x: number, y: number) => closureVertex(g, left + x * w, y, z)
+          b.quad(v(lo, h), v(hi, h), v(hi, k), v(lo, k), col, light)
+        }
+        rim(-0.1, 0.111, 0, 1, 0x323c46)
+        for (const u of [0, 0.5]) {
+          rim(0.111, 0.19, u, u + 0.064, 0x697781)
+          rim(0.111, 0.19, u + 0.064, u + 0.149, 0x12171f)
+          rim(0.111, 0.19, u + 0.149, u + 0.5, 0x445365)
+        }
         fill(0.19, 0.26, 0xf7a52a)
         fill(0.26, 0.34)
         // Make the dark substrate and luminous strokes share exact vertices.
@@ -86,9 +97,14 @@ export function routeClosureMesh(plan: readonly RouteClosure[], scene: Scene, ma
           paint(0.34, 0.825, wide, mid)
           paint(0.825, 1.31, mid, wide)
         }
-        fill(1.31, closureHeight - 0.12)
-        fill(closureHeight - 0.12, closureHeight - 0.04, 0xffcf54)
-        fill(closureHeight - 0.04, closureHeight)
+        rim(1.31, 1.365, 0, 1, 0x566573)
+        rim(1.365, 1.44, 0, 1, 0x293544)
+        rim(1.44, 1.52, 0, 0.048, 0x637078)
+        rim(1.44, 1.52, 0.048, 0.162, 0xffe6b2, 2)
+        rim(1.44, 1.52, 0.162, 0.838, 0x9f6221)
+        rim(1.44, 1.52, 0.838, 0.952, 0xffe6b2, 2)
+        rim(1.44, 1.52, 0.952, 1, 0x637078)
+        rim(1.52, closureHeight, 0, 1, 0x435266)
       }
     }
   }
