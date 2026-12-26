@@ -862,7 +862,6 @@ export class View {
     // Wait for the actual attachment callback, not just HTTP fetch completion:
     // decoding, per-car paint/optics and GPU mesh creation happen after fetch.
     const racers = this.vehicles.slice(0, this.racers)
-    let rendered = false
     return warmGrid({
       current: () => current() && !this.scene.isDisposed,
       now: () => performance.now(),
@@ -881,11 +880,8 @@ export class View {
         // and the worker's independent surface bake can progress in parallel.
         this.stream.warmGridDetail(cars[0], this.gfx.environment)
         this.render(0, cars, weather, run, false)
-        if (!rendered) {
-          // Babylon starts compiling even the optional instancing/material variants in parallel.
-          rendered = true
-          this.scene.isReady(false)
-        }
+        // Let the actual passes compile first. scene.isReady() also queues
+        // off-camera variants ahead of the road and the starting grid.
         const active = this.scene.getActiveMeshes()
         const essentials = !!active.length && this.engine._drawCalls.current > 0 && this.lens.ready
         if (!essentials) return false
@@ -908,7 +904,7 @@ export class View {
         return racers.every((v) => v.shadowBody().isReady(true))
       },
       settled: () => !this.surfaceMaps.pending && !this.directLight.pending && this.stream.stats().queued === 0,
-    })
+    }, 10_000, this.gfx.base >= 2 ? 48_000 : 24_000)
   }
   project(p: Pose, height: number) {
     const v = new Vector3(p.x, ground(p.x, p.z) + height, p.z)
@@ -940,7 +936,8 @@ export class View {
     const range=grade===1?31:37
     for (let i = this.racers; i < cars.length; i++) {
       const b = cars[i]
-      if (b.build.service || !b.body.isEnabled() || this.closeTraffic.has(i)) continue
+      if (b.build.service || Math.abs(cars[0].x-b.x)>=range || Math.abs(cars[0].z-b.z)>=range ||
+          this.closeTraffic.has(i) || !b.body.isEnabled()) continue
       const d = distance(cars[0], b)
       if(d>=range)continue
       const value=score(i,d)
@@ -1069,7 +1066,7 @@ export class View {
     captureVisibility?.refresh(cam)
     scheduleCapture(this.scene, this.mirror, this.gfx.mirrors > 0 && (garage || w.wet > 0) &&
       (!captureVisibility || captureVisibility.road(this.scene, this.road, cam.position)))
-    this.water.update(cam.position.x, cam.position.z, garage ? 0 : this.gfx.mirrors, this.mirror, captureVisibility)
+    this.water.update(cam.position.x, cam.position.z, garage ? 0 : this.gfx.mirrors, this.mirror, captureVisibility, dt === 0 && !photo && !replay)
     if (this.gfx.mirrors > 0) {
       const plane = this.mirror.mirrorPlane
       plane.normal.set(0, 1, 0)

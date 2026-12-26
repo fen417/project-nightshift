@@ -54,6 +54,7 @@ export class Link {
   loading = false
   private intent = new IntentClock()
   private sampleTick = 0
+  private sentAxes = -1
   private samples: number[] = []
   private finished = false
   private race?: number
@@ -182,6 +183,7 @@ export class Link {
     this.steerSign = 0
     this.seq = this.last = this.ping = this.received = 0
     this.sampleTick = this.samples.length = 0
+    this.sentAxes = -1
     this.intent = new IntentClock()
     this.race = undefined
   }
@@ -418,7 +420,8 @@ export class Link {
     const c = this.s!.player,
       v = c.body.linvel(),
       w = c.body.angvel()
-    const lead = clamp(age + this.ping * 0.00045, 0, 0.13)
+    const projection = this.direct ? this.timeline.predictionAge(this.received + age * 1000, age) : age
+    const lead = clamp(projection + this.ping * 0.00045, 0, 0.13)
     const dx = d.x + d.vx * lead - c.x,
       dz = d.z + d.vz * lead - c.z
     // A frame whose echo predates turn-in cannot know about this correction.
@@ -480,6 +483,7 @@ export class Link {
     c.lateral = vx * Math.cos(c.yaw) - vz * Math.sin(c.yaw)
   }
   neutral() {
+    this.sentAxes = -1
     this.pending = false
     this.samples.length = 0
     if (this.closed || this.finished || this.reconnecting || !this.s || this.s.run?.done || this.s.run?.failed) return
@@ -503,7 +507,12 @@ export class Link {
     // All catch-up ticks share a rendering frame. Send its final state and
     // sample history, not the first tick while input is still being replayed.
     // Reliable shift/reset edges are sent immediately in either case.
-    if (racing && ((frameTail && now - this.last > 30) || this.pending || shift)) {
+    // Send changes on the next rendered tick, including releases. Bound a
+    // noisy analogue stick below the peer's message budget. Repeat held axes
+    // periodically to cover loss without flooding the reliable fallback.
+    const axes = this.samples.at(-1) ?? -1
+    const interval = this.direct ? (axes !== this.sentAxes ? 16 : 24) : 30
+    if (racing && ((frameTail && now - this.last > interval) || this.pending || shift)) {
       const data: Command = {
         ...input,
         sampleTick:this.sampleTick,
@@ -520,7 +529,10 @@ export class Link {
       this.pending = false
       // An early reliable edge is extra: it must not suppress this frame's
       // final axes. Its sample tail lets a host combine both before its tick.
-      if (frameTail) this.last = now
+      if (frameTail) {
+        this.last = now
+        this.sentAxes = axes
+      }
     }
     if (!this.latest) return
     // A catch-up frame can contain several distinct 10 ms simulation ticks.

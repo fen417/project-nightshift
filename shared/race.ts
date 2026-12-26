@@ -146,12 +146,9 @@ function raceFork(
     suffix = (main.length - to) / (bypass.length - b)
   if (![prefix, middle, suffix].every((x) => Number.isFinite(x) && x > 0))
     throw Error('Invalid branch intervals')
-  for (const p of bypass.samples) {
-    if (p.s < a) p.s *= prefix
-    else if (p.s <= b) p.s = from + (p.s - a) * middle
-    else p.s = to + (p.s - b) * suffix
-  }
-  bypass.length = main.length
+  bypass.remapProgress(main.length, s =>
+    s < a ? s * prefix : s <= b ? from + (s - a) * middle : to + (s - b) * suffix,
+  )
   const arrow = (road: Road) => {
     const turn = angle(road.at(from + 24).yaw - main.at(from - 14).yaw)
     return Math.abs(turn) < 0.32 ? '↑' : turn < 0 ? '↰' : '↱'

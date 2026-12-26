@@ -3,8 +3,7 @@ import { angle, clamp, mix } from '../../shared/roads'
 
 export const stamp = (f: Snapshot) => f.clock - f.countdown
 const extrapolation = 0.065
-const minimumDelay = 0.045,
-  maximumDelay = 0.095,
+const maximumDelay = 0.095,
   contactDelay = 0.014
 // Use the delivery clock only for relative timing. This also works for peers whose
 // clocks have unrelated origins, and does not treat a steady high RTT as jitter.
@@ -43,7 +42,7 @@ export class RaceTimeline {
   private phase: number[] = []
   private availability: number[] = []
   private origin = 0
-  private delay = 0.065
+  private delay = 0.045
   private target = this.delay
   private lastHole = 0
   private lastBurst = -Infinity
@@ -62,7 +61,7 @@ export class RaceTimeline {
     this.lastHole = 0
     this.lastBurst = -Infinity
     this.spread = undefined
-    this.delay = this.target = 0.065
+    this.delay = this.target = 0.045
   }
   // Estimate when the *previous* snapshot ceased to cover the display clock.
   // This sees both loss and coalescing. A rare outlier is handled by bounded
@@ -89,8 +88,12 @@ export class RaceTimeline {
     const recurring = now - this.lastBurst < 1800
     if (hole > 0.11) this.lastBurst = now
     this.lastHole = Math.max(this.lastHole - age * 0.018, recurring || hole <= 0.11 ? hole : 0)
+    // Derive the low-jitter floor from observed coverage. Never assume the
+    // peer negotiated a fast lane, or that its upload stays uncongested.
+    const cadence = quantile(coverage, 0.5) - quantile(phases, 0.5)
+    const minimumDelay = clamp(cadence + .004, .024, .045)
     const wanted = clamp(
-      Math.max(quantile(coverage, 0.95) - this.origin - 0.04, this.lastHole * 0.45),
+      Math.max(quantile(coverage, 0.95) - this.origin - 0.024, this.lastHole * 0.45),
       minimumDelay,
       maximumDelay,
     )
@@ -155,6 +158,13 @@ export class RaceTimeline {
       this.cursor + dt * fade * clamp(1 + (goal - this.cursor - dt) * 7, 0.8, 1.7),
     )
   }
+  // Only compensate delivery jitter once. Packet age alone jumps back to
+  // zero after a late arrival, pulling a predicted car back on every burst.
+  predictionAge(now: number, age: number) {
+    const latest = this.frames.at(-1)
+    if (!latest || this.phase.length < 8) return age
+    return clamp(now * .001 - this.origin - stamp(latest), 0, age + .05)
+  }
   // Same adaptive playout clock as racers. Civilian bodies never predict
   // independent routes, and no extrapolation past the shared 65 ms horizon.
   sampleTraffic(slot: number, proximity = 0) {
@@ -166,8 +176,8 @@ export class RaceTimeline {
   private sampleCivil(kind: 'traffic' | 'police', slot: number, proximity: number) {
     const frames=this.frames
     const time=mix(this.cursor,this.contactClock,proximity)
-    let i=0
-    while(i+1<frames.length && stamp(frames[i+1])<=time) i++
+    let i=frames.length-1
+    while(i>0 && stamp(frames[i])>time) i--
     const f=frames[i], g=frames[i+1], a=f[kind]![slot]
     if (!g) {
       const t=a.enabled ? clamp(time-stamp(f),0,extrapolation):0
@@ -191,9 +201,9 @@ export class RaceTimeline {
   // Distance-dependent lookahead is continuous; do not restart the history at impact.
   sample(id: string, proximity = 0) {
     const frames = this.frames
-    let i = 0
+    let i = frames.length - 1
     const time = mix(this.cursor, this.contactClock, proximity)
-    while (i + 1 < frames.length && stamp(frames[i + 1]) <= time) i++
+    while (i > 0 && stamp(frames[i]) > time) i--
     const f = frames[i],
       g = frames[i + 1]
     const a = f.states.find((s) => s.id === id)!

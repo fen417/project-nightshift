@@ -5,7 +5,7 @@ import { racePoliceEligible } from './police/racePolice'
 import { events } from './race'
 import { defaultCircuitLaps, validCircuitLaps } from './onlineCourses'
 import { duelFirstLeader } from './duel'
-import { historyTicks, unpackAxes, validSamples, type Pulse } from './inputsWire'
+import { historyTicks, mergeDirectSamples, unpackAxes, validSamples, type Pulse } from './inputsWire'
 import { validTurnSide } from './vehicle/turnSignal'
 import { Session } from './session'
 import { step, idle } from './physics'
@@ -84,6 +84,7 @@ export class RaceHost {
   private actionSeq = new Map<string, number>()
   private shifts = new Map<string, (-1 | 0 | 1)[]>()
   private frameSeq = 0
+  private ticksSinceFrame = 0
   private acc = 0
   private firstFinish = 0
   ended = false
@@ -99,6 +100,7 @@ export class RaceHost {
     event: number,
     private emit: (notice: Notice) => void,
     seed?: number,
+    private direct = false,
   ) {
     this.garage = new BotGarage(seed)
     this.policeSeed = seed ?? Math.floor(Math.random() * 0x100000000)
@@ -399,10 +401,12 @@ export class RaceHost {
       // begin and end before a single 25 Hz host update or get coalesced.
       const unseen = data.sampleTick - (old?.sampleTick ?? 0)
       const q = this.axes.get(id) ?? []
-      q.push(...data.samples.slice(-unseen))
+      if (this.direct) mergeDirectSamples(q, data, old)
+      else q.push(...data.samples.slice(-unseen))
       if (q.length > historyTicks) q.splice(0,q.length-historyTicks)
       this.axes.set(id,q)
     }
+    else if (this.direct) this.axes.delete(id)
     this.controls.set(id, { seq, sent, gas, brake, hand, steer, nitro, turnIntent, turnEpoch, sampleTick:data.sampleTick, leg:data.leg })
     this.lastInput.set(id, this.elapsed)
     if (data.reset || data.shift) this.pulse(id, data)
@@ -493,14 +497,14 @@ export class RaceHost {
     this.game?.dispose()
     this.game = undefined
     this.completed = this.ended = this.loading = false
-    this.loadTime = this.acc = this.firstFinish = this.elapsed = 0
+    this.loadTime = this.acc = this.firstFinish = this.elapsed = this.ticksSinceFrame = 0
     this.loadedSeats.clear(); this.departed.clear()
     this.controls.clear(); this.lastInput.clear(); this.lastReset.clear(); this.actionSeq.clear(); this.shifts.clear()
     this.axes.clear()
     this.rosterChanged(botCount)
     return true
   }
-  advance(dt: number) {
+  advance(dt: number, snapshotTicks = 0) {
     const s = this.game
     if (!s || this.ended || !Number.isFinite(dt) || dt <= 0) return
     if (this.loading) {
@@ -515,6 +519,7 @@ export class RaceHost {
     // Race time is frozen before green. Input age must also include countdown
     // and time discarded by the simulation backlog cap after a stalled frame.
     this.elapsed += dt
+    const phase = s.duel?.phase
     while (this.acc + 1e-10 >= step) {
       const at = this.elapsed - this.acc
       const input = this.lobby.racers.map(({ id }, i) => {
@@ -538,6 +543,7 @@ export class RaceHost {
         : input
       const leg=s.duel?.phase
       s.tick(idle, tickInput)
+      this.ticksSinceFrame++
       if(leg!==s.duel?.phase){
         this.controls.clear();this.axes.clear();this.shifts.clear();this.lastInput.clear();this.lastReset.clear();this.actionSeq.clear()
       }
@@ -557,6 +563,11 @@ export class RaceHost {
     }
     if (!this.loading && (timedOut || s.runs.every(r=>r.done))) s.racePolice?.stop(s.time)
 
+    // Pace by completed physics ticks, not timer accuracy. A delayed wakeup
+    // emits one current snapshot. Never withhold a leg change or finish.
+    if (!this.loading && this.ticksSinceFrame < snapshotTicks && phase === s.duel?.phase &&
+        !timedOut && !s.runs.every(r => r.done)) return
+    this.ticksSinceFrame = snapshotTicks ? this.ticksSinceFrame % snapshotTicks : 0
     const debris = s.raceScenery?.debris()
     const frame: Snapshot = {
       seq: ++this.frameSeq,

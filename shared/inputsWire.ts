@@ -29,7 +29,29 @@ export function validSamples(d: Command) {
     d.samples.at(-1) === packAxes(d)
 }
 
-// Observe every local physics sample, even if analog packets go only at 25–30Hz.
+// The direct host already extended the last input while waiting for this
+// packet. Do not replay that hold before applying a fresh steering change.
+// Keep short taps (including press + release in one packet), but after a
+// blackout prefer the latest controls over driving through a long backlog.
+export function mergeDirectSamples(queue: number[], data: Command, old?: Command) {
+  const samples = data.samples
+  if (!samples || !data.sampleTick) {
+    queue.length = 0
+    return
+  }
+  const unseen = data.sampleTick - (old?.sampleTick ?? 0)
+  let i = Math.max(0, samples.length - unseen)
+  const held = queue.at(-1) ?? (old && packAxes(old))
+  while (i < samples.length && samples[i] === held) i++
+  // Preserve the duration of taps inside the packet. Only the final hold
+  // can be extended by the host without needing extra queued ticks.
+  let end = samples.length - 1
+  while (end > i && samples[end - 1] === samples[end]) end--
+  for (; i <= end; i++) queue.push(samples[i])
+  if (queue.length > 4) queue.splice(0, queue.length - 4)
+}
+
+// Observe every local physics sample, even when analog packets are coalesced.
 // A release+repress cannot become one uninterrupted indicator hold after loss.
 export class IntentClock {
   private side = 0

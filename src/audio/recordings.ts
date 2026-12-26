@@ -1,6 +1,8 @@
 import { gain, smooth, type Mixer } from './mixer'
 
 export const recordings = {
+  nitroOpen: new URL('../../assets/sounds/nitro-open.mp3', import.meta.url).href,
+  nitroPull: new URL('../../assets/sounds/nitro-pull.mp3', import.meta.url).href,
   street: new URL('../../assets/sounds/rain-street.mp3', import.meta.url).href,
   roof: new URL('../../assets/sounds/rain-roof.mp3', import.meta.url).href,
   thunder: new URL('../../assets/sounds/thunder.mp3', import.meta.url).href,

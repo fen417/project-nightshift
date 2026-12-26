@@ -149,7 +149,7 @@ export class HarbourWater {
     this.target = undefined
     this.level = Infinity
   }
-  update(x: number, z: number, q: number, mirror: MirrorTexture, visible?: CaptureVisibility) {
+  update(x: number, z: number, q: number, mirror: MirrorTexture, visible?: CaptureVisibility, warming = false) {
     if (q !== this.tier) {
       this.release()
       this.tier = q
@@ -167,18 +167,21 @@ export class HarbourWater {
         y = h
       } else second = Math.min(second, dist)
     }
+    // MirrorTexture.dispose traverses the scene. Park the single framebuffer
+    // while driving inland and release it on tier/garage changes or teardown.
     if (nearest > 235) {
-      if (this.target) this.release()
+      if (this.target) {
+        this.material.setFloat('strength', 0)
+        scheduleCapture(this.scene, this.target, false)
+      }
       return
     }
-    // The shader samples only when matchPlane*strength>.001. Do not
-    // allocate/render an unused sea capture while its receiving rectangle
-    // is behind the camera or its hand-off weight is exactly zero.
+    // Visibility still controls every draw, including warmup.
     const handoff = Math.min(1, (second - nearest) / 23)
     const strength = Math.min(1, Math.max(0, (200 - nearest) / 71)) * handoff * handoff * (3 - 2 * handoff)
     const needed = strength > .001 && (!visible || harbours.some(([x0, x1, z0, z1, h]) =>
       Math.abs(h-y)<.05 && visible.box({x:x0,y:h,z:z0}, {x:x1,y:h,z:z1})))
-    if (!this.target && !needed) {
+    if (!this.target && !needed && !warming) {
       this.material.setFloat('strength', 0)
       return
     }

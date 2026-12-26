@@ -74,6 +74,8 @@ export class Road {
   length = 0
   knots: number[] = []
   private readonly projection: RoadProjection
+  private segments: Uint32Array
+  private readonly turns: Float64Array
   constructor(
     ctrl: XY[],
     public loop = true,
@@ -102,20 +104,45 @@ export class Road {
     }
     add(...get(count))
     this.projection = new RoadProjection(this.samples)
+    // Each cell gives a lower bound into the original curve. Keep the
+    // original segment and interpolation even across very short spans.
+    this.segments = this.indexSegments()
+    this.turns = new Float64Array(this.samples.length - 1)
+    for (let i = 0; i < this.turns.length; i++)
+      this.turns[i] = angle(this.samples[i + 1].yaw - this.samples[i].yaw)
+  }
+  // A fork uses the main route's progress scale, not its physical length.
+  remapProgress(length: number, progress: (s: number) => number) {
+    for (const p of this.samples) p.s = progress(p.s)
+    this.length = length
+    this.segments = this.indexSegments()
+  }
+  private indexSegments() {
+    const segments = new Uint32Array(Math.floor(this.length / 4) + 1)
+    for (let k = 0, i = 0; k < segments.length; k++) {
+      while (i + 2 < this.samples.length && this.samples[i + 1].s <= k * 4) i++
+      segments[k] = i
+    }
+    return segments
+  }
+  private segment(s: number) {
+    let i = this.segments[Math.floor(s / 4)] ?? 0
+    while (i + 2 < this.samples.length && this.samples[i + 1].s <= s) i++
+    return i
+  }
+  heading(s: number) {
+    s = this.loop ? mod(s, this.length) : clamp(s, 0, this.length)
+    const i = this.segment(s), a = this.samples[i]
+    return a.yaw + this.turns[i] * ((s - a.s) / (this.samples[i + 1].s - a.s))
   }
   at(s: number, lane = 0): Pose {
     s = this.loop ? mod(s, this.length) : clamp(s, 0, this.length)
-    let i = 0,
-      j = this.samples.length - 1
-    while (j > i + 1) {
-      const m = (i + j) >> 1
-      if (this.samples[m].s <= s) i = m
-      else j = m
-    }
+    const i = this.segment(s)
     const a = this.samples[i],
-      b = this.samples[j],
+      b = this.samples[i + 1],
       t = (s - a.s) / (b.s - a.s)
-    return offset({ x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), yaw: a.yaw + angle(b.yaw - a.yaw) * t }, lane)
+    const x = mix(a.x, b.x, t), z = mix(a.z, b.z, t), yaw = a.yaw + this.turns[i] * t
+    return lane === 0 ? { x, z, yaw } : { x: x + lane * Math.cos(yaw), z: z - lane * Math.sin(yaw), yaw }
   }
   nearest(p: Pose) {
     const { s, d } = this.projection.project(p.x, p.z)

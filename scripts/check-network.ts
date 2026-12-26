@@ -5,6 +5,18 @@ import { stock } from '../shared/catalog'
 import type { State } from '../shared/network'
 import { validLobby } from '../src/multiplayer/validation'
 import { RaceTimeline } from '../src/multiplayer/timeline'
+import { mergeDirectSamples, packAxes } from '../shared/inputsWire'
+import { idle } from '../shared/physics'
+
+const held = { ...idle, seq: 4, sent: 10, sampleTick: 1 }
+const off = packAxes(idle), on = packAxes({ ...idle, gas: 1 })
+const queue: number[] = []
+mergeDirectSamples(queue, { ...held, sampleTick: 7, samples: [off, off, on, on, off, off] }, held)
+assert.deepEqual(queue, [on, on, off])
+mergeDirectSamples(queue, { ...held, sampleTick: 30, samples: [on, off, on, off, on, off] }, held)
+assert.deepEqual(queue, [on, off, on, off])
+mergeDirectSamples(queue, held)
+assert.equal(queue.length, 0)
 
 await R.init()
 const host = new RaceHost(0, () => {}, 12)
@@ -59,15 +71,15 @@ host.leave('third')
 // Two cars in formation at 180 km/h. Vary packet arrival time across the
 // 8–20 m blend region while the display advances at fixed 10 ms intervals.
 const jitter = [0, 8, 3, 16, 0, 4, 9, 3]
-for (const gap of [3, 10, 14, 19, 30]) {
+for (const interval of [20, 40]) for (const gap of [3, 10, 14, 19, 30]) {
   const timeline = new RaceTimeline()
   let previous = 0,
     packet = 0,
     worst = 0
   let latest!: State
   for (let now = 0; now < 12000; now += 10) {
-    while (now >= packet * 40 + jitter[packet % jitter.length]) {
-      const time = packet++ * 0.04
+    while (now >= packet * interval + jitter[packet % jitter.length]) {
+      const time = packet++ * interval / 1000
       latest = {
         id: 'r',
         time,
@@ -103,6 +115,8 @@ for (const gap of [3, 10, 14, 19, 30]) {
     previous = x
   }
   assert(worst < 0.005, 'Formation travel error at ' + gap + 'm: ' + worst)
+  assert(timeline.delayMs <= interval + 8)
+  assert(!timeline.push({ clock: latest.time - .02, countdown: 0, states: [latest] }, 12000))
   timeline.advance(12200)
   timeline.advance(13000)
   const frozen = timeline.sample('r', 1).x

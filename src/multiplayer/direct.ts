@@ -176,14 +176,22 @@ export function openDirect(
           receiver.receive(room, self, notice)
           if (notice.type === 'start') {
             let last = performance.now()
+            let slowUntil = 0
             clock = setInterval(() => {
               const now = performance.now()
-              authority?.advance((now - last) / 1000)
+              if (!authority || (authority.loading && now - last < 40)) return
+              // Keep simulation independent of encoder work and browser paints.
+              // Prefer 50 Hz for small rooms. Relieve uplink pressure on large
+              // grids or when the ordered fallback is carrying race packets.
+              for (const p of pipes.values())
+                if (!p.fast || p.bytes > 2048) slowUntil = now + 750
+              const ticks = now < slowUntil || pipes.size > 4 ? 4 : pipes.size > 2 ? 3 : 2
+              authority.advance((now - last) / 1000, ticks)
               hostStepMs = performance.now() - now
               last = now
-            }, 40)
+            }, 10)
           }
-        })
+        }, undefined, true)
       : undefined
     peer.on('open', () => {
       if (closing) return

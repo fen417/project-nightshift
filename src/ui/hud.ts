@@ -198,7 +198,41 @@ export class HUD {
   private radarZoom = new RadarZoom()
   private district = ''
   private gridSkip?: HTMLButtonElement
-  private instructions = ''
+  private timer(title: string, value: string) {
+    const box = this.el('time')
+    if (box.firstChild?.nodeValue !== title || !box.lastElementChild)
+      box.replaceChildren(title, document.createElement('b'))
+    const digits = box.lastElementChild!
+    if (digits.firstChild) digits.firstChild.nodeValue = value
+    else digits.textContent = value
+  }
+  // Keep the arrow and its text nodes alive as the bearing changes every frame.
+  private guide(label?: string, distance = '', bearing?: number, street = false) {
+    const box = this.el('nav')
+    if (!label) {
+      if (box.firstChild) box.replaceChildren()
+      return
+    }
+    if (!box.firstChild) box.replaceChildren(document.createElement('div'), document.createElement('b'))
+    const title = box.firstElementChild!, hint = box.lastElementChild!
+    if (title.textContent !== label) title.textContent = label
+    if (street && !title.className) {
+      title.className = 'way'
+      hint.className = 'turn'
+    }
+    if (bearing === undefined) {
+      if (hint.firstElementChild || hint.textContent !== distance) hint.textContent = distance
+      return
+    }
+    if (!hint.firstElementChild) {
+      const arrow = document.createElement('i')
+      arrow.textContent = '↑'
+      hint.replaceChildren(arrow, ' ')
+    }
+    const arrow = hint.firstElementChild as HTMLElement
+    arrow.style.transform = 'rotate(' + bearing + 'rad)'
+    if (hint.lastChild!.nodeValue !== ' ' + distance) hint.lastChild!.nodeValue = ' ' + distance
+  }
   constructor(
     root: HTMLElement,
     session: Session,
@@ -291,9 +325,8 @@ export class HUD {
       info.style.borderColor = color
       info.innerHTML = `<span style="color:${color}">${where} · ${status}</span><b class="district">${roadNames[ri]}</b>`
     }
-    if (active) this.el('time').innerHTML = `ДОСТАВКА<b>${clock(active.deadline - r.now)}</b>`
+    if (active) this.timer('ДОСТАВКА', clock(active.deadline - r.now))
     const route = r.gps.guide
-    let way = ''
     if (route && r.destination) {
       const at = route.path.at(route.progress + 21)
       const bearing = angle(Math.atan2(at.x - car.x, at.z - car.z) - car.yaw)
@@ -306,16 +339,12 @@ export class HUD {
             ? 'РАЗВОРОТ'
             : turn && gap < 125
               ? (turn.dir > 0 ? '↱ ' : '↰ ') + metres(gap) + ' · ' + roadNames[turn.street]
-              : `<i style="transform:rotate(${bearing}rad)">↑</i> ${metres(route.remaining)}`
+              : undefined
       const target = r.destination.kind === 'race' ? r.career.streetChallenge(r.destination.id)?.title : undefined
-      way = `<div class="way">${target ?? r.destination.label}</div><b class="turn">${hint}</b>`
-    }
-    if (this.instructions !== way) {
-      this.instructions = way
-      this.el('nav').innerHTML = way
-    }
+      this.guide(target ?? r.destination.label, hint ?? metres(route.remaining), hint ? undefined : bearing, true)
+    } else this.guide()
     const btn = document.querySelector<HTMLButtonElement>('.street-prompt')!
-    btn.hidden = !r.pending
+    if (btn.hidden !== !r.pending) btn.hidden = !r.pending
     if (r.pending) {
       const label = active
         ? 'Передать груз'
@@ -349,24 +378,28 @@ export class HUD {
     const e = r?.event,
       competing = session.runs.length > 1
     const count = Math.ceil(session.countdown)
-    if (!this.roam && !session.duel)
-      this.el('position').innerHTML = r
+    if (!this.roam && !session.duel && !session.hotRun?.postFinish) {
+      const position = this.el('position')
+      const markup = r
         ? competing
           ? `МЕСТО <b>${pad(r.position)}<small> / ${pad(session.runs.length - session.eliminated)}</small></b>`
           : `ЗАЕЗД <b>${Math.max(0, Math.floor((r.progress / r.event.length) * 100))}%</b>`
         : 'ЛИОРА<b>ГОРОД</b>'
-    if (!this.roam?.delivery && !session.duel)
-      this.el('time').innerHTML =
-        r?.event.kind === 'checkpoint' || e?.kind === 'time'
-          ? `ОСТАЛОСЬ<b>${clock(Math.max(0, r!.limit - now))}</b>`
-          : `ВРЕМЯ<b>${clock(now)}</b>`
+      if (position.innerHTML !== markup) position.innerHTML = markup
+    }
+    if (!this.roam?.delivery && !session.duel && !session.hotRun?.postFinish) {
+      if (r?.event.kind === 'checkpoint' || e?.kind === 'time')
+        this.timer('ОСТАЛОСЬ', clock(Math.max(0, r!.limit - now)))
+      else this.timer('ВРЕМЯ', clock(now))
+    }
     let note = count ? String(count) : r && now < 0.9 ? 'СТАРТ' : ''
     if (this.roam) this.street(session, this.roam)
     if (session.pursuit) updatePolice(session.pursuit, this.roam && policeRecord(this.roam.career.p, c.build.id))
     if (session.racePolice) {
       const notice = this.el('race-police-notice')
-      notice.hidden = !session.racePolice.active
-      notice.textContent = session.racePolice.active ? (session.racePolice.blockActive ? 'КОРДОН НА МАРШРУТЕ · ' : 'ПОЛИЦИЯ В ГОНКЕ · ') + 'ЭКИПАЖИ: ' + session.racePolice.unitCount : ''
+      if (notice.hidden !== !session.racePolice.active) notice.hidden = !session.racePolice.active
+      const alert = session.racePolice.active ? (session.racePolice.blockActive ? 'КОРДОН НА МАРШРУТЕ · ' : 'ПОЛИЦИЯ В ГОНКЕ · ') + 'ЭКИПАЖИ: ' + session.racePolice.unitCount : ''
+      if (notice.textContent !== alert) notice.textContent = alert
     }
     if (this.roam?.phone) updatePhone(this.roam.phone, session.time)
     if (r?.drag) shiftPanel(session)
@@ -460,9 +493,10 @@ export class HUD {
               : e.kind === 'knockout' && session.eliminated < 3
                 ? `ВЫБЫВАНИЕ · ${Math.max(0, Math.ceil(eliminationSeconds - (now - session.lastElimination)))} С`
                 : `ВОРОТА　${pad(r.gate)} / ${pad(r.gates.length)}`
-      this.el('nav').innerHTML = nav
-        ? `<div>${stat}</div><b><i style="transform:rotate(${nav.bearing}rad)">↑</i> ${nav.metres} М</b>`
-        : ''
+      if (!session.hotRun?.postFinish) {
+        if (nav) this.guide(stat, nav.metres + ' М', nav.bearing)
+        else this.guide()
+      }
     }
     const hot = session.hotRun
     if (hot) {
@@ -473,8 +507,8 @@ export class HUD {
         const aim = yard && distance(c, yard.point) < 28 ? yard.point : point
         const bearing = aim ? angle(Math.atan2(aim.x - c.x, aim.z - c.z) - c.yaw) : 0
         this.el('position').innerHTML = 'ФИНИШ ЗАФИКСИРОВАН<b>' + hot.finish!.position + ' место</b>'
-        this.el('time').innerHTML = 'ВРЕМЯ ГОНКИ<b>' + clock(hot.finish!.time) + '</b>'
-        this.el('nav').innerHTML = '<div>УКРЫТИЕ · ' + (yard?.name ?? 'Любое') + '</div><b><i style="transform:rotate(' + bearing + 'rad)">↑</i> ' + metres(gps?.remaining ?? 0) + '</b>'
+        this.timer('ВРЕМЯ ГОНКИ', clock(hot.finish!.time))
+        this.guide('УКРЫТИЕ · ' + (yard?.name ?? 'Любое'), metres(gps?.remaining ?? 0), bearing)
         this.el('advice').textContent = hot.phase === 'hide' ? 'Контакт потерян. Остановись под зелёной крышей.' : 'Сбей хвост и остановись в любом укрытии.'
         this.el('split').textContent = ''
         if (now - hot.finish!.time < 2) note = 'ФИНИШ · УХОДИ'
@@ -508,8 +542,7 @@ export class HUD {
       const board=this.el('duel-warning').parentElement!;const alert=f.lostFor>0?'lost':f.passedFor>0?'pass':'';if(board.dataset.alert!==alert)board.dataset.alert=alert
       const title='ДУЭЛЬ <b>'+(chase?'В ПОГОНЕ':'ЛИДЕР')+'</b>',position=this.el('position')
       if(position.innerHTML!==title)position.innerHTML=title
-      const time='ВРЕМЯ ЭТАПА<b>'+clock(f.legTime)+'</b>',timer=this.el('time')
-      if(timer.innerHTML!==time)timer.innerHTML=time
+      this.timer('ВРЕМЯ ЭТАПА', clock(f.legTime))
       this.text('split','')
       if(count && f.phase===2)note='СМЕНА РОЛЕЙ · '+count
       else if(!count&&f.legTime<0.9)note='СТАРТ'

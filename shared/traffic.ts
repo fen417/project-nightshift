@@ -4,7 +4,7 @@ import { CivilianContacts } from './traffic/contact'
 import { isLumenRoad } from './lumen'
 import { Car, rotation } from './physics'
 import { stock } from './catalog'
-import { angle, cityLink, clamp, distance, ground, mod, random, roadRoles, roads, type Pose, type Road } from './roads'
+import { angle, cityLink, clamp, connections, distance, ground, mod, random, roadRoles, roads, type Pose, type Road } from './roads'
 import { upcoming, lanePose, signalized, stops } from './roadGraph'
 import { laneCentre, options, stopLine, type Crossing, type Indication } from './traffic/paths'
 import { aheadOf, laneAt, overlap, planDetour, stepLane, stopSpeed, type Detour } from './traffic/spacing'
@@ -35,6 +35,7 @@ interface Driver {
 }
 
 const trafficCell = (x: number) => Math.floor(x / 24)
+const incidentRoads = connections.map(links => [...new Set(links.map(link => link.ri))])
 const indicators = new WeakMap<Car, Driver>()
 export function trafficIndicator(car: Car) {
   return indicators.get(car)?.indicator
@@ -171,11 +172,14 @@ export class Traffic {
   // Keep conflicting turns exclusive and reserve room past the exit.
   private free(a: Driver, path: Crossing) {
     let aheadInBox = 0, exitRoom = Infinity
-    for (const other of this.drivers) {
+    const entry = aheadOf(a, path.input.s)
+    // A crossing stays indexed on its incoming road until the exit is
+    // committed. Both approach conflicts and exit queues are local to this node.
+    for (const ri of incidentRoads[path.input.node]) for (const other of this.byRoad[ri]) {
       if (other === a) continue
       if (other.ri === a.ri && other.dir === a.dir && !other.crossing) {
         const head = aheadOf(a, other.s)
-        if (head > 0 && head < aheadOf(a, path.input.s)) return false
+        if (head > 0 && head < entry) return false
       }
       const current = other.crossing?.path ?? other.approach
       if (other.crossing && current === path) {
@@ -269,7 +273,7 @@ export class Traffic {
         a.pass = planDetour(a, player, pos)
       }
       if (!a.pass && ahead > 0 && pos.d < road.halfWidth + 1) {
-        const yaw = road.at(pos.s).yaw - player.yaw
+        const yaw = road.heading(pos.s) - player.yaw
         const width = 1.28 + Math.abs(Math.cos(yaw)) * 1.07 + Math.abs(Math.sin(yaw)) * 2.49
         if (Math.abs(pos.lane * dir - a.lane) < width) {
           const lead = Math.max(0, dir * player.speed * Math.cos(yaw))
@@ -291,7 +295,7 @@ export class Traffic {
       if (ahead > 0 && ahead < 75 && pos.d < road.halfWidth + 2 && Math.abs(pos.lane * dir - a.lane) < 3.7)
         target = Math.min(target, stopSpeed(ahead - 8, 0))
     }
-    const bend = angle(road.at(a.s + dir * 25).yaw - road.at(a.s).yaw)
+    const bend = angle(road.heading(a.s + dir * 25) - road.heading(a.s))
     if (Math.abs(bend) > 0.17) target = Math.min(target, Math.sqrt(110 / Math.abs(bend)))
     if (a.pass) target = Math.min(target, 6.8)
     if (target < 0.06) target = 0

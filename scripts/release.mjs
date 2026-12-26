@@ -109,7 +109,9 @@ async function tab(hash = '', instance = browser) {
   return p
 }
 async function drive(p) {
-  await p.waitForSelector('.hud', { timeout: readyTimeout })
+  // A cold pair of High/Ultra clients shares one GPU. Allow the same
+  // pre-race loading window as the room, without relaxing driving checks.
+  await p.waitForSelector('.hud', { timeout: friends ? Math.max(readyTimeout, 75_000) : readyTimeout })
   // Keep the shipping controls and 55 km/h pass condition unchanged.
   const hud = () =>
     p.evaluate(() =>

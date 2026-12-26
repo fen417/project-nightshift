@@ -1,5 +1,6 @@
 import { clamp } from '../../shared/roads'
 import { Brakes } from './brakes'
+import { NitroAudio } from './nitro'
 import { powertrain, shiftAccent } from './powertrain'
 import type { Model } from '../../shared/catalog'
 import type { Car } from '../../shared/physics'
@@ -163,7 +164,7 @@ export class Motor {
   readonly engine: GainNode
   readonly layers: GainNode[]
   readonly oscillators: OscillatorNode[]
-  readonly nitro: GainNode
+  readonly nitro: NitroAudio
   readonly turbo: GainNode
   readonly texture: GainNode
   readonly rubber: GainNode
@@ -234,12 +235,13 @@ export class Motor {
     const air = studio.noise(this.filter, 2170, 2.1)
     this.turbo = air.volume
     this.blower = air.tone
-    this.nitro = studio.noise(this.filter, 1630, 0.68).volume
+    this.nitro = new NitroAudio(studio, this.filter)
     this.brakes = new Brakes(studio, this.filter)
     this.rubber = this.brakes.rubber
     this.rubber.connect(gain(room, 0.31))
   }
   start() {
+    this.nitro.reset()
     this.brakes.reset()
     const now = (this.startAt = this.mixer.ctx.currentTime)
     this.prevGas = this.impact = this.lift = 0
@@ -249,6 +251,7 @@ export class Motor {
     this.mixer.hit(this.filter, now + 0.075, 257, 0.23, 0.55, 0.7, 0.05, 0.24)
   }
   seek(car: Car, gas: number) {
+    this.nitro.reset(car.nitroLevel)
     this.brakes.reset()
     this.startAt = this.mixer.ctx.currentTime - 1
     this.lastGear = car.gear
@@ -317,7 +320,7 @@ export class Motor {
     smooth(this.wall.frequency, 2700 - 1120 * enclosed, t, 0.14)
     smooth(this.blower.frequency, 968 + rev * 2870, t, 0.143)
     smooth(this.turbo.gain, signature.boost * 0.084 * (cabin ? 0.59 : 1), t, 0.106)
-    smooth(this.nitro.gain, c.nitroLevel * (cabin ? 0.26 : 0.46), t, 0.045)
+    this.nitro.update(c.nitroLevel, rev, cabin, t)
     this.brakes.update(c, gas, reverse, hand, cabin, wet)
     if (this.prevGas > 0.59 && throttle < 0.14 && speed > 7 && t > this.lift) {
       this.lift = t + 0.29

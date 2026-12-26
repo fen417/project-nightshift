@@ -57,7 +57,7 @@ export class RacePipe {
     const lane = this.channel
     this.channel = undefined
     if (lane) {
-      lane.onopen = lane.onmessage = lane.onclose = lane.onerror = null
+      lane.onopen = lane.onmessage = lane.onclose = lane.onerror = lane.onbufferedamountlow = null
       lane.close()
     }
     if (notify) this.control({ type: 'fresh-off' })
@@ -153,6 +153,10 @@ export class RacePipe {
         return false
       }
       dc.binaryType = 'arraybuffer'
+      // Flush the replaceable slot at drain time. The timer still handles
+      // browsers that don't report the threshold crossing.
+      dc.bufferedAmountLowThreshold = 512
+      dc.onbufferedamountlow = () => this.queue.flush()
       dc.onopen = () => this.tryOpen()
       dc.onclose = dc.onerror = () => this.disable()
       dc.onmessage = ({ data }) => {

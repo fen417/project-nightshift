@@ -83,7 +83,9 @@ export class LocalCarShadow {
       Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
     ))
     t.activeCamera = camera
-    t.renderList = this.list
+    // Babylon observes this array. A first push into an empty renderList
+    // invalidates light state on every mesh, so stage casters separately.
+    t.renderList = []
     t.renderParticles = false
     t.renderSprites = false
     t.wrapU = t.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE
@@ -227,10 +229,9 @@ export class LocalCarShadow {
     this.ids.length = 0
     for (let i = 0; i < cars.length; i++)
       if (
-        cars[i].body.isEnabled() &&
         Math.abs(cars[i].x - x) < span * 0.48 &&
         Math.abs(cars[i].z - z) < span * 0.48 &&
-        Math.abs(cars[i].y - p.y) < 10
+        Math.abs(cars[i].y - p.y) < 10 && cars[i].body.isEnabled()
       )
         this.ids.push(i)
     this.ids.sort(
@@ -247,8 +248,9 @@ export class LocalCarShadow {
       this.list.push(m)
     }
     if (environment >= 2) this.streetCasters(x, z, span, allowBuild)
-    // Reapply in case the engine wrapped the supplied Array on assignment.
-    if (this.target.renderList !== this.list) this.target.renderList = this.list
+    const submitted = this.target.renderList!
+    if (submitted.length !== this.list.length || this.list.some((m, i) => submitted[i] !== m))
+      submitted.splice(0, submitted.length, ...this.list)
     if (this.signature.changed(this.origin, this.list)) this.target.resetRefreshCounter()
     if (!this.scene.customRenderTargets.includes(this.target))
       this.scene.customRenderTargets.unshift(this.target)
