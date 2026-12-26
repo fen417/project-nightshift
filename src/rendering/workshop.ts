@@ -290,7 +290,7 @@ export class Workshop {
         { vertexSource: vert, fragmentSource: source },
         {
           attributes: ['position', 'uv', 'normal', 'color'],
-          uniforms: ['world', 'worldViewProjection', 'eye', 'trim', 'stretch', 'mirrors', 'night', 'driver', 'beamMount', 'streetLook'],
+          uniforms: ['world', 'worldViewProjection', 'projection', 'eye', 'trim', 'stretch', 'mirrors', 'night', 'driver', 'beamMount', 'streetLook'],
           samplers: source === workWalls ? ['atlas', 'district'] : ['reflection'],
         },
       )

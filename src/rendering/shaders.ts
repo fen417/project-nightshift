@@ -19,8 +19,11 @@ precision highp float;
 attribute vec3 position,normal;
 attribute vec4 color;
 attribute vec2 uv;
-uniform mat4 world,worldViewProjection,viewProjection;
+uniform mat4 world,worldViewProjection,viewProjection,projection;
 uniform float time,weatherTier;
+#ifdef DISTRICT
+uniform vec3 eye;
+#endif
 #ifdef INSTANCES
 attribute vec4 world0,world1,world2,world3;
 #endif
@@ -110,6 +113,19 @@ void main(){
 #endif
  #ifdef SKY
  gl_Position.z=.999999*gl_Position.w;
+ #else
+ // In the left-handed perspective camera W is view-space Z. Project it
+ // once, avoiding two independently rounded translations in the combined
+ // matrix. Neighbouring wall layers then share one depth reference, even
+ // kilometres from the world origin.
+ gl_Position.z=projection[2].z*clip.w+projection[3].z;
+ #endif
+ #ifdef DISTRICT
+ // One small depth preference for outward-facing enamel and shop prints.
+ // Their authored normal points into the cabinet. Leave backs, damaged
+ // boards, glass and paving on their physical planes.
+ if(abs(mod(C.a,32.)-3.)<.01 && dot(N,P-eye)>0.)
+   gl_Position.z-=.00000024*clip.w;
  #endif
 }`
 export const lib = `

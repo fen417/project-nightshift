@@ -110,6 +110,17 @@ async function tab(hash = '', instance = browser) {
     'Wrong build on ' + url + ' (expected ' + expected + ')',
   )
   await confirmPilotName(p)
+  if (!hash) {
+    const last = p.locator('.menu [data-act=history]')
+    await last.waitFor()
+    assert.ok(
+      await last.evaluate(async (button) => {
+        await document.fonts.ready
+        return button.getBoundingClientRect().bottom < document.querySelector('#ui > footer').getBoundingClientRect().top
+      }),
+      'Home menu overlaps the footer',
+    )
+  }
   return p
 }
 async function drive(p) {

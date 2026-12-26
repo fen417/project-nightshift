@@ -142,8 +142,25 @@ footer {
 header {
   top: 5.1vh;
 }
-footer {
-  bottom: 4.9vh;
+/* Keep the home navigation inside the space between the two bars.
+   The header on secondary screens still overlays its own content. */
+#ui:has(> .hero) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  row-gap: 2.8vh;
+  padding: 5.1vh var(--pad) 4.9vh;
+}
+#ui > header,
+#ui > footer {
+  position: static;
+}
+#ui > header {
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+#ui > header .bar:last-child {
+  margin-left: auto;
 }
 .bar {
   gap: 1.35em;
@@ -200,9 +217,12 @@ em {
   letter-spacing: 0.19em;
 }
 .hero {
-  position: absolute;
-  top: 18vh;
-  left: var(--pad);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 4vh;
+  justify-self: start;
   animation: show 0.45s both;
 }
 h1 {
@@ -241,7 +261,7 @@ h1 span:after {
   width: max-content;
   min-width: max(268px, min(24.2vw, 42vh));
   gap: 0.62vh;
-  margin-top: 5.5vh;
+  min-height: 0;
 }
 .menu button,
 .primary,
@@ -258,6 +278,7 @@ h1 span:after {
   isolation: isolate;
 }
 .menu button {
+  min-height: 0;
   padding: 0 1.34em;
   white-space: nowrap;
 }
@@ -649,11 +670,7 @@ p {
     font-size: 16vw;
   }
   .hero {
-    top: 15%;
-    bottom: 13%;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+    justify-content: space-evenly;
   }
   .menu {
     gap: 0.12vh;
@@ -700,14 +717,13 @@ p {
 @media (max-height: 565px) {
   .menu {
     gap: 0;
-    margin-top: 3.8vh;
   }
   .menu button {
-    min-height: 0;
     height: 7.1vh;
+    font-size: min(0.94rem, 4vh);
   }
   .hero {
-    top: 14%;
+    gap: 3vh;
   }
   .bar {
     font-size: 0.8rem;
@@ -721,8 +737,9 @@ p {
   h1 {
     font-size: 12vh;
   }
-  footer {
-    bottom: 2.4vh;
+  #ui:has(> .hero) {
+    padding-block: 2.4vh;
+    row-gap: 2vh;
   }
   #keys {
     font-size: 0.57rem;

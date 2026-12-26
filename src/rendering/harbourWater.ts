@@ -115,6 +115,7 @@ export class HarbourWater {
         uniforms: [
           'world',
           'worldViewProjection',
+          'projection',
           'time',
           'eye',
           'climate',

@@ -34,7 +34,7 @@ import type { View } from '../rendering/view'
 import { drawStreets } from './mapStreets'
 import { RadarZoom, hudRadarRange, dashRadarRange } from './radarZoom'
 let districtsOnRadar: Path2D[] | undefined
-export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: Roam, cars?: Car[], hotSession?: Session, raceCount?: number, range = cars ? hudRadarRange : dashRadarRange) {
+export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: Roam, cars?: Car[], hotSession?: Session, raceCount = 0, range = cars ? hudRadarRange : dashRadarRange) {
   const gps = hotSession?.hotRun?.gps.guide ?? roam?.gps.guide
   const start = gps?.progress ?? (run?.event.start ?? 0) + (run?.progress ?? 0)
   const len = gps?.remaining ?? (run?.event.length ?? 0) - (run?.progress ?? 0)
@@ -145,13 +145,16 @@ export function drawMap(g: CanvasRenderingContext2D, s: Pose, run?: Run, roam?: 
       g.lineWidth = 1.6 * zoom
       g.stroke()
     }
-  cars?.slice(1).forEach((p, i) => {
-    if (policeUnit(p) || !p.body.isEnabled()) return
+  // Session cars start with the grid (including remote drivers), followed
+  // by ambient traffic. Patrols and roadblocks have their own layer below.
+  for (let i = 1; cars && i < raceCount && i < cars.length; i++) {
+    const p = cars[i]
+    if (policeUnit(p) || !p.body.isEnabled()) continue
     g.beginPath()
     g.arc(p.x, p.z, 5 * zoom, 0, 7)
-    g.fillStyle = run && (raceCount === undefined ? p.body.isKinematic() : i + 1 >= raceCount) ? '#b9c5d8' : '#ff7747'
+    g.fillStyle = '#ff7747'
     g.fill()
-  })
+  }
   if (hotSession?.hotRun?.postFinish) for (const yard of hideouts) {
     g.beginPath()
     g.arc(yard.point.x, yard.point.z, 5.5 * zoom, 0, Math.PI * 2)

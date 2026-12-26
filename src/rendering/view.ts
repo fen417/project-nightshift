@@ -348,6 +348,7 @@ export class View {
         uniforms: [
           'world',
           'worldViewProjection',
+          'projection',
           'viewProjection',
           'spray',
           'eye',
@@ -1057,6 +1058,12 @@ export class View {
       aspect = innerWidth / innerHeight
     const [sx, sz] = dimensions[c.spec.shape]
     const liveDrive = !staging && !garage && !photo && !cut && !replay && spectator === undefined && (!run || run.time > 0 && !run.done)
+    // Reserve centimetre-scale clipping only for close inspection. With
+    // the exterior rig the old 45 mm near plane quantized shop fronts
+    // several centimetres apart to the same depth across an intersection.
+    cam.minZ = garage || cut || replay || staging ? 0.045
+      : idx === 1 && !this.look ? 0.09
+      : photo || idx === 2 || idx === 4 ? 0.24 : 0.55
     if (photo) photo.position(cam)
     else {
       cam.rotation.z = 0

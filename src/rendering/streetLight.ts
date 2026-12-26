@@ -275,7 +275,8 @@ void main(){
  }else if(k>1.5&&k<2.5)c=base*1.53;
  #endif
  else if(k>2.5&&k<3.5){
-   c=texture2D(atlas,U).rgb*1.22;
+   // A slightly wider mip footprint stabilizes thin high-contrast lettering.
+   c=texture2D(atlas,U,.35).rgb*1.22;
  }else if(k>3.5&&k<6.5){
   vec2 f=U-.5;float r=length(f);
   if(k>4.5){

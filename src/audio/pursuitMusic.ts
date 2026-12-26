@@ -1,11 +1,10 @@
 import type { Pursuit } from '../../shared/police/pursuit'
 import { settings } from '../settings'
-import { gain, type Mixer } from './mixer'
+import { filter, gain, smooth, type Mixer } from './mixer'
 
 export const pursuitTitle = 'Maximum Heat Pursuit'
 
 // Cues follow the recorded beats (the tempo drifts from 144 to 146).
-// Keep the quiet opening for the search, and the last chord for the result.
 const cues = {
   contact: {
     url: new URL('../../assets/music/heat-contact.ogg', import.meta.url).href,
@@ -23,11 +22,6 @@ const cues = {
     beats: 144,
     level: 0.91,
   },
-  search: {
-    url: new URL('../../assets/music/heat-search.ogg', import.meta.url).href,
-    beats: 32,
-    level: 1.13,
-  },
   finish: { url: new URL('../../assets/music/heat-finish.ogg', import.meta.url).href, beats: 0, level: 0.9 },
 }
 type Cue = keyof typeof cues
@@ -37,11 +31,14 @@ type Voice = {
   name: Cue
   source: AudioBufferSourceNode
   volume: GainNode
+  tone: BiquadFilterNode
+  level: GainNode
+  searching: boolean
   at: number
   beat: number
 }
 
-// Only the opening cue is prefetched in town. Keep the three short clips
+// Only the opening cue is prefetched in town. Keep the two short clips
 // and just the current high-energy section decoded between transitions.
 export class PursuitMusic {
   private buffers = new Map<Cue, AudioBuffer>()
@@ -50,7 +47,7 @@ export class PursuitMusic {
   private voices = new Set<Voice>()
   private current?: Voice
   private requested?: Main
-  private returnTo?: { name: Main; offset: number }
+  private introPlayed = false
   constructor(private m: Mixer) {}
   private get(name: Cue) {
     const data = this.buffers.get(name)
@@ -74,26 +71,31 @@ export class PursuitMusic {
       this.loading.delete(name)
     }
   }
-  private play(name: Cue, data: AudioBuffer, now: number) {
+  // Keep the playhead running while patrols search. A separate envelope
+  // leaves beat-aligned stage fades and radio ducking independent.
+  private searchMix(voice: Voice, searching: boolean, now: number) {
+    if (voice.searching === searching) return
+    voice.searching = searching
+    const time = searching ? 0.32 : 0.105
+    smooth(voice.level.gain, searching ? 0.64 : 1, now, time)
+    smooth(voice.tone.gain, searching ? -9 : 0, now, time)
+  }
+  private play(name: Cue, data: AudioBuffer, now: number, searching = false) {
     const ctx = this.m.ctx
     const old = this.current
     const cue = cues[name]
     const beat = cue.beats ? data.duration / cue.beats : 0
     let at = now + 0.015
-    let offset = 0
     if (old) {
-      if (old.beat && name !== 'finish') at = old.at + Math.ceil((at - old.at) / old.beat) * old.beat
-      if (name === 'search' && main(old.name)) {
-        // Carry on at the next bar if the patrol picks us up again.
-        const bar = old.beat * 4
-        this.returnTo = {
-          name: old.name,
-          offset: (Math.ceil((at - old.at) / bar) * bar) % old.source.buffer!.duration,
-        }
+      const fade = 0.17
+      if (old.beat && name !== 'finish') {
+        const beat = old.at + Math.ceil((at - old.at) / old.beat) * old.beat
+        // A one-shot intro needs room to fade before its buffer runs out.
+        at =
+          old.name === 'contact'
+            ? Math.max(at, Math.min(beat, old.at + old.source.buffer!.duration - fade))
+            : beat
       }
-      if (main(name) && this.returnTo?.name === name) offset = this.returnTo.offset
-      if (main(name)) this.returnTo = undefined
-      const fade = name === 'search' ? 0.38 : 0.17
       const out = old.volume.gain
       out.cancelScheduledValues(at)
       out.setValueAtTime(out.value, at)
@@ -102,19 +104,31 @@ export class PursuitMusic {
     }
     const source = ctx.createBufferSource()
     source.buffer = data
-    source.loop = name !== 'finish'
-    const volume = gain(this.m.buses.music)
+    source.loop = main(name)
+    if (name === 'contact') this.introPlayed = true
+    const level = gain(this.m.buses.music, 1)
+    const tone = filter(level, 1250, 'highshelf')
+    if (old?.searching && name !== 'finish' && searching) {
+      level.gain.value = old.level.gain.value
+      tone.gain.value = old.tone.gain.value
+    }
+    const volume = gain(tone)
     volume.gain.setValueAtTime(0, at)
     volume.gain.linearRampToValueAtTime(cue.level, at + (old ? 0.087 : 0.17))
     source.connect(volume)
-    const voice = { source, volume, name, at: at - offset, beat }
+    const voice = { source, volume, tone, level, searching: false, name, at, beat }
     this.voices.add(voice)
     source.onended = () => {
       this.voices.delete(voice)
       source.disconnect()
       volume.disconnect()
+      tone.disconnect()
+      level.disconnect()
+      // If the main section cannot load, let the radio resume instead
+      // of replaying the 13-second intro for the rest of the pursuit.
+      if (name === 'contact' && this.current === voice) this.current = undefined
     }
-    source.start(at, offset)
+    source.start(at)
     this.current = voice
   }
   reset() {
@@ -124,7 +138,7 @@ export class PursuitMusic {
     }
     this.voices.clear()
     this.current = undefined
-    this.returnTo = undefined
+    this.introPlayed = false
     this.requested = undefined
     this.unavailable.clear()
     for (const key of this.buffers.keys()) if (key !== 'contact') this.buffers.delete(key)
@@ -132,12 +146,13 @@ export class PursuitMusic {
   update(s?: Pursuit) {
     const cur = this.current
     if (!s || settings.music <= 0) {
-      if (cur) this.reset()
+      if (cur || this.introPlayed) this.reset()
       return false
     }
     const now = this.m.ctx.currentTime
     const contact = this.get('contact')
     if (!s.active) {
+      this.introPlayed = false
       if (!cur) return false
       if (cur.name !== 'finish') {
         const tail = this.buffers.get('finish')
@@ -146,7 +161,6 @@ export class PursuitMusic {
           return false
         }
         this.play('finish', tail, now)
-        this.returnTo = undefined
         this.requested = undefined
         for (const key of this.buffers.keys()) if (main(key)) this.buffers.delete(key)
         return true
@@ -160,21 +174,20 @@ export class PursuitMusic {
     const stage = s.level >= 4 ? 'maximum' : s.level >= 2 ? 'intercept' : 'chase'
     this.requested = stage
     const section = this.get(stage)
-    const search = this.get('search')
+    const searching = s.phase === 'search'
     this.get('finish')
     let target: Cue = stage
-    if (s.phase === 'search') target = 'search'
-    else if (!cur && stage === 'chase' && contact) target = 'contact'
+    if (!cur && !searching && !this.introPlayed && stage === 'chase' && contact) target = 'contact'
     else if (
       cur?.name === 'contact' &&
       stage === 'chase' &&
       now - cur.at < cur.beat * (cues.contact.beats - 0.85)
     )
       target = 'contact'
-    const data = target === 'contact' ? contact : target === 'search' ? search : section
-    if (target !== cur?.name && data) this.play(target, data, now)
-    else if (!cur && contact) this.play('contact', contact, now)
-    else if (!cur && section) this.play(stage, section, now)
+    const data = target === 'contact' ? contact : section
+    if (target !== cur?.name && data) this.play(target, data, now, searching)
+    else if (!cur && !searching && !this.introPlayed && contact) this.play('contact', contact, now)
+    if (this.current) this.searchMix(this.current, searching, now)
     return !!this.current
   }
 }

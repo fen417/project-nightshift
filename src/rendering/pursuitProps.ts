@@ -89,7 +89,9 @@ export function span(q: Structure) {
     const width = w * 0.79
     const campaign = q.ri === 14 || q.ri === 10 ? 3 : q.ri === 3 || q.ri === 18 ? 1 : q.ri === 0 ? 0 : 2
     const accent = [0xff627b, 0x69d7fe, 0xffaa4b, 0xb7e682][campaign]
-    b.box([0, 1.08, 0], width, 2.87, 1.34, ink)
+    // Recess the core between the two prints. The raised rails and side
+    // returns close the cabinet without a competing plane 11 mm behind it.
+    b.box([0, 1.08, 0], width, 2.87, 1.1, ink)
     for (const s of [-1, 1]) {
       const point = (u: number, h: number, z: number): Point => [u * width * -0.5 * s, h, z * s]
       printFace(
@@ -103,7 +105,7 @@ export function span(q: Structure) {
         campaign,
       )
       for (const y of [-0.321, 2.45]) {
-        b.box([0, y, s * 0.684], width + 0.12, 0.189, 0.157, 0x424e60, 88)
+        b.box([0, y, s * 0.65], width + 0.12, 0.189, 0.225, 0x424e60, 88)
         b.box([0, y, s * 0.771], width - 0.12, 0.025, 0.025, 0x96a0a8, 88)
       }
       for (const d of [-1, 1]) {
