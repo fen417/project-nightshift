@@ -12,6 +12,9 @@ import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/ren
 import { rearGlass } from './rearView'
 import { effectiveGraphics } from '../graphicsProfile'
 import { settings } from '../settings'
+import { filmShader, stockTexture } from './filmStock'
+import { volumeShader } from './volumeLight'
+import type { StreetLights } from './streetLights'
 import { screenSurface } from './screenSurface'
 import { hdrAvailable } from './renderBudget'
 import { bloomRatio, requestedSceneSamples } from './lensBudget'
@@ -86,6 +89,8 @@ uniform sampler2D street;
 ` +
   rearGlass +
   screenSurface +
+  filmShader +
+  volumeShader +
   nightFilm +
   `
 #ifdef PHOTO
@@ -230,7 +235,19 @@ void main(){
  #endif
  #ifdef BLOOM
  vec3 halo=texture2D(textureSampler,vUV).rgb;
+ #if defined(NIGHTSHIFT_REMASTER) && !defined(PHOTO)
+ if(atmosphere.w>.5 && filmAir.x>.5){
+    halo=lensGlare(halo,vUV,pixel);
+    #ifdef NIGHTSHIFT_HIGH
+    if(rainLens.y>.12)c=wetOptics(c,halo,vUV,pixel);
+    #endif
+ }
+ #endif
  c=sqrt(max(vec3(0.),c*c+halo*optics.x));
+ #endif
+ #ifdef STREET_VOLUME
+ vec3 scatter=volumeRadiance(currentDepth);
+ c=sqrt(c*c+scatter*scatter+scatter*c*.69);
  #endif
  vec2 p=vUV-.5;
  float edge=dot(p,p);
@@ -238,29 +255,8 @@ void main(){
  c=compress(develop(c,edge)*optics.y);
  #else
  if(nightOptics.x>.5 && filmAir.x>.5){
-   #ifdef NIGHTSHIFT_HIGH
-   // Output is display-referred, not linear: a second sRGB/ACES transform
-   // would lift the night. Anchor the toe and shoulder to the same hue,
-   // letting genuinely bright bulb filaments develop toward warm white.
-   c*=optics.y*(1.026-.285*edge);
-   float lum=dot(c,vec3(.2126,.7152,.0722));
-   float peak=max(.00001,max(c.r,max(c.g,c.b)));
-   float toe=mix(.83,1.04,smoothstep(.013,.33,lum));
-   vec3 dye=mix(vec3(lum),c,.957);
-   float h=max(0.,peak-.55);
-   float mapped=min(peak,.55)+h/(1.+h/.485);
-   float neutral=smoothstep(.43,.82,min(c.r,min(c.g,c.b))/peak);
-   float bleach=neutral*smoothstep(.83,2.2,peak)*.56;
-   c=mix(dye,vec3(peak),bleach)*(mapped/peak)*toe;
-   #elif defined(NIGHTSHIFT_REMASTER)
-   // A simpler hue-preserving toe and shoulder on Medium's existing SDR
-   // scene buffer. No extra full-screen pass or high precision target.
-   c*=optics.y*(1.025-.285*edge);
-   float lum=dot(c,vec3(.2126,.7152,.0722));
-   float peak=max(.00001,max(c.r,max(c.g,c.b)));
-   float h=max(0.,peak-.57);
-   float mapped=min(peak,.57)+h/(1.+h/.72);
-   c*=mapped/peak*mix(.88,1.035,smoothstep(.015,.33,lum));
+   #ifdef NIGHTSHIFT_REMASTER
+   c=nightPrint(c,optics.y,edge,filmAir.y);
    #else
    c=streetFilm(c,filmAir.y,edge,optics.y);
    #endif
@@ -291,6 +287,16 @@ export class Lens {
     return this.passes.length > 0 && this.passes.every((p) => p.isReady())
   }
   private film = true
+  private stock = 0
+  private lut?: ReturnType<typeof stockTexture>
+  private glare = false
+  private volumes = false
+  private lights = new Float32Array(6*12)
+  private fog = 0
+  private rain = 0
+  private tunnel = 0
+  private lensWet = 0
+  private clock = 0
   private shutter = 0
   private frameSeconds = 0
   private motion = new FrameMotion()
@@ -320,6 +326,7 @@ export class Lens {
     private engine: Engine,
     private camera: FreeCamera,
     private rear: RenderTargetTexture,
+    private lamps: StreetLights,
   ) {}
   private sampleScene() {
     const first = this.passes[0]
@@ -371,6 +378,7 @@ export class Lens {
   configure(grade: number, photo?: PhotoCamera, garage = false) {
     const g = effectiveGraphics(settings),
       contact = g.ao,
+      volumes = g.lightHaze && g.base >= 2 && !garage && !photo,
       reflect = g.ssr,
       bloom = g.bloom || !!photo,
       caps = this.engine.getCaps(),
@@ -379,11 +387,20 @@ export class Lens {
         caps.depthTextureExtension && caps.maxTexturesImageUnits >= 6 && hdrAvailable(2,caps)
         ? g.temporal : 0,
       fxaa = !temporal && g.fxaa
+    const change = this.stock !== g.filmStock || this.film !== g.nightGrade || this.glare !== g.lensGlare
     this.film = g.nightGrade
+    this.stock = g.filmStock
+    this.glare = g.lensGlare
+    if(change){
+      this.lut?.dispose()
+      this.lut = undefined
+      this.cut()
+    }
     this.msaa = g.msaa
     if (
       grade === this.grade &&
       this.photo === photo &&
+      this.volumes === volumes &&
       this.contact === contact &&
       this.reflect === reflect &&
       this.bloom === bloom &&
@@ -393,17 +410,18 @@ export class Lens {
     this.bloom = bloom
     this.fxaa = fxaa
     this.contact = contact
+    this.volumes = volumes
     this.reflect = reflect
     this.dispose()
     this.photo = photo
     this.grade = grade
     this.temporal = temporal
     const sceneScale = temporal === 2 ? .75 : 1
-    this.hdr = hdrAvailable(contact || reflect || temporal ? Math.max(2, grade) : grade, this.engine.getCaps())
+    this.hdr = hdrAvailable(contact || reflect || volumes || temporal ? Math.max(2, grade) : grade, this.engine.getCaps())
     // Use a sampleable single-sample main depth rather than an extra scene pass or
     // driver-dependent multisample depth resolve. Spatial AA remains the fallback.
     this.screenDepth =
-      (contact || reflect || !!temporal) &&
+      (contact || reflect || volumes || !!temporal) &&
       this.hdr &&
       this.engine.webGLVersion >= 2 &&
       caps.depthTextureExtension &&
@@ -461,6 +479,7 @@ export class Lens {
         'optics',
         'nightOptics',
         'filmAir',
+        'rainLens', 'atmosphere', 'lightVolume', 'volumeCount', 'airDensity',
         'pixel',
         'rearRatio',
         ...(this.screenDepth
@@ -471,12 +490,14 @@ export class Lens {
       [
         ...(bloom ? ['street', 'backView'] : ['backView']),
         ...(photo || this.screenDepth ? ['sceneDepth'] : []),
+        ...(g.base>=1 && !photo ? ['gradeLUT'] : []),
       ],
       remasterDefines +
       (bloom ? '#define BLOOM\n' : '') +
         (this.screenDepth
           ? '#define STREET_DEPTH\n' +
             (grade === 3 ? '#define STREET_ULTRA\n' : '') +
+            (volumes ? '#define STREET_VOLUME\n' : '') +
             (reflect ? '#define STREET_REFLECTION\n' : '') +
             (contact ? '#define STREET_OCCLUSION\n' : '') +
             (contact && grade >= 2 ? '#define STREET_GTAO\n' : '')
@@ -516,6 +537,20 @@ export class Lens {
         const exposure = this.motion.valid && depth && this.streetEnabled && !photo
           ? Math.min(1, .0115 / Math.max(.001, this.frameSeconds)) : 0
         e.setFloat('shutterTime', exposure)
+      }
+      if(g.base>=1 && !photo){
+        if(this.film && this.streetEnabled){
+          this.lut ??= stockTexture(this.camera.getScene(),this.stock)
+          e.setTexture('gradeLUT',this.lut)
+        } else e.setTextureFromPostProcess('gradeLUT',first)
+        e.setFloat4('atmosphere',this.rain,this.fog,this.tunnel,+this.glare)
+        e.setFloat2('rainLens',this.clock,this.lensWet)
+      }
+      if(volumes && this.screenDepth){
+        const count=this.lamps.gatherVolumes(this.camera.position,this.camera.getViewMatrix().m,this.lights,this.grade===3?6:4)
+        e.setFloatArray4('lightVolume',this.lights)
+        e.setInt('volumeCount',count)
+        e.setFloat2('airDensity',Math.min(1.2,this.rain*.69+this.fog*.94),this.tunnel)
       }
       e.setFloat2('nightOptics', Number(this.film), this.shutter)
       e.setFloat2('filmAir', Number(this.streetEnabled), this.warmth)
@@ -564,7 +599,16 @@ export class Lens {
     shutter = 0,
     fog = 0,
     warmth = 0,
+    rain = 0,
+    exterior = false,
+    time = 0,
   ) {
+    this.clock=time
+    if(!exterior || garage || this.photo)this.lensWet=0
+    else this.lensWet+=(rain-this.lensWet)*damping(rain>this.lensWet?2.3:.52,dt)
+    this.rain=rain
+    this.fog=fog
+    this.tunnel=tunnel
     this.shutter = shutterValid(dt) ? shutter : 0
     this.frameSeconds = dt
     this.streetEnabled = !garage
@@ -594,6 +638,8 @@ export class Lens {
     this.gainReady = false
   }
   dispose() {
+    this.lut?.dispose()
+    this.lut = undefined
     this.history?.dispose()
     this.history = undefined
     for (const p of this.passes) p.dispose(this.camera)

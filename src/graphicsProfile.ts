@@ -28,6 +28,8 @@ export function namedGraphics(t: number) {
     surfacePbr: t >= 1,
     lightHaze: t >= 2,
     nightGrade: t >= 1,
+    filmStock: 0,
+    lensGlare: t >= 2,
     speedFov: true,
     speedBlur: t >= 1,
     roadShake: t >= 1,

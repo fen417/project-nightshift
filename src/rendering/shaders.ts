@@ -252,6 +252,13 @@ vec3 mist(vec3 base,float d){
    haze=mix(skyHorizon*.78,skyHorizon,horizon);
    haze+=vec3(.009,.012,.015)*horizon*humidity*smoothstep(28.,180.,d);
    #ifdef NIGHTSHIFT_HIGH
+   // Cool backscatter from wet air separates successive street planes.
+   // Keep the elevation falloff so rooflines retain their silhouette.
+   float marine=horizon*smoothstep(9.,120.,path)*(.24+.56*climate.y+.69*climate.z);
+   haze+=marine*(vec3(.016,.058,.099)+airGlow*.30);
+   optical+=.00215*marine*min(215.,path)*(1.-.84*covered);
+   #endif
+   #ifdef NIGHTSHIFT_HIGH
    if(ridge>.5 && d>260.){
      // On the coast the three actual outer ridges used to collapse to one
      // flat strip when transmittance approached zero. The above-roof optical
@@ -309,7 +316,12 @@ void main(){
  vec3 d=normalize(P-eye);
  #ifdef NIGHTSHIFT_CLOUD_PLATE
  vec3 lunar=normalize(vec3(.39,.38,.9));
- gl_FragColor=vec4(nightBank(d,lunar,length(d-lunar)),1.);
+ vec3 bank=nightBank(d,lunar,length(d-lunar));
+ #ifdef NIGHTSHIFT_HIGH
+ float horizonFade=exp(-max(0.,d.y)*5.3);
+ bank+=horizonFade*(.12+.58*climate.y+.42*climate.z)*(vec3(.025,.058,.091)+.25*airGlow);
+ #endif
+ gl_FragColor=vec4(bank,1.);
  #else
  float elevation=max(0.,d.y);
  float rim=exp(-elevation*6.);
@@ -893,7 +905,15 @@ void main(){
      float phase=fract(time*(.91+.37*hash(id-2.))+hash(id));
      float radius=length(delta), err=radius-mix(.028,.35,phase);
      float wave=(1.-smoothstep(.015,.031+pixel*1.5,abs(err)))*sin(err*76.)*(1.-phase);
-     uv+=delta/max(radius,.024)*wave*pool*rain*(1.-smoothstep(.021,.087,pixel))*vec2(.0017,.0031);
+     #ifdef NIGHTSHIFT_HIGH
+     // A lower-amplitude secondary front trails the first impact.
+     float echo=err+.078;
+     float crest=1.-smoothstep(.014,.036+pixel,abs(echo));
+     wave+=.51*crest*sin(echo*65.)*smoothstep(.21,.38,phase)*(1.-phase);
+     float impact=(1.-smoothstep(.03,.08+pixel,radius))*smoothstep(.0,.026,phase)*(1.-smoothstep(.035,.18,phase));
+     c+=pool*rain*impact*(vec3(.098,.126,.17)+poolLight.rgb*.27)*(1.-smoothstep(.017,.06,pixel));
+     #endif
+     uv+=delta/max(radius,.024)*wave*pool*rain*(1.-smoothstep(.021,.087,pixel))*vec2(.0023,.0046);
    }
    vec2 blur=vec2(refinedWet?.0015:.0011,refinedWet?.024:.0105)*rough*
        (1.-smoothstep(25.,130.,d));

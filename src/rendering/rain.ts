@@ -59,6 +59,8 @@ void main(){
  fade*=smoothstep(rank-.09,rank+.09,.15+.94*flow.y);
  vec3 velocity=wind-vec3(flow.z,0.,flow.w);
  float shutter=(.012+.012*seed)/(1.+.0085*length(flow.zw));
+ float fine=step(1.5,climate.y);
+ shutter*=1.+fine*mix(-.19,.41,seed);
  vec3 ray=velocity*shutter;
  vec4 start=viewProjection*vec4(p,1.);
  vec4 end=viewProjection*vec4(p+ray,1.);
@@ -84,6 +86,10 @@ void main(){
  vec2 normal=vec2(-line.y,line.x)/max(.0001,l);
  vec4 clip=mix(start,end,uv.y);
  float width=clamp(viewport.y/1080.,.87,1.61)*(.81+seed*.71)*mix(1.,.85,farBand);
+ // Vary defocus across the near shell without turning nearby rain into
+ // white lines. The far shell remains thin enough to resolve headlights.
+ float blur=fine*(1.-smoothstep(2.4,6.2,radius));
+ width*=1.+.79*blur+.18*fine*flow.y;
  clip.xy+=normal*(uv.x*2.-1.)*width*viewport.zw*clip.w;
  gl_Position=clip;
  float h=p.y-climate.x;
@@ -95,6 +101,11 @@ void main(){
  vec3 lamps=irradiance(p).rgb;
  lamps*=.96/(1.+.21*max(lamps.r,max(lamps.g,lamps.b)));
  float exposure=(.28+.72*flow.y)*(.18+.24*seed);
+ float rim=max(lamps.r,max(lamps.g,lamps.b));
+ float glint=smoothstep(.69,.97,seed)*smoothstep(.05,.39,rim+head+tail);
+ exposure*=mix(1.,(1.14+.48*flow.y+1.83*glint)/(1.+.72*blur),fine);
+ sky*=mix(vec3(1.),vec3(.8,.96,1.14),fine);
+ lamps*=1.+fine*.57;
  // Preserve readability in chase view by allowing only the local light
  // sources to punch through long, fast-moving streaks.
  light=(sky+lamps+vec3(.61,.79,1.)*head+vec3(.43,.046,.018)*tail)*fade*exposure/
@@ -106,7 +117,8 @@ varying vec2 U;
 varying vec3 light;
 void main(){
  float waist=1.-abs(U.x*2.-1.);
- float f=waist*waist*smoothstep(.0,.14,U.y)*(1.-smoothstep(.22,1.,U.y));
+ float tip=1.-smoothstep(.0,.22,abs(U.y-.19));
+ float f=waist*waist*smoothstep(.0,.12,U.y)*(1.-smoothstep(.24,1.,U.y))*(.84+.53*tip);
  gl_FragColor=vec4(light*f,1.);
 }`
 

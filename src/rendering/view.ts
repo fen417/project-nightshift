@@ -320,7 +320,7 @@ export class View {
     this.rear.texture.onAfterRenderObservable.add(() =>
       this.road.setFloat('mirrors', this.gfx.mirrors ? 1 : 0),
     )
-    this.lens = new Lens(this.engine, this.camera, this.rear.texture)
+    this.lens = new Lens(this.engine, this.camera, this.rear.texture, this.lamps)
     this.quality()
     window.addEventListener('resize', this.resize)
     window.addEventListener('blur', this.resetLowFrameClock)
@@ -1331,7 +1331,7 @@ export class View {
     )
     this.lens.update(dt, garage, tunnelDepth(c.x, c.z), c.impact, rear && !photo ? aspect : 0, onGlass,
       liveDrive && dt>0 && idx===0 && !this.look && this.gfx.speedBlur ? velocityShutter(c.groundSpeed,c.nitroLevel) : 0,
-      w.fog, this.skyLight.warmth)
+      w.fog, this.skyLight.warmth, rainfall, idx===0 && !this.look, t)
     this.strip(garage ? undefined : run)
     this.arrows.forEach((a, i) => {
       const road = run?.route ?? guide?.path

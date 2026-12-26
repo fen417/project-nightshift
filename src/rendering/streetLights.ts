@@ -45,6 +45,57 @@ export class StreetLights {
         }
     return Float32Array.from(values)
   }
+  private fogCandidates: Bar[] = []
+  private fogDistance: number[] = []
+  private fogSeen = new Set<Bar>()
+  // Rank actual luminaires in the camera frustum, independently from the
+  // six body reflections. The final slot controls fade at budget crossings.
+  gatherVolumes(eye: {x:number;y:number;z:number}, view: ArrayLike<number>, out: Float32Array, max: number) {
+    const near=this.fogCandidates, score=this.fogDistance, seen=this.fogSeen
+    seen.clear()
+    near.length=score.length=0
+    // Query the already expanded lamp grid along the view direction.
+    for(let k=0;k<=3;k++){
+      const d=20*k
+      for(const b of this.grid.at(eye.x+d*view[2],eye.z+d*view[10])){
+        if(seen.has(b))continue
+        seen.add(b)
+        const dx=b.x-eye.x,dy=b.y-eye.y,dz=b.z-eye.z
+        const depth=dx*view[2]+dy*view[6]+dz*view[10]
+        const side=Math.abs(dx*view[0]+dy*view[4]+dz*view[8])
+        if(depth< -6 || depth>67 || side>depth*1.4+10)continue
+        const rank=Math.sqrt(dx*dx+dy*dy+dz*dz)+.4*side+(b.color>=0?9:0)
+        if(rank>=75)continue
+        let i=near.length
+        while(i>0 && score[i-1]>rank){
+          if(i<=max){near[i]=near[i-1];score[i]=score[i-1]}
+          i--
+        }
+        if(i<=max){near[i]=b;score[i]=rank}
+      }
+    }
+    const count=Math.min(max,near.length), edge=score[max]??75
+    for(let i=0;i<count;i++){
+      const b=near[i],j=i*12,dx=b.x-eye.x,dy=b.y-eye.y,dz=b.z-eye.z
+      const rgb=lampColour(b.color,true)
+      const k=clamp((edge-score[i])/10)*clamp((67-score[i])/17)
+      const energy=k*k*(3-2*k)*Math.min(1.25,.57+.48*Math.sqrt(b.half*b.radius))
+      out[j]=dx*view[0]+dy*view[4]+dz*view[8]
+      out[j+1]=dx*view[1]+dy*view[5]+dz*view[9]
+      out[j+2]=dx*view[2]+dy*view[6]+dz*view[10]
+      out[j+3]=b.color<0 ? 1 : 0
+      out[j+4]=(rgb>>16)/255*energy
+      out[j+5]=((rgb>>8)&255)/255*energy
+      out[j+6]=(rgb&255)/255*energy
+      out[j+7]=b.color<0 ? 1.85+b.radius : Math.min(2.25,1.12+b.radius)
+      // Transform the authored strip axis to the same view as the eye ray.
+      out[j+8]=b.axisX*view[0]+b.axisZ*view[8]
+      out[j+9]=b.axisX*view[1]+b.axisZ*view[9]
+      out[j+10]=b.axisX*view[2]+b.axisZ*view[10]
+      out[j+11]=Math.min(10,b.half)
+    }
+    return count
+  }
   private nearest: Bar[] = []
   readonly data = new Array<number>(limit * 12).fill(0)
   add(p: Pose, y: number, length: number, radius: number, color: number) {
