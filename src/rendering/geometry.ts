@@ -43,6 +43,10 @@ export function packedPalette(colors: number[]) {
   return buf
 }
 export class Batch {
+  private closed?: number[]
+  constructor(trackSolids = false) {
+    if (trackSolids) this.closed = []
+  }
   pos: number[] = []
   col: number[] = []
   norm: number[] = []
@@ -72,6 +76,8 @@ export class Batch {
     this.uv.push(u, v, u + w, v, u + w, v + h, u, v + h)
   }
   box([x, y, z]: Point, w: number, h: number, d: number, color: number, k = 0, yaw = 0) {
+    if (this.closed && w > 0 && h > 0 && d > 0 && (k === 0 || k === 1 || k === 11 || k === 13))
+      this.closed.push(this.pos.length / 3)
     const sin = Math.sin(yaw), cos = Math.cos(yaw)
     const foot = (a: number, b: number): Point => {
       const xx = (w * a) / 2, zz = (d * b) / 2
@@ -171,10 +177,24 @@ export class Batch {
     data.uvs = new Float32Array(this.uv)
     data.applyToMesh(mesh)
     if (pack) {
+      const normals = packedNormals(this.norm)
+      // Only mark exact axial faces of closed solids. The packed normal
+      // is lossless there and all four vertices have the same plane test.
+      // The bottom has outward winding, sides and lid point inwards.
+      if (this.closed) for (const start of this.closed) {
+        for (let i = start; i < start+24; i += 4) {
+          const j = i*3
+          const axis = this.norm[j+1] ? 1 : this.norm[j] ? 0 : 2
+          if (Math.abs(this.norm[j+axis]) !== 1) continue
+          const a = j+axis
+          if (this.pos[a] !== this.pos[a+3] || this.pos[a] !== this.pos[a+6] || this.pos[a] !== this.pos[a+9]) continue
+          for (let v = i; v < i+4; v++) normals[v*4+3] = i === start+16 ? -64 : -127
+        }
+      }
       mesh.setVerticesBuffer(
-        new VertexBuffer(engine, packedNormals(this.norm), VertexBuffer.NormalKind, {
+        new VertexBuffer(engine, normals, VertexBuffer.NormalKind, {
           stride: 4,
-          size: 3,
+          size: this.closed ? 4 : 3,
           type: VertexBuffer.BYTE,
           normalized: true,
         }),

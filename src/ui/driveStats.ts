@@ -65,9 +65,15 @@ export class DriveStats {
       // Query already maintained scene/stream counters only at the opt-in
       // 300 ms text cadence. No GPU synchronization, mesh walk or readback.
       const candidates = view.scene?.getActiveMeshCandidates().length
-      const resident = view.stream?.stats().resident
+      const stream = view.stream?.stats(), resident = stream?.resident
       if (candidates !== undefined && resident !== undefined)
         text += ' · Канд. ' + candidates + ' · Дет. ' + resident
+      if (stream && view.stream?.pvs) {
+        const pvs = view.stream.pvs
+        text += '\nCPU рендер ' + ms(view.renderCpuMs,1) + ' · GPU ' + ms(view.renderGpuMs,1) +
+          ' · Отсечено ' + pvs.rejected + ' (стены ' + pvs.hidden + ') · Отраж. ' + view.captureRejects +
+          ' · Загрузка ' + ms(stream.lastUploadMs,1)
+      }
     } else if (link) text = link.localAuthority ? 'ХОСТ' : 'RTT ' + ms(link.rttMs)
     if (this.reconnecting) text = 'СЕРВЕР · НЕТ СВЯЗИ'
     if (this.line.textContent !== text) this.line.textContent = text

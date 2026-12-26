@@ -43,6 +43,8 @@ import { registerLumen } from './scenery/lumenQuarter'
 import { registerOuterFacadeProfiles } from './scenery/facadeDistricts'
 import { forestLine } from './scenery/treeLine'
 import { StaticVisibility } from './spatialVisibility'
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
+import { Facades, StreetVisibility } from './occlusion'
 import { CityMeshCandidates } from './meshCandidates'
 import { roadsideLot } from './scenery/roadsideInfill'
 import { railSpans } from './scenery/railPlan'
@@ -124,7 +126,7 @@ export function buildCity(
   distant.set(waterMesh, 660)
   farMesh(far, 'skyline')
   type Mesh = ReturnType<Batch['mesh']>
-  let reflectionChange: ((mesh: Mesh, add: boolean) => void) | undefined
+  let reflectionChange: ((mesh: AbstractMesh, add: boolean) => void) | undefined
   const tileCache = new DistrictTileCache(districtLoader())
   const detail = new DetailStream(
     (recipe, reach) => {
@@ -142,7 +144,7 @@ export function buildCity(
         const tag = 4096 + 128 * Math.round(reach) + 32
         let mesh: Mesh
         if (part) {
-          mesh = preciseMesh(part, tag, 'detail/' + recipe.id, scene, material)
+          mesh = preciseMesh(part, Math.round(reach), 'detail/' + recipe.id, scene, material)
           bytes +=
             part.pos.byteLength +
             part.norm.byteLength +
@@ -153,6 +155,7 @@ export function buildCity(
         } else {
           for (let i = 3; i < raw!.col.length; i += 4) raw!.col[i] += tag
           mesh = raw!.mesh('detail/' + recipe.id, scene, material, 'precise')
+          mesh.metadata = { moving: raw!.uv.some(n => Math.abs(n) > 8191) }
           bytes +=
             (raw!.pos.length + raw!.pos.length / 3 + raw!.uv.length + raw!.col.length) * 4 +
             raw!.idx.length * (raw!.pos.length / 3 < 65536 ? 2 : 4)
@@ -161,7 +164,7 @@ export function buildCity(
         mesh.freezeWorldMatrix()
         meshes.push(mesh)
         // Reflect solid city-scale forms, not decorative halo cards or Ultra microdetail.
-        mesh.metadata = { reflectionDetail: material === city && recipe.minTier <= 2 }
+        mesh.metadata = { ...mesh.metadata, detailReach: Math.round(reach), reflectionDetail: material === city && recipe.minTier <= 2 }
         if (mesh.metadata.reflectionDetail) reflectionChange?.(mesh, true)
       }
       return {
@@ -248,7 +251,7 @@ export function buildCity(
       group.push(curb)
     }
     for (let chunk = 0; chunk < road.length; chunk += 128) {
-      const geo = new Batch(),
+      const geo = new Batch(true),
         bloom = new Batch()
       const vegetation = ri === 14 || ri === 15 ? { low: new Batch(), high: new Batch() } : undefined
       if (ri === 2) viaduct(geo, chunk, light)
@@ -393,13 +396,18 @@ export function buildCity(
       if (bloom.idx.length) near.push(bloom.mesh('halos', scene, lights, 'static'))
     }
   })
-  for (const shell of shells.tiles.values()) farMesh(shell, 'Liora · distant block', false, 805)
+  const walls = new Facades()
+  for (const shell of shells.tiles.values()) {
+    walls.collect(shell.pos)
+    farMesh(shell, 'Liora · distant block', false, 805)
+  }
   forestLine(scene, city, (m) => {
     near.push(m)
     distant.set(m, 565)
   })
   const visibility = new StaticVisibility(worldBudgets[3].range)
-  const candidates = new CityMeshCandidates(scene)
+  const pvs = new StreetVisibility(walls)
+  const candidates = new CityMeshCandidates(scene, pvs)
   for (const m of near) {
     m.freezeWorldMatrix()
     const box = m.getBoundingInfo().boundingBox
@@ -476,12 +484,13 @@ export function buildCity(
     detail.update(p.x, p.z, quality)
   }
   return Object.assign(stream, {
+    pvs,
     // Begin fetching/uploading the starting cell while optional cars and baked
     // samplers are already being awaited. Same planner, budget and cache as
     // driving; never wait for decoration to admit a client to the race.
     warmGridDetail: (p: Pose, quality: number) => detail.warm(p.x, p.z, quality),
     gantryIds: () => detail.matchingIds('port-gantry-frame-'),
-    onReflectionChange: (fn: (mesh: Mesh, add: boolean) => void) => {
+    onReflectionChange: (fn: (mesh: AbstractMesh, add: boolean) => void) => {
       reflectionChange = fn
     },
     configurePalms: (tier:number)=>{terrainBackdrop.configure(tier);treeVolume.configure(tier);return city.setDefine('NIGHTSHIFT_PALMS',palmRemaster.configure(tier))},

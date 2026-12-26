@@ -5,7 +5,7 @@ export type Chunk = {
   pos: Float32Array
   norm: Int8Array
   uv: Float32Array
-  col: Float32Array
+  col: Uint8Array
   idx: Uint16Array | Uint32Array
 }
 export type PackedDetail = [Chunk | null, Chunk | null]
@@ -17,7 +17,7 @@ export function unpackTile(data: ArrayBuffer) {
   if (data.byteLength < 8 || data.byteLength > 16 * 1048576) throw Error('district pack length')
   const header = new DataView(data)
   const n = header.getUint32(4, true)
-  if (header.getUint32(0, true) !== 0x314c534e || n > data.byteLength - 8) throw Error('district pack header')
+  if (header.getUint32(0, true) !== 0x324c534e || n > data.byteLength - 8) throw Error('district pack header')
   const table = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 8, n))) as [
     string,
     number,
@@ -32,7 +32,7 @@ export function unpackTile(data: ArrayBuffer) {
       throw Error('district pack shape')
     if (!i) return null
     const indexBytes = v < 65536 ? 2 : 4
-    const end = align(p + v * 40 + i * indexBytes)
+    const end = align(p + v * 28 + i * indexBytes)
     if (end < p || end > data.byteLength) throw Error('district pack overflow')
     const pos = new Float32Array(data, p, v * 3)
     p += v * 12
@@ -40,8 +40,8 @@ export function unpackTile(data: ArrayBuffer) {
     p += v * 4
     const uv = new Float32Array(data, p, v * 2)
     p += v * 8
-    const col = new Float32Array(data, p, v * 4)
-    p += v * 16
+    const col = new Uint8Array(data, p, v * 4)
+    p += v * 4
     const idx = indexBytes === 2 ? new Uint16Array(data, p, i) : new Uint32Array(data, p, i)
     p = end
     return { pos, norm, uv, col, idx }
@@ -105,7 +105,7 @@ export class DistrictTileCache {
     return false
   }
   // Do not touch the LRU/hit counters when the stream only needs admission
-  // geometry size; packedMesh copies exactly these arrays for restoration.
+  // geometry size. GPU colour buffers use four bytes per vertex.
   estimate(r: DetailRecipe) {
     const part = this.tiles.get(detailTile(r))?.data.get(r.id)
     if (!part) return undefined

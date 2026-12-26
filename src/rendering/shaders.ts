@@ -16,7 +16,8 @@ import { projectorLibrary, fixtureLibrary } from './streetOptics'
 import { probeSampling, probeLibrary, surfaceLighting } from './nightMaterials'
 export const vert = `
 precision highp float;
-attribute vec3 position,normal;
+attribute vec3 position;
+attribute vec4 normal;
 attribute vec4 color;
 attribute vec2 uv;
 uniform mat4 world,worldViewProjection,viewProjection,projection;
@@ -41,7 +42,14 @@ void main(){
  C=color;U=uv;
  detailRadius=0.;
  #ifdef DISTRICT
- if(C.a>=4096.){
+ // NSL2 uses unnormalized RGB8 and a reserved byte for the material.
+ if(C.a>=160. && C.a<=253.){
+   detailRadius=floor(normal.w*127.+.5)+151.;
+   C.rgb*=1./255.;
+   float k=C.a-160.;
+   if(k>88.) k=k==89.?12.0625:k==90.?14.125:k==91.?22.25:k==92.?29.984375:30.015625;
+   C.a=k+32.;
+ }else if(C.a>=4096.){
    detailRadius=floor(C.a/128.)-32.;
    C.a=mod(C.a,128.);
  }
@@ -96,7 +104,7 @@ void main(){
 #ifdef INSTANCES
  mat4 instance=mat4(world0,world1,world2,world3);
  P=(instance*vec4(p,1.)).xyz;
- N=mat3(instance)*normal;
+ N=mat3(instance)*normal.xyz;
  clip=gl_Position=viewProjection*vec4(P,1.);
 #else
  P=(world*vec4(p,1.)).xyz;
@@ -105,10 +113,10 @@ void main(){
  // Rotation times non-uniform chassis scale. Divide out squared column
  // lengths before transforming normals, including the reflected wheel.
  vec3 scale2=vec3(dot(world[0].xyz,world[0].xyz),dot(world[1].xyz,world[1].xyz),dot(world[2].xyz,world[2].xyz));
- N=mat3(world)*(normal/max(scale2,vec3(.0001)));
- sheetNormal=normal;
+ N=mat3(world)*(normal.xyz/max(scale2,vec3(.0001)));
+ sheetNormal=normal.xyz;
  #else
- N=mat3(world)*normal;
+ N=mat3(world)*normal.xyz;
  #endif
 #endif
  #ifdef SKY
@@ -121,6 +129,10 @@ void main(){
  gl_Position.z=projection[2].z*clip.w+projection[3].z;
  #endif
  #ifdef DISTRICT
+ // Mixed batches contain both sheets and solids. Clip only proven
+ // rear faces before rasterization. Reflections supply their own eye.
+ if(detailRadius==0. && normal.w<-.25 && dot(N,P-eye)*(normal.w<-.75?1.:-1.)<-.01)
+   gl_Position=vec4(2.,2.,2.,1.);
  // One small depth preference for outward-facing enamel and shop prints.
  // Their authored normal points into the cabinet. Leave backs, damaged
  // boards, glass and paving on their physical planes.

@@ -561,6 +561,8 @@ p {
   font-size: 0.68rem;
 }
 #stats {
+  white-space: pre-line;
+  max-width: calc(100vw - 2 * var(--edge));
   top: 1vh;
   left: var(--edge);
   color: #acf5e4;

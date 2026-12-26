@@ -1,3 +1,4 @@
+import type { StreetVisibility } from './occlusion'
 import type { Scene } from '@babylonjs/core/scene'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 
@@ -46,7 +47,7 @@ export class CityMeshCandidates {
     else this.remove(m)
     m.setEnabled(on)
   }
-  constructor(scene: Scene) {
+  constructor(scene: Scene, pvs: StreetVisibility) {
     for (const mesh of scene.meshes) this.watch(mesh)
     // Babylon notifies new meshes asynchronously. register() executes immediately
     // for static batches, isDisposed() filters old events from a rapid restart.
@@ -55,7 +56,29 @@ export class CityMeshCandidates {
     })
     const removed = scene.onMeshRemovedObservable.add(this.remove)
     const old = scene.getActiveMeshCandidates
-    const provider = () => this.current
+    // Only the active camera's own evaluation may see the reduced list.
+    // Capture targets, shadows and eligibility scans keep the original list.
+    const main = { data: [] as AbstractMesh[], length: 0 }
+    let evaluating = false
+    scene.onBeforeActiveMeshesEvaluationObservable.add(() => {
+      const eye = scene.activeCamera?.globalPosition
+      if (!eye || !pvs.enabled) {
+        main.length = main.data.length = 0
+        return
+      }
+      pvs.prepare(eye)
+      let n = 0
+      for (const m of this.current.data) {
+        if (!pvs.reject(m, eye)) main.data[n++] = m
+      }
+      main.length = main.data.length = n
+      pvs.rejected = this.current.length - n
+      evaluating = true
+    })
+    scene.onAfterActiveMeshesEvaluationObservable.add(() => {
+      evaluating = false
+    })
+    const provider = () => (evaluating ? main : this.current)
     scene.getActiveMeshCandidates = provider
     scene.onDisposeObservable.addOnce(() => {
       scene.onNewMeshAddedObservable.remove(added)

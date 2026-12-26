@@ -43,6 +43,27 @@ export function collectRecipes() {
   }
   return all
 }
+// NSL2 stores the original RGB bytes plus a lossless material code.
+// Keep in sync with the DISTRICT decoder in shaders.ts.
+const subtags = [12.0625, 14.125, 22.25, 29.984375, 30.015625]
+function packColors(colors: number[]) {
+  const out = new Uint8Array(colors.length)
+  for (let i = 0; i < colors.length; i += 4) {
+    for (let j = i; j < i+3; j++) {
+      const c = colors[j]*255
+      if (!(c >= 0 && c <= 255 && Math.abs(c-Math.round(c)) < .0001)) throw Error('non-byte district colour '+c)
+      out[j] = Math.round(c)
+    }
+    const k = colors[i+3]
+    if (Number.isInteger(k) && k >= 0 && k <= 88) out[i+3] = 160+k
+    else {
+      const code = subtags.indexOf(k)
+      if (code < 0) throw Error('unmapped district tag '+k)
+      out[i+3] = 249+code
+    }
+  }
+  return out
+}
 export function encodeTile(recipes: DetailRecipe[]) {
   const table: unknown[] = [],
     payload: Buffer[] = []
@@ -58,7 +79,7 @@ export function encodeTile(recipes: DetailRecipe[]) {
         new Float32Array(m.pos),
         packedNormals(m.norm),
         new Float32Array(m.uv),
-        new Float32Array(m.col),
+        packColors(m.col),
         idx,
       ])
         payload.push(Buffer.from(a.buffer, a.byteOffset, a.byteLength))
@@ -67,7 +88,7 @@ export function encodeTile(recipes: DetailRecipe[]) {
   }
   const text = Buffer.from(JSON.stringify(table)),
     header = Buffer.alloc(8 + ((text.length + 3) & ~3))
-  header.writeUInt32LE(0x314c534e, 0)
+  header.writeUInt32LE(0x324c534e, 0)
   header.writeUInt32LE(text.length, 4)
   text.copy(header, 8)
   return Buffer.concat([header, ...payload])

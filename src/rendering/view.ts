@@ -14,6 +14,7 @@ import { Rain } from './rain'
 import { roofMap, roofTextureSize } from './roofMap'
 import { localWet, shelter, tunnelDepth } from '../../shared/shelter'
 import '@babylonjs/core/Meshes/instancedMesh'
+import '@babylonjs/core/Engines/Extensions/engine.query'
 import { Engine } from '@babylonjs/core/Engines/engine'
 import { Scene } from '@babylonjs/core/scene'
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
@@ -66,6 +67,13 @@ export { cameraNames } from './cameraRig'
 import { CabinInspection, CameraRig } from './cameraRig'
 export class View {
   engine: Engine
+  renderCpuMs = 0
+  renderGpuMs?: number
+  private gpuToken?: ReturnType<Engine['startTimeQuery']>
+  private nextQuery = 0
+  get captureRejects() {
+    return this.frontSet.rejected + this.rearSet.rejected
+  }
   scene: Scene
   camera: FreeCamera
   mirror: MirrorTexture
@@ -285,8 +293,10 @@ export class View {
     })
     this.rear = new RearView(scene)
     this.rear.texture.setRenderingOrder(0, this.order.compare)
-    this.frontSet = new ReflectionSet(scene, this.mirror)
-    this.rearSet = new ReflectionSet(scene, this.rear.texture)
+    this.frontSet = new ReflectionSet(
+      scene, this.mirror, this.stream.pvs, this.renderEye, this.clipMirror,
+    )
+    this.rearSet = new ReflectionSet(scene, this.rear.texture, this.stream.pvs, this.renderEye)
     this.rear.texture.onBeforeRenderObservable.add(() => this.water.material.setFloat('rearPass', 1))
     this.rear.texture.onAfterRenderObservable.add(() => this.water.material.setFloat('rearPass', 0))
     this.stream.onReflectionChange((mesh, add) => {
@@ -995,6 +1005,13 @@ export class View {
     alpha?: number,
     spectator?: number,
   ) {
+    const startCpu = settings.stats ? performance.now() : 0
+    // Poll one asynchronous GPU sample at a time. Always close it in the
+    // issuing frame. Drivers without timer support retain the HUD dash.
+    if (startCpu && !this.gpuToken && startCpu >= this.nextQuery) {
+      this.gpuToken = this.engine.startTimeQuery()
+      this.nextQuery = startCpu + 180
+    }
     // A hardware resize reallocates and clears the visible WebGL canvas.
     // Commit any adaptive change before *any* rendering, never after the
     // frame has been presented. Hold the first two racing seconds (including
@@ -1082,6 +1099,11 @@ export class View {
       this.city.setFloat('streetRange', range)
       this.glow.setFloat('streetRange', range)
     }
+    const pvs = this.stream.pvs
+    pvs.range = worldBudgets[grade].range
+    pvs.enabled = !garage && !cut && !replay && !staging && !photo &&
+      (cam.position.x-c.x)**2+(cam.position.z-c.z)**2 < 20**2
+    pvs.hidden = pvs.rejected = this.frontSet.rejected = this.rearSet.rejected = 0
     // Never reuse a reflection with a different projection. Omit its entire
     // draw only when there cannot be a visible receiving surface this frame.
     // The loading overlay and workshop keep their existing unconditional pass.
@@ -1306,6 +1328,14 @@ export class View {
     this.order.move(cam.position.x, cam.position.z)
     this.engine._drawCalls.fetchNewFrame()
     this.scene.render()
+    if (startCpu) this.renderCpuMs += (performance.now() - startCpu - this.renderCpuMs) * .12
+    if (this.gpuToken) {
+      const ns = this.engine.endTimeQuery(this.gpuToken)
+      if (ns >= 0) {
+        this.renderGpuMs = ns / 1e6
+        this.gpuToken = undefined
+      }
+    }
     if (garage && !this.photo && !this.inspectMode) this.garageOverlay?.()
 
   }

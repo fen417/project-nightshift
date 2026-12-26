@@ -1,3 +1,5 @@
+import type { StreetVisibility } from './occlusion'
+import type { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import { Frustum } from '@babylonjs/core/Maths/math.frustum'
 import type { Scene } from '@babylonjs/core/scene'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
@@ -7,12 +9,16 @@ import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/ren
  * and a reflected driver cannot just reuse the main camera's visible meshes.
  * Babylon calls this after the target has installed its own view matrix. */
 export class ReflectionSet {
+  rejected = 0
   private eligible = new WeakSet<AbstractMesh>()
   private list: AbstractMesh[] = []
   private planes: ReturnType<typeof Frustum.GetPlanes>
   constructor(
     scene: Scene,
     private target: RenderTargetTexture,
+    visibility: StreetVisibility,
+    shaderEye: Vector3,
+    mirror?: Vector4,
   ) {
     this.planes = Frustum.GetPlanes(scene.getTransformMatrix())
     target.getCustomRenderList = () => {
@@ -25,6 +31,12 @@ export class ReflectionSet {
         // Animated transforms and regular instances are resolved by the
         // target; never cull them against their previous-frame bounding box.
         if (m.isWorldMatrixFrozen && !m.alwaysSelectAsActiveMesh && !m.isInFrustum(this.planes)) continue
+        // The rear shader currently uses the driver's eye for LOD, but a
+        // different projection. Only reuse eye-based range checks there.
+        if (visibility.reject(m, shaderEye, mirror, true)) {
+          this.rejected++
+          continue
+        }
         this.list[n++] = m
       }
       this.list.length = n

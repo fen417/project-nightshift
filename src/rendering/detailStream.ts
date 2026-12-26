@@ -48,6 +48,15 @@ export class DetailStream {
   private at = -Infinity
   private totalBytes = 0
   private totalTris = 0
+  private retired: DetailResource[] = []
+  private retiredBytes = 0
+  private drain(limit: number, count: number) {
+    while (this.retired.length && (count-- > 0 || this.retiredBytes > limit)) {
+      const r = this.retired.pop()!
+      this.retiredBytes -= r.bytes
+      r.dispose()
+    }
+  }
   private lastBuild = 0
   private rejected = new Set<Entry>()
   private skipped = 0
@@ -97,16 +106,23 @@ export class DetailStream {
   *matchingIds(prefix: string) {
     for (const id of this.ids) if (id.startsWith(prefix)) yield id
   }
-  private free(e: Entry) {
+  private free(e: Entry, defer = false) {
     if (!e.value) return
     this.totalBytes -= e.value.bytes
     this.totalTris -= e.value.triangles
-    e.value.dispose()
+    if (defer) {
+      // Hide immediately, amortize Babylon disposal over subsequent frames.
+      // Count the still-live buffers against the same residency ceiling.
+      if (e.visible) e.value.show(false)
+      this.retired.push(e.value)
+      this.retiredBytes += e.value.bytes
+    } else e.value.dispose()
     e.value = undefined
     e.visible = false
     this.live.delete(e)
   }
   clear() {
+    this.drain(0, Infinity)
     for (const e of this.live) this.free(e)
     for (const e of this.wanted) e.wanted = false
     this.wanted.clear()
@@ -126,6 +142,7 @@ export class DetailStream {
       return
     }
     const budget = worldBudgets[q]
+    this.drain(budget.bytes-this.totalBytes, 2)
     // Replan only after real movement, tier changes, or discontinuities (replay/teleport).
     const dx = x - this.x,
       dz = z - this.z,
@@ -167,7 +184,7 @@ export class DetailStream {
       for (const e of this.queue) this.wanted.add(e)
       for (const e of this.live) {
         if (!this.wanted.has(e)) {
-          this.free(e)
+          this.free(e,true)
           continue
         }
         if (e.visible !== e.wanted) {
@@ -200,6 +217,7 @@ export class DetailStream {
       this.avoidedBytes += known
       return
     }
+    if (known !== undefined) this.drain(budget.bytes-this.totalBytes-known, 0)
     const start = performance.now()
     const resource = this.upload(entry.source, Math.min(entry.source.reach, budget.detailReach))
     this.lastBuild = performance.now() - start
@@ -213,6 +231,7 @@ export class DetailStream {
       return
     }
     for (const e of evict) this.free(e)
+    this.drain(budget.bytes-this.totalBytes-resource.bytes, 0)
     entry.value = resource
     this.live.add(entry)
     this.totalBytes += resource.bytes
@@ -236,7 +255,8 @@ export class DetailStream {
       resident: this.live.size,
       visible: [...this.live].filter((e) => e.visible).length,
       queued: this.queue.length,
-      geometryBytes: this.totalBytes,
+      geometryBytes: this.totalBytes + this.retiredBytes,
+      pendingDisposals: this.retired.length,
       triangles: this.totalTris,
       lastUploadMs: this.lastBuild,
       peakUploadMs: this.peakBuild,

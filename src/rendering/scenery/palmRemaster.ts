@@ -7,6 +7,7 @@ import { palmLeaf, palmScars } from './foliageFinish'
 export type PalmSite = { foot: Point; height: number; crown: number; seed: number; yaw: number }
 export type AddPalm = (site: PalmSite) => void
 type Mesh = ReturnType<Batch['mesh']>
+type Crown = ReturnType<Mesh['createInstance']>
 const tau = Math.PI * 2
 const add = (a:Point,b:Point):Point=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]]
 const mul = (a:Point,t:number):Point=>[a[0]*t,a[1]*t,a[2]*t]
@@ -103,6 +104,18 @@ export function palmModel(variant: number, detail: PalmTier = 3) {
       }
     }
   }
+  // Leaf tips emitted as (a,b,c,c) have a redundant second triangle.
+  // Both copies of c use the same wind weight, even during strong gusts.
+  let n=0
+  for(let i=0;i<b.idx.length;i+=3){
+    const a=b.idx[i], c=b.idx[i+1], d=b.idx[i+2]
+    if(b.pos[c*3]===b.pos[d*3] && b.pos[c*3+1]===b.pos[d*3+1] && b.pos[c*3+2]===b.pos[d*3+2]
+      && b.uv[c*2+1]===b.uv[d*2+1])continue
+    b.idx[n++]=a
+    b.idx[n++]=c
+    b.idx[n++]=d
+  }
+  b.idx.length=n
   return b
 }
 
@@ -130,8 +143,9 @@ export function groupPalms(sites: readonly PalmSite[]) {
  * Low; existing world recipes supply ~235 compact addresses.
  * Four shared geometries supply all ordinary meshes; sector and frustum culling keep only nearby visible trees. */
 export class PalmRemaster {
-  private live:{ mesh:Mesh; x:number; z:number; group:number; visible:boolean }[]=[]
+  private live:{ mesh:Crown; x:number; z:number; group:number; visible:boolean }[]=[]
   private state:0|PalmTier=0
+  private models:Mesh[]=[]
   private ready=false
   private defines=''
   private setReady(ready:boolean) {
@@ -140,35 +154,34 @@ export class PalmRemaster {
     this.city.setFloat('palmReady',Number(ready))
   }
   constructor(private sites:readonly PalmSite[],private scene:Scene,private city:ShaderMaterial,
-      private onAdd:(m:Mesh)=>void,private onRemove:(m:Mesh)=>void,private onVisible:(m:Mesh,on:boolean)=>void){}
+      private onAdd:(m:Crown)=>void,private onRemove:(m:Crown)=>void,private onVisible:(m:Crown,on:boolean)=>void){}
   configure(tier:number) {
     const detail=Math.max(0,Math.min(3,Math.round(tier))) as 0|PalmTier
     if(detail===this.state)return this.state>0
     if(this.state)this.release()
     if(!this.sites.length||detail===0)return false
     this.city.setFloat('palmReady',0)
-    const models:Mesh[]=[]
-    const owned:Mesh[]=[]
+    const owned:Crown[]=[]
     try{
-      // ShaderMaterial thin instances linked but produced no visible palm
-      // pixels on the target RTX driver. Use ordinary Mesh clones sharing the
-      // four Geometry objects and the established non-instanced city path.
+      // Ordinary instances share four source draws while keeping individual
+      // frustum bounds, unlike the previous whole-group thin instance path.
       const groups=groupPalms(this.sites)
       for(let g=0;g<groups.length;g++){
         const group=groups[g], matrices=group.transforms
         for(let i=0;i<matrices.length;i+=16){
-          let mesh:Mesh
-          const prior=models[group.variant]
-          if(!prior){
-            mesh=palmModel(group.variant,detail).mesh('Ultra palm canopy',this.scene,this.city,'static')
-            models[group.variant]=mesh
-          }else mesh=prior.clone('Ultra palm canopy',null,true)
+          // Keep the template out of all three render lists. When a real
+          // source was encountered after its instances Babylon submitted
+          // the full group a second time on both road and water captures.
+          let model=this.models[group.variant]
+          if(!model){
+            model=palmModel(group.variant,detail).mesh('Palm template',this.scene,this.city,'static')
+            model.setEnabled(false)
+            this.models[group.variant]=model
+          }
+          const mesh=model.createInstance('Ultra palm canopy')
           owned.push(mesh)
           mesh.setEnabled(false)
           mesh.unfreezeWorldMatrix()
-          // Decompose the exact prior instance transform. The shared local
-          // model is centred at its root; standard worldViewProjection now
-          // applies rotation, scale and translation through ordinary Mesh.
           const k=Math.hypot(matrices[i],matrices[i+2]),h=matrices[i+5]
           mesh.rotationQuaternion=null
           mesh.scaling.set(k,h,k)
@@ -213,7 +226,9 @@ export class PalmRemaster {
       let drawable=false
       for(let i=0;i<active.length&&!drawable;i++){
         const mesh=active.data[i]
-        if(mesh.name==='Ultra palm canopy'&&mesh.isEnabled()&&mesh.subMeshes?.some(s=>s.effect?.isReady()))drawable=true
+        if(mesh.name!=='Ultra palm canopy'||!mesh.isEnabled())continue
+        const source=(mesh as Crown).sourceMesh
+        drawable=source.subMeshes?.some(s=>s.effect?.isReady())??false
       }
       this.setReady(ready&&drawable)
     }
@@ -224,8 +239,10 @@ export class PalmRemaster {
   }
   release(){
     this.hide()
-    for(const item of this.live){this.onRemove(item.mesh);if(!item.mesh.isDisposed())item.mesh.dispose(false,false)}
+    for(const item of this.live.reverse()){this.onRemove(item.mesh);if(!item.mesh.isDisposed())item.mesh.dispose(false,false)}
     this.live=[]
+    for(const model of this.models)model?.dispose(false,false)
+    this.models=[]
     this.state=0
   }
   stats(){return {palmSites:this.sites.length,palmGroups:new Set(this.live.map(x=>x.group)).size,palmGroupsVisible:new Set(this.live.filter(x=>x.visible).map(x=>x.group)).size,palmMeshes:this.live.length,palmMeshesVisible:this.live.filter(x=>x.visible).length,palmReady:this.ready,palmTier:this.state}}
