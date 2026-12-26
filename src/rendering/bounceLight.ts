@@ -8,6 +8,29 @@ import { roofLeft, roofBottom, roofSize } from '../../shared/shelter'
 // Three terrain-relative slices. The second column holds the first angular
 // moment (including its length), so two opposing walls give diffuse fill.
 export const bounceLighting = `
+#ifdef DISTRICT_FIELD
+uniform sampler2D districtAtlas;
+uniform float districtReady;
+vec4 districtTap(vec2 uv,float bin){
+ vec2 tile=vec2(mod(bin,6.),floor(mod(bin,24.)/6.));
+ return texture2D(districtAtlas,(uv+tile)/vec2(6.,4.));
+}
+vec3 districtReflection(vec3 point,vec3 ray,float rough){
+ if(districtReady<.5 || ray.y<-.27)return vec3(0.);
+ vec2 uv=(point.xz-vec2(${roofLeft}.,${roofBottom}.))/${roofSize}.;
+ if(any(lessThan(uv,vec2(.002))) || any(greaterThan(uv,vec2(.998))))return vec3(0.);
+ float a=atan(ray.z,ray.x+.00001)*(24./6.2831853)+24.;
+ float b=floor(a);
+ vec4 tap=mix(districtTap(uv,b),districtTap(uv,b+1.),fract(a));
+ float peak=max(.015,max(tap.r,max(tap.g,tap.b)));
+ float elevation=tap.a/peak;
+ float width=.024+.18*rough+.06*elevation;
+ float delta=(ray.y-elevation)/width;
+ float lobe=1./(1.+delta*delta);
+ float core=1.-smoothstep(.24,1.18,abs(delta));
+ return tap.rgb*tap.rgb*(.083+.92*lobe+.57*core)*smoothstep(-.27,.01,ray.y)/(1.+2.7*rough*rough);
+}
+#endif
 #ifdef BOUNCE_FIELD
 uniform sampler2D bounceAtlas;
 uniform float bounceReady;
@@ -40,12 +63,16 @@ vec3 bounceIrradiance(vec3 p,vec3 normal){
 #endif
 `
 
-export class BounceLight {
+type Field = {file:string; width:number; height:number; sampler:string; ready:string; define:string}
+export const bounceField: Field = {file:'bounce.nsg',width:1024,height:1536,sampler:'bounceAtlas',ready:'bounceReady',define:'BOUNCE_FIELD'}
+export const reflectionField: Field = {file:'reflect.nsg',width:1536,height:1024,sampler:'districtAtlas',ready:'districtReady',define:'DISTRICT_FIELD'}
+
+export class StreetField {
   private materials = new Set<ShaderMaterial>()
   private request?: AbortController
   private field?: RawTexture
   private enabled = false
-  constructor(private scene: Scene, private fallback: BaseTexture, ...world: ShaderMaterial[]) {
+  constructor(private scene: Scene, private fallback: BaseTexture, private spec: Field, ...world: ShaderMaterial[]) {
     for (const m of world) this.register(m)
     scene.onDisposeObservable.addOnce(() => this.request?.abort())
   }
@@ -55,13 +82,13 @@ export class BounceLight {
     if (this.enabled) this.bind(m)
   }
   private bind(m: ShaderMaterial) {
-    m.setDefine('BOUNCE_FIELD',this.enabled).setFloat('bounceReady', Number(!!this.field))
-    if (this.enabled) m.setTexture('bounceAtlas',this.field ?? this.fallback)
-    else m.removeTexture('bounceAtlas')
+    m.setDefine(this.spec.define,this.enabled).setFloat(this.spec.ready, Number(!!this.field))
+    if (this.enabled) m.setTexture(this.spec.sampler,this.field ?? this.fallback)
+    else m.removeTexture(this.spec.sampler)
   }
   configure(active: boolean) {
     const version = document.querySelector('meta[name="application-version"]')?.getAttribute('content')
-    const url = import.meta.env.PROD && version ? 'surfaces/' + encodeURIComponent(version) + '/bounce.nsg' : ''
+    const url = import.meta.env.PROD && version ? 'surfaces/' + encodeURIComponent(version) + '/' + this.spec.file : ''
     const enable = active && !!url && typeof DecompressionStream !== 'undefined'
     if (this.enabled === enable) return
     this.enabled = enable
@@ -77,15 +104,15 @@ export class BounceLight {
       const res = await fetch(new URL(url,document.baseURI),{signal:request.signal,mode:'same-origin',redirect:'error'})
       if (!res.ok || !res.body) return
       const buffer = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-      if (request.signal.aborted || this.scene.isDisposed || buffer.byteLength !== 1024*1536*4) return
-      const t = RawTexture.CreateRGBATexture(new Uint8Array(buffer),1024,1536,this.scene,false,false,
+      if (request.signal.aborted || this.scene.isDisposed || buffer.byteLength !== this.spec.width*this.spec.height*4) return
+      const t = RawTexture.CreateRGBATexture(new Uint8Array(buffer),this.spec.width,this.spec.height,this.scene,false,false,
         Constants.TEXTURE_BILINEAR_SAMPLINGMODE)
-      t.name = 'Liora · directional bounce'
+      t.name = this.spec.file
       t.wrapU = t.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE
       t.gammaSpace = false
       if (!t.isReady()) { t.dispose(); return }
       this.field = t
-      for (const m of this.materials) m.setTexture('bounceAtlas',t).setFloat('bounceReady',1)
+      for (const m of this.materials) m.setTexture(this.spec.sampler,t).setFloat(this.spec.ready,1)
     } catch {
       // Optional lighting must never prevent loading an event or switching profiles.
     }

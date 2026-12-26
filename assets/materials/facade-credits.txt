@@ -83,3 +83,6 @@ https://polyhaven.com/a/unfinished_office_night
 1k HDR: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/unfinished_office_night_1k.hdr  MD5 8bfa3cc1a920d71a40d8d2837d7bfbd0
 
 Every newly listed asset is CC0 1.0 Universal from Poly Haven: https://polyhaven.com/license and https://creativecommons.org/publicdomain/zero/1.0/
+
+NIGHTSHIFT 0.52.0 · architecture-high.ktx2, architecture-ultra.ktx2
+UASTC / Zstandard versions of the corresponding WebP atlases credited above. Flipped vertically with linear mipmaps. Original source licenses apply.

@@ -1,3 +1,4 @@
+import { compressedStreet } from '../streetTextures'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
@@ -10,6 +11,7 @@ export class TerrainResources {
   private texture?:Texture
   private pending?:Texture
   private generation=0
+  private skipCompression=false
   private key=0
   configure(scene:Scene,material:ShaderMaterial,fallback:BaseTexture,tier:number){
     const caps=scene.getEngine().getCaps()
@@ -28,7 +30,9 @@ export class TerrainResources {
     // the same atlas; Medium -> High keeps the old texture until replacement.
     material.setDefine('TERRAIN_CAPTURE',true)
     if(!this.texture)material.setTexture('terrainScan',fallback).setFloat('terrainReady',0)
-    const url=size===1024?new URL('../../../assets/materials/terrain-scan-medium.webp',import.meta.url):
+    const packed=size===2048 && !this.skipCompression && compressedStreet(scene)
+    const url=packed?new URL('../../../assets/materials/terrain-scan.ktx2',import.meta.url):
+      size===1024?new URL('../../../assets/materials/terrain-scan-medium.webp',import.meta.url):
       new URL('../../../assets/materials/terrain-scan.webp',import.meta.url)
     const tex=new Texture(url.href,scene,false,true,Texture.TRILINEAR_SAMPLINGMODE,
       ()=>queueMicrotask(()=>{
@@ -41,6 +45,11 @@ export class TerrainResources {
       ()=>queueMicrotask(()=>{
         if(this.generation!==generation||this.pending!==tex)return
         this.pending=undefined;tex.dispose()
+        if(packed && !scene.isDisposed){
+          this.skipCompression=true
+          this.key=0
+          this.configure(scene,material,fallback,tier)
+        }
       }))
     tex.name='Photographed natural terrain '+size
     tex.gammaSpace=false

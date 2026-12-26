@@ -1,3 +1,4 @@
+import { compressedStreet } from '../streetTextures'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import type { Scene } from '@babylonjs/core/scene'
@@ -8,6 +9,11 @@ const plates = [
   new URL('../../../assets/materials/architecture-medium.webp', import.meta.url).href,
   new URL('../../../assets/materials/architecture-high.webp', import.meta.url).href,
   new URL('../../../assets/materials/architecture-ultra.webp', import.meta.url).href,
+]
+const compressed = [
+  '', '',
+  new URL('../../../assets/materials/architecture-high.ktx2', import.meta.url).href,
+  new URL('../../../assets/materials/architecture-ultra.ktx2', import.meta.url).href,
 ]
 const rooms = new URL('../../../assets/materials/rooms-next.webp', import.meta.url).href
 const smallRooms = new URL('../../../assets/materials/rooms-next-small.webp', import.meta.url).href
@@ -24,6 +30,7 @@ export class FacadeResources {
   private pendingTier = 0
   private requestedTier = 0
   private failed = new Set<number>()
+  private skipCompression = false
   private roomsFailed = false
 
   private clear(material: ShaderMaterial) {
@@ -94,17 +101,19 @@ export class FacadeResources {
     }
     if(this.readyTier!==quality && this.pendingTier!==quality){
       let t:Texture
-      t=load(plates[quality], 'Liora · CC0 material atlas '+levels[quality],
+      const packed = quality>=2 && !this.skipCompression && compressedStreet(scene)
+      t=load(packed ? compressed[quality] : plates[quality], 'Liora · CC0 material atlas '+levels[quality],
         ()=>queueMicrotask(()=>{if(this.pending===t)this.commit(scene,material)}),
         ()=>queueMicrotask(()=>{
           if(scene.isDisposed||this.pending!==t)return
-          this.failed.add(quality)
+          if (packed) this.skipCompression=true
+          else this.failed.add(quality)
           this.pending.dispose()
           this.pending=undefined
           this.pendingTier=0
           // A missing/malformed large image can fall back to a lower atlas.
           // The drawable original shader remains if every tier fails.
-          this.configure(scene,material,quality-1)
+          this.configure(scene,material,packed ? quality : quality-1)
         }))
       this.pending=t
       this.pendingTier=quality

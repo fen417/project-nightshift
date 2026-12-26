@@ -40,3 +40,6 @@ https://creativecommons.org/publicdomain/zero/1.0/
 Far exterior ridgelines, existing-shore navigational/industrial poles and water
 wave/shore material: original procedural NIGHTSHIFT geometry and shaders.
 No external geometry, song, recording, or live texture service is incorporated.
+
+NIGHTSHIFT 0.52.0 · terrain-scan.ktx2
+UASTC / Zstandard versions of the corresponding WebP atlases credited above. Flipped vertically with linear mipmaps. Original source licenses apply.

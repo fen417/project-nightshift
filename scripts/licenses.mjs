@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 const packages = [
   '@babylonjs/core',
+  '@babylonjs/ktx2decoder',
   '@dimforge/rapier3d',
   '@fontsource/oswald',
   '@fontsource-variable/exo-2',
@@ -45,6 +46,7 @@ const text = packages.map((name) => {
     name + ' ' + version + ' (' + license + ')\n' + (filename ? readFileSync(dir + filename, 'utf8') : '')
   )
 })
+text.push(readFileSync('node_modules/@babylonjs/ktx2decoder/wasm/license.md','utf8'))
 text.push(readFileSync('assets/sounds/CREDITS.txt', 'utf8'))
 for (const file of [
   'assets/asphalt-credits.txt',

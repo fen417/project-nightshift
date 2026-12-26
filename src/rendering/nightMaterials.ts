@@ -113,6 +113,12 @@ vec3 finishSurface(vec3 diffuse,vec3 n,vec3 v,vec3 albedo,float rough,float meta
    vec3 localSpec=paintLights(P,n,ray,albedo,rough);
    result+=localSpec*localSpec*(.023+.17*metal)*(1.-smoothstep(16.,30.,d));
  }
+ #ifdef DISTRICT_FIELD
+ if(d<70. && rough<.62){
+   vec3 strip=districtReflection(P,ray,rough);
+   result+=strip*strip*(.07+.27*metal+.19*pow(1.-clamp(nv,0.,1.),4.))*(1.-smoothstep(45.,70.,d));
+ }
+ #endif
  return sqrt(max(result,vec3(0.)))*(1.-.13*ambient.a);
 }
 // Recess, occluded side walls and venetian slats at varying depths in an

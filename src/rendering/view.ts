@@ -41,7 +41,8 @@ import { OpaqueOrder } from './opaqueOrder'
 import { ReflectionSet } from './reflectionSet'
 import { CaptureVisibility, scheduleCapture } from './captureVisibility'
 import { GroundLight, atlasSize } from './groundLight'
-import { BounceLight } from './bounceLight'
+import { SurfaceMoisture } from './surfaceMoisture'
+import { StreetField, bounceField, reflectionField } from './bounceLight'
 import { HeadlightShadow } from './headlightShadow'
 import { DirectLightResources } from './directLightResources'
 import { dragStrip } from './dragStrip'
@@ -84,7 +85,8 @@ export class View {
   private courseMesh?: ReturnType<typeof routeClosureMesh>
   private response?: ResponseView
   private raceFurniture?: RaceFurnitureView
-  private bounce: BounceLight
+  private bounce: StreetField
+  private districtField: StreetField
   private beamShadow?: HeadlightShadow
   private beamWidth = 0
   private localShadow?: LocalCarShadow
@@ -147,6 +149,7 @@ export class View {
   private frontSet: ReflectionSet
   private rearSet: ReflectionSet
   private renderEye = Vector3.Zero()
+  private moisture = new SurfaceMoisture()
   private climate = new Vector4()
   private driverPose = new Vector4()
   private unlit = Vector4.Zero()
@@ -247,7 +250,8 @@ export class View {
     const light = (this.bakedLight = new GroundLight(atlasSize(this.gfx.environment, limit), this.gfx.base >= 1))
     this.water = new HarbourWater(scene, atlas, (target) => this.bindMirror(target))
     this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome, light, this.water.material)
-    this.bounce = new BounceLight(scene, atlas, this.city, this.road)
+    this.bounce = new StreetField(scene, atlas, bounceField, this.city, this.road)
+    this.districtField = new StreetField(scene, atlas, reflectionField, this.road, this.city)
     this.surfaceMaps = new SurfaceResources(scene, this.road, this.city, light.lamps, atlas)
     this.glow.setTexture('probeTex', atlas)
     for (const m of [this.city, this.road]) m.setArray4('lightBars', light.lamps.data)
@@ -438,11 +442,15 @@ export class View {
     // frame, not six dictionaries per trim, billboard and traffic mesh.
     if (fragment === city || fragment === vehicle || fragment === asphalt)
       m.setVector4('streetLook', this.streetLook)
+        .setVector4('moisture',this.moisture.levels)
         .setVector4('areaPractical', this.areaPractical).setVector4('tailActivity',this.tailActivity)
         .setVector4('beamMount', this.beamMount)
         .setVector4('beamPeerA', this.peerPose[0]).setVector4('mountPeerA',this.peerMount[0])
         .setVector4('beamPeerB', this.peerPose[1]).setVector4('mountPeerB',this.peerMount[1])
-    if (fragment === vehicle) this.bounce.register(m)
+    if (fragment === vehicle) {
+      this.bounce.register(m)
+      this.districtField.register(m)
+    }
     if (fragment === vehicle) m.setVector4('roadResidue', new Vector4(-1,0,-1,-1))
     if (fragment === city || fragment === vehicle) m.setVector4('mirrorCut', this.clipMirror)
     return m
@@ -573,6 +581,7 @@ export class View {
     const caps = this.engine.getCaps()
     const fullLight = high && caps.maxTexturesImageUnits >= 16
     this.bounce.configure(fullLight && g.indirect && g.environment >= 1 && caps.maxTextureSize >= 1536)
+    this.districtField.configure(fullLight && g.coatProbes && caps.maxTextureSize >= 1536)
     this.beamWidth = fullLight && g.headShadows && g.fixtureLight && g.shadow > 0 && caps.maxRenderTextureSize >= 512
       ? (ultra && caps.maxRenderTextureSize >= 768 ? 768 : 512) : 0
     if (this.beamShadow && this.beamWidth !== this.beamShadow.width) this.clearBeamShadow()
@@ -1127,10 +1136,11 @@ export class View {
     // Never reuse a reflection with a different projection. Omit its entire
     // draw only when there cannot be a visible receiving surface this frame.
     // The loading overlay and workshop keep their existing unconditional pass.
+    this.moisture.update(w, photo ? 0 : dt, !!replay)
     const captureVisibility = !garage && dt > 0 && this.gfx.mirrors > 0
       ? this.captureVisibility : undefined
     captureVisibility?.refresh(cam)
-    scheduleCapture(this.scene, this.mirror, this.gfx.mirrors > 0 && (garage || w.wet > 0) &&
+    scheduleCapture(this.scene, this.mirror, this.gfx.mirrors > 0 && (garage || w.wet > 0 || (this.gfx.base>=2 && this.gfx.wetFinish && this.moisture.levels.y>.04)) &&
       (!captureVisibility || captureVisibility.road(this.scene, this.road, cam.position)))
     this.water.update(cam.position.x, cam.position.z, garage ? 0 : this.gfx.mirrors, this.mirror, captureVisibility, dt === 0 && !photo && !replay)
     if (this.gfx.mirrors > 0) {

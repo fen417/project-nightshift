@@ -20,7 +20,10 @@ if (all) {
       files.push(relative('dist', join(entry.parentPath, entry.name)).split(sep).join('/'))
   }
 } else {
-  const assets = (await readdir('dist/assets')).filter((x) => x.endsWith('.glb') || x.endsWith('.wasm'))
+  const assets = (await readdir('dist/assets')).filter((x) =>
+    x.endsWith('.glb') || x.endsWith('.wasm') || x.endsWith('.ktx2') || x.startsWith('ktx'))
+  const {version} = JSON.parse(await readFile('package.json', 'utf8'))
+  files.push('surfaces/' + version + '/bounce.nsg', 'surfaces/' + version + '/reflect.nsg')
   files.push(main, ...assets.map((x) => 'assets/' + x), 'THIRD_PARTY.txt')
 }
 let count = 0,

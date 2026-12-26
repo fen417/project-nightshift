@@ -367,6 +367,23 @@ void masonryFinish(inout vec3 c,inout vec3 base,inout vec3 n,float d,float k,
    target*=1.+grain*.116*min(resolve.x,resolve.y)-max(joint.x,joint.y)*.49+lip*.16;
  }
  float damp=climate.x*(timber?.22:brick?.31:corrugated||shutter||steel?.38:.24);
+ #ifdef NIGHTSHIFT_HIGH
+ if(streetLook.z>.5){
+   float sealed=float(corrugated||shutter||steel);
+   float absorb=mix(moisture.z,moisture.w,sealed);
+   float streak=smoothstep(.21,.76,noise(p*vec2(2.9,.29)+seed));
+   damp=mix(damp,absorb*(.24+.40*streak+.31*max(n.y,0.)),weight);
+   rough=mix(rough,max(.19,rough-.22*damp),weight);
+   if(steel||shutter){
+     // A broken zinc coating leaves cooler bare metal exposed on smoother
+     // high spots. Keep the oxidised pits dielectric.
+     float zinc=weight*smoothstep(.12,.48,metal)*(1.-smoothstep(.34,.74,rough));
+     metal=mix(metal,.83,zinc);
+     rough=mix(rough,.31-.13*damp,zinc);
+     target=mix(target,target*vec3(.87,.96,1.06),zinc);
+   }
+ }
+ #endif
  target*=1.-damp*.13;
  vec3 next=mix(base,clamp(target,vec3(.007),vec3(.97)),weight);
  c*=next/max(base,vec3(.009));
@@ -416,6 +433,9 @@ vec3 wetFlagstone(vec3 c,vec3 base,vec3 n,float d,float k,inout float paving){
 
  float wet=clamp(climate.x,0.,1.);
  float mottling=noise(P.xz*.63);
+ #ifdef NIGHTSHIFT_HIGH
+ if(streetLook.z>.5)wet=mix(wet,mix(moisture.x,moisture.z,mottling),.76);
+ #endif
  float damp=wet*(.59+.37*mottling);
 #ifdef NIGHTSHIFT_HIGH
  float normalFade=1.-smoothstep(38.,112.,d);

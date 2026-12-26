@@ -12,6 +12,7 @@ import { buildCity } from '../src/rendering/city'
 import { GroundLight } from '../src/rendering/groundLight'
 import { bakeSurface } from '../src/rendering/surfaceBake'
 import { packSurfaceProbes, unpackSurfaceProbes } from '../src/rendering/surfacePack'
+import { bakeReflections } from './bake-reflection'
 import { bakeBounce } from './bake-bounce'
 import { withGantryLights } from '../src/rendering/gantryLights'
 import { worldProbeWalls } from '../src/rendering/skylineBake'
@@ -26,7 +27,13 @@ export function bakeSurfaceFiles(version: string) {
     const light = new GroundLight(1)
     const city=buildCity(scene, materials[0], materials[1], materials[2], materials[3], light, materials[4])
     const walls = worldProbeWalls(scene)
-    const bounce=bakeBounce(walls.walls,withGantryLights(light.lamps.directSources(),city.gantryIds(),3))
+    const axes:number[]=[]
+    const sources=withGantryLights(light.lamps.directSources(axes),city.gantryIds(),3)
+    const reflection=bakeReflections(walls.walls,sources,axes)
+    const spec=gzipSync(reflection.pixels,{level:8})
+    writeFileSync(resolve(dir,'reflect.nsg'),spec)
+    console.log(JSON.stringify({reflectionBytes:spec.length,litDirections:reflection.lit}))
+    const bounce=bakeBounce(walls.walls,sources)
     const file=gzipSync(bounce.pixels,{level:8})
     writeFileSync(resolve(dir,'bounce.nsg'),file)
     console.log(JSON.stringify({bounceBytes:file.length,lit:bounce.lit,peak:bounce.peak,patches:bounce.patches}))

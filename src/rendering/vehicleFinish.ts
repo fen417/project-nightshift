@@ -85,7 +85,13 @@ vec3 vfFacadeGlints(vec3 p,vec3 ray,float chassisHeight,vec4 meta,float occupied
   vec3 broad=vec3(1.10,.93,.77)*.245;
   vec3 detailed=glass*panes*lit*(.85+.38*hash(room+17.));
   float visibility=smoothstep(.35,1.9,wallY)*occupied*meta.a*horizonFade;
-  return mix(broad,detailed,resolve)*visibility*1.55;
+  // Preserve the broad glow between neighbouring azimuth bins. Narrow
+  // horizontal transoms remain coherent across a row of glazed bays.
+  float course=abs(fract(wallY*.303)-.5);
+  float line=1.-smoothstep(.028,.065+.12*width+.0018*distance,abs(course-.29));
+  float trim=line*axisConfidence*coherence*(1.-smoothstep(.22,.82,width));
+  vec3 band=mix(vec3(.98,.62,.39),vec3(.65,.79,1.),smoothstep(.2,.8,meta.a));
+  return (mix(broad,detailed,resolve)*1.72+trim*band*.48)*visibility;
 }
 
 // The local normal field may vary over rounded fenders. An isotropic
@@ -229,6 +235,30 @@ vec3 vfCoachwork(vec3 rgb,vec3 env,vec3 n,float nv,float nl,float nh,float finis
     // independent wetness noise or light-search shader at this material.
 
   }
+  #endif
+  #if defined(NIGHTSHIFT_HIGH) && !defined(LITE_VEHICLE)
+  // Angle-dependent absorption in the colour coat. At grazing angles the
+  // longer path suppresses the pigment while oriented metallic flakes
+  // reflect a neutral component through the clear layer.
+  float travel=1.-clamp(nv,0.,1.);
+  vec3 absorption=vec3(1.)-(1.-pigment)*(.12+.26*metal)*travel*travel;
+  // Retain the body colour in shadow. The clear top surface below
+  // carries sharp bands while the flake layer has broader reflections.
+  vec3 dye=mix(vec3(1.),.49+.51*pigment,(1.-satin)*.68);
+  diffuse*=absorption*dye*(1.-.28*metal);
+  flakes*=mix(vec3(1.),dye,.72);
+  vec3 flip=mix(pigment,vec3(1.),.24+.54*travel);
+  float lay=smoothstep(.04,.92,abs(n.y));
+  flakes=flakes*absorption*(.86+.28*lay)+metal*flip*env*env*ambientUnder*(.037+.105*travel);
+  // Broader satin shoulder and a second, tighter air/water interface.
+  float clear=(1.-.76*satin)*(.58+.42*lay);
+  float fWater=vfEdge(nv,.0204);
+  vec3 water=env*env*fWater;
+  coatEnv=mix(coatEnv,coatEnv*(1.-fWater)+water,damp*.76);
+  coatEnv*=1.+clear*(.31+.44*travel);
+  vec3 highlight=max(vec3(0.),env-.30);
+  coatEnv+=highlight*highlight*clear*(.15+.32*travel)*(1.-.7*rough);
+  directCoat*=mix(1.12,.65,satin);
   #endif
   vec3 linear=max(vec3(0.),diffuse+flakes+coatEnv+directCoat);
   // Moderate the very brightest reflections before display conversion.

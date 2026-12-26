@@ -148,7 +148,7 @@ varying vec4 C,clip;
 varying vec2 U;
 uniform vec3 eye;
 uniform vec4 mirrorCut;
-uniform vec4 climate,driver;
+uniform vec4 climate,driver,moisture;
 uniform vec3 airGlow,fillLight;
 uniform float airTier, covered;
 uniform vec4 beaconA,beaconB;
@@ -755,6 +755,16 @@ void main(){
  // Hydrology remains the shared five-harmonic basin; persistent wetness and
  // instantaneous rain are independent inputs, so a drying surface has no falling drops.
  float poolDepth=wet*smoothstep(.73,.87,basin+.13*wet)*step(.08,wet);
+ #ifdef NIGHTSHIFT_HIGH
+ if(refinedWet){
+   // Crown drains first. Preserve the grip basin and shelter mask while
+   // letting the optical film retreat to ruts, joints and depressed edges.
+   float retention=sat(.12+.68*smoothstep(.31,.86,basin)+.28*gutter+.23*ruts-.35*drain);
+   float skin=mix(moisture.x,moisture.y,retention);
+   wet=mix(wet,skin*(1.-roof.y),.74);
+   poolDepth=max(poolDepth,.64*wet*smoothstep(.75,.9,basin+.10*wet));
+ }
+ #endif
  float pool, rough, runoff=wet, coverage=wet;
  float fres, film=0.;
  vec3 toward=(eye-P)/max(.001,d);
@@ -773,6 +783,16 @@ void main(){
 #endif
    vec4 layer=wetPavement(wet,basin,poolDepth,gutter,ruts,plumbed,rubber,repair,drain,lid,paint,dryRough,pixel,low);
    pool=layer.x; coverage=layer.y; rough=layer.z; runoff=layer.w;
+   #ifdef NIGHTSHIFT_HIGH
+   // Cast iron and thermoplastic line paint have separate microsurface
+   // responses. Reveal polished rib tops while cavities stay rough.
+   float iron=sat(lid+drain);
+   float polished=sat(castRibs*.63+.37+grit);
+   float ironRough=mix(.64,.32,polished)*(1.-.42*wet);
+   rough=mix(rough,mix(.48,.18,coverage),sat(paint)*.72);
+   rough=mix(rough,ironRough,iron);
+   c*=1.-.19*iron*(1.-polished);
+   #endif
 #ifdef NIGHTSHIFT_REMASTER
    if(heroRoad && wet>.001){
      // Water collects first in the low, porous binder between chips and
@@ -913,6 +933,13 @@ void main(){
  float reliability=screenFade;
  reliability*=captureEdge*(1.-smoothstep(39.,112.,d));
  vec3 fallback=airGlow*.54+indirect.rgb*(.46+.41*fres)+poolLight.rgb*.21;
+ #ifdef DISTRICT_FIELD
+ if(refinedWet && wet>.025){
+   vec3 band=districtReflection(P,reflected,rough);
+   fallback+=band*(.45+.66*coverage);
+   mir+=band*(.07+.16*pool);
+ }
+ #endif
  if(wet>0.){
  mir=mix(fallback,mir,reliability*step(.5,mirrors));
  #ifdef NIGHTSHIFT_REMASTER
@@ -1007,6 +1034,11 @@ void main(){
    float relief=stoneTone*(1.-.80*pool)*(1.-.48*repair)*(1.-.65*lid);
    c+=relief*(vec3(.036,.039,.042)+poolLight.rgb*.195+vec3(.20)*beam);
    c+=mineralFlecks*(1.-.72*pool)*(vec3(.005,.006,.007)+poolLight.rgb*.17+vec3(.08)*beam);
+   #ifdef NIGHTSHIFT_HIGH
+   // Retroreflective beads return a narrower, cool core towards the driver.
+   float retro=pow(sat(dot(toward,normalize(vec3(driver.x,beamMount.x,driver.y)-P+vec3(.0001)))),18.);
+   c+=beam*retro*(1.-.73*pool)*coat*(white*vec3(.19,.21,.23)+yellow*vec3(.20,.14,.042));
+   #endif
    float beads=(.42+.58*sat(beam*1.6+.48*dot(poolLight.rgb,vec3(.24,.55,.21))))*(1.-.36*pool);
    c+=(white*vec3(.61,.63,.63)+yellow*vec3(.98,.71,.30))*coat*beads*
       (beam*.81+.22*dot(poolLight.rgb,vec3(.24,.55,.21)));
@@ -1314,6 +1346,10 @@ void main(){
      #endif
      vec3 ground=vec3(.032,.04,.058)+lamp.rgb*(.24+.59*climate.x);
      vec3 localLight=mix(mix(nightSky+lamp.rgb*.46,cityWall,occupied),ground,floorView);
+     #ifdef DISTRICT_FIELD
+     vec3 stripeLight=districtReflection(P,r,materialRough);
+     localLight+=stripeLight*(1.08+.37*wet)*(1.-floorView);
+     #endif
      env=mix(env,clamp(localLight,vec3(0.),vec3(2.15)),.95*(1.-smoothstep(48.,72.,d)));
    }else{
      float skyline=smoothstep(elev-.10,elev+.10,wall.a)*smoothstep(.015,.12,wall.a);
