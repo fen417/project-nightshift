@@ -1,3 +1,5 @@
+import { bayNumber } from './depotFacades'
+import { roofPlant } from './cityElevations'
 import { offset, random } from '../../../shared/roads'
 import { Front } from '../frontage'
 import { Print } from '../prints'
@@ -16,7 +18,7 @@ const signIds = [
   Print.Botanic,
   Print.Grand,
   Print.Bazaar,
-  Print.Lotus,
+  32,
 ]
 const shopPal = [0x6d3f31, 0x36574e, 0x344b61, 0x654d4a, 0x493c33]
 const warm = [0xeebd8a, 0xe0d0b3, 0xafd7df, 0xf0ac77, 0xf1cda1]
@@ -174,8 +176,8 @@ export function finishedTownhouse(a: Front, w: number, d: number, seed: number, 
     }
   }
   a.box(W * 0.5 - 0.11, 1.68, z + 0.02, 0.22, 3.36, 0.43, trim, 15)
-  a.box(0, 3.35, z + 0.03, W, 0.45, 0.37, accent)
-  a.label(0, 3.36, z - 0.18, Math.min(W * 0.55, 5.1), 0.43, signIds[seed % signIds.length])
+  a.box(0, 3.35, z + 0.03, W, 0.84, 0.37, accent)
+  a.label(0, 3.36, z - 0.18, Math.min(W * 0.48, 4.3), 0.76, signIds[seed % signIds.length])
   // Upper mass is physically split into bay fronts and side elevations. Three
   // families use brick/stone, one alternating shallow projecting glass bays.
   const wz = z + 0.17,
@@ -317,6 +319,7 @@ export function finishedTownhouse(a: Front, w: number, d: number, seed: number, 
   } else {
     a.box(0, H + 0.47, wz + upperD * 0.5, W * 0.61, 0.92, upperD * 0.6, scale(col, 0.7), 23)
     a.box(0, H + 0.97, wz + upperD * 0.5, W * 0.63, 0.13, upperD * 0.62, metal)
+    roofPlant(a,0,H+1.026,wz+upperD*.5,Math.min(W,upperD)*.236,seed)
     for (const s of [-1, 1])
       a.box(s * (W * 0.5 - 0.19), H + 0.36, wz + upperD * 0.5, 0.28, 0.65, upperD, col, wall)
   }
@@ -431,14 +434,14 @@ export function finishedArcade(a: Front, w: number, d: number, seed: number, coa
     if (i % 2 === 0) a.b.beam(a.at(px, top - 0.72, z + 0.4), a.at(px, top - 0.38, 0.5), 0.031, metal)
   }
   const band = H * 0.9
-  a.box(0, band, z + 0.2, W, 0.51, 0.35, scale(co, 1.3))
+  a.box(0, band, z + 0.2, W, .88, 0.35, scale(co, 1.3))
   a.label(
     0,
     band,
     z - 0.01,
     Math.min(5, W * 0.64),
-    0.49,
-    coast ? (seed % 2 ? Print.Marina : Print.Ferry) : signIds[seed % signIds.length],
+    0.8,
+    coast ? (seed % 2 ? Print.Pier : Print.Ferry) : signIds[seed % signIds.length],
   )
   a.box(0, H, z + D * 0.5, W + 0.3, 0.22, D + 0.25, stone, 15)
   // Curved canopy / hipped copper roof / triangular gable silhouette.
@@ -502,7 +505,7 @@ function dock(
   if (open) {
     // Dark interior set well behind the open door. Structural side returns
     // and cantilever canopy make the garage read correctly from an oblique angle.
-    a.panel(x, h * 0.5, z + 2.1, w, h, 0x29383c)
+    a.label(x, h * 0.5, z + 2.1, w, h, seed%2 ? 38:46,8)
     a.b.quad(
       a.at(x - w * 0.5, 0.3, z),
       a.at(x - w * 0.5, 0.3, z + 2.1),
@@ -580,6 +583,7 @@ export function finishedFreight(
   for (let j = 0; j < bays; j++) {
     const x = (j - (bays - 1) / 2) * bw
     dock(a, x, z, bw - 0.41, H, seed + j, !hangar && (seed + j) % 3 === 0, ink)
+    bayNumber(a,x-bw*.264,H*.61,z-.32,(seed%89)+j,.42,ink)
     a.box(
       x - bw * 0.5 + 0.1,
       H * 0.5,
@@ -639,14 +643,14 @@ export function finishedFreight(
     a.b.beam(a.at(s * W * 0.48, H, z - 0.16), a.at(s * W * 0.22, H + R * 0.45, z - 0.16), 0.06, metal)
     a.b.beam(a.at(s * W * 0.22, H + R * 0.45, z - 0.16), a.at(0, H + 0.09, z - 0.16), 0.045, metal)
   }
-  a.box(0, H - 0.22, z - 0.21, Math.min(W * 0.69, 7.4), 0.46, 0.25, metal)
+  a.box(0, H - 0.22, z - 0.21, Math.min(W * 0.69, 7.4), 1.24, 0.25, metal)
   a.label(
     0,
     H - 0.22,
     z - 0.36,
     Math.min(W * 0.62, 6.9),
-    0.43,
-    hangar ? Print.Vector : seed % 2 ? Print.Foundry : Print.Mill,
+    1.13,
+    hangar ? Print.Airport : seed % 2 ? Print.Foundry : Print.Mill,
   )
   if (!hangar) {
     const px = W * 0.32

@@ -19,7 +19,7 @@ export const pixelBudgets = [1280 * 720, 1920 * 1080, 2560 * 1440, 6300000]
 // for the actual road, city, vehicle and lens; the loader returns as soon as
 // these are ready. Keep garage and base-Low/custom override budgets unchanged.
 const advancedStreetWarmupMs = 24_000
-const ultraWarmupGraceMs = 8_000
+const coldLinkGraceMs = 16_000
 export function surfaceWarmupMs(
   gfx: { base: number; asphalt: number; environment: number; lightHaze: boolean },
   garage: boolean,
@@ -29,32 +29,24 @@ export function surfaceWarmupMs(
     : 4000
 }
 
-/** Ultra cold-start window. Only first-time readiness of a primary program
- * in the final eight seconds of the normal window can earn one extension.
- * Repeated effect churn cannot renew it. The caller still verifies all effects
- * and the actual bound road submeshes before exposing the game. */
-export class UltraStreetWarmup {
+// On busy drivers the lens can link quickly while the three large street
+// programs all finish together after 24 s. Allow one bounded extension if
+// at least one primary program linked during this load. No timer resets.
+export class StreetProgramWarmup {
   readonly normalUntil: number
   readonly hardUntil: number
   until: number
   private seen: number
   constructor(started: number, initialReady: number) {
     this.normalUntil = started + advancedStreetWarmupMs
-    this.hardUntil = this.normalUntil + ultraWarmupGraceMs
+    this.hardUntil = this.normalUntil + coldLinkGraceMs
     this.until = this.normalUntil
     this.seen = initialReady
   }
   observe(now: number, ready: number) {
     const gained = ready & ~this.seen
     this.seen |= ready
-    // A driver call begun inside the normal window can return just after it.
-    // Count confirmed progress in that call, but never beyond the hard cap.
-    if (
-      gained &&
-      this.until === this.normalUntil &&
-      now >= this.normalUntil - ultraWarmupGraceMs &&
-      now < this.hardUntil
-    ) this.until = this.hardUntil
+    if (gained && now < this.hardUntil) this.until = this.hardUntil
   }
 }
 

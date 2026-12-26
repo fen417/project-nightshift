@@ -54,7 +54,7 @@ export const tenants: readonly Tenant[] = [
     paint: 0xe8c899,
     wood: 0x714e37,
     lamp: 0xe9b26f,
-    backdrop: 12,
+    backdrop: 14,
   },
   {
     use: 'noodles',
@@ -63,7 +63,7 @@ export const tenants: readonly Tenant[] = [
     paint: 0xe6a382,
     wood: 0x73563b,
     lamp: 0xffbd80,
-    backdrop: 5,
+    backdrop: 6,
   },
   {
     use: 'bakery',
@@ -81,7 +81,7 @@ export const tenants: readonly Tenant[] = [
     paint: 0xa5b9a8,
     wood: 0x605249,
     lamp: 0xbdd1c4,
-    backdrop: 10,
+    backdrop: 3,
   },
   {
     use: 'books',
@@ -99,7 +99,7 @@ export const tenants: readonly Tenant[] = [
     paint: 0xc3c69e,
     wood: 0x72614b,
     lamp: 0xe1d7aa,
-    backdrop: 7,
+    backdrop: 11,
   },
   {
     use: 'tailor',
@@ -108,7 +108,7 @@ export const tenants: readonly Tenant[] = [
     paint: 0xcebbc0,
     wood: 0x776857,
     lamp: 0xd8c5bb,
-    backdrop: 3,
+    backdrop: 7,
   },
   {
     use: 'lighting',
@@ -117,7 +117,7 @@ export const tenants: readonly Tenant[] = [
     paint: 0xc3cacf,
     wood: 0x726155,
     lamp: 0xe2ddcb,
-    backdrop: 2,
+    backdrop: 13,
   },
   {
     use: 'grocer',
@@ -126,7 +126,7 @@ export const tenants: readonly Tenant[] = [
     paint: 0xe1d29b,
     wood: 0x80664e,
     lamp: 0xe5d99e,
-    backdrop: 15,
+    backdrop: 9,
   },
 ]
 // One coffee counter may belong to a quiet independent bakery next door, not
@@ -223,6 +223,16 @@ const glyph: Readonly<Record<string, string>> = {
 }
 const alphabet: Record<string, string> = {
   ...glyph,
+  '0':'10 30 41 45 36 16 05 01 10',
+  '1':'02 20 26;06 46',
+  '2':'01 10 30 41 42 05 06 46',
+  '3':'00 40 23 33 44 45 36 06',
+  '4':'36 30 04 44',
+  '5':'40 00 03 33 44 45 36 06',
+  '6':'40 10 01 05 16 36 45 44 33 03',
+  '7':'00 40 16',
+  '8':'10 30 41 42 33 13 02 01 10;13 04 05 16 36 45 44 33',
+  '9':'43 13 02 01 10 30 41 45 36 06',
   G: '41 30 10 01 05 16 36 45 43 23',
   P: '06 00 30 41 42 33 03',
   X: '00 46;40 06',
@@ -271,7 +281,7 @@ export function signWriting(
 ) {
   const step = cap * 0.9,
     width = name.length * step,
-    line = cap * 0.055
+    line = cap * 0.072
   for (let i = 0; i < name.length; i++) {
     const X = cx - width * 0.5 + i * step + 0.1 * cap
     for (const path of paths[name[i]] ?? [])

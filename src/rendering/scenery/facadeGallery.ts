@@ -142,8 +142,9 @@ export function galleryRoom(
   height: number,
   back: number,
   key: number,
-  use?: Bay['t']['use'],
+  tenant?: Bay['t'],
 ) {
+  const use = tenant?.use
   const p = palettes[g]
   const roomTone = use ? (g === 'exchange' ? 0xb2a084 : g === 'theatre' ? 0xb98e6c : 0xa8a58a) : p.wall
   a.panel(x, height * 0.5, back, w, height, roomTone)
@@ -159,8 +160,9 @@ export function galleryRoom(
     a.at(x - w / 2, height, back),
     0x7c7466,
   )
-  // Not a fake glowing image: the closed rear wall has variable backlit
-  // panel or shelves, in front of it are deep reveals/real merchandise.
+  // The Cycles plate is on the back wall, behind all live fixtures.
+  const plate = tenant?.backdrop ?? [14, 11, 4, 5][key % 4]
+  a.label(x, height * 0.52, back - 0.034, w, height * 0.91, 36 + plate, 8)
   const n = Math.max(2, Math.min(4, Math.round(w / 2.6)))
   for (let j = 0; j < n; j++) {
     const u = x + w * ((j + 0.5) / n - 0.5),
@@ -172,16 +174,8 @@ export function galleryRoom(
       const cafe = ['coffee', 'trattoria', 'noodles', 'bakery'].includes(use)
       const shopWood = cafe ? 0x775741 : g === 'terrace' ? 0x696c56 : 0x6a655a
       const cap = height * (cafe ? 0.79 : 0.84)
-      a.panel(u, height * 0.52, back - 0.043, ww, height * 0.86, shopWood)
-      a.panel(
-        u,
-        height * 0.59,
-        back - 0.061,
-        ww - 0.13,
-        height * 0.43,
-        active ? roomTone : shadow,
-        active ? 20 : 0,
-      )
+      a.panel(u - ww * 0.5, height * 0.52, back - 0.07, 0.087, height * 0.86, shopWood)
+      if (!active) a.panel(u, height * 0.52, back - 0.061, ww - 0.13, height * 0.86, shadow, 12)
       ledge(a, u, height * 0.33, back - 0.29, ww, 0.12, 0.28, shopWood)
       a.panel(u, cap, back - 0.24, ww, 0.095, p.sill)
       if (active) a.panel(u, cap - 0.065, back - 0.225, ww * 0.82, 0.052, p.lit, 2)
@@ -190,16 +184,7 @@ export function galleryRoom(
       if (cafe && j === 0) a.panel(u, height * 0.6, back - 0.075, ww * 0.34, 0.38, 0x54463c)
       continue
     }
-    a.panel(u, height * 0.54, back - 0.07, ww, height * 0.64, shadow)
-    a.panel(
-      u,
-      height * 0.54 + 0.05,
-      back - 0.102,
-      ww - 0.12,
-      height * 0.64 - 0.16,
-      active ? p.wall : 0x4b4b45,
-      active ? 20 : 0,
-    )
+    if (!active) a.panel(u, height * 0.54, back - 0.07, ww, height * 0.64, shadow, 12)
     ledge(a, u, height * 0.18, back - 0.25, ww, 0.1, 0.25, p.sill)
   }
   // One rear fascia light visible *under* the soffit. Avoid adding analytic

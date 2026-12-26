@@ -1,3 +1,4 @@
+import { tenantBlade } from './entrances'
 import { offset } from '../../../shared/roads'
 import { sidewalkReserved } from '../../../shared/sidewalks'
 import { alleyClearance } from '../../../shared/serviceAlleys'
@@ -55,7 +56,7 @@ export function buildRetailBayShell(a: Front, b: Bay) {
   // merchandise and rear wall at driving speed. No coplanar pane hiding the objects.
   floor(a, w)
   a.panel(0, 2.22, 2.39, w, 4.44, t.ink)
-  if (!b.service) galleryRoom(a, gallery, -w * 0.13, w * 0.69, 3.29, 2.25, b.key, t.use)
+  if (!b.service) galleryRoom(a, gallery, -w * 0.13, w * 0.69, 3.29, 2.25, b.key, t)
   for (const side of [-1, 1]) {
     const x = (side * w) / 2
     a.b.quad(a.at(x, 0.02, 0.05), a.at(x, 0.02, 2.41), a.at(x, 4.44, 2.41), a.at(x, 4.44, 0.05), t.ink)
@@ -75,18 +76,33 @@ export function buildRetailBayShell(a: Front, b: Bay) {
     a.panel(doorX, 1.97, 0.93, 0.69, 0.48, 0x657577)
     return
   }
-  // Subdued lettering vs a monochrome fascia. Blank intervals between individual tenants.
+  // Lightbox returns project from the shop fascia above the retractable awning.
+  const warm = ['coffee', 'trattoria', 'bakery', 'noodles'].includes(t.use)
+  const edge = warm ? 0xbf8854 : 0x64848a
+  const lamp = warm ? t.lamp : t.use === 'records' ? 0xff7284 : 0x90dbdc
+  a.panel(0, 4.44, -0.016, w - 0.04, 0.062, edge, 88)
+  a.panel(0, 3.675, -0.016, w - 0.04, 0.045, edge, 88)
+  a.b.quad(
+    a.at(-w * 0.5, 4.47, -0.018),
+    a.at(w * 0.5, 4.47, -0.018),
+    a.at(w * 0.5, 4.47, 0.12),
+    a.at(-w * 0.5, 4.47, 0.12),
+    edge,
+    88,
+  )
+  // Stagger the accent strip around the tenant name.
+  a.panel(w * 0.347, 4.06, -0.024, w * 0.19, 0.037, lamp, 2)
   const plate = b.key % 4 === 1 && t.use !== 'records',
     nameX = plate ? -w * 0.19 : -w * 0.13
   const cap = Math.min(
-    plate ? 0.41 : t.use === 'noodles' ? 0.6 : 0.51,
-    ((w * 0.51) / Math.max(3, t.word.length)) * 0.92,
+    plate ? 0.46 : t.use === 'noodles' ? 0.6 : 0.56,
+    ((w * 0.58) / Math.max(3, t.word.length)) * 0.92,
   )
   if (plate) {
     const sw = cap * (t.word.length + 0.94) * 0.91
-    a.panel(nameX, 4.055, -0.012, sw, 0.6, t.paint)
+    a.panel(nameX, 4.055, -0.012, sw, 0.65, t.paint, 2)
     signWriting(a, t.word, nameX, 4.065, -0.019, cap, t.ink)
-  } else signWriting(a, t.word, nameX, 4.06, -0.008, cap, t.paint)
+  } else signWriting(a, t.word, nameX, 4.06, -0.008, cap, warm ? t.paint : lamp)
   galleryReveal(a, gallery, -w * 0.14, w * 0.68, 0.31, 2.99, 0.04, b.key)
   a.panel(w * 0.205, 1.865, 0.035, 0.102, 3.71, t.ink)
   // Opaque ajar/recessed door, real side reveal and a contrasting kick plate, not another window.
@@ -168,13 +184,27 @@ function streetside(a: Front, b: Bay, tier: 1 | 2 | 3) {
       // This tier-2 planter already has a clipped crown. Give every one a
       // readable leaf silhouette above the six-sided core, without moving
       // the planter or adding collision. Varied short waxy leaf sprays.
-      for(let k=0;k<13;k++){
-        const t=k*2.399963+j*.71+b.key*.019
-        const level=(k%3)/2, rr=.17+.10*(1-level)
-        const cy=.73+.35*level, reach=.075+.035*(k%4)
-        const p=(along:number,side:number,dy:number)=>a.at(xx+(rr+along)*Math.cos(t)-side*Math.sin(t),cy+dy,z+(rr+along)*Math.sin(t)+side*Math.cos(t))
-        const col=[0x435936,0x526940,0x65784b,0x6d8150][(j+k)%4]
-        a.b.quad(p(0,0,-.05),p(reach*.45,-.048,.018),p(reach,0,.067),p(reach*.45,.048,.018),col,30)
+      for (let k = 0; k < 13; k++) {
+        const t = k * 2.399963 + j * 0.71 + b.key * 0.019
+        const level = (k % 3) / 2,
+          rr = 0.17 + 0.1 * (1 - level)
+        const cy = 0.73 + 0.35 * level,
+          reach = 0.075 + 0.035 * (k % 4)
+        const p = (along: number, side: number, dy: number) =>
+          a.at(
+            xx + (rr + along) * Math.cos(t) - side * Math.sin(t),
+            cy + dy,
+            z + (rr + along) * Math.sin(t) + side * Math.cos(t),
+          )
+        const col = [0x435936, 0x526940, 0x65784b, 0x6d8150][(j + k) % 4]
+        a.b.quad(
+          p(0, 0, -0.05),
+          p(reach * 0.45, -0.048, 0.018),
+          p(reach, 0, 0.067),
+          p(reach * 0.45, 0.048, 0.018),
+          col,
+          30,
+        )
       }
     }
   }
@@ -225,7 +255,8 @@ function furniture(a: Front, b: Bay, j: 1 | 2 | 3) {
           for (let i = 0; i < 5; i++)
             a.panel(x + ((i - 2) * s) / 5, 3.31, -0.22, s * 0.187, 0.49, i % 2 === 0 ? 0x8b443a : 0xa45d4b)
       }
-      if (t.use === 'records' || t.use === 'books' || t.use === 'lighting') {
+      if (b.w > 7 && (b.key % 3 === 0 || t.use === 'noodles') && !b.shelter) tenantBlade(a, b)
+      else if (t.use === 'records' || t.use === 'books' || t.use === 'lighting') {
         const sx = w * 0.36,
           sign = t.use === 'records' ? 0xa28c63 : t.use === 'lighting' ? 0xc6ba97 : 0x8c9d8a
         a.box(sx, 3.61, -0.46, 0.08, 0.075, 1.03, zinc)
@@ -413,8 +444,17 @@ export function registerDistrictRetail(ctx: District, parcels: readonly RetailPa
         build(b) {
           for (const slot of bs) {
             const a = pFront(b, slot)
-            if(tier<3&&!slot.service)
-              galleryProfiles(a,displayStyle(slot),-slot.w*.14,slot.w*.68,.31,2.99,.04,tier===1?1:2)
+            if (tier < 3 && !slot.service)
+              galleryProfiles(
+                a,
+                displayStyle(slot),
+                -slot.w * 0.14,
+                slot.w * 0.68,
+                0.31,
+                2.99,
+                0.04,
+                tier === 1 ? 1 : 2,
+              )
             shopFittings(a, slot, tier)
             furniture(a, slot, tier)
             lumenServiceDetail(a, slot, tier)

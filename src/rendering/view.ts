@@ -25,7 +25,7 @@ import { velocityShutter } from './streetOptics'
 import { Lens } from './lens'
 import type { PhotoCamera } from './photoCamera'
 import { liteStreet, liteVehicle, effectiveGraphics } from '../graphicsProfile'
-import { displayScale, firstRunTier, AdaptiveScaleClock, surfaceWarmupMs, StreetWarmupTimeout, UltraStreetWarmup } from './renderBudget'
+import { displayScale, firstRunTier, AdaptiveScaleClock, surfaceWarmupMs, StreetWarmupTimeout, StreetProgramWarmup } from './renderBudget'
 import { LocalCarShadow } from './localCarShadow'
 import { worldBudgets } from './detailStream'
 import '@babylonjs/core/Rendering/renderingManager'
@@ -381,6 +381,7 @@ export class View {
           'shadowOrigin',
           'weatherTier',
           'signalMask',
+          'glazingSkyline',
           'probeCells',
           'hasAggregate',
           'environmentTier',
@@ -390,7 +391,7 @@ export class View {
         ],
         samplers:
           fragment === city
-            ? ['atlas', 'groundLight', 'probeTex', 'carShadow']
+            ? ['atlas', 'groundLight', 'probeTex', 'carShadow', 'horizonTex']
             : fragment === asphalt
               ? ['reflection', 'groundLight', 'overhangs', 'carShadow', 'aggregateTex', 'probeTex']
               : fragment === vehicle
@@ -786,14 +787,13 @@ export class View {
     const advanced = budget > 4000
     const started = performance.now(), until = started + budget
     const surface = garage ? this.workshop!.floor : this.road
-    // Only Ultra solo street loading may grant the bounded cold-driver grace.
-    // Keep the ordinary Low/High/garage short-circuit readiness path intact.
+    // High and Ultra share the detailed glazing and road shader family.
     const primaryReady = () =>
       Number(!!this.vehicles[0].mat.getEffect()?.isReady()) |
       (Number(!!surface.getEffect()?.isReady()) << 1) |
       (Number(!!this.city.getEffect()?.isReady()) << 2) |
       (Number(this.lens.ready) << 3)
-    const grace = !garage && this.gfx.base === 3 ? new UltraStreetWarmup(started, primaryReady()) : undefined
+    const grace = !garage && this.gfx.base >= 2 ? new StreetProgramWarmup(started, primaryReady()) : undefined
     do {
       if (!current() || this.scene.isDisposed) return
       this.render(0, cars, weather, run, garage)
@@ -811,6 +811,10 @@ export class View {
         (!advanced || this.roadDrawn())
       )
         return
+      // Avoid submitting a whole hidden city every refresh while parallel
+      // shader compilation is outstanding. Keep fast starts frame-accurate.
+      if (grace && performance.now() - started > 600 && primaryReady() !== 15)
+        await new Promise(resolve => setTimeout(resolve, 32))
       await new Promise(requestAnimationFrame)
     } while (performance.now() < (grace?.until ?? until))
     // Preserve the cheap profile/garage behavior. Advanced solo scenes must

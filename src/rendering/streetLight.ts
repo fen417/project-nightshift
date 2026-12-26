@@ -119,8 +119,9 @@ vec3 dwellingPane(vec3 base,vec3 n,float d){
  return (room*(.52+.48*face)+reflection)*(.48+.52*edge);
 }
 vec3 shopWindow(vec3 n,float d){
- vec3 v=normalize(eye-P);
- float graz=1.-abs(dot(n,v));
+ vec3 v=(eye-P)/max(.001,d);
+ if(dot(n,v)<0.) n=-n;
+ float graz=1.-clamp(dot(n,v),0.,1.);
  // A shallow parallax offset stays inside the padded rectangle even at grazing incidence.
  vec2 tile=vec2(.25,.0625);
  vec2 origin=floor(U/tile)*tile;
@@ -133,7 +134,21 @@ vec3 shopWindow(vec3 n,float d){
  env+=vec3(.18,.35,.43)*stripe;
  vec2 edge=min(uv,1.-uv);
  float occlusion=.48+.52*smoothstep(0.,.12,min(edge.x*2.,edge.y));
+ #if defined(NIGHTSHIFT_REMASTER) && defined(FACADE_CAPTURE)
+ // Existing radiance grid anchors shop reflections to the actual opposite block.
+ // Keep the rear plate readable under the reflected street at shallow angles.
+ float fres=graz*graz;
+ vec3 glass=env*.29;
+ #ifdef NIGHTSHIFT_HIGH
+ if(d<68.) {
+   glass+=incidentProbe(P.xz,ray).rgb*(1.-smoothstep(44.,68.,d))*.63;
+   glass+=oppositeBlock(n,ray,d)*.88;
+ }
+ #endif
+ return (inside*(.95-.45*fres)+glass*(.42+1.1*fres))*occlusion;
+ #else
  return (inside*(.93-.52*graz)+env*(.47+.63*graz))*occlusion;
+ #endif
 }
 
 void main(){

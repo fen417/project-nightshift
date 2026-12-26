@@ -1,3 +1,4 @@
+import { terraceRail, roofPlant } from './scenery/cityElevations'
 import { sidewalkOffset } from '../../shared/sidewalks'
 import { alleyMouth } from '../../shared/serviceAlleys'
 import { crossing, ground, offset, random, roads } from '../../shared/roads'
@@ -125,8 +126,10 @@ function terrace(a: Front, j: number) {
     const y = 4.58 + k * 3.37
     const w = 18.74 - k * 0.45
     a.box(0, y, 0.27, w, 0.31, 2.1, pale)
-    a.panel(0, y + 0.67, -0.73, w - 0.22, 0.79, 0x365357, 22)
-    a.panel(0, y + 1.08, -0.77, w, 0.11, salt)
+    for(let row=-1;row<=1;row++) {
+      const width=(w-.22)/3
+      terraceRail(a,row*width,y,-.77,width-.04,j*7+k+row+2,(j+k)%3!==0)
+    }
     for (const s of [-1, 1]) {
       a.panel((w * 0.5 - 0.29) * s, y + 0.53, -0.82, 0.36, 0.98, pale)
       if (k % 3 === 0) a.panel(w * 0.305 * s, y + 0.2, -0.84, w * 0.272, 0.085, trim, 2)
@@ -152,6 +155,7 @@ function terrace(a: Front, j: number) {
   }
   a.box(0, top + 0.21, 10.19, 20.32, 0.48, 19.87, ivory)
   a.box(0, top + 0.53, 10.19, 20.21, 0.13, 19.55, trim, 2)
+  roofPlant(a,0,top+.56,11,3.92,j)
   if (j % 2) {
     a.box(0, top + 2.15, 3.4, 13, 3.29, 1.2, wine)
     a.label(0, top + 2.11, 2.77, 12.8, 3.14, Print.Aurora)

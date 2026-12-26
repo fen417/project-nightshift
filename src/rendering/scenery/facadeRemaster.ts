@@ -3,6 +3,36 @@
 export const facadeRemaster = `
 #if defined(NIGHTSHIFT_REMASTER) && defined(FACADE_CAPTURE)
 uniform sampler2D facadeScan,facadeRooms;
+#ifdef NIGHTSHIFT_HIGH
+uniform sampler2D horizonTex;
+uniform float glazingSkyline;
+
+// Same azimuth and distance field as the paint on passing cars. Move the
+// origin outside the host wall and suppress hits on its own street parcel.
+// Resolve only broad luminous floors, never trace another scene or mirror.
+vec3 oppositeBlock(vec3 n,vec3 ray,float d){
+ if(glazingSkyline<.5||probeCells<1.||d>66.||ray.y<-.37)return vec3(0.);
+ vec4 wall,hit;
+ float agreement;
+ vec2 origin=P.xz+n.xz*3.6;
+ readHorizon(horizonTex,origin,ray,true,wall,hit,agreement);
+ float distanceXZ=95.*hit.r;
+ float fade=(1.-smoothstep(42.,66.,d))*smoothstep(4.,14.,distanceXZ);
+ float horizon=wall.a*1.5707963;
+ float dy=ray.y/max(.18,length(ray.xz));
+ float rise=atan(dy);
+ fade*=1.-smoothstep(horizon-.12,horizon+.12,rise);
+ if(fade<=.001)return vec3(0.);
+ vec2 tangent=hit.gb*2.-1.;
+ vec2 delta=ray.xz*(distanceXZ/max(.18,length(ray.xz)));
+ // Low-pass filtering and agreement mask prevent sliding, hard windows
+ // when two reflection sectors hit different blocks.
+ float skyBand=.58+.42*cos(1.84*(P.y+distanceXZ*dy));
+ float frontage=.54+.46*cos(dot(delta,tangent)*.79);
+ vec3 glow=mix(vec3(.35,.56,.75),vec3(1.,.63,.31),wall.r);
+ return fade*(wall.rgb*.091+glow*hit.a*agreement*skyBand*frontage*.21);
+}
+#endif
 
 vec2 faceMetric(vec3 n){
  return vec2(dot(P.xz,vec2(n.z,-n.x)),P.y);
@@ -111,7 +141,8 @@ vec3 builtWindow(vec3 current,vec3 n,float d,float k){
  uv=clamp((uv-lo)/(hi-lo),0.,1.);
  float q=hash(id+vec2(seed*143.,27.));
  float tenant=hash(vec2(floor(id.x*.34),id.y)+vec2(seed*91.,31.));
- float occupied=smoothstep(.49,.71,q*.56+tenant*.44);
+ // Offices switch in groups along a floor, apartments remain independent.
+ float occupied=smoothstep(home?.47:.43,.70,q*(curtain?.39:.57)+tenant*(curtain?.61:.43));
  if(pane)occupied=chalet?step(1.,k):clamp((C.r-.21)*2.80,0.,1.);
 #ifdef NIGHTSHIFT_HIGH
  float local=1.-smoothstep(56.,142.,d);
@@ -128,7 +159,10 @@ vec3 builtWindow(vec3 current,vec3 n,float d,float k){
  // Dim broad sheen, not a permanent cyan fill. Real local probe carries
  // the hue of the street into nearby panes; distant rooms avoid the taps.
 #ifdef NIGHTSHIFT_HIGH
- if(d<90.)reflected+=incidentProbe(P.xz,ray).rgb*(.20+.60*f)*(1.-smoothstep(59.,90.,d));
+ if(d<90.){
+   reflected+=incidentProbe(P.xz,ray).rgb*(.27+.60*f)*(1.-smoothstep(59.,90.,d));
+   reflected+=oppositeBlock(n,ray,d);
+ }
 #else
  // No auxiliary skyline/probe lookup on Medium window fragments.
  reflected+=glassSky*.19*f;
@@ -158,17 +192,37 @@ vec3 builtWindow(vec3 current,vec3 n,float d,float k){
    // architectural motifs, while retaining furniture/partition silhouettes.
    room=mix(room,.068+.43*smoothstep(.055,.83,photographic),local*.88);
  }
- float drape=(1.-smoothstep(.14,.23,uv.x))*.50+smoothstep(.79,.89,uv.x)*.50;
+ // Paired fabric curtains and individually lowered blinds. Filter folds
+ // to the projected footprint before they become subpixel lines.
+ float part=.085+.23*scheme;
+ float drape=1.-smoothstep(part-.044,part+.02,min(uv.x,1.-uv.x));
+ float folds=cos(uv.x*121.)*(1.-smoothstep(.009,.038,aa.x));
+ drape*=.53+.16*folds;
+ float shadeTop=.94-.51*tenant;
+ float roller=step(.63,scheme)*smoothstep(shadeTop-aa.y,shadeTop+.018+aa.y,uv.y);
+ slats*=1.-.65*roller;
  float edge=smoothstep(0.,.084,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
  float mult=(.69+.59*q)*floorShade*roof*(1.-drape*step(.39,scheme));
- vec3 inside=tint*((.054+room+.27*wash)*mult+bulb*.90*step(.23,scheme));
+ vec3 inside=tint*((.061+room+.29*wash)*mult+bulb*.86*step(.23,scheme));
+ if(curtain && !pane){
+   float fixture=1.-smoothstep(.006,.026+aa.y,abs(roomSight.y-.83));
+   fixture*=1.-smoothstep(.17,.27+aa.x,abs(roomSight.x-.5));
+   inside+=tint*fixture*.51*(1.-smoothstep(.02,.105,aa.y));
+ }
  // Once the window itself subtends a tiny footprint, retain a bounded,
  // room-specific transmitted glow rather than procedural furniture lines.
  float small=smoothstep(.095,.26,max(aa.x,aa.y));
  inside=mix(inside,tint*(.21+.19*q),small*.66);
  vec3 layer=reflected*(.61+f*.94)+inside*occupied*slats*(1.-f*.71);
- float frame=1.-smoothstep(.009,.021+aa.x*.55,abs(uv.x-.56));
- if(!pane)layer*=1.-frame*.76*(1.-smoothstep(.05,.25,aa.x));
+ // A dark gasket and a slim reflected lip on the light-facing edge.
+ // Fade joinery as soon as its projected width falls below a pixel.
+ vec2 resolved=1.-smoothstep(vec2(.024),vec2(.105),aa);
+ vec2 gap=abs(uv-vec2(pane?.5:.56,curtain?.77:.73));
+ vec2 bead=(1.-smoothstep(vec2(.008),vec2(.016)+aa*.64,gap))*resolved;
+ float frame=max(bead.x,bead.y*(pane||home?1.:.6));
+ layer*=1.-frame*.83;
+ layer+=glassSky*.48*frame*step(.73,uv.y);
+ if(pane)layer*=.71+.29*smoothstep(0.,.085,min(min(uv.x,1.-uv.x),1.-uv.y));
  return mix(current,layer*(.67+.33*edge),opening*.98);
 }
 
@@ -232,8 +286,8 @@ void masonryFinish(inout vec3 c,inout vec3 base,inout vec3 n,float d,float k,
  if(brick){
    // The scan's white sandy mortar and black soot shouldn't be the
    // brightest/darkest thing on several storeys of a night facade.
-   ratio=mix(1.,clamp(ratio,.47,1.40),.83);
-   relative=mix(vec3(1.),clamp(relative,vec3(.43),vec3(1.53)),.79);
+   ratio=mix(1.,clamp(ratio,.39,1.53),.96);
+   relative=mix(vec3(1.),clamp(relative,vec3(.38),vec3(1.61)),.94);
  }else if(corrugated)ratio=clamp(ratio,.35,1.60);
  vec3 target=base*mix(vec3(ratio),relative,brick?.76:timber?.69:steel?.30:corrugated?.15:.48);
  float rough=facadeNominalRoughness(mat);
@@ -263,7 +317,7 @@ void masonryFinish(inout vec3 c,inout vec3 base,inout vec3 n,float d,float k,
    target=mix(target,clamp(natural,base*.46,base*1.50),.14);
    float chroma=max(albedo.r,max(albedo.g,albedo.b))-min(albedo.r,min(albedo.g,albedo.b));
    float mortar=(1.-smoothstep(.09,.24,chroma))*smoothstep(.54,.78,dot(albedo,luma));
-   target*=1.-.12*mortar;
+   target*=1.-.052*mortar;
  }
  if(timber) {
    // A stained timber beam under warm practical light reads honey-brown,
@@ -276,6 +330,33 @@ void masonryFinish(inout vec3 c,inout vec3 base,inout vec3 n,float d,float k,
    float chroma=max(base.r,max(base.g,base.b))-min(base.r,min(base.g,base.b));
    float paint=smoothstep(.34,.68,chroma);
    target=mix(target,vec3(dot(target,luma))*vec3(1.10,.98,.84),paint*.31)*(1.-.14*paint);
+ }
+ // Low-frequency staining from the same survey, across several metres.
+ // Stretch along gravity; this pass also breaks repeated warehouse bays.
+ #ifdef NIGHTSHIFT_HIGH
+ if((brick||concrete||plaster||corrugated||shutter)&&abs(n.y)<.37&&d<78.){
+   vec2 weatherUV=p/vec2(6.7,11.4)+vec2(seed,seed*.43);
+   vec3 mineral=facadePage(weatherUV,4.);
+   float dust=clamp((dot(mineral,luma)-.54)*1.76,-.28,.25);
+   float mask=1.-smoothstep(52.,78.,d);
+   float sediment=smoothstep(.04,.21,-dust);
+   target*=1.+mask*dust;
+   target=mix(target,target*vec3(.86,.82,.76),sediment*mask);
+   rough=mix(rough,.91,sediment*mask*.55);
+ }
+ #endif
+ // Honed limestone courses: signed edge lighting, narrow recessed joints,
+ // slight block-to-block grain. World metres keep adjacent returns aligned.
+ if(concrete && abs(n.y)<.3){
+   vec2 slab=p/vec2(1.37,.59)+vec2(seed,0.);
+   vec2 fw=clamp(fwidth(slab),vec2(.001),vec2(.21));
+   vec2 uv=fract(slab);
+   vec2 seam=min(uv,1.-uv);
+   vec2 resolve=1.-smoothstep(vec2(.035),vec2(.155),fw);
+   vec2 joint=(1.-smoothstep(vec2(.002,.004),vec2(.006,.013)+fw*.58,seam))*resolve;
+   float lip=(1.-smoothstep(.012,.034+fw.y,uv.y))*resolve.y;
+   float grain=hash(floor(slab))-.5;
+   target*=1.+grain*.116*min(resolve.x,resolve.y)-max(joint.x,joint.y)*.49+lip*.16;
  }
  float damp=climate.x*(timber?.22:brick?.31:corrugated||shutter||steel?.38:.24);
  target*=1.-damp*.13;

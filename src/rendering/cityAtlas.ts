@@ -1,7 +1,8 @@
 import type { Scene } from '@babylonjs/core/scene'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { facilities } from '../../shared/curbs'
-import { random, type Pose } from '../../shared/roads'
+import { shopSign } from './scenery/shopSigns'
+import { type Pose } from '../../shared/roads'
 import { Batch, pt } from './geometry'
 import { paintPrint, Print, shortTiles, upright } from './prints'
 import { drawCanopy, drawWindow } from './shopWindows'
@@ -176,15 +177,7 @@ function wordmark(g: Paint, id: number) {
     g.fillText(labels[id], 281, 65, 419)
     return
   }
-  if (id === 1 || id === 12) {
-    const r = random(934)
-    for (let j = 0; j < 63; j++) {
-      const h = 6 + r() * 90
-      g.globalAlpha = 0.26
-      g.fillRect(9 + 8 * j, 64 - h * 0.5, 5, h)
-    }
-    g.globalAlpha = 1
-  }
+  if (shopSign(g, id, labels[id], c)) return
   if (id % 4 === 2) {
     g.strokeRect(10, 10, 492, 108)
     g.shadowColor = c
@@ -223,6 +216,17 @@ export function cityAtlas(scene: Scene) {
     g.restore()
   }
   t.update()
+  // The four rows already belong to the interior dioramas. Keep the painted
+  // fallback for slow connections and leave slot 15 (the fruit stand) intact.
+  const rooms = new Image()
+  rooms.decoding = 'async'
+  rooms.onload = () => {
+    if (scene.isDisposed || !t.getInternalTexture() || rooms.width !== 2048 || rooms.height !== 512) return
+    g.drawImage(rooms, 0, 0, 2048, 384, 0, 1152, 2048, 384)
+    g.drawImage(rooms, 0, 384, 1536, 128, 0, 1536, 1536, 128)
+    t.update()
+  }
+  rooms.src = new URL('../../assets/materials/shop-interiors.webp', import.meta.url).href
   return t
 }
 

@@ -53,8 +53,11 @@ export function articulatedWall(
   const trim = stone[style],
     glass = dark[style]
   const pitch = style === 1 ? 3.62 : style === 2 ? 3.3 : 3.48
-  const floors = Math.min(floorsMax, Math.max(1, Math.floor(span / pitch)))
-  const floor = span < pitch * 1.2 ? span : pitch
+  // Fit whole storeys into a short projecting bay. A 6.95 m bay once got
+  // one 3.62 m floor and a solid 3.33 m concrete cap over the next row.
+  const courses = Math.max(1, Math.round(span / pitch))
+  const floors = Math.min(floorsMax, courses)
+  const floor = courses <= floorsMax ? span / courses : pitch
   const bays = Math.max(1, Math.min(7, Math.round(w / (style === 1 ? 3.25 : 2.82))))
   const bw = w / bays
   // Exactly one wall surface per range. Actual 30cm reveals at every occupied
@@ -118,8 +121,16 @@ export function articulatedWall(
         r - l,
         0.31,
       )
-      const c = (variant + i * 9 + j * 3) % 5 === 0 ? palette(glass, 1.12) : glass
-      plane(l + reveal, r - reveal, bottom + 0.06, top - 0.06, c, 22, depth)
+      // Each physical opening gets one normalized pane. Metric curtain-wall
+      // coordinates used to cut through this glass mid-storey.
+      const address = Math.floor(a.p.x * 1.7 + a.p.z * 2.9)
+      const lit = Math.abs(address + variant * 7 + i * 17 + j * 3) % 11
+      const tone = lit < 4 ? (lit === 0 ? 0x849cab : 0x927f67) : palette(glass, 0.69)
+      const x0 = l + reveal,
+        x1 = r - reveal,
+        y0 = bottom + 0.06,
+        y1 = top - 0.06
+      a.b.quad(p(x0, y0, depth), p(x1, y0, depth), p(x1, y1, depth), p(x0, y1, depth), tone, 22.25, 1, 1)
     }
   }
   plane(0, w, lo + floors * floor, hi, color, tag)

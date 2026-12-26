@@ -73,24 +73,14 @@ export function deepShop(a: Front, w: number, variant: number, light: number) {
       88,
     )
   }
-  // The illuminated back is actual room furniture/paneling. Never repeat
-  // an oversized atlas poster as a replacement for the display interior.
+  // A continuous shop behind the joinery. Retain physical shelf fronts,
+  // independently shadowed bays and the recessed entry at different depths.
+  a.label(0, 2.1, back - 0.024, w, 2.51, 36 + (variant === 15 ? 9 : variant), 8)
   for (let j = 0; j < n; j++) {
     const x = w * ((j + 0.5) / n - 0.5),
       ww = w / n - 0.18
     const occupied = (variant + j) % 4 !== 0
-    a.panel(
-      x,
-      2.1,
-      back - 0.024,
-      ww,
-      2.51,
-      // Near street batches do not add the distant +32 bit. Raw tag 20
-      // is an Orbit cabin vertex-motion marker, never static glazing here.
-      // A muted emissive palette keeps the same warm rear-wall wash.
-      occupied ? [0x70573d, 0x654937, 0x616149, 0x766b53][family] : 0x454a42,
-      occupied ? 2 : 0,
-    )
+    if (!occupied) a.panel(x, 2.1, back - 0.055, ww, 2.51, 0x393e42, 12)
     a.panel(x, 2.95, back - 0.03, ww * 0.89, 0.045, warm, 2)
     for (const [y, h, c] of [
       [0.94, 0.16, wood],

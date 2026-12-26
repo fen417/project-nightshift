@@ -1,3 +1,4 @@
+import { boxOffice, grandEntry } from './entrances'
 import type { Parcel } from './urbanPlan'
 import { streetArchitecture } from './urbanArchitecture'
 import { stationWorks, viaductWorks, carriage } from './urbanTransit'
@@ -327,15 +328,12 @@ function facade(a: Front, p: CityPlot, tier: number) {
     if (tier === 2 && p.kind === 'loft') escape(a, -x, 3)
   }
   if (p.kind === 'cinema' && tier === 2) {
-    a.box(0, 1.41, -1.11, 2.53, 2.14, 1.46, 0x64473f)
-    a.panel(0, 1.51, -1.85, 2.25, 1.04, 0x996c51)
-    a.box(0, 2.54, -1.1, 2.71, 0.15, 1.65, bronze)
-    for (const s of [-1, 1]) a.box(s * 1.14, 1.89, -1.83, 0.07, 1.15, 0.08, bronze)
-    a.box(0, 1.18, -1.89, 1.85, 0.08, 0.29, stone)
+    boxOffice(a)
     for (const s of [-1, 1])
       a.label(s * 2.88, 1.19, -0.28, 1.25, 0.52, s < 0 ? Print.Eclipse : Print.Tide, 16)
   }
   if (p.kind === 'hotel' && tier === 2) {
+    grandEntry(a)
     for (const s of [-1, 1]) {
       a.box(s * 2.94, 1.03, -2.59, 1.01, 1.51, 0.65, wood)
       a.box(s * 2.94, 1.83, -2.59, 1.16, 0.11, 0.81, bronze)

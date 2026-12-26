@@ -1,3 +1,4 @@
+import { factoryReturn } from './depotFacades'
 import { addressVista } from './addressVistas'
 import { registerFoundryDetail } from './foundryDetail'
 import { blastTop } from './worksProcess'
@@ -197,6 +198,13 @@ export function foundry(ctx: Landscape) {
     stack(a, glow, -9, 43, x > 0 ? 120 : 83)
     for (let j = -2; j <= 2; j++) cylinder(a, j * 26, -17, 43 + j * 6, 10)
     a.box(9, 11, 29, 140, 29, 42, 0x674942, 11)
+    const rear = base(b,a.p.x,a.p.z,yaw+Math.PI,a.y)
+    factoryReturn(rear,-50,116,25,10,false)
+    for(const side of [-1,1]) {
+      const end=offset(a.p,9+side*70,29)
+      const flank=base(b,end.x,end.z,yaw-side*Math.PI*.5,a.y)
+      factoryReturn(flank,0,41,25,4,false)
+    }
     for (let j = -5; j < 6; j++) {
       a.panel(j * 11, 20, 7.72, 9.96, 4.2, 0xc66b36, 20)
       for (const side of [-1, 1]) a.box(j * 11, 12, -41 + side * 1.71, 0.42, 27.2, 0.51, steel, 88)

@@ -169,22 +169,8 @@ function mezzanine(a: Front, p: CityPlot, tier: number) {
   }
   if (tier === 2) {
     if (!home || seed % 2 === 0) canopy(a, x, w * 0.37, [wine, petrol, 0x87502e][seed % 3])
-    if (home) {
-      for (let k = 0; k < Math.min(5, Math.floor((p.height - 6) / 3.5)); k++)
-        for (const d of [-1, 1]) {
-          const y = 6.39 + k * 3.5,
-            u = w * d * 0.295
-          for (const s of [-1, 1]) {
-            const bx = u + s * w * 0.136
-            a.box(bx, y + 0.43, -1.171, 0.062, 0.89, 0.083, steel, 88)
-            a.box(bx, y + 0.88, -0.53, 0.055, 0.061, 1.34, steel, 88)
-          }
-          if ((k + seed + d) % 3 === 0) {
-            a.box(u, y + 0.84, -1.26, 1.58, 0.29, 0.33, 0x924231)
-            a.box(u, y + 1.04, -1.27, 1.48, 0.23, 0.28, 0x4b6b44, 14)
-          }
-        }
-    } else if (seed % 3 !== 0) {
+    // Railings and planters now follow the exact width of the resident balcony.
+    if (!home && seed % 3 !== 0) {
       for (let j = 0; j < floors; j++) {
         const y = 8 + j * 3.3
         for (const dx of [-2.21, 0, 2.21]) a.box(x + dx, y + 0.52, -0.65, 0.066, 0.94, 0.071, brass, 88)

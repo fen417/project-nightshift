@@ -1,3 +1,4 @@
+import { skylineCrown } from './scenery/cityElevations'
 import { terrainRock } from './scenery/terrainFinish'
 import { alleyClearance, alleyHitsRect } from '../../shared/serviceAlleys'
 import { roadCouldBeCloser } from '../../shared/roadBounds'
@@ -48,6 +49,13 @@ function freight(a: Front, seed: number) {
       if (pick() > 0.6) a.label(x, h, -5.76, 3.93, 1.07, pick() > 0.5 ? 34 : 35, 16)
       for (const side of [-1, 1]) a.panel(x + side * 3.14, h, -5.75, 0.124, 2.76, 0x647689)
       a.panel(x, h - 1.37, -5.75, 6.54, 0.14, dark)
+      a.panel(x,h+1.315,-5.75,6.54,.14,dark)
+      for(const s of [-1,1]){
+        const xx=x+s*2.43
+        a.panel(xx,h,-5.788,.092,2.54,0xa2a198,88)
+        a.panel(xx-s*.18,h-.53,-5.805,.46,.083,0xaca38d,88)
+        a.panel(xx+s*.436,h+1.042,-5.782,.312,.19,0xe3a344,0)
+      }
     }
   }
   if (pick() > 0.46) {
@@ -356,6 +364,7 @@ export function backdrop(b: Batch) {
       a.box(0, h - step - 0.43, 0, w + 0.16, 0.24, d + 0.16, i % 2 ? 0xcd8c55 : 0x4f9aaf, 2)
     }
     a.box(0, h + 0.75, 0, w * 0.63, 1.72, d * 0.71, dark)
+    skylineCrown(a,w,d,h,step,i)
     if (mast) {
       a.box(0, h + 4, 0, 0.34, 8, 0.34, 0x355074)
       a.box(0, h + 8, 0, 0.68, 0.69, 0.68, 0xff313b, 2)
@@ -370,6 +379,7 @@ export function backdrop(b: Batch) {
     if (!space(p, w + 0.4, w + 0.4)) continue
     a.box(0, h * 0.5 - 2, 0, w, h + 4, w, j % 2 ? 0x573d46 : 0x534342, j % 3 ? 13 : 1)
     a.box(0, h + 0.7, 0, w * 0.86, 1.6, w * 0.75, dark)
+    skylineCrown(a,w,w,h,0,j)
     if (j % 4 === 1) a.box(0, h - 0.69, 0, w + 0.31, 0.25, w + 0.31, 0xff895b, 2)
   }
   for (let row = 0; row < 3; row++) {

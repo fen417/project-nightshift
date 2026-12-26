@@ -1,3 +1,5 @@
+import { sign } from '../cityAtlas'
+import { offset } from '../../../shared/roads'
 import { mirageCrown } from './streetLandmarks'
 import { Batch, type Point } from '../geometry'
 import { Print } from '../prints'
@@ -80,7 +82,20 @@ export function mirageHotel(a: Front, lot: (typeof resortLots)[number]) {
     }
     a.panel(x, 5.39, -0.12, pane, 0.095, hotelLights[index % 4], 2)
   }
-  if (!main) a.panel(0, 2.62, -0.14, 9.04, 5.16, 0xb58161, 20)
+  if (!main) {
+    a.label(0, 2.62, -.14, 9.04, 5.16, 48, 8)
+    for(const x of [-4.42,-2.28,-.16,.16,2.28,4.42]){
+      a.box(x,2.63,-.225,.135,5.17,.23,brass,88)
+      if(Math.abs(x)===.16)a.box(x,1.52,-.41,.058,.81,.17,peach,88)
+    }
+    for(const y of [.32,3.69,5.16])a.box(0,y,-.235,9,.11,.2,brass,88)
+    for(const side of [-1,1]){
+      const x=side*3.41
+      a.box(x,5.11,-1.27,.027,1.14,.028,brass,88)
+      a.box(x,4.43,-1.27,1.27,.27,.58,ink,88)
+      a.box(x,4.27,-1.27,1.12,.052,.47,pale,2)
+    }
+  }
   if (main) {
     for (let j = -2; j <= 2; j++) {
       const h = tall + 4.2 - 3.5 * Math.abs(j)
@@ -113,7 +128,12 @@ export function mirageBoulevard({ far, light }: Pick<Landscape, 'far' | 'light'>
     mirageHotel(a, lot)
     for (const side of [-1, 1]) {
       a.box(side * w * 0.31, 0.198, -4.5, 7.72, 0.42, 1.42, 0xcdac94)
-      a.box(side * w * 0.31, 0.62, -4.5, 7.43, 0.54, 1.24, 0x334530)
+      a.box(side * w * 0.31, 0.49, -4.5, 7.43, 0.18, 1.24, 0x334530)
+      for(let j=-2;j<=2;j++){
+        const x=side*w*.31+j*1.38
+        const v=offset(a.p,x,-4.5)
+        for(const yaw of [0,1.31])sign(b,{...v,yaw:v.yaw+yaw},a.y+1.07,1.98,54+(j+i+2)%2,1.51,9)
+      }
     }
     a.box(0, -0.505, -5.17, 60, 1.16, 10.5, 0xae9188, 10)
     const p = { x: -1116, z, yaw: 0 }

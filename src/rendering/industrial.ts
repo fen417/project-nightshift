@@ -1,3 +1,4 @@
+import { loadingHall, tankAccess } from './scenery/depotFacades'
 import type { Front } from './frontage'
 import { Print } from './prints'
 const iron = 0x273844,
@@ -5,6 +6,7 @@ const iron = 0x273844,
   brick = 0x7d4534
 export function mill(a: Front, w: number, ri: number, style: number) {
   const h = 8.64
+  loadingHall(a,w,Math.abs(Math.round(a.p.x*.44 + a.p.z*.21)))
   const shade = [0x645454, 0x665445, 0x424f59, 0x585f62][style]
   a.box(0, 3.4, 10.59, w, h + 1.8, 20.7, shade, 23)
   for (const s of [-1, 1]) {
@@ -107,6 +109,7 @@ export function tankFarm(a: Front, index: number) {
       a.b.beam(station(j, height + 0.93), station(next, height + 0.93), 0.074, steel)
       if (j % 2 === 0) a.b.beam(station(j, height), station(j, height + 0.93), 0.069, steel)
     }
+    tankAccess(a,x,height,index*2+(side>0?1:0))
     a.box(x, height + 1.04, 4.91, 1.76, 0.73, 1.76, iron)
     a.box(x, height + 1.65, 4.91, 0.22, 0.54, 0.22, 0xff3836, 2)
     a.label(x, height * 0.51, 0.345, 4.98, 1.42, 34, 16)
@@ -160,6 +163,20 @@ export function lodge(a: Front, w: number) {
   a.box(0, 6.13, -1.68, span * 2, 0.39, 0.36, fascia, .3125)
   a.box(0, 6.36, -1.92, 7.27, 2.07, 0.41, iron)
   a.label(0, 6.36, -2.17, 7.12, 1.92, Print.Peak)
+  // Deep timber porch, pierced braces, pendant lights and carved balusters.
+  for(const side of [-1,1]){
+    for(const h of [3.35,4.22])a.box(side*span*.448,h,-1.92,span*.894,.103,.14,fascia,.3125)
+    for(let j=0;j<=16;j++){
+      const x=side*(.12+span*.053*j)
+      a.panel(x,3.798,-1.93,j%4?.071:.162,.823,fascia,.375)
+    }
+    for(const dx of [-1,1])a.b.beam(a.at(side*span*.888,4.94,-1.41),a.at(side*span*.888+dx,6,-1.41),.136,timber,.3125)
+    for(const x of [1.4,5.66]){
+      a.box(x*side,2.79,-1.36,.052,.41,.052,iron,88)
+      a.box(x*side,2.53,-1.36,.35,.18,.35,iron,88)
+      a.box(x*side,2.38,-1.36,.219,.14,.219,light,2)
+    }
+  }
   a.box(span * 0.43, 7.52, 3.63, 1.37, 6.37, 1.39, brick, 23)
   a.box(span * 0.43, 10.79, 3.63, 1.61, 0.37, 1.72, steel)
   a.box(0, -0.63, 4.01, w + 1.83, 1.43, 15.34, 0x455269, 14.375)

@@ -1,6 +1,7 @@
 import { edge, facilities } from '../../shared/curbs'
 import { ground, offset, random, roads, type Pose } from '../../shared/roads'
 import { Batch, pt } from './geometry'
+import { cornerPier, sideShop, terraceRail, roofPlant } from './scenery/cityElevations'
 import { marketCrown } from './scenery/streetLandmarks'
 import { Print } from './prints'
 import { fascia, sign } from './cityAtlas'
@@ -11,7 +12,7 @@ import { marketFacadeModel, marketAwning } from './scenery/marketFacadeModel'
 const ink = 0x192338,
   metal = 0x475777
 const tint = [0xed628d, 0xffb83d, 0x7cdfb0, 0x46c7bf]
-const shops = [1, 4, 5, 6, 8, 9, 10, 12, 13, 14, 30, 31, 32, 33]
+const shops = [1, 4, 5, 6, 8, Print.Bakery, 10, 12, 13, 14, 30, 31, 32, 33]
 export const streetColors = [0xf964a1, 0xffb454, 0x69eda6, 0x44ddc5]
 
 // Local +Z points into the property. With one batch per block, shallow fixtures
@@ -115,7 +116,10 @@ export function roofFamily(a: Front, w: number, h: number, d: number, ri: number
     market = ri === 6 || ri === 11
   const group = (Math.floor(index / 3) + ri) % 3
   if (group === 0) {
-    a.box(0, h + 1.43, d * 0.5 + 0.32, w * 0.5, 2.7, d * 0.47, 0x263143)
+    const z = d * 0.5 + 0.32
+    a.box(0, h + 1.43, z, w * 0.5, 2.7, d * 0.47, 0x263143, 11)
+    roofPlant(a, -w * 0.08, h + 2.77, z, w * 0.164, index)
+    a.box(0, h + 2.81, z, w * 0.512, 0.18, d * 0.49, 0x485365, 88)
     return
   }
   const cx = group === 2 ? -w * 0.025 : 0,
@@ -194,6 +198,7 @@ export function frontage(
     streetMassing(a, w, d, 6.84, height + 0.425, shade, index + ri * 7, !home, home)
   }
   roofFamily(a, w, height, d, ri, index)
+  sideShop(a, w, d, index, home)
   if (h > 54) {
     a.box(w * 0.19, h + 5, d * 0.5, 0.32, 10, 0.32, metal)
     a.box(w * 0.19, h + 10.1, d * 0.5, 0.5, 0.53, 0.5, 0xff2439, 2)
@@ -201,6 +206,7 @@ export function frontage(
   }
   for (const s of [-1, 1]) {
     a.box(s * (w * 0.5 - 0.29), 3.48, 0.38, 0.62, 7.06, 0.87, shade)
+    if (!market) cornerPier(a, s * (w * 0.5 - 0.29), index, home)
     // Consume the previous decoration seed to preserve all shop identities.
     if (!home) pick()
   }
@@ -215,16 +221,7 @@ export function frontage(
         const cx = w * (0.28 + (family === 1 && k % 2 ? 0.065 : 0)) * s
         const timber = family === 0
         a.box(cx, 6.3 + k * 3.5, 0.06, width, 0.31, 2.4, timber ? 0x7f705d : 0x485067)
-        a.panel(
-          cx,
-          6.83 + k * 3.5,
-          -1.16,
-          width,
-          timber ? 0.78 : 0.91,
-          timber ? 0x846c58 : family === 1 ? 0x50737a : 0x394359,
-          family === 1 ? 22 : 12,
-        )
-        a.panel(cx, 7.27 + k * 3.5, -1.2, width, timber ? 0.15 : 0.08, timber ? 0xb29774 : 0x858ba1)
+        terraceRail(a, cx, 6.3 + k * 3.5, -1.16, width, index + k * 7 + s + 2, family === 1)
       }
     a.tree(
       (pick() > 0.5 ? -1 : 1) * (w * 0.5 - 3.8),
@@ -313,11 +310,27 @@ export function frontage(
   const boardH = home ? 1.64 : market ? 1.8 : 2.4
   const shift = home ? 0 : (pick() - 0.5) * 2
   a.box(shift, 4.35 + boardH * 0.5, 0.04, boardW + 0.37, boardH + 0.27, 0.63, ink)
-  a.label(shift, 4.35 + boardH * 0.5, -0.3, boardW, boardH, ad)
+  const cy = 4.35 + boardH * 0.5
+  a.label(shift, cy, -0.3, boardW, boardH, ad)
+  // Projecting brushed metal returns, inset illuminated end caps and a drip edge.
+  for (const s of [-1, 1]) {
+    const y = cy + s * (boardH * 0.5 + 0.071)
+    const x = shift + s * (boardW * 0.5 + 0.083)
+    a.panel(shift, y, -0.354, boardW + 0.31, 0.105, home ? 0x987352 : 0x576375, 88)
+    a.b.quad(
+      a.at(shift - boardW * 0.5 - 0.16, y, -0.354),
+      a.at(shift + boardW * 0.5 + 0.16, y, -0.354),
+      a.at(shift + boardW * 0.5 + 0.16, y, -0.261),
+      a.at(shift - boardW * 0.5 - 0.16, y, -0.261),
+      metal,
+      88,
+    )
+    a.panel(x, cy, -0.309, 0.061, boardH * 0.69, light, 2)
+  }
   if (!home && index % 4 === 1) {
     const bx = pick() > 0.5 ? w * 0.42 : -w * 0.42
     a.box(bx, 7.3, -1.8, 0.185, 0.19, 4.4, metal)
-    a.blade(bx, 6.51, -2.38, 3.75, 1.27, [12, 9, 4, 6, 32][Math.floor(index / 4) % 5])
+    a.blade(bx, 6.51, -2.38, 3.75, 1.27, [12, 31, 4, 6, 32][Math.floor(index / 4) % 5])
   }
   a.box(0, 0.12, -0.34, w + 0.02, 0.33, 1.15, 0x556071)
 }

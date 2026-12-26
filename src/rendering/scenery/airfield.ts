@@ -1,3 +1,4 @@
+import { factoryReturn } from './depotFacades'
 import { addressVista } from './addressVistas'
 import { Batch, type Point } from '../geometry'
 import { Print } from '../prints'
@@ -143,6 +144,12 @@ function terminal(ctx: Landscape) {
     const p = base(b, 1658, z, Math.PI / 2, apron)
     p.box(0, 6.22, 24, 62, 12.54, 47, rail, 11)
     p.box(0, 9, 0, 59, 3.3, 1, 0x948a7d, 20)
+    const rear=base(b,1658,z,-Math.PI/2,apron)
+    factoryReturn(rear,-47.5,60,12.4,5,true)
+    for(const side of [-1,1]){
+      const flank=base(b,1682,z+side*31,side>0?Math.PI:0,apron)
+      factoryReturn(flank,0,45,12.4,4,true)
+    }
     p.box(-6, 5.09, -9, 4.3, 3.02, 24.6, white, 11)
     p.box(-6, 5.12, -10, 4.42, 1.91, 23.2, indigo)
     p.box(-6, 1.85, -19, 0.95, 3.76, 0.95, rail, 88)

@@ -58,6 +58,7 @@ export class SurfaceResources {
     this.worker?.terminate()
     this.worker = undefined
     this.probeSource = 'none'
+    this.city.setTexture('horizonTex', this.fallback).setFloat('glazingSkyline', 0)
     this.road.setTexture('aggregateTex', this.fallback).setFloat('hasAggregate', 0)
     for (const m of [this.city, this.road]) m.setTexture('probeTex', this.fallback).setFloat('probeCells', 0)
     this.gravel?.dispose()
@@ -131,6 +132,9 @@ export class SurfaceResources {
             Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
           ))
           h.name = 'Street Kings · reflection skyline'
+          // Reuse the vehicle horizon pages for glazing. No additional bake.
+          if (g.base >= 2 && this.caps.maxTexturesImageUnits >= 16)
+            this.city.setTexture('horizonTex', h).setFloat('glazingSkyline', 1)
           h.wrapU = h.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE
         }
         if (data.probes) {

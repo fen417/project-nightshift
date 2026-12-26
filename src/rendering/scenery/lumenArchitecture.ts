@@ -1,6 +1,7 @@
 // Ground-floor tenants are dressed by lumenStreet(s); the fixed shell never
 // blocks their sight lines. A few world-space batches per block, no mesh, light,
 // texture or material per room. Fragment-shaded window cells have a metre scale.
+import { lumenPiers, roofPlant } from './cityElevations'
 import { type LumenParcel } from '../../../shared/lumenParcels'
 import { offset } from '../../../shared/roads'
 import { Front } from '../frontage'
@@ -194,6 +195,7 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
   }
   const crown = p.style === 'lantern' || p.style === 'blade'
   const pl = crown ? 12.25 : p.style === 'court' ? 8.38 : p.style === 'loft' ? 6.57 : 8.8
+  lumenPiers(a,w,pl,seed,p.style)
   // The street-facing mezzanine is carved into a rhythm of bays. Sloped
   // jambs lead into the setback glazing. Its cross section changes in plan,
   // so the car sees actual parallax and broad planes meeting at varied angles.
@@ -307,6 +309,7 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
       break
     }
     case 'terrace': {
+      roofPlant(a,s*w*.108,h+.175,z+d*.106,Math.min(w,d)*.157,seed)
       // Three stacks of receding apartment terraces; walkable ledges have
       // a slab and parapet, not an image pasted over a straight tower.
       const ds = [0.89, 0.7, 0.5],
@@ -323,6 +326,7 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
       break
     }
     case 'weave': {
+      roofPlant(a,s*w*.145,h+.205,z-d*.025,Math.min(w,d)*.15,seed)
       // Offset vertical ribbons alternate around a shared stair core; depth
       // changes cast distinct shade rather than painting "balconies" flat.
       const x = s * w * 0.145
@@ -348,6 +352,7 @@ export function buildLumenShell(b: Batch, p: LumenParcel) {
         off = w * 0.364
       for (const k of [-1, 1]) {
         const hi = k === s ? h : h - 1.6
+        if(k===s) roofPlant(a,k*off,hi+.12,d*.48,Math.min(span*.42,2.44),seed)
         shell(a, k * off, d * 0.48, span, d * 0.77, pl, hi, brick, 13, 0.43)
         wall(a, k * off, d * 0.48, span + 0.18, d * 0.77 + 0.18, hi - 0.28, hi + 0.13, stone)
       }
