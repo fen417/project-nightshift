@@ -261,9 +261,9 @@ export function workshopGeometry() {
   }
   box(brand, 0, 1.376, -0.91, 6.56, 0.094, 1.05, ink)
   box(brand, 0, 1.38, -1.448, 6.39, 0.034, 0.046, teal, 2)
-  // Service posts by a second bay.
+  // Keep both service posts beyond the full 8.3 m inspection orbit.
   for (const z of [-3.68, 3.68]) {
-    const p = { ...origin, x: 6.14, z }
+    const p = { ...origin, x: 8.32, z }
     box(p, 0, 0.08, 0, 1.32, 0.16, 0.88, ink)
     box(p, 0, 1.94, 0, 0.52, 3.88, 0.48, 0x25425d)
     box(p, 0, 1.91, -0.256, 0.32, 3.64, 0.053, ink)

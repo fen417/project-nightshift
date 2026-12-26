@@ -340,3 +340,19 @@ export function aftermarketFace(
     }
   }
 }
+
+export function rimSpokes(shape: (typeof models)[number]['shape'], id: number) {
+  const stockSpokes = {
+    yarix: 8,
+    volf: 5,
+    verto: 5,
+    coupe: 6,
+    sedan: 8,
+    hatch: 5,
+    fastback: 5,
+    gt: 10,
+    sport: 5,
+    suv: 6,
+  }[shape]
+  return aftermarketRim(id)?.count ?? (id === 0 ? stockSpokes : id === 1 ? 10 : shape === 'suv' ? 6 : 5)
+}

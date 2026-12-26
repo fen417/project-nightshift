@@ -95,6 +95,14 @@ export class View {
   elevation = 1.32
   private garage = false
   inspectMode = false
+  garageHeight = .55
+  private garageOffset = .17
+  garageOverlay?: () => void
+  frameGarage(top: number, height: number) {
+    this.garageHeight = Math.max(.12, height / innerHeight)
+    this.garageOffset = 1 - (2*top+.904*height)/innerHeight
+    this.camera.getProjectionMatrix(true)
+  }
   night = true
   inspection?: CabinInspection
   private focus?: number[]
@@ -268,14 +276,10 @@ export class View {
     this.exterior = scene.meshes.slice()
     this.camera.onProjectionMatrixChangedObservable.add((cam) => {
       if (!this.garage || this.inspectMode || this.photo) return
-      // Move the optical centre to the display area left free by the garage controls.
+      // Place the optical axis between the header and the actual parts tray.
       const m = cam.getProjectionMatrix()
-      const portrait = innerWidth <= 660
       m.setRowFromFloats(
-        2,
-        portrait ? 0 : Math.max(0.32, 335 / innerWidth),
-        portrait ? 0.5 : -0.02,
-        m.m[10],
+        2, 0, this.garageOffset, m.m[10],
         m.m[11],
       )
     })
@@ -445,10 +449,12 @@ export class View {
       this.focus = undefined
       return
     }
-    if (['front', 'hood', 'roof'].includes(key))
+    if (key === 'overview' || key === 'finish') this.focus = [-2.32, 1.62, 7.04]
+    else if (key === 'rims') this.focus = [-2.12, 1.25, 7.12]
+    else if (['front', 'hood', 'roof'].includes(key))
       this.focus = [-2.48, key === 'roof' ? 3.46 : key === 'hood' ? 2.41 : 1.37, 7.18]
     else if (
-      ['side', 'vinyl', 'sticker', 'skirts', 'body', 'height', 'compound', 'rims', 'tint'].includes(key)
+      ['side', 'vinyl', 'sticker', 'skirts', 'body', 'height', 'compound', 'tint'].includes(key)
     )
       this.focus = [-1.53, 1.08, 7.78]
     else if (key === 'left') this.focus = [1.57, 1.08, 7.78]
@@ -662,6 +668,13 @@ export class View {
     this.registration(cars)
     if (this.garage !== garage) {
       this.inspection = undefined
+      if (!garage) this.garageOverlay = undefined
+      else {
+        this.orbit = -2.32
+        this.zoom = 7.04
+        this.elevation = 1.62
+        this.focus = undefined
+      }
       this.look = false
       this.garage = garage
       if (garage) this.workshop ??= new Workshop(this.scene, this.mirror)
@@ -1045,7 +1058,7 @@ export class View {
       cam.rotation.z = 0
       this.rig.position(cam, c, idx, this.look, dt, t, this, focus, liveDrive && this.gfx.speedFov, liveDrive && this.gfx.roadShake, liveDrive)
       if (staging) this.cityStage.look(cam, aspect)
-      if (garage) this.inspection?.position(cam, c, this.inspectMode)
+      if (garage) this.inspection?.position(cam, c, this.inspectMode, this.garageHeight)
       if (cut) this.response?.cutscene(cam)
       if (replay && run) {
         if (replay.shot === -1) this.rig.finish(cam, cars, run)
@@ -1282,6 +1295,7 @@ export class View {
     this.order.move(cam.position.x, cam.position.z)
     this.engine._drawCalls.fetchNewFrame()
     this.scene.render()
+    if (garage && !this.photo && !this.inspectMode) this.garageOverlay?.()
 
   }
   private clearLocalShadow() {

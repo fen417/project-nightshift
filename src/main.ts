@@ -34,6 +34,7 @@ import { StreetUI } from './ui/street'
 import { Roam, addressFor } from './world/roam'
 import { starts, type Place } from './world/venues'
 import type { Pose } from '../shared/roads'
+import { mountGarage, centerChoice, garageStep } from './ui/garageLayout'
 import { Garage } from './ui/garage'
 import { changeGraphics, syncGraphics } from './ui/graphicsOptions'
 import { options } from './ui/options'
@@ -226,9 +227,15 @@ function refreshGaragePurchase() {
 }
 function filterGarageCatalog(input: HTMLInputElement) {
   const value = input.value.trim().toLocaleLowerCase('ru-RU')
-  const catalog = input.parentElement?.nextElementSibling
+  const container = input.closest('.layer-picker,.shop-body')
+  const catalog = container?.querySelector<HTMLElement>('[data-catalog]')
   for (const item of catalog?.querySelectorAll<HTMLElement>('[data-search]') ?? []) {
     item.hidden = !item.dataset.search!.includes(value)
+  }
+  if (catalog) {
+    catalog.scrollLeft = 0
+    const empty = container?.querySelector<HTMLElement>('.rail-empty')
+    if (empty) empty.hidden = !!catalog.querySelector('[data-search]:not([hidden])')
   }
 }
 let layerDrag: { map: SVGSVGElement; id: number } | undefined
@@ -245,6 +252,8 @@ function placementPointer(map: SVGSVGElement, e: PointerEvent) {
 }
 function showGarage(reset = false) {
   const old = ui.querySelector('.shop-body')?.scrollTop || 0
+  const tray = ui.querySelector('.garage-parts')?.scrollLeft || 0
+  const layerTop = ui.querySelector('.vinyl-layers')?.scrollTop || 0
   const layerScroll = ui.querySelector('.vinyl-layers')?.scrollLeft || 0
   const searches = reset ? [] : Array.from(ui.querySelectorAll<HTMLInputElement>('[data-catalog-search]'), field => field.value)
   layerDrag = undefined
@@ -255,11 +264,19 @@ function showGarage(reset = false) {
   ui.innerHTML = garage.panel(!!street.exit)
   const body = ui.querySelector('.shop-body')
   if (body && !reset) body.scrollTop = old
+  const parts = ui.querySelector('.garage-parts')
+  if (parts && !reset) parts.scrollLeft = tray
   const layerList = ui.querySelector<HTMLElement>('.vinyl-layers')
   if (layerList) {
+    layerList.scrollTop = reset ? 0 : layerTop
     layerList.scrollLeft = reset ? 0 : layerScroll
     const active = layerList.querySelector<HTMLElement>('.chosen')
     if (active) {
+      if (layerList.scrollHeight > layerList.clientHeight) {
+        const y = active.getBoundingClientRect().top - layerList.getBoundingClientRect().top
+        if (y<0) layerList.scrollTop+=y
+        else if(y+active.offsetHeight>layerList.clientHeight) layerList.scrollTop+=y+active.offsetHeight-layerList.clientHeight
+      }
       if (active.offsetLeft < layerList.scrollLeft) layerList.scrollLeft = active.offsetLeft
       else if (active.offsetLeft + active.offsetWidth > layerList.scrollLeft + layerList.clientWidth)
         layerList.scrollLeft = active.offsetLeft + active.offsetWidth - layerList.clientWidth
@@ -276,7 +293,9 @@ function showGarage(reset = false) {
       .find((candidate) => candidate.dataset.act === focused && !candidate.disabled)
     button?.focus({ preventScroll: true })
   }
+  centerChoice(ui)
   game!.view.inspect(garage.inspect)
+  mountGarage(ui, game!.view, garage.preview)
   game!.view.night = garage.night
   flushGaragePreview()
   highlightInterior()
@@ -996,7 +1015,14 @@ function action(act: string, manual = false) {
     return
   }
   if (page === 'garage' && act !== 'home') {
+    if (code === 'rail') {
+      const selection = garageStep(ui, Number(arg))
+      if (selection) action(selection)
+      return
+    }
     if (code === 'angle') {
+      garage.angles = false
+      showGarage()
       game!.view.inspectAngle(arg)
       highlightInterior()
       return
@@ -1018,13 +1044,11 @@ function action(act: string, manual = false) {
         const key = arg.split(':')[0]
         game!.view.inspectAngle(key)
       }
-      if (code === 'stylegroup') {
-        if (['graphics', 'wheels'].includes(arg)) game!.view.inspectAngle('side')
-        if (arg === 'lights') {
-          garage.night = true
-          game!.view.inspectAngle('neon')
-        }
+      if (['pin','stylegroup','stylesection'].includes(code) || (code === 'tab' && arg === 'style')) {
+        if (garage.styleGroup === 'lights') garage.night = true
+        game!.view.inspectAngle(garage.styleCamera)
       }
+      if (code === 'tab' && arg !== 'style') game!.view.inspectAngle('overview')
       if (code === 'stockplate') game!.view.inspectAngle('plate')
       if (code === 'kit') game!.view.inspectAngle('front')
       if (code === 'apply' && (garage.free || !vault.problem)) {
@@ -1037,7 +1061,7 @@ function action(act: string, manual = false) {
         toast(garage.free ? 'Сборка для сети сохранена' : 'Детали установлены')
       }
       if (code === 'buy') toast('Активная машина — ' + models[career.p.car].name)
-      showGarage(['tab', 'stylegroup', 'stylesection', 'partgroup', 'browse', 'model', 'layerpicker', 'unpackvinyl'].includes(code))
+      showGarage(['revert', 'tab', 'pin', 'stylegroup', 'stylesection', 'partgroup', 'browse', 'model', 'layerpicker', 'layermotif','layerdecal','unpackvinyl'].includes(code))
     } else if (garage.free) toast(['model','browse'].includes(code) && garage.changed ? 'Сначала сохраните или сбросьте сборку' : 'Не удалось сохранить или изменить сборку')
     else toast('Не хватает кредитов')
     return
@@ -1187,6 +1211,14 @@ ui.onclick = (e) => {
   const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act
   if (act) action(act, e.isTrusted)
 }
+ui.addEventListener('wheel', e => {
+  if (page !== 'garage' || !(e.target instanceof Element) || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
+  const rail=e.target.closest<HTMLElement>('.tune-track,.garage-subnav,.garage-style-nav,.garage-parts')
+  if (rail && rail.scrollWidth > rail.clientWidth && !e.ctrlKey) {
+    e.preventDefault()
+    rail.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : 1)
+  }
+}, {passive:false})
 ui.onpointerdown = (e) => {
   if (platform?.blocked) return
   if (page === 'garage') {
@@ -1367,6 +1399,24 @@ window.onkeydown = (e) => {
   }
   if (e.repeat || page === 'loading') return
   if (page === 'garage' && !(e.target instanceof HTMLInputElement)) {
+    if (k === 'Escape' && garage.angles) {
+      action('angles')
+      return
+    }
+    if (plain && !garage.inspect) {
+      const direction = k === 'ArrowLeft' || k === 'KeyQ' ? -1 : k === 'ArrowRight' || k === 'KeyE' ? 1 : 0
+      const next = direction && garageStep(ui,direction,k === 'KeyQ' || k === 'KeyE')
+      if (next) {
+        e.preventDefault()
+        if (!e.repeat) action(next)
+        return
+      }
+      if (k === 'Space' && garage.changed && (garage.free || garage.tab==='style') && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault()
+        if (!e.repeat) action('compare')
+        return
+      }
+    }
     if (k === 'Escape' && garage.inspect) {
       action('inspect')
       return

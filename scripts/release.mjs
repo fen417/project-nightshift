@@ -11,6 +11,7 @@ assert.ok(!dedicatedBots || !live, '--dedicated-bots uses a loopback-only test s
 const friendsBots = dedicatedBots || process.argv.includes('--friends-bots')
 const friends = friendsBots || process.argv.includes('--friends')
 const film = process.argv.includes('--film')
+const workshop = process.argv.includes('--garage')
 // Opt-in CPU fallback for local production smoke tests. Not a hardware benchmark.
 const softwareGL = !live && process.env.NS_SOFTWARE_GL === '1'
 const readyTimeout = softwareGL ? 120_000 : 30_000
@@ -177,6 +178,18 @@ try {
     await q.selectOption('#model', '1')
     await click(q, 'join')
     await q.waitForSelector('code', { timeout: 26000 })
+    if (workshop) {
+      await click(p, 'lobbytune')
+      await p.waitForSelector('.tune-track', { timeout: readyTimeout })
+      assert.equal(await p.locator('[data-act="tab.shop"]').count(), 0)
+      await click(p, 'pick.rims:3')
+      await click(p, 'apply')
+      await p.waitForSelector('[data-act="apply"]:disabled')
+      await click(p, 'home')
+      await p.waitForSelector('code')
+      assert.equal(await p.locator('code').innerText(), code)
+      console.log('Workshop saved and returned to the same lobby')
+    }
     if (friendsBots) {
       await p.selectOption('#lobby-bots', '4')
       const roster = (t) =>
@@ -288,6 +301,26 @@ try {
     await click(p, 'home')
     await click(p, 'garage')
     await click(p, 'tab.style')
+    if (workshop) {
+      await click(p, 'stylegroup.wheels')
+      assert.equal(await p.locator('.tune-track .garage-option').count(), 13)
+      const credits = () => p.locator('.bench-balance').innerText()
+      const before = await credits()
+      await click(p, 'pick.rims:4')
+      await click(p, 'compare')
+      assert.equal(await p.locator('[data-act="apply"]').isDisabled(), true)
+      assert.equal(await credits(), before)
+      await click(p, 'compare')
+      await click(p, 'apply')
+      assert.notEqual(await credits(), before)
+      await click(p, 'tab.parts')
+      await click(p, 'tab.style')
+      assert.equal(await p.locator('.tune-track .chosen').getAttribute('data-act'), 'pick.rims:4')
+      await click(p, 'stylegroup.body')
+      await click(p, 'stylesection.kits')
+      assert.equal(await p.locator('[data-act="aero.2"]').isDisabled(), true)
+      console.log('Garage comparison, purchase, retained selection and career locks verified')
+    }
   }
   assert.deepEqual(errors, [])
   console.log('Verified', url, expected)

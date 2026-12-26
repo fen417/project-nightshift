@@ -7,7 +7,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { settings } from '../settings'
 import { vehicleGrade } from '../graphicsProfile'
 import { heroWheelFace, fixedHeroBrake } from './wheelHero'
-import { aftermarketFace, aftermarketRim, rimEdge, brakeRadius } from './rimDesign'
+import { rimSpokes, aftermarketFace, aftermarketRim, rimEdge, brakeRadius } from './rimDesign'
 import { models, wheelRadius, type Build } from '../../shared/catalog'
 import { wheelSites } from '../../shared/physics'
 import type { VehiclePose } from './vehiclePose'
@@ -398,19 +398,7 @@ function rolling(b: Build, close = false) {
     13,
     30,
   )
-  const stockSpokes = {
-    yarix: 8,
-    volf: 5,
-    verto: 5,
-    coupe: 6,
-    sedan: 8,
-    hatch: 5,
-    fastback: 5,
-    gt: 10,
-    sport: 5,
-    suv: 6,
-  }[shape]
-  const count = custom?.count ?? (b.rims === 0 ? stockSpokes : b.rims === 1 ? 10 : shape === 'suv' ? 6 : 5)
+  const count = rimSpokes(shape, b.rims)
   if (close && !cover) rotorFace(m, disc)
   const hub = custom ? lip + .002 - Math.min(custom.lip === 'step' ? .045 : .034, Math.max(.008, lip - .108)) : cover ? lip + 0.008 : city ? 0.107 : 0.097
   ring(

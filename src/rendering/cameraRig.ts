@@ -18,6 +18,7 @@ export interface Orbit {
   elevation: number
   zoom: number
   inspectMode: boolean
+  garageHeight: number
 }
 
 // Garage look-around is independent of the player's seat settings, road
@@ -36,7 +37,7 @@ export class CabinInspection {
   scale(factor: number) {
     this.zoom = clamp(this.zoom * factor, 0.34, 1.23)
   }
-  position(cam: FreeCamera, car: Car, full: boolean) {
+  position(cam: FreeCamera, car: Car, full: boolean, garageHeight: number) {
     const shape = car.spec.shape,
       [width, length] = dimensions[shape],
       p = profiles[shape],
@@ -47,8 +48,8 @@ export class CabinInspection {
       (seats ? p.height - (p.crown < 0.13 ? 0.231 : 0.142) : inspectionEye.y + lift) -
       car.build.height * 0.027
     const aspect = innerWidth / innerHeight
-    const portrait = innerWidth <= 660
-    const viewport = full ? aspect : portrait ? aspect * 2 : aspect * (1 - Math.max(0.32, 335 / innerWidth))
+    const height = full ? 1 : Math.max(.48,garageHeight)
+    const viewport = aspect / height
     const tight = clamp((1.24 - viewport) / 0.75)
     const narrow = clamp((1.65 - viewport) / 0.93)
     const vertical = clamp((0.85 - viewport) / 0.4)
@@ -65,7 +66,6 @@ export class CabinInspection {
     )
     cam.rotation.z = 0
     const fov = (seats ? (p.crown < 0.13 ? 1.265 : 1.108) : 1.092) + tight * 0.35 + narrow * 0.153
-    const height = full ? 1 : portrait ? 0.505 : 0.955
     cam.fov = 2 * Math.atan((Math.tan(fov * 0.5) * this.zoom) / height)
   }
 }
@@ -173,12 +173,10 @@ export class CameraRig {
       const p = offset({ x: pose.x, z: pose.z, yaw: orbit.orbit }, 0, -orbit.zoom)
       cam.position.set(p.x, pose.y + orbit.elevation, p.z)
       cam.setTarget(this.aim.set(pose.x, pose.y + (c.spec.shape === 'suv' ? 0.9 : 0.76), pose.z))
-      const frameWidth = orbit.inspectMode
-        ? 0.858
-        : innerWidth <= 660
-          ? Math.max(0.9, (0.5 * aspect) / 0.48)
-          : Math.max(1.2, 0.86 / (1 - Math.max(0.32, 335 / innerWidth)))
-      cam.fov = Math.max(0.48, 2 * Math.atan((frameWidth * 0.5) / aspect))
+      const height = profiles[c.spec.shape].height
+      const room = (Math.max(.325, .249 * height) + Math.max(0,orbit.elevation-1.4)*.045) / orbit.garageHeight
+      const tangent = orbit.inspectMode ? Math.max(.49, .858 / aspect) : Math.max(room, .94 / aspect)
+      cam.fov = 2 * Math.atan(tangent * .5)
       return
     }
     const velocity = c.groundSpeed,
