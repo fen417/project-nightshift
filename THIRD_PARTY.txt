@@ -1155,19 +1155,38 @@ Premade voices: Sarah (dispatch), Charlie (North), Roger (Vector), Adam (Bars).
 This 0.28.2 radio recording is generated on the free plan and licensed for non-commercial use with attribution to elevenlabs.io. Do not reuse it commercially; generate with a commercial plan for commercial distribution.
 
 
-Asphalt 04 (4 m photogrammetric asphalt material)
-Photography: Sergej Majboroda; processing: Jenelle van Heerden; Poly Haven.
-Asset: https://polyhaven.com/a/asphalt_04
-License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
-Policy and redistribution: https://polyhaven.com/license
-Packed derivative for Nightshift: a 1024 px diffuse luminance page and 512 px pages of signed tangent slopes and linear roughness. All four channels are locally sourced; no production requests to Poly Haven.
-Sources (Poly Haven, JPEG 1K):
-https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_diff_1k.jpg
-SHA256 837a78bb1e94864c221f847c85480484e953a9ee958772481dd2c501e18def2e
-https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_nor_gl_1k.jpg
-SHA256 18b91c2a6d83a8fbaa8d7fe84e80a66bd6451e4ec2774a09bf4429498c8f3912
-https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_rough_1k.jpg
-SHA256 0e91a8117a8ec8c89e210dcd680186e66058b92028e89a858cc2fbde4bbfe6da
+NIGHTSHIFT road material atlas: two CC0 photogrammetric asphalt surfaces.
+Asset sources and license: https://polyhaven.com/license
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+
+Asphalt 04 (4.04 m photogrammetric material)
+Photography: Sergej Majboroda; processing: Jenelle van Heerden
+https://polyhaven.com/a/asphalt_04
+2K original source maps (Poly Haven):
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_diff_2k.jpg
+SHA256 e02ac16d23ea97008c2507cf58bfad7c18a3b5933b5bdea14f7f90f33a784976
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_nor_gl_2k.jpg
+SHA256 16ab393a8e9135ff1f30545bc0bc46b7b7f79da8db881bcb0da22cd12d528257
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_rough_2k.jpg
+SHA256 4a5090564b400e481af564f97e2f8ba0db820a61f6b2d50d0cfe92160a7161ab
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_disp_2k.jpg
+SHA256 8cd3db77f2d618cb0c6ed46f043355541cc9e2b725fa335d10e0d2b0511f0aea
+
+Asphalt 02 (3.00 m photogrammetric material)
+Photography and processing: Rob Tuytel
+https://polyhaven.com/a/asphalt_02
+2K original source maps (Poly Haven):
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_diff_2k.jpg
+SHA256 28f5ba8690553f192c0e5e1a5ff40f34765b4b93f4cc7059b1a3e9c795b6c28c
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_nor_gl_2k.jpg
+SHA256 ffe49db71a0fd34c1e259625df66a302a237597d6ef655307987ec4e45bc6f21
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_rough_2k.jpg
+SHA256 b9a516b61b7040a9245ac206642d5f767ad9589a0169c4a1668221429e8a998c
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_disp_2k.jpg
+SHA256 943f254ed5e1504131547b35afe3798771cdda33842b7fdc6c0288b8312a44b0
+
+Packed derivative: a 2048 x 4096 monochrome JPEG, with two materials and four vertically packed 1024px pages per material: signed tangent height slopes X/Y, measured perceptual roughness, neutral relative albedo. Diffuse luminance converted to linear and locally detrended to retain real small aggregate/cracks without broad photographic illumination. Slope signs calibrated against the source displacement in pixel coordinates; displacement used for calibration only, not shipped. Each 896 px inner tile has a periodic 64 px gutter on every side; GPU atlas mipmaps use explicit unwrapped derivatives. Runtime output uses one 2n x n RGBA sampler at n=256/512/1024 for Medium/High/Ultra. Low never fetches either material; decode failure retains original procedural map. No production requests to Poly Haven.
+Atlas SHA256 759eb6be3a7595bf85b002d3d14e1322dbc99d3fc8a179882d0743d2bbb8fb86
 
 
 NIGHTSHIFT 0.41.0 | Urban and mountain foliage
@@ -1239,3 +1258,109 @@ Volume profiles and port/street detailing: original procedural geometry created
 for NIGHTSHIFT 0.41.0 from the game's existing building planes and authored
 asset positions. No external building, crane, container, railing or ship
 models were downloaded or incorporated.
+
+NIGHTSHIFT · next-stage architecture material atlas
+
+architecture-medium.webp (1024²), architecture-high.webp (2048²), architecture-ultra.webp (4096²): lossless RGB texture pages. 4×4, two pages per material, each source wraps through a 1/32 periodic gutter. Color pages are original display-space diffuse RGB with a conservative contribution from source AO; data pages pack OpenGL normal X/Y and roughness from source ARM. Texture data is not gamma-decoded; the existing display-referred material pipeline operates in approximate linear light at its lighting stage. Target reference artwork is not used as any in-game texture. Source maps (verified 1k JPEG MD5s from official Poly Haven metadata):
+
+0: Brick Wall 02 — Dimitrios Savva (All)
+https://polyhaven.com/a/brick_wall_02
+Diffuse: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_02/brick_wall_02_diff_1k.jpg  MD5 d4c28c3edba875937e01d635a470b5c1
+nor_gl: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_02/brick_wall_02_nor_gl_1k.jpg  MD5 9fbe3b878365729ddd54c3510f8e6ec6
+arm: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_02/brick_wall_02_arm_1k.jpg  MD5 7e5acf7824b13d987ab1deac7fa29b1c
+
+1: Concrete Wall 008 — Dario Barresi (Processing), Charlotte Baglioni (Photography)
+https://polyhaven.com/a/concrete_wall_008
+Diffuse: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_008/concrete_wall_008_diff_1k.jpg  MD5 6a0f87fbfea261d797661c47e05b25ad
+nor_gl: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_008/concrete_wall_008_nor_gl_1k.jpg  MD5 ea22029834a78f549981196b3263aa78
+arm: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_008/concrete_wall_008_arm_1k.jpg  MD5 bebc69f0c73d251023abb9cb57545165
+
+2: Plastered Wall 04 — Rob Tuytel (All)
+https://polyhaven.com/a/plastered_wall_04
+Diffuse: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_04/plastered_wall_04_diff_1k.jpg  MD5 3a45e9e3ff0c6aa179371dff02bded1f
+nor_gl: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_04/plastered_wall_04_nor_gl_1k.jpg  MD5 f18e649235bb688732fb0ef1d61a5286
+arm: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_04/plastered_wall_04_arm_1k.jpg  MD5 4d3c55b7cbb32cce818af5b2a1f18ffa
+
+3: Rusty Painted Metal — Amal Kumar (All)
+https://polyhaven.com/a/rusty_painted_metal
+Diffuse: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_painted_metal/rusty_painted_metal_diff_1k.jpg  MD5 3846f5567b6e7985b275a6b3867a648f
+nor_gl: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_painted_metal/rusty_painted_metal_nor_gl_1k.jpg  MD5 b5a2c2b08219304dcd4e0b00837f3e2d
+arm: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_painted_metal/rusty_painted_metal_arm_1k.jpg  MD5 fdbc2e55370ea387899e25d84c49b203
+
+4: Corrugated Iron — Jenelle van Heerden (Processing), Dimitrios Savva (Photography)
+https://polyhaven.com/a/corrugated_iron
+Diffuse: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_diff_1k.jpg  MD5 fabb629c5ad6f427e6862bb4043564bd
+nor_gl: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_nor_gl_1k.jpg  MD5 02249d61a2b1839552938f35a20d075a
+arm: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_arm_1k.jpg  MD5 1aa3a922ef522a8b98e6d38a810d8a3e
+
+5: Weathered Brown Planks — Dimitrios Savva (Photography), Rico Cilliers (Processing)
+https://polyhaven.com/a/weathered_brown_planks
+Diffuse: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/weathered_brown_planks/weathered_brown_planks_diff_1k.jpg  MD5 e2fbdf7ed402e272e33e3f7ba707cf69
+nor_gl: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/weathered_brown_planks/weathered_brown_planks_nor_gl_1k.jpg  MD5 1180a2ce3566529b25128252e02bd049
+arm: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/weathered_brown_planks/weathered_brown_planks_arm_1k.jpg  MD5 be352d1156f18f438a44b290b494192e
+
+6: Concrete Floor 03 — Rob Tuytel (processing), Matterfield (photography)
+https://polyhaven.com/a/concrete_floor_03
+Diffuse: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_03/concrete_floor_03_diff_1k.jpg  MD5 fcc1639eecf3b25e5e3ce6e4062d783e
+nor_gl: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_03/concrete_floor_03_nor_gl_1k.jpg  MD5 fbe941aa20542e754384f7639fd170ed
+arm: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_03/concrete_floor_03_arm_1k.jpg  MD5 47d465fd9b35a57bef07ad7eb22083e4
+
+7: Rusty Metal Sheet — Amal Kumar (All)
+https://polyhaven.com/a/rusty_metal_sheet
+Diffuse: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_sheet/rusty_metal_sheet_diff_1k.jpg  MD5 ccbfebdd62b6d021d1b3f890ab0e5a6d
+nor_gl: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_sheet/rusty_metal_sheet_nor_gl_1k.jpg  MD5 ace5dbc3f612ed8f46e70a0bef3c162e
+arm: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_sheet/rusty_metal_sheet_arm_1k.jpg  MD5 a91f97aaae115b5c3e86a17f9ffbd45b
+
+rooms-next.webp (1024×2048) and rooms-next-small.webp (512×1024): 4 vertically packed photographed room panoramas. From bottom: Small Workshop; Comfy Café (credited above); Hotel Room by Greg Zaal; Unfinished Office Night by Sergej Majboroda. Locally tone mapped, downsampled; no runtime external service.
+Hotel Room — Greg Zaal
+https://polyhaven.com/a/hotel_room
+1k HDR: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/hotel_room_1k.hdr  MD5 48b3c2fb3896ead69f570d4e60316ff5
+Unfinished Office Night — Sergej Majboroda
+https://polyhaven.com/a/unfinished_office_night
+1k HDR: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/unfinished_office_night_1k.hdr  MD5 8bfa3cc1a920d71a40d8d2837d7bfbd0
+
+Every newly listed asset is CC0 1.0 Universal from Poly Haven: https://polyhaven.com/license and https://creativecommons.org/publicdomain/zero/1.0/
+
+
+NIGHTSHIFT — natural terrain materials
+
+terrain-scan.webp (2048²) and terrain-scan-medium.webp (1024²):
+Four Poly Haven photogrammetric materials, all licensed CC0 1.0 Universal.
+RGB: original diffuse colour. Alpha: normalized, range-compressed captured
+displacement; separately padded wrap gutters preserve the tiled sample.
+The Medium atlas is a locally downsampled derivative of the same material set.
+
+Upper left / compacted ground:
+Gravel Ground 01 — Rob Tuytel, https://polyhaven.com/a/gravel_ground_01
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_ground_01/gravel_ground_01_diff_1k.jpg
+SHA256 c3a12b0e3a9399913158dd5cfa1d67ede066970acd1f99e5b89969ac13f89089
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_ground_01/gravel_ground_01_disp_1k.jpg
+SHA256 9c496aef8c0bc684cf77a40fe2f211c0521734b33bf19c54615d7864e6266690
+
+Upper right / woodland:
+Forest Ground 01 — Rob Tuytel, https://polyhaven.com/a/forrest_ground_01
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_diff_1k.jpg
+SHA256 3dd6875cb3908e022a3c45ebbffa5e84c670ff2691fbbb6dc9ea4bff88523800
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_disp_1k.jpg
+SHA256 a1ce10a2426d20d7fec2e48efa255638055922c809ff3ea03067257c0a594953
+
+Lower left / exposed rock:
+Rock Face 04 — Dimitrios Savva, https://polyhaven.com/a/rock_face_04
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_04/rock_face_04_diff_1k.jpg
+SHA256 c6be671d52946f04a270ba721b0dc5b00a3cd0ad88bd812c205fadcf642b1a75
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_04/rock_face_04_disp_1k.jpg
+SHA256 9647b69598ab9f73a1bc2824298ce6c3e2d535dbf94a6b6b316ff4472cc52250
+
+Lower right / coastal stones:
+Coast Sand Rocks 02 — Rob Tuytel, https://polyhaven.com/a/coast_sand_rocks_02
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_rocks_02/coast_sand_rocks_02_diff_1k.jpg
+SHA256 78eae8ce6209f79417a15ba863fe828f983c22f7e63a9ee3ef504a0062a05ea9
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_rocks_02/coast_sand_rocks_02_disp_1k.jpg
+SHA256 d19f27effd0cf07d40630169488cb657358881509d2c35a6bad6a1123acf0581
+
+License and redistribution: https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Far exterior ridgelines, existing-shore navigational/industrial poles and water
+wave/shore material: original procedural NIGHTSHIFT geometry and shaders.
+No external geometry, song, recording, or live texture service is incorporated.
