@@ -478,7 +478,8 @@ export class Lens {
           ? '#define STREET_DEPTH\n' +
             (grade === 3 ? '#define STREET_ULTRA\n' : '') +
             (reflect ? '#define STREET_REFLECTION\n' : '') +
-            (contact ? '#define STREET_OCCLUSION\n' : '')
+            (contact ? '#define STREET_OCCLUSION\n' : '') +
+            (contact && grade >= 2 ? '#define STREET_GTAO\n' : '')
           : '') +
         (photo ? '#define PHOTO' : '') || null,
     )

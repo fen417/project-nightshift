@@ -62,7 +62,36 @@ float peerBeams(vec3 point,vec3 normal){
  if(mountPeerB.w>0.)light+=projectLamp(beamPeerB,mountPeerB,point,normal);
  return min(1.4,light);
 }
-float dippedBeam(vec3 point,vec3 normal){return projectLamp(driver,beamMount,point,normal);}
+#ifdef HEAD_SHADOW
+uniform sampler2D beamDepth;
+uniform float beamReady;
+float beamTap(vec2 st,float z){
+ float depth=78.*dot(texture2D(beamDepth,st).rg,vec2(1.,1./255.));
+ return smoothstep(.09+.004*z,.24+.017*z,z-depth);
+}
+float beamOcclusion(vec3 point,vec3 normal){
+ vec2 p=local(driver,point);
+ float z=p.y-beamMount.z;
+ if(z<.42 || z>74. || beamReady<=0.)return 0.;
+ vec2 ndc=vec2(p.x/(.82*z),((point.y-beamMount.x)/z-beamMount.y+.10)/.28);
+ float edge=max(abs(ndc.x),abs(ndc.y));
+ if(edge>=.99)return 0.;
+ vec2 uv=.5+.5*ndc;
+ vec2 span=beamReady*vec2(1.,8./3.);
+ vec2 a=span*vec2(.72,.28),b=span*vec2(-.28,.72);
+ // Avoid darkening a grazing pavement with its own silhouette.
+ float biased=z-min(.75,abs(normal.y)*.0008*z*z);
+ float occ=beamTap(uv-a,biased)+beamTap(uv+a,biased)+beamTap(uv-b,biased)+beamTap(uv+b,biased);
+ return .22*occ*(1.-smoothstep(.76,.99,edge))*smoothstep(.42,1.3,z);
+}
+#endif
+float dippedBeam(vec3 point,vec3 normal){
+ float beam=projectLamp(driver,beamMount,point,normal);
+ #ifdef HEAD_SHADOW
+ if(beam>.002)beam*=1.-beamOcclusion(point,normal);
+ #endif
+ return beam;
+}
 ${headlightHaze}
 
 `

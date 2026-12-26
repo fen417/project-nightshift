@@ -52,7 +52,9 @@ export class DirectLightResources {
     for (const m of this.street) m.setTexture('directLightField', this.fallback)
       .setFloat('directFieldReady', 0).setDefine('DIRECT_LIGHT_FIELD', true)
     try {
-      const lamps = withGantryLights(this.lights.directSources(), this.gantries(), tier)
+      const directions: number[] = []
+      const lamps = withGantryLights(this.lights.directSources(tier>=2 ? directions : undefined), this.gantries(), tier)
+      const axes = Float32Array.from(directions)
       const w = (this.worker = new Worker(new URL('./directLight.worker.ts', import.meta.url), { type: 'module' }))
       this.timer = setTimeout(() => { if (this.worker === w) this.stop() }, 3000)
       w.onerror = () => { if (this.worker === w) this.stop() }
@@ -67,7 +69,7 @@ export class DirectLightResources {
         if (!t.isReady()) { t.dispose(); this.field = undefined; return }
         for (const m of this.street) m.setTexture('directLightField', t).setFloat('directFieldReady', 1)
       }
-      w.postMessage({ cells, lamps, span, left, bottom }, [lamps.buffer])
+      w.postMessage({ cells, lamps, axes, span, left, bottom }, [lamps.buffer, axes.buffer])
     } catch {
       this.stop()
     }

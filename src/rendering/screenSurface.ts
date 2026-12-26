@@ -14,6 +14,49 @@ float streetZ(vec2 uv){
 vec3 streetPoint(vec2 uv,float z){
  return vec3((uv*2.-1.-streetProjection.zw)*z/streetProjection.xy,z);
 }
+#ifdef STREET_GTAO
+// Search each side of a view-aligned slice and integrate the visible
+// cosine-weighted arc. Fixed azimuths avoid temporal noise in photo mode.
+float streetHorizon(vec2 stepUV,vec3 p,vec3 view){
+ float horizon=-1.;
+ for(int j=0;j<3;j++){
+   float s=float(j+1)/3.;
+   vec2 uv=vUV+stepUV*s*s;
+   if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))break;
+   vec3 v=streetPoint(uv,streetZ(uv))-p;
+   float d=dot(v,v);
+   if(d<.000001 || d>2.56)continue;
+   float cosine=dot(view,v)*inversesqrt(d)-.035;
+   horizon=max(horizon,mix(cosine,-1.,smoothstep(.16,2.56,d)));
+ }
+ return horizon;
+}
+float streetSlice(vec2 axis,vec2 radius,vec3 p,vec3 view,vec3 n){
+ vec3 normal=normalize(cross(view,vec3(axis,0.)));
+ vec3 tangent=cross(normal,view);
+ float u=dot(n,view),v=dot(n,tangent);
+ // Clamp the two horizons to the projected normal's hemisphere directly
+ // in cosine space. Expand cos(2*h-angle) to reuse the measured cosines.
+ float sinAngle=clamp(v*inversesqrt(max(.000001,u*u+v*v)),-1.,1.);
+ vec2 c=max(vec2(sinAngle,-sinAngle),vec2(streetHorizon(-axis*radius,p,view),streetHorizon(axis*radius,p,view)));
+ vec2 s=sqrt(max(vec2(0.),1.-c*c))*vec2(-1.,1.);
+ float arc=acos(c.y)-acos(c.x);
+ return .5*(u*(2.-dot(c,c))+v*(arc-dot(c,s)));
+}
+float streetGTAO(vec3 p,vec3 n){
+ vec3 view=-normalize(p);
+ vec2 radius=clamp(.56*streetProjection.xy/p.z,9.*pixel,27.*pixel);
+ #ifdef STREET_ULTRA
+ float vis=(streetSlice(vec2(.966,.259),radius,p,view,n)+
+            streetSlice(vec2(.259,.966),radius,p,view,n)+
+            streetSlice(vec2(-.707,.707),radius,p,view,n))/3.;
+ #else
+ float vis=.5*(streetSlice(vec2(.924,.383),radius,p,view,n)+
+               streetSlice(vec2(-.383,.924),radius,p,view,n));
+ #endif
+ return min(.31,max(0.,.975-vis)*.57);
+}
+#else
 float blockSample(vec2 uv, vec3 p, vec3 n){
  if(any(lessThan(uv,vec2(.0)))||any(greaterThan(uv,vec2(1.))))return 0.;
  float z=streetZ(uv);
@@ -21,6 +64,7 @@ float blockSample(vec2 uv, vec3 p, vec3 n){
  float len=length(v);
  return (1.-smoothstep(.08,1.42,len))*max(0.,dot(n,v)/max(len,.001)-.13);
 }
+#endif
 vec3 streetDepthEffects(vec4 src,out float currentDepth){
  vec3 c=src.rgb;
  currentDepth=0.;
@@ -34,7 +78,9 @@ vec3 streetDepthEffects(vec4 src,out float currentDepth){
  vec3 n=raw*inversesqrt(max(ns,1e-15));
  if(dot(n,p)>0.)n=-n;
  if(z<.48 || z>108. || ns<1e-14 || src.a<.72)return c;
- #ifdef STREET_OCCLUSION
+ #ifdef STREET_GTAO
+ c*=1.-streetGTAO(p,n)*(1.-smoothstep(52.,106.,z));
+ #elif defined(STREET_OCCLUSION)
  vec2 radius=clamp(.39*streetProjection.xy/max(z,.6),2.*pixel,24.*pixel);
  const vec2 d1=vec2(.924,.383),d2=vec2(-.383,.924);
  float ao=blockSample(vUV+d1*radius,p,n)+blockSample(vUV-d1*radius,p,n)+

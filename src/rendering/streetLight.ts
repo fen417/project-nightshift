@@ -545,6 +545,10 @@ void main(){
    #endif
    vec3 linearKey=sourceEnergy*receive*visibility*gain;
    vec3 litEnergy=c*c+base*base*linearKey*(1.-.43*metalReceiver);
+   #ifdef BOUNCE_FIELD
+   vec3 spill=bounceIrradiance(P,receiverN);
+   litEnergy+=spill/(1.+spill*3.)*(.092+1.65*base*base)*(1.-.67*aperture)*(1.-.5*metalReceiver);
+   #endif
    #ifdef NIGHTSHIFT_HIGH
    // Bounded, broad dielectric/metal glints from the same actual key. Use
    // the sampled material roughness and metal, not a second fake highlight.

@@ -77,10 +77,11 @@ export class CaptureSignature {
 
 export class HeightCaptureSignature {
   private readonly signature = new CaptureSignature()
-  changed(origin: Vector4, casters: readonly AbstractMesh[]) {
+  changed(origin: Vector4, casters: readonly AbstractMesh[], mount?: Vector4) {
     const s = this.signature
     s.begin()
     s.value(origin.x); s.value(origin.y); s.value(origin.z); s.value(origin.w)
+    if (mount) { s.value(mount.x); s.value(mount.y); s.value(mount.z); s.value(mount.w) }
     let volatile = false
     for (const mesh of casters) {
       s.ref(mesh)

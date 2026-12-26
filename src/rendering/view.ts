@@ -41,6 +41,8 @@ import { OpaqueOrder } from './opaqueOrder'
 import { ReflectionSet } from './reflectionSet'
 import { CaptureVisibility, scheduleCapture } from './captureVisibility'
 import { GroundLight, atlasSize } from './groundLight'
+import { BounceLight } from './bounceLight'
+import { HeadlightShadow } from './headlightShadow'
 import { DirectLightResources } from './directLightResources'
 import { dragStrip } from './dragStrip'
 import { CityStage } from './cityStage'
@@ -82,6 +84,9 @@ export class View {
   private courseMesh?: ReturnType<typeof routeClosureMesh>
   private response?: ResponseView
   private raceFurniture?: RaceFurnitureView
+  private bounce: BounceLight
+  private beamShadow?: HeadlightShadow
+  private beamWidth = 0
   private localShadow?: LocalCarShadow
   private rear
   vehicles: CarView[] = []
@@ -242,6 +247,7 @@ export class View {
     const light = (this.bakedLight = new GroundLight(atlasSize(this.gfx.environment, limit), this.gfx.base >= 1))
     this.water = new HarbourWater(scene, atlas, (target) => this.bindMirror(target))
     this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome, light, this.water.material)
+    this.bounce = new BounceLight(scene, atlas, this.city, this.road)
     this.surfaceMaps = new SurfaceResources(scene, this.road, this.city, light.lamps, atlas)
     this.glow.setTexture('probeTex', atlas)
     for (const m of [this.city, this.road]) m.setArray4('lightBars', light.lamps.data)
@@ -436,6 +442,7 @@ export class View {
         .setVector4('beamMount', this.beamMount)
         .setVector4('beamPeerA', this.peerPose[0]).setVector4('mountPeerA',this.peerMount[0])
         .setVector4('beamPeerB', this.peerPose[1]).setVector4('mountPeerB',this.peerMount[1])
+    if (fragment === vehicle) this.bounce.register(m)
     if (fragment === vehicle) m.setVector4('roadResidue', new Vector4(-1,0,-1,-1))
     if (fragment === city || fragment === vehicle) m.setVector4('mirrorCut', this.clipMirror)
     return m
@@ -563,6 +570,17 @@ export class View {
     this.rear.quality(q)
     this.surfaceMaps.set(g)
     this.directLight.configure(photographic && g.environment >= 1 ? Math.min(g.base,g.environment) : 0)
+    const caps = this.engine.getCaps()
+    const fullLight = high && caps.maxTexturesImageUnits >= 16
+    this.bounce.configure(fullLight && g.indirect && g.environment >= 1 && caps.maxTextureSize >= 1536)
+    this.beamWidth = fullLight && g.headShadows && g.fixtureLight && g.shadow > 0 && caps.maxRenderTextureSize >= 512
+      ? (ultra && caps.maxRenderTextureSize >= 768 ? 768 : 512) : 0
+    if (this.beamShadow && this.beamWidth !== this.beamShadow.width) this.clearBeamShadow()
+    for (const m of [this.city,this.road]) {
+      m.setDefine('HEAD_SHADOW',!!this.beamWidth)
+      if (!this.beamWidth) m.removeTexture('beamDepth')
+      else if (!this.beamShadow) m.setTexture('beamDepth',this.atlas).setFloat('beamReady',0)
+    }
     this.streetLook.set(+g.fixtureLight, +g.surfacePbr, +g.wetFinish, +g.lightHaze)
     this.syncBooth()
     this.water.quality(g.base)
@@ -1203,6 +1221,10 @@ export class View {
       this.localShadow ??= new LocalCarShadow(this.scene, this.road, this.gfx.shadow + 1,this.city)
       this.localShadow.update(cars, this.vehicles, grade, c, dt === 0)
     } else if (this.localShadow) this.clearLocalShadow()
+    if (!garage && this.beamWidth) {
+      this.beamShadow ??= new HeadlightShadow(this.scene, this.beamWidth, this.driverPose, this.beamMount, [this.city,this.road])
+      this.beamShadow.update(this.vehicles,anchor)
+    } else if (this.beamShadow) this.clearBeamShadow()
     this.raceFurniture?.update(c)
     const lamps = this.response?.update(cam.position, this.gfx.particles)
     const off = this.unlit
@@ -1346,6 +1368,11 @@ export class View {
     }
     if (garage && !this.photo && !this.inspectMode) this.garageOverlay?.()
 
+  }
+  private clearBeamShadow() {
+    for (const m of [this.city,this.road]) m.setTexture('beamDepth',this.atlas).setFloat('beamReady',0)
+    this.beamShadow?.dispose()
+    this.beamShadow = undefined
   }
   private clearLocalShadow() {
     if (!this.localShadow) return

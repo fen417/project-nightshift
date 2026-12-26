@@ -1,4 +1,5 @@
 import { cloudBank } from './photographicAir'
+import { bounceLighting } from './bounceLight'
 import { directLighting } from './directLighting'
 import { stopLine } from '../../shared/traffic/paths'
 import { roofLibrary } from './roofMap'
@@ -163,6 +164,7 @@ vec3 strobes(){
 }
 uniform float time;
 ${directLighting}
+${bounceLighting}
 float sat(float a){return clamp(a,0.,1.);}
 float sq(float a){return a*a;}
 float hash(vec2 p){
@@ -734,6 +736,10 @@ void main(){
  // pool next to a darker wet substrate (not a district-wide neon wash).
  float lampDiffuse=refinedWet?.342-.064*wet:.342-.125*wet;
  c+=poolLight.rgb*(.754+grit)*lampDiffuse*mix(1.,dark,.73);
+ #ifdef BOUNCE_FIELD
+ vec3 spill=bounceIrradiance(P,vec3(0.,1.,0.));
+ c=sqrt(c*c+spill/(1.+spill*4.)*(.22+aggregate*.66)*(1.-.38*wet));
+ #endif
  // Shallow depressions retain a more specular film. Low frequency slope
  // controls image displacement, fine texture only changes reflectance.
  vec4 basins=vec4(.19*sin(P.x*.74+P.z*.21),.16*cos(P.z*.57-P.x*.11),
@@ -1634,10 +1640,17 @@ void main(){
  #endif
  if(indoor<.5 && C.a>.5 && C.a<2.5){
    vec4 light=irradiance(P);
+   #ifdef BOUNCE_FIELD
+   c=sqrt(c*c+bounceIrradiance(P,n)*(.072+.82*C.rgb*C.rgb)*(C.a<1.5?1.:.28));
+   #endif
    if(streetLook.x>.5 && d<45.){
-     // Same two actual peer projectors, not a key light attached to the
-     // camera. Separate pigment/transmission from the reflected headlamps.
-     float beam=peerBeams(P,n)*(1.-smoothstep(32.,45.,d));
+     float beam=peerBeams(P,n);
+     #ifdef NIGHTSHIFT_HIGH
+     // The followed car is excluded from the peer array. Its dipped beam
+     // lights the lower body of vehicles ahead, including in spectator view.
+     beam+=dippedBeam(P,n);
+     #endif
+     beam*=1.-smoothstep(32.,45.,d);
      if(finishHQ){
        float F=vfEdge(facing,.043);
        vec3 pigment=C.rgb*(1.-F)*(C.a<1.5?.255:.095);

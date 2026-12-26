@@ -17,6 +17,8 @@ export function namedGraphics(t: number) {
     // Named High/Ultra already use a single-sample depth texture. Do not
     // secretly activate MSAA when the player disables AO/SSR.
     msaa: 0,
+    indirect: t >= 2,
+    headShadows: t >= 2,
     fixtureLight: t >= 2,
     coatProbes: t >= 2,
     wetFinish: t >= 2,

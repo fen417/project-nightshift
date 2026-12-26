@@ -12,6 +12,8 @@ import { buildCity } from '../src/rendering/city'
 import { GroundLight } from '../src/rendering/groundLight'
 import { bakeSurface } from '../src/rendering/surfaceBake'
 import { packSurfaceProbes, unpackSurfaceProbes } from '../src/rendering/surfacePack'
+import { bakeBounce } from './bake-bounce'
+import { withGantryLights } from '../src/rendering/gantryLights'
 import { worldProbeWalls } from '../src/rendering/skylineBake'
 
 export function bakeSurfaceFiles(version: string) {
@@ -22,8 +24,12 @@ export function bakeSurfaceFiles(version: string) {
   try {
     // Only the authored light placements matter, not the ground atlas pixels.
     const light = new GroundLight(1)
-    buildCity(scene, materials[0], materials[1], materials[2], materials[3], light, materials[4])
+    const city=buildCity(scene, materials[0], materials[1], materials[2], materials[3], light, materials[4])
     const walls = worldProbeWalls(scene)
+    const bounce=bakeBounce(walls.walls,withGantryLights(light.lamps.directSources(),city.gantryIds(),3))
+    const file=gzipSync(bounce.pixels,{level:8})
+    writeFileSync(resolve(dir,'bounce.nsg'),file)
+    console.log(JSON.stringify({bounceBytes:file.length,lit:bounce.lit,peak:bounce.peak,patches:bounce.patches}))
     let bytes = 0
     for (const cells of [48, 96, 192]) {
       const job = { size: 0, cells, lamps: light.lamps.snapshot(true), ...walls }

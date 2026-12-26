@@ -32,7 +32,7 @@ export class StreetLights {
   }
   // Only remastered tiers ask for this snapshot. Reuse the pre-existing
   // spatial index and deduplicate its overlapping cells, not a new Low list.
-  directSources() {
+  directSources(axes?: number[]) {
     const seen = new Set<Bar>(), values: number[] = []
     const size = this.grid.cellSize
     for (let z = Math.floor(roofBottom / size) * size; z <= roofBottom + roofSize; z += size)
@@ -40,6 +40,7 @@ export class StreetLights {
         for (const bar of this.grid.at(x + .5, z + .5)) {
           if (seen.has(bar)) continue
           seen.add(bar)
+          axes?.push(bar.axisX,bar.axisZ)
           values.push(bar.x, bar.y, bar.z, bar.half, bar.radius, bar.color)
         }
     return Float32Array.from(values)
