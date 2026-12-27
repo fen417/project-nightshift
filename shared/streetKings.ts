@@ -3,7 +3,7 @@ import { stock, type Build } from './catalog'
 import { ring } from './roads'
 
 // Home markers reuse existing streets. Supplemental district matches are deliberately
-// not entries in the public event array: network invitations and the 32 record IDs stay stable.
+// not entries in the public event array: network invitations and record IDs stay stable.
 export const kings = [
   {
     id: 'crew-mika',
@@ -56,8 +56,10 @@ export const kings = [
 ] as const
 
 export const crownEvents: Event[] = kings.map((k, area) => {
-  const from = events[k.anchor],
-    route = from.route ?? ring
+  const from = events[k.anchor]
+  // Keep Yan's original challenge and its leaderboard when the public
+  // circuit at the depot takes a new route.
+  const route = area === 1 ? ring : from.route ?? ring
   return area === 3
     ? { ...from, crown: true }
     : {
@@ -66,7 +68,7 @@ export const crownEvents: Event[] = kings.map((k, area) => {
         crown: true,
         kind: 'duel',
         route,
-        start: from.start,
+        start: area === 1 ? 677 : from.start,
         length: Math.min(from.length, [1100, 1280, 1120][area]),
         target: 0,
         reward: [4500, 5600, 7200][area],

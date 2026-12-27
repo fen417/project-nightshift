@@ -8,7 +8,9 @@ import {
 } from './raceGates'
 export type { CourseGate } from './raceGates'
 import type { StreetPattern } from './raceTraffic'
+import { streetSegments, type StreetTurn } from './streetCourses'
 import { Drag, strip, type Closure } from './drag'
+import { dragTraffic, type DragCourse } from './dragTraffic'
 import { styles, aliases } from './challenges'
 import type { Car, Input } from './physics'
 import { angle, clamp, connections, mod, ring, roads, Road } from './roads'
@@ -28,6 +30,8 @@ export type Kind = keyof typeof kinds
 export interface Event {
   /** A versioned network-only course; career physics and records are unchanged. */
   networkEdition?: true
+  /** Endurance events keep the full career lap count in the default lobby. */
+  marathon?: true
   /** Local career district match, never a network event ID. */
   crown?: true
   /** An optional street meeting, never a district qualification win. */
@@ -39,6 +43,7 @@ export interface Event {
   target: number
   reward: number
   area: number
+  dragCourse?: DragCourse
   closures?: Closure[]
   laps?: number
   route?: Road
@@ -89,31 +94,35 @@ export function course(loop: boolean, ...segments: Segment[]) {
 }
 const route = (...parts: Segment[]) => course(false, ...parts)
 const circuit = (...parts: Segment[]) => course(true, ...parts)
+// For point-to-point races the longer online finish lies further along
+// the same road. The distance is measured after smoothing all junctions.
+function streetRun(start: number, length: number, from: number, ...turns: StreetTurn[]) {
+  const road = route(...streetSegments(from, ...turns))
+  if (start + length * 2 + 22 > road.length) throw Error('Course runs out of road at ' + from)
+  return { start, length, route: road }
+}
+function streetLoop(start: number, laps: number, from: number, ...turns: StreetTurn[]) {
+  if (turns.at(-1)?.[1] !== from) throw Error('Missing closing junction ' + from)
+  const road = circuit(...streetSegments(from, ...turns))
+  return { start, length: laps * road.length, route: road, ...(laps > 1 ? { laps } : {}) }
+}
 const meridian = route([0, 147, k(0, 4)], [2, 0, end(2)], [8, end(8), 0], [4, k(4, 3), k(4, 4)])
 // The city speed traps cross the market, courier lane and Meridian before
 // returning to the fast stretch. Leave the original sprint its own grid.
 const pulse = route([5, 412, k(5, 2)], [6, 0, end(6)], [9, 0, end(9)], [2, k(2, 3), 0], [0, k(0, 4), 1000])
 const transit = route([0, 581, k(0, 10)], [1, end(1), 0], [0, k(0, 1), -510])
-const ridge = route([0, 1380, k(0, 15)], [2, end(2), 0], [0, k(0, 4), 1180])
-const glassRoute = route([13, 184, 0], [2, 0, end(2)], [8, end(8), 0])
-const belt = circuit([0, k(0, 9), end(0) + k(0, 5)], [3, 0, end(3)])
 const docks = circuit([0, k(0, 18), end(0) + k(0, 13)], [4, 0, end(4)])
 const ferry = route([0, 1810, end(0) + k(0, 2)], [5, end(5), k(5, 2)], [10, 0, k(10, 4)])
 const lights = route([10, 0, end(10)], [3, k(3, 1), k(3, 3)], [7, 0, end(7)])
-const clouds = route([3, 0, end(3)], [0, k(0, 9), k(0, 13)])
 const copper = route([12, 0, end(12)], [10, k(10, 2), k(10, 6)])
 const lagoon = circuit([14, 0, end(14)], [10, k(10, 7), k(10, 2)], [12, end(12), k(12, 3)])
 const cape = route([14, 0, k(14, 13)], [18, 0, end(18)])
 const uplink = route([15, 800, k(15, 19)], [19, 0, end(19)], [16, k(16, 6), 1370])
 const observatory = circuit([15, 0, end(15)], [3, k(3, 2), k(3, 1)], [10, end(10), k(10, 9)])
 const terminal = circuit([16, 0, end(16)], [3, k(3, 9), k(3, 5)])
-const approach = route([16, 3980, end(16)], [3, k(3, 9), k(3, 5)], [16, 0, 935])
 const rollingMill = route([17, 429, k(17, 16)], [21, 0, end(21)])
-const quarry = route([17, 2200, k(17, 16)], [21, 0, end(21)])
 // Four long events cross the original district lines. The outer circuit
 // takes in all four approaches and never visits a junction twice.
-const seafront = route([11, 119, end(11)], [10, k(10, 5), k(10, 7)], [14, end(14), 740])
-const beacon = route([18, 766, 0], [14, k(14, 13), 0], [12, k(12, 3), 130])
 const descent = route([19, 514, 0], [15, k(15, 19), end(15)])
 const perimeterLegs: Segment[] = [
   [17, k(17, 5), k(17, 16)],
@@ -163,20 +172,6 @@ function raceFork(
     sign: arrow(main) + ' ' + names[0] + '　' + arrow(bypass) + ' ' + names[1],
   }
 }
-function meridianFork() {
-  const from = k(0, 4),
-    to = k(0, 10)
-  const [south, east] = connections[4]
-  return raceFork(
-    ring,
-    circuit([0, 0, from], [2, 0, south.s], [1, east.s, end(1)], [0, to, end(0)]),
-    from,
-    to,
-    ['Кольцо', 'Меридиан'],
-    1,
-    true,
-  )
-}
 const atNode = (node: number, road: number) => connections[node].find((x) => x.ri === road)!.s
 const onCourse = (course: Road, node: number) => {
   const q = connections[node][0]
@@ -208,6 +203,19 @@ const quayFork = raceFork(
   onCourse(perimeter, 32),
   ['Береговое шоссе', 'Медная набережная'],
   2,
+  true,
+)
+// Both branches of Red Quay now join the freight road after the customs
+// district. The alternate keeps the same split and merge in world space.
+const redQuay = streetRun(67, 2260, 20, [4, 8], [0, 9], [5, 10], [0, 7], [4, 29], [17, 113], [53, 111], [52, 110])
+const redBranch = raceFork(
+  redQuay.route,
+  route(...streetSegments(20, [4, 8], [0, 9], [5, 10], [0, 1], [2, 4], [1, 2], [0, 7],
+    [4, 29], [17, 113], [53, 111], [52, 110])),
+  onCourse(redQuay.route, 1),
+  onCourse(redQuay.route, 2),
+  ['Кольцо', 'Меридиан'],
+  1,
   true,
 )
 export const eliminationSeconds = 29
@@ -258,30 +266,33 @@ export const events: Event[] = [
   {
     title: 'Вне эфира',
     kind: 'circuit',
-    start: 677,
-    length: ring.length * 2,
-    laps: 2,
+    ...streetLoop(95, 2, 5, [0, 2], [1, 0], [0, 12, -1], [6, 11], [10, 96], [47, 99], [10, 17], [3, 5]),
     target: 0,
     reward: 6600,
     area: 1,
   },
-  { title: 'Скольжение', kind: 'drift', start: 845, length: 1340, target: 780, reward: 5500, area: 1 },
+  {
+    title: 'Скольжение',
+    kind: 'drift',
+    ...streetRun(65, 1362, 108, [51, 109], [0, 2], [1, 4], [2, 1], [13, 22], [10, 19], [11, 18], [5, 101],
+      [48, 100]),
+    target: 780,
+    reward: 5500,
+    area: 1,
+  },
   {
     title: 'На один вдох',
     traffic: 'highway',
     kind: 'highway',
-    start: 1084,
-    length: 2020,
-    target: 92,
+    ...streetRun(180, 2151, 33, [19, 34], [16, 27], [3, 5], [0, 8, -1], [4, 29], [17, 36]),
+    target: 82,
     reward: 6800,
     area: 2,
   },
   {
     title: 'Глухая зона',
     kind: 'knockout',
-    start: belt.nearest(ring.at(1214)).s,
-    route: belt,
-    length: belt.length,
+    ...streetLoop(65, 1, 7, [0, 6], [3, 28], [16, 35], [20, 36], [17, 29], [4, 15], [8, 3], [0, 7]),
     target: 0,
     reward: 7400,
     area: 2,
@@ -289,19 +300,16 @@ export const events: Event[] = [
   {
     title: 'Точка росы',
     kind: 'time',
-    start: 0,
-    length: ridge.length - 24,
-    route: ridge,
-    target: 88,
+    ...streetRun(93, 1708, 27, [3, 5], [0, 10], [5, 94], [46, 91], [14, 23], [12, 30]),
+    target: 98,
     reward: 6300,
     area: 2,
   },
   {
     title: 'Красный причал',
-    fork: meridianFork(),
     kind: 'sprint',
-    start: 1660,
-    length: 2030,
+    ...redQuay,
+    fork: redBranch,
     target: 0,
     reward: 8200,
     area: 3,
@@ -340,9 +348,7 @@ export const events: Event[] = [
   {
     title: 'Зелёная волна',
     kind: 'checkpoint',
-    start: 0,
-    length: glassRoute.length - 14,
-    route: glassRoute,
+    ...streetRun(65, 1109, 24, [14, 31], [18, 32], [15, 25]),
     target: 19,
     reward: 5750,
     area: 1,
@@ -350,9 +356,7 @@ export const events: Event[] = [
   {
     title: 'Выше облаков',
     kind: 'time',
-    start: 469,
-    length: clouds.length - 493,
-    route: clouds,
+    ...streetRun(251, 1188, 27, [3, 6], [0, 7], [4, 29], [17, 112], [52, 110]),
     target: 73,
     reward: 7200,
     area: 2,
@@ -372,10 +376,7 @@ export const events: Event[] = [
     kind: 'drag',
     start: 1010,
     length: 675,
-    closures: [
-      { at: 289, lanes: [2] },
-      { at: 521, lanes: [0, 1] },
-    ],
+    dragCourse: 'pier', closures: dragTraffic('pier'),
     route: roads[14],
     target: 0,
     reward: 4650,
@@ -405,9 +406,8 @@ export const events: Event[] = [
   {
     title: 'Горное эхо',
     kind: 'drift',
-    start: 214,
-    length: 2390,
-    route: roads[15],
+    ...streetRun(65, 2545, 14, [7, 13], [3, 6], [0, 109], [51, 105], [50, 106], [9, 12], [6, 11], [10, 96],
+      [47, 99], [10, 24], [14, 91]),
     target: 1850,
     reward: 7250,
     area: 1,
@@ -437,11 +437,7 @@ export const events: Event[] = [
     kind: 'drag',
     start: 1800,
     length: 1260,
-    closures: [
-      { at: 315, lanes: [1, 2] },
-      { at: 784, lanes: [0, 3], vehicle: 'sweeper' },
-      { at: 1002, lanes: [1, 2] },
-    ],
+    dragCourse: 'runway', closures: dragTraffic('runway'),
     route: roads[16],
     target: 0,
     reward: 7700,
@@ -461,10 +457,8 @@ export const events: Event[] = [
   {
     title: 'Последний рейс',
     kind: 'checkpoint',
-    start: 0,
-    length: approach.length - 22,
-    route: approach,
-    target: 23,
+    ...streetRun(65, 2562, 35, [16, 28], [3, 17], [10, 24], [14, 90], [45, 88], [46, 91], [14, 38]),
+    target: 35,
     reward: 8050,
     area: 2,
   },
@@ -473,11 +467,7 @@ export const events: Event[] = [
     kind: 'drag',
     start: 1260,
     length: 870,
-    closures: [
-      { at: 245, lanes: [2, 3] },
-      { at: 512, lanes: [0, 1] },
-      { at: 845, lanes: [2], vehicle: 'hauler' },
-    ],
+    dragCourse: 'foundry', closures: dragTraffic('foundry'),
     route: roads[17],
     target: 0,
     reward: 8500,
@@ -496,9 +486,8 @@ export const events: Event[] = [
   {
     title: 'Пыль карьера',
     kind: 'drift',
-    start: 0,
-    length: quarry.length - 24,
-    route: quarry,
+    ...streetRun(65, 1518, 111, [52, 110], [17, 37], [21, 59], [31, 56], [28, 41], [38, 67], [33, 68], [39, 82],
+      [35, 79], [36, 39], [22, 40]),
     target: 1650,
     reward: 9100,
     area: 3,
@@ -507,9 +496,7 @@ export const events: Event[] = [
     title: 'Променад',
     traffic: 'highway',
     kind: 'highway',
-    start: 0,
-    length: seafront.length - 24,
-    route: seafront,
+    ...streetRun(93, 2679, 90, [45, 87], [14, 23], [12, 30], [17, 29]),
     target: 68,
     reward: 6350,
     area: 0,
@@ -517,10 +504,9 @@ export const events: Event[] = [
   {
     title: 'Гонка с маяком',
     kind: 'time',
-    start: 0,
-    length: beacon.length - 25,
-    route: beacon,
-    target: 156,
+    ...streetRun(251, 3094, 25, [15, 32], [18, 31], [14, 90], [45, 88], [46, 92], [12, 21], [10, 99], [47, 95],
+      [12, 20], [4, 8], [0, 12], [9, 16], [2, 4]),
+    target: 165,
     reward: 7900,
     area: 1,
   },
@@ -579,7 +565,96 @@ events.push(
   lumenRace('Последний трамвай', 'time', cityCourse(false,[35,0,4],[40,-1,0],[30,0,-1],[25,-1,2],
     [31,0,-1],[21,3,4],[43,-1,0]), 62, 5200, 112),
   { ...lumenRace('Четверть до света', 'drag', roads[33], 166, 4200), length: 640,
-    closures: [{at:270,lanes:[2]}, {at:480,lanes:[0,1]}] },
+    dragCourse: 'terraces', closures: dragTraffic('terraces') },
+)
+// Additional race meetings. IDs are append-only for profiles, GPS and online invitations.
+events.push(
+  {
+    title: 'Часовой пояс', kind: 'circuit', marathon: true, area: 0, reward: 15800, target: 0,
+    ...streetLoop(324, 2, 99, [47, 96], [10, 11], [6, 12], [0, 3], [8, 15], [4, 29], [17, 112], [52, 110],
+      [17, 37], [21, 38], [14, 23], [12, 21], [10, 99]),
+  },
+  {
+    title: 'Кольцо двух берегов', kind: 'circuit', marathon: true, area: 1, reward: 18400, target: 0,
+    ...streetLoop(324, 2, 89, [49, 102], [14, 23], [12, 20], [4, 7], [0, 109], [51, 108], [2, 1], [13, 22],
+      [10, 99], [47, 93], [46, 88], [45, 89]),
+  },
+  {
+    title: 'Пари на причале', kind: 'duel', marathon: true, area: 0, reward: 14200, target: 0,
+    ...streetLoop(324, 2, 88, [45, 90], [14, 24], [10, 11], [6, 12], [9, 16], [2, 108], [51, 105], [50, 104],
+      [1, 2], [0, 9], [5, 94], [46, 88]),
+  },
+  {
+    title: 'Высота Вектора', kind: 'duel', marathon: true, area: 2, reward: 15600, target: 0,
+    ...streetLoop(251, 2, 27, [16, 34], [19, 33], [15, 25], [10, 19], [11, 18], [5, 10], [0, 5], [3, 27]),
+  },
+  {
+    title: 'Северный ветер', kind: 'highway', area: 0, reward: 9600, target: 75, traffic: 'highway',
+    ...streetRun(54, 3157, 1, [2, 3], [8, 15], [4, 7], [0, 5], [3, 27], [16, 34], [19, 33], [15, 32]),
+  },
+  {
+    title: 'Крыло над городом', kind: 'highway', area: 2, reward: 10900, target: 83, traffic: 'highway',
+    ...streetRun(324, 3348, 35, [16, 28], [3, 27], [16, 34], [19, 33], [15, 26], [3, 5], [0, 14, -1]),
+  },
+  {
+    title: 'К последнему сеансу', kind: 'sprint', area: 0, reward: 9400, target: 0,
+    ...streetRun(126, 3307, 88, [46, 94], [5, 9], [0, 8], [4, 29], [17, 86], [44, 64], [23, 63], [41, 84],
+      [35, 80], [37, 73], [34, 72], [36, 39], [22, 40], [37, 66], [33, 69], [40, 76], [34, 74]),
+  },
+  {
+    title: 'К полюсам', kind: 'sprint', area: 1, reward: 11900, target: 0,
+    ...streetRun(180, 3995, 1, [2, 16], [9, 12], [0, 10, 1], [5, 94], [46, 91], [14, 31], [18, 32], [15, 25],
+      [10, 17], [3, 28], [16, 35]),
+  },
+  {
+    title: 'От складов до вышки', kind: 'sprint', area: 1, reward: 14500, target: 0,
+    ...streetRun(65, 4896, 99, [47, 95], [12, 30], [17, 113], [53, 111], [52, 112], [17, 29], [4, 7], [0, 2],
+      [1, 0], [0, 5], [3, 26], [15, 32]),
+  },
+  {
+    title: 'От моста до сцены', kind: 'drift', area: 3, reward: 9400, target: 2100, lumen: true,
+    ...streetRun(65, 2731, 63, [23, 46], [28, 56], [31, 59], [21, 38], [14, 23], [12, 20], [4, 8], [0, 9],
+      [5, 10], [0, 0], [1, 104], [50, 107], [0, 3], [2, 1], [13, 22], [10, 25], [15, 32]),
+  },
+  {
+    title: 'Снос на взлёте', kind: 'drift', area: 2, reward: 10800, target: 2560,
+    ...streetRun(126, 3300, 34, [16, 27], [3, 6], [0, 103], [50, 105], [51, 108], [2, 3], [0, 12], [6, 11],
+      [10, 21], [12, 30], [17, 86], [44, 64], [42, 78], [34, 76], [40, 83], [35, 84]),
+  },
+  {
+    title: 'Последний у причала', kind: 'knockout', area: 0, reward: 10800, target: 0,
+    ...streetRun(126, 3895, 31, [18, 32], [15, 25], [10, 11], [5, 10], [0, 6], [3, 27], [16, 34], [19, 33],
+      [15, 26]),
+  },
+  {
+    title: 'Остаться в эфире', kind: 'knockout', area: 1, reward: 10600, target: 0,
+    ...streetRun(180, 3557, 22, [10, 17], [3, 6], [0, 103], [50, 104], [1, 2], [0, 3], [8, 15], [4, 29], [17, 110],
+      [52, 111]),
+  },
+  {
+    title: 'Вспышки Люмена', kind: 'trap', area: 3, reward: 6800, target: 63, lumen: true,
+    ...streetRun(65, 1901, 77, [34, 74], [38, 41], [28, 56], [25, 55], [27, 40], [37, 80], [35, 79], [36, 39],
+      [26, 54], [43, 85], [21, 38], [14, 23], [12, 95]),
+  },
+  {
+    title: 'Блики на воде', kind: 'trap', area: 0, reward: 7900, target: 78,
+    ...streetRun(65, 2365, 19, [11, 98], [47, 99], [10, 24], [14, 90], [45, 88], [46, 91], [14, 31], [18, 32]),
+  },
+  {
+    title: 'До смены караула', kind: 'time', area: 2, reward: 11100, target: 194,
+    ...streetRun(251, 3918, 35, [20, 36], [17, 29], [4, 8], [0, 10, 1], [5, 101], [48, 100], [10, 24], [14, 31],
+      [18, 32], [15, 33]),
+  },
+  {
+    title: 'Хрупкая связь', kind: 'checkpoint', area: 0, reward: 9200, target: 34,
+    ...streetRun(65, 2732, 98, [11, 19], [10, 22], [13, 1], [2, 3], [8, 15], [4, 29], [17, 112], [52, 111],
+      [53, 113], [17, 30]),
+  },
+  {
+    title: 'Встречный поток', kind: 'drag', area: 0, reward: 7300, target: 0,
+    route: roads[10], start: 43, length: 1300,
+    dragCourse: 'embankment', closures: dragTraffic('embankment'),
+  },
 )
 export const districts = [
   {
@@ -626,8 +701,8 @@ export function goal(e: Event) {
   switch (e.kind) {
     case 'drag':
       return (
-        'Стартуй и повышай передачу в зелёной зоне. Коротким нажатием влево или вправо уходи от ' +
-        (e.closures?.some((q) => q.vehicle) ? 'барьеров и встречных машин.' : 'барьеров.')
+        'Переключай передачи в зелёной зоне. Нажимай влево или вправо для смены полосы. ' +
+        'Красным отмечено ближайшее препятствие, жёлтым — следующее.'
       )
     case 'drift':
       return (
@@ -648,7 +723,9 @@ export function goal(e: Event) {
         ? 'Обойди трёх соперников за два круга по Лиоре.'
         : 'Заверши полный круг впереди трёх соперников.'
     case 'duel':
-      return 'Обойди Вегу за два круга. Победа вернёт эфир Лиоре.'
+      return e === events[finale] || e.crown
+        ? 'Обойди Вегу за два круга. Победа вернёт эфир Лиоре.'
+        : 'Два круга один на один. Финишируй первым.'
     case 'highway':
       return (
         'Учитывай встречный и попутный транспорт. Финишируй первым со средней скоростью от ' +

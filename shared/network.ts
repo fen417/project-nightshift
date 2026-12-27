@@ -4,10 +4,8 @@ import type { Input } from './physics'
 import type { Pose } from './roads'
 import { events } from './race'
 import type { DuelFrame } from './duel'
-// Course geometry/record IDs are unchanged for existing profiles.
-// Protocol 16 added the owner-controlled model selector.
-// Existing centreline routes, course IDs and saved record keys are unchanged.
-export const courseVersion = 2
+// Version 3 archives only the personal bests on the redesigned courses.
+export const courseVersion = 3
 // Protocol 17 adds expanded appearance IDs and movable body-layer coordinates.
 // Protocol 18 tags each attempt in a persistent room to reject prior-race traffic.
 // Protocol 19 carries cumulative zone damage and a durable contact sequence.
@@ -16,7 +14,8 @@ export const courseVersion = 2
 // Protocol 24 requires matching drivable sidewalks and city collision contours.
 // Protocol 25 adds host-enforced factory builds and updated contact prediction.
 // Protocol 26 shares full-width road edges and destructible street signs.
-export const networkVersion = 26
+// Protocol 27 changes route geometry and the moving drag traffic timeline.
+export const networkVersion = 27
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6

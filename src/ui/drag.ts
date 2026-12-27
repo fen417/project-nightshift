@@ -52,10 +52,13 @@ export function shiftPanel(s: Session) {
   const q = d.closure
   const left = q ? Math.max(0, Math.ceil(remaining(q, r.progress, r.time))) : 0
   const warn = !!q && left <= Math.max(210, (c.speed + (q.vehicle ? convoy[q.vehicle].speed : 0)) * 4.2)
+  const following = d.following
+  const upcoming = warn && following && remaining(following, r.progress, r.time) < 460 ? following.lanes : undefined
   const lane = p.querySelector('.strip')!
   lane.classList.toggle('danger', warn && q.lanes.includes(d.lane))
   lane.querySelectorAll('i').forEach((el, i) => {
     el.classList.toggle('closed', warn && q.lanes.includes(i))
+    el.classList.toggle('upcoming', !!upcoming?.includes(i))
     el.classList.toggle('active-lane', d.lane === i)
   })
   lane.querySelector('b')!.textContent = warn

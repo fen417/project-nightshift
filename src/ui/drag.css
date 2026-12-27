@@ -99,6 +99,13 @@
 .strip .closed {
   background: repeating-linear-gradient(-55deg, #d65343 0 4px, #783239 4px 7px);
 }
+.strip .upcoming::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0 auto;
+  height: 3px;
+  background: #ffb143;
+}
 .strip .active-lane::after {
   content: '';
   position: absolute;

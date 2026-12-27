@@ -22,7 +22,9 @@ function course(id: number, laps?: number) {
     top = Math.max(top, z)
     bottom = Math.min(bottom, z)
   }
-  return { path, length, at, start: at(0), finish: at(e.length), left, right, top, bottom, title: e.title }
+  const start = at(0), finish = at(e.length)
+  const closed = Math.hypot(start.x - finish.x, start.z - finish.z) < 1
+  return { path, length, at, start, finish, closed, left, right, top, bottom, title: e.title }
 }
 
 type Course = ReturnType<typeof course>
@@ -68,7 +70,7 @@ function paint(canvas: HTMLCanvasElement, route: Course) {
   const y = h / 2 + (top + bottom) * scale / 2
   const project = (p: Pose) => ({ x: x + p.x * scale, y: y - p.z * scale })
   const a = project(start), b = project(finish)
-  const joined = Math.hypot(a.x - b.x, a.y - b.y) < 2
+  const joined = route.closed
 
   g.save()
   g.translate(x, y)
@@ -156,13 +158,14 @@ class RaceRoute extends HTMLElement {
     this.resize.disconnect()
   }
   show(id: number, laps?: number) {
-    if (this.event === id && this.laps === laps) return
+    if (this.event === id && this.laps === laps && this.data) return this.data
     this.event = id
     this.laps = laps
     this.data = course(id, laps)
     this.canvas.setAttribute('role', 'img')
     this.canvas.setAttribute('aria-label', 'Маршрут гонки «' + this.data.title + '»')
     this.draw()
+    return this.data
   }
   private draw() {
     if (this.data) paint(this.canvas, this.data)
@@ -171,5 +174,5 @@ class RaceRoute extends HTMLElement {
 customElements.define('race-route', RaceRoute)
 
 export function showRoute(root: ParentNode, id: number, laps?: number) {
-  root.querySelector<RaceRoute>('race-route')!.show(id, laps)
+  return root.querySelector<RaceRoute>('race-route')!.show(id, laps)
 }

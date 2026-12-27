@@ -273,10 +273,10 @@ export class RoomMenu {
     const id = row?.event ?? Number(select.value)
     const e = onlineEvent(id, row?.laps)
     this.get('#route-number').textContent = pad(select.selectedIndex + 1) + ' / ' + pad(select.length)
-    this.get('.rooms-place').innerHTML = `${icon('pin')} ${districts[e.area].name}<span>${kinds[e.kind]}</span>`
+    const place = e.dragCourse === 'terraces' ? 'Аэродром Вектор' : e.lumen ? 'Люмен' : districts[e.area].name
+    this.get('.rooms-place').innerHTML = `${icon('pin')} ${place}<span>${kinds[e.kind]}</span>`
     this.get('.rooms-track').textContent = e.title
-    showRoute(preview, id, row?.laps)
-    const closed = e.kind === 'duel' || e.kind === 'circuit' || e.kind === 'knockout'
+    const { closed } = showRoute(preview, id, row?.laps)
     this.get('.rooms-legend').innerHTML = closed
       ? '<span>Старт и финиш</span>'
       : '<span>Старт</span><span>Финиш</span>'

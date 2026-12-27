@@ -645,7 +645,8 @@ export class Link {
       const startX = player.x,
         startZ = player.z
       player.turnSignal?.tick(input)
-      player.before(s.run?.drag ? s.run.drag.control(player,input,step) : input, s.weather.wet)
+      const drag = s.run?.drag
+      player.before(drag ? drag.control(player, input, step) : input, s.weather.wet, !!drag)
       s.world.step()
       const state = f.states.find((d) => d.id === this.order[0])!
       const lastImpact = player.impact

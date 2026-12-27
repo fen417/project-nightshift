@@ -1,15 +1,16 @@
 import { course, courseSegments, events, type Event, type Segment } from './race'
-import { angle, crossing, ring, roads } from './roads'
+import { connections, ring, roads } from './roads'
+import { streetSegments } from './streetCourses'
+import { dragTraffic } from './dragTraffic'
 import { onlineExtensions } from './onlineRoutePlan'
 
-// Career event objects and saved record IDs remain untouched. All transport
-// peers derive the exact same versioned route from authored city roads.
+// All peers derive the exact same route from the versioned road plan.
 export const maxCircuitLaps = 8
 export const longRingId = 31
 export function defaultCircuitLaps(id: number) {
   const e = events[id]
   if (e?.kind !== 'circuit') return undefined
-  return (e.laps ?? 1) * (id === longRingId ? 1 : 2)
+  return (e.laps ?? 1) * (id === longRingId || e.marathon ? 1 : 2)
 }
 export function validCircuitLaps(id: number, laps: unknown) {
   return (
@@ -34,7 +35,16 @@ export function onlineEvent(id: number, laps?: number): Event {
     length = raw.length * 2
   let closures = raw.closures
   if (rounds !== undefined) length = route.length * rounds
-  else if (raw.kind === 'drag') {
+  else if (id === 0) {
+    // Leave the ring once, then follow the post office and clockmakers'
+    // streets. No second pass over the start as in the old online sprint.
+    route = course(false, [0, 0, connections[109].find(q => q.ri === 0)!.s],
+      ...streetSegments(109, [51, 105], [50, 106], [9, 12], [6, 11], [10, 96], [47, 99], [10, 22]))
+    length = route.length - 62
+  } else if (raw.kind === 'duel' && raw.marathon) {
+    // The new long duels span a full physical lap per leg.
+    length = raw.length
+  } else if (raw.kind === 'drag') {
     // Lumen's original 896m avenue physically ends at a right-angle junction.
     // A longer drag cannot continue through that turn safely. Its network
     // edition uses the distinct 1.22km western runway approach, not a fake
@@ -44,41 +54,12 @@ export function onlineEvent(id: number, laps?: number): Event {
       start = 30
     }
     if (id === 16) start = 510 // Same coastal avenue, extend back onto its straight approach.
-    if (id === 25) start = 870 // Preserve the authored furnace stretch, avoid the sharpest far bend.
-    length = Math.round(raw.length * (id === 25 ? 1.82 : 1.9))
+    if (id === 22) start = 910 // Finish on the runway, before its tight taxiway exit.
+    if (id === 25) start = 520 // Leave the foundry bends behind before reaching top speed.
+    length = raw.dragCourse === 'embankment' ? 1700 : Math.round(raw.length * (id === 25 ? 1.82 : 1.9))
     if (start + length + 24 > route.length) throw Error('Invalid extended drag ' + id)
-    // Existing barriers retain their physical places on the two moved starts.
-    // The relocated city drag keeps the original relative timings.
-    const delta = id === 16 || id === 25 ? raw.start - start : 0
-    const slots = (raw.closures ?? []).map((q) => ({ ...q, at: q.at + delta, lanes: [...q.lanes] }))
-    const last = slots.at(-1)?.at ?? 0
-    if (delta > 0)
-      for (const at of [275, 340, 410]) {
-        const station = start + at
-        if (
-          slots[0].at - at < 220 ||
-          crossing(route.at(station), 18) ||
-          Math.abs(angle(route.at(station + 16).yaw - route.at(station - 16).yaw)) > 0.22
-        )
-          continue
-        slots.unshift({ at, lanes: [1] })
-        break
-      }
-    for (let at = Math.max(last + 235, Math.round(length * 0.7)); at < length - 150; at += 260) {
-      let found = false
-      for (const shift of [0, 18, -18, 36, -36, 54, -54]) {
-        const pos = at + shift
-        if (pos > length - 95 || pos < (slots.at(-1)?.at ?? 0) + 145) continue
-        const s = start + pos,
-          p = route.at(s)
-        if (crossing(p, 18) || Math.abs(angle(route.at(s + 16).yaw - route.at(s - 16).yaw)) > 0.25) continue
-        slots.push({ at: pos, lanes: [slots.length % 4] })
-        found = true
-        break
-      }
-      if (!found) continue
-    }
-    closures = slots
+    if (!raw.dragCourse) throw Error('Missing drag traffic ' + id)
+    closures = dragTraffic(raw.dragCourse, true)
   } else if (!route.loop) {
     const extra = onlineExtensions[id]
     if (extra) {
@@ -99,7 +80,8 @@ export function onlineEvent(id: number, laps?: number): Event {
     ...(rounds !== undefined ? { laps: rounds } : {}),
     ...(closures ? { closures } : {}),
   }
-  if (rounds === undefined && (ratio < 1.8 || ratio > 2.3))
+  if (rounds === undefined && (ratio < 1 || ratio > 2.3 ||
+      (ratio < 1.8 && raw.dragCourse !== 'embankment' && !raw.marathon)))
     throw Error('Online route outside approved length ' + id)
   cached.set(key, next)
   return next

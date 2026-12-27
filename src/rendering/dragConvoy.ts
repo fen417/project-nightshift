@@ -1,7 +1,8 @@
 import type { Scene } from '@babylonjs/core/scene'
 import type { Material } from '@babylonjs/core/Materials/material'
-import { convoy, obstruction, strip, type Carrier } from '../../shared/drag'
-import { events, type Run } from '../../shared/race'
+import { convoy, carrierAt, obstaclePose, type Carrier } from '../../shared/drag'
+import type { Event } from '../../shared/race'
+import { convoyCar } from './trafficShell'
 import { ground } from '../../shared/roads'
 import { Batch, type Point } from './geometry'
 import { circle, duct, visible } from './scenery/kit'
@@ -76,7 +77,19 @@ function sweeper(b: Batch) {
   b.box([0, 0.48, 2.49], 2.4, 0.21, 0.42, 0xe89415)
   for (let i = -5; i <= 5; i++) b.box([0.21 * i, 0.49, 2.704], 0.105, 0.16, 0.034, cream, 2)
 }
-function vehicle(kind: Carrier, scene: Scene, material: Material) {
+const fleet = {
+  compact: { id: 8, paints: [0xffb43a, 0x4092b6, 0xd3dfdd] },
+  sedan: { id: 3, paints: [0xa3b7c7, 0xb33228, 0xe1d2a2] },
+  suv: { id: 4, paints: [0x548989, 0xc5bfab, 0xb75b30] },
+}
+
+function vehicle(kind: Carrier, scene: Scene, material: Material, paintIndex: number) {
+  if (kind !== 'hauler' && kind !== 'sweeper') {
+    const { id, paints } = fleet[kind]
+    const b = new Batch()
+    convoyCar(b, id, paints[paintIndex % paints.length])
+    return { mesh: visible(b).mesh('drag-' + kind, scene, material), flashes: [] }
+  }
   const { width: w, length: l } = convoy[kind]
   const heavy = kind === 'hauler',
     b = new Batch()
@@ -131,28 +144,27 @@ function vehicle(kind: Carrier, scene: Scene, material: Material) {
     lamp.parent = mesh
     return lamp
   })
-  mesh.setEnabled(false)
   return { mesh, flashes }
 }
 
-export function dragConvoy(scene: Scene, material: Material) {
-  const props = events.flatMap(
-    (event) =>
-      event.closures?.flatMap((q) => {
-        const kind = q.vehicle
-        return kind ? q.lanes.map((lane) => ({ event, q, lane, ...vehicle(kind, scene, material) })) : []
-      }) ?? [],
-  )
-  return (run?: Run) => {
-    for (const { event, q, lane, mesh, flashes } of props) {
-      const live = !!run && event === run.event
-      mesh.setEnabled(live)
-      if (!live) continue
-      const p = run.route.at(event.start + obstruction(q, run.time), strip[lane])
-      mesh.position.set(p.x, ground(p.x, p.z) + 0.045, p.z)
-      mesh.rotation.y = p.yaw + Math.PI
-      const pulse = Math.floor(run.time * 5 + lane) % 2
-      flashes.forEach((lamp, j) => lamp.setEnabled(j === pulse))
-    }
+export function dragConvoy(scene: Scene, material: Material, event: Event) {
+  const props = (event.closures ?? []).flatMap((q, i) => {
+    return q.vehicle ? q.lanes.map(lane => ({
+      q, lane, ...vehicle(carrierAt(q, lane)!, scene, material, i + lane),
+    })) : []
+  })
+  return {
+    update(time: number) {
+      for (const { q, lane, mesh, flashes } of props) {
+        const p = obstaclePose(event, q, lane, time)
+        mesh.position.set(p.x, ground(p.x, p.z) + 0.045, p.z)
+        mesh.rotation.y = p.yaw + Math.PI
+        const pulse = Math.floor(time * 5 + lane) % 2
+        for (let j = 0; j < flashes.length; j++) flashes[j].setEnabled(j === pulse)
+      }
+    },
+    dispose() {
+      for (const p of props) p.mesh.dispose()
+    },
   }
 }

@@ -17,6 +17,9 @@ import { driverName } from '../../shared/driverName'
 // created by this version carries a pending flag; missing never means "new".
 export type Difficulty = 0 | 1 | 2
 export const isDifficulty = (v: unknown): v is Difficulty => v === 0 || v === 1 || v === 2
+// Stable career ids whose route or drag traffic changed in course version 3.
+// Online-only extensions have no effect on the career stopwatch.
+const retiredV2 = new Set([4, 5, 6, 7, 8, 9, 13, 14, 16, 19, 22, 24, 25, 27, 28, 29, 38])
 export const fresh = () => ({
   ...({} as { careerPending?: true; nameChosen?: true; difficulty?: Difficulty; designs?: DesignBook; fame?: FameBook; police?: PoliceBook; policeMilestones?: string[]; wantedCar?: number }),
   credits: 6500,
@@ -29,6 +32,8 @@ export const fresh = () => ({
   courseVersion,
   previousRecords: {} as Record<number, number>,
   previousScores: {} as Record<number, number>,
+  retiredRecords: {} as Record<number, number>,
+  retiredScores: {} as Record<number, number>,
   records: {} as Record<number, number>,
   bonuses: [] as number[],
   scores: {} as Record<number, number>,
@@ -150,38 +155,37 @@ export function decodeProfile(data: unknown): Profile | null {
     return message.test(key) && /^\d\d?$/.test(id) && Number(id) < events.length
   })
   p.bonuses = list(data.bonuses, events.length - 1).filter((i) => p.wins.includes(i))
-  // Short courses had the same event ids. Keep their PBs out of the new
-  // comparison clock, without deleting the driver's original results.
-  const sameCourses = data.courseVersion === p.courseVersion
-  const oldTimes = sameCourses ? data.previousRecords : data.records,
-    oldScores = sameCourses ? data.previousScores : data.scores
+  // Keep the original short courses and the superseded v2 results separate.
+  // A driver may have records in all three editions of the same event.
+  const current = data.courseVersion === p.courseVersion
+  const v2 = data.courseVersion === 2
+  const copyBest = (id: number, times: unknown, scores: unknown,
+    records: Profile['records'], points: Profile['scores']) => {
+    const t = object(times) ? scalar(times[id], 0, 0, 86400) : 0
+    const score = object(scores) ? scalar(scores[id], 0, 0, 1e7) : 0
+    if (t) records[id] = t
+    if (score) points[id] = score
+  }
   for (const i of p.wins) {
-    if (i >= 16) continue
-    const t = object(oldTimes) ? scalar(oldTimes[i], 0, 0, 86400) : 0
-    const score = object(oldScores) ? scalar(oldScores[i], 0, 0, 1e7) : 0
-    if (t) p.previousRecords[i] = t
-    if (score) p.previousScores[i] = score
-  }
-  if (sameCourses && object(data.scores)) {
-    for (const i of p.wins) {
-      const score = scalar(data.scores[i], 0, 0, 1e7)
-      if (score) p.scores[i] = score
+    if (i < 16) copyBest(i, current || v2 ? data.previousRecords : data.records,
+      current || v2 ? data.previousScores : data.scores, p.previousRecords, p.previousScores)
+    if (!current && !v2) continue
+    if (retiredV2.has(i)) {
+      copyBest(i, v2 ? data.records : data.retiredRecords, v2 ? data.scores : data.retiredScores,
+        p.retiredRecords, p.retiredScores)
+      if (v2) continue
     }
-  }
-  if (sameCourses && object(data.records)) {
-    for (const i of p.wins) {
-      const t = scalar(data.records[i], 0, 0, 86400)
-      if (!t) continue
-      p.records[i] = t
-      const splits = object(data.sections) ? data.sections[i] : null
-      if (
-        Array.isArray(splits) &&
-        splits.length === new Run(events[i]).gates.length &&
-        splits.every((v, j) => scalar(v, 0, 0, t) > 0 && (!j || v > splits[j - 1])) &&
-        t === splits.at(-1)
-      )
-        p.sections[i] = splits.slice()
-    }
+    copyBest(i, data.records, data.scores, p.records, p.scores)
+    const t = p.records[i]
+    if (!t) continue
+    const splits = object(data.sections) ? data.sections[i] : null
+    if (
+      Array.isArray(splits) &&
+      splits.length === new Run(events[i]).gates.length &&
+      splits.every((v, j) => scalar(v, 0, 0, t) > 0 && (!j || v > splits[j - 1])) &&
+      t === splits.at(-1)
+    )
+      p.sections[i] = splits.slice()
   }
   if (Array.isArray(data.badges))
     p.badges = [

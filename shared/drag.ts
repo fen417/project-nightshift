@@ -5,25 +5,39 @@ import { angle, clamp } from './roads'
 import { boxContact, resolveContact } from './police/contact'
 
 export const convoy = {
-  sweeper: { speed: 9.2, travel: 225, length: 5.5, width: 2.4 },
-  hauler: { speed: 7, travel: 125, length: 9.4, width: 2.55 },
+  compact: { speed: 12.5, length: 4.13, width: 1.73 },
+  sedan: { speed: 11.2, length: 4.64, width: 1.9 },
+  suv: { speed: 9.8, length: 4.68, width: 2.02 },
+  sweeper: { speed: 9.2, length: 5.5, width: 2.4 },
+  hauler: { speed: 7, length: 9.4, width: 2.55 },
 }
 export type Carrier = keyof typeof convoy
-export type Closure = { at: number; lanes: number[]; vehicle?: Carrier }
+export type Closure = { at: number; lanes: number[] } & (
+  { vehicle?: undefined } |
+  { vehicle: Carrier; other?: Carrier; meet: number; travel: number }
+)
 
-// The convoy is oncoming. Every driver, the HUD and the replay sample
-// this same path, including a two second deceleration at the stop line.
+// Only race time drives an oncoming vehicle. It approaches at cruising speed
+// near the encounter and eases off at either end without ever reversing,
+// respawning, or crossing the previous row. Replays and peers need no extra state.
 export function obstruction(q: Closure, time: number) {
   if (!q.vehicle) return q.at
-  const { travel, speed } = convoy[q.vehicle]
-  const braking = travel / speed - 1
-  if (time <= braking) return q.at - time * speed
-  const left = Math.max(0, braking + 2 - time)
-  return q.at - travel + (speed * left * left) / 4
+  const half = q.travel / 2
+  const d = (time - q.meet) * convoy[q.vehicle].speed
+  return q.at - half * (1 + d / Math.hypot(half, d))
 }
-const depth = (q: Closure) => (q.vehicle ? 2.2 + convoy[q.vehicle].length / 2 : 2.7)
+const stagger = (q: Closure, lane: number) => q.vehicle && lane !== q.lanes[0] ? 4 : 0
+export const carrierAt = (q: Closure, lane: number) =>
+  q.vehicle && (lane === q.lanes[0] ? q.vehicle : q.other ?? q.vehicle)
+export const obstaclePose = (event: Event, q: Closure, lane: number, time: number) =>
+  event.route!.at(event.start + obstruction(q, time) + stagger(q, lane), strip[lane])
+const depth = (kind?: Carrier) => kind ? 2.2 + convoy[kind].length / 2 : 2.7
+const rear = (q: Closure) => {
+  const lane = q.lanes[q.lanes.length - 1]
+  return stagger(q, lane) + depth(carrierAt(q, lane))
+}
 export const remaining = (q: Closure, progress: number, time: number) =>
-  obstruction(q, time) - progress - depth(q)
+  obstruction(q, time) - progress - depth(q.vehicle)
 // Numbered left to right in the direction of travel.
 export const strip = [-6, -2, 2, 6]
 export const launchWindow = [3850, 5520] as const
@@ -33,6 +47,28 @@ export const gridLane = [2, 0, 3, 1]
 const feedbacks = ['Идеальный старт','Пробуксовка','Слабый старт','Идеально','Рано','Поздно','Понижение','Перекрут'] as const
 type Feedback = (typeof feedbacks)[number]
 const failures = ['engine','barrier','traffic'] as const
+// The steering buttons request a lane, not a steering angle. Budget enough
+// tyre grip for that lane change even in a bend. Work backwards once per
+// strip so a tight turn cannot demand an instantaneous loss of speed.
+// Both prediction and the host derive this from the same road stations.
+const cornerSpeeds = new WeakMap<Event, Float32Array>()
+const stride = 5
+function speedProfile(event: Event) {
+  const cached = cornerSpeeds.get(event)
+  if (cached) return cached
+  const road = event.route!
+  const profile = new Float32Array(Math.ceil(event.length / stride) + 1)
+  let next = Infinity
+  for (let i = profile.length - 1; i >= 0; i--) {
+    const s = event.start + i * stride
+    const bend = Math.abs(angle(road.at(s + 16).yaw - road.at(s - 16).yaw)) / 32
+    next = Math.min(7.8 / bend, next + 2 * 6.5 * stride)
+    profile[i] = Math.sqrt(next)
+  }
+  cornerSpeeds.set(event, profile)
+  return profile
+}
+
 export class Drag {
   lights = 0
   lane = gridLane[0]
@@ -51,6 +87,9 @@ export class Drag {
   constructor(private event: Event) {}
   get closure() {
     return this.event.closures?.[this.index]
+  }
+  get following() {
+    return this.event.closures?.[this.index + 1]
   }
   snapshot(): Partial<ModeState> {
     return {lane:this.lane,heat:this.heat,closure:this.index,
@@ -77,7 +116,7 @@ export class Drag {
   }
   recover(progress: number, time = 0) {
     this.index = 0
-    while (this.closure && obstruction(this.closure, time) + depth(this.closure) < progress) this.index++
+    while (this.closure && obstruction(this.closure, time) + rear(this.closure) < progress) this.index++
     this.penalty = 0
     this.messageTime = 0
     this.lastShift = this.lastTurn = 0
@@ -121,7 +160,8 @@ export class Drag {
     this.lastTurn = turn
     const road = this.event.route!
     const speed = Math.abs(car.speed)
-    const point = road.at(road.nearest(car).s + clamp(6 + speed * 0.49, 8, 42), strip[this.lane])
+    const s = road.nearest(car).s
+    const point = road.at(s + clamp(6 + speed * 0.49, 8, 42), strip[this.lane])
     const aim = angle(Math.atan2(point.x - car.x, point.z - car.z) - car.yaw)
     // Unwind the wheel while the chassis is still rotating into the new lane.
     const slip = Math.atan2(car.lateral, Math.max(9, speed))
@@ -130,15 +170,22 @@ export class Drag {
       -1,
       1,
     )
+    let gas = input.gas, brake = input.brake
+    if (this.event.networkEdition || this.event.dragCourse === 'embankment') {
+      const profile = speedProfile(this.event)
+      const desired = profile[clamp(Math.floor((s - this.event.start) / stride), 0, profile.length - 1)]
+      gas *= clamp((desired - car.groundSpeed + 2.5) / 7)
+      brake = Math.max(brake, clamp((car.groundSpeed - desired) / 7))
+    }
     const limiter =
       car.gear < ratios.length &&
       box.shifting <= 0 &&
-      input.gas > 0.5 &&
+      gas > 0.5 &&
       Math.max(car.rpm, speed * 112 * ratios[car.gear - 1]) >= 7380
     if (this.heat < 1) this.heat = clamp(this.heat + dt * (limiter ? 0.72 : -0.19))
     if (this.heat >= 1) this.failure = 'engine'
     this.penalty = Math.max(0, this.penalty - dt)
-    return { gas: input.gas * (this.penalty > 0 ? 0.57 : 1), brake: input.brake, hand: false, steer }
+    return { gas: gas * (this.penalty > 0 ? 0.57 : 1), brake, hand: false, steer }
   }
   // Use the actual tyre line, not the button or the requested lane. A last
   // moment input still has to move the vehicle clear of the barricade.
@@ -146,28 +193,29 @@ export class Drag {
     const q = this.closure
     if (!q) return
     const delta = obstruction(q, time) - progress
-    const range=depth(q)+(car?1.5:0)
-    if (delta > range) return
-    if (delta < -range) {
+    const margin = car ? 1.5 : 0
+    if (delta > depth(q.vehicle) + margin) return
+    if (delta < -rear(q) - margin) {
       this.index++
       return
     }
-    if(car){
-      const vehicle=q.vehicle && convoy[q.vehicle]
-      for(const lane of q.lanes){
-        const p=this.event.route!.at(this.event.start+obstruction(q,time),strip[lane])
-        const hit=vehicle?boxContact(car,p,vehicle.width/2,vehicle.length/2,2.6)
-          :boxContact(car,p,1.66,.21,1.06)
-        if(!hit)continue
-        this.failure=vehicle?'traffic':'barrier'
-        resolveContact(car,hit,vehicle?5200:240,'drag:'+this.index)
-        return
+    for (const lane of q.lanes) {
+      const kind = carrierAt(q, lane)
+      const vehicle = kind && convoy[kind]
+      if (car) {
+        const p = obstaclePose(this.event, q, lane, time)
+        const hit = vehicle ? boxContact(car, p, vehicle.width / 2, vehicle.length / 2, 2.6)
+          : boxContact(car, p, 1.66, 0.21, 1.06)
+        if (!hit) continue
+        resolveContact(car, hit, vehicle ? 5200 : 240, 'drag:' + this.index)
+      } else {
+        const clearance = vehicle ? 1.02 + vehicle.width / 2 : 2.42
+        if (Math.abs(delta + stagger(q, lane)) > depth(kind) || Math.abs(lateral - strip[lane]) >= clearance)
+          continue
       }
+      this.failure = vehicle ? 'traffic' : 'barrier'
       return
     }
-    const clearance = q.vehicle ? 1.02 + convoy[q.vehicle].width / 2 : 2.42
-    if (q.lanes.some((i) => Math.abs(lateral - strip[i]) < clearance))
-      this.failure = q.vehicle ? 'traffic' : 'barrier'
   }
   drive(
     car: Car,
@@ -187,33 +235,20 @@ export class Drag {
       q.lanes.includes(this.lane)
     ) {
       const options = strip.map((_, i) => i).filter((i) => !q.lanes.includes(i))
-      options.sort((a, b) => Math.abs(a - this.lane) - Math.abs(b - this.lane) || (index % 2 ? a - b : b - a))
+      const next = this.following?.lanes
+      options.sort((a, b) =>
+        Math.abs(a - this.lane) - Math.abs(b - this.lane) ||
+        Number(next?.includes(a) ?? false) - Number(next?.includes(b) ?? false) ||
+        (index % 2 ? a - b : b - a))
       const escape = options.find((i) => !blocked?.(i) && !blocked?.(this.lane + Math.sign(i - this.lane)))
       if (escape === undefined) yieldLane = true
       else if (!this.lastTurn) steer = Math.sign(escape - this.lane)
     }
     const rpm = shiftWindow[0] + (shiftWindow[1] - shiftWindow[0]) * ([0.56, 0.22, 0.8][index] ?? 0.46)
     const shift = car.rpm >= rpm && car.gear < car.spec.gears.length ? 1 : 0
-    // Longer online drags continue beyond the original straight. Give the AI
-    // the same brake/shift controls as a driver, with a forward curvature
-    // envelope so it won't insist on 230 km/h in an actual bend. The manual
-    // player's control and all career drag races remain unchanged.
-    let paceGas = clamp(pace), cornerBrake = 0
-    if (this.event.networkEdition) {
-      const road = this.event.route!, s = road.nearest(car).s
-      let desired = Infinity
-      for (let d = 0; d <= 180; d += 15) {
-        const ahead = s + d
-        const curvature = Math.abs(angle(road.at(ahead + 16).yaw - road.at(ahead - 16).yaw)) / 32
-        const curveSpeed = Math.sqrt(7.8 / Math.max(.001, curvature))
-        desired = Math.min(desired, Math.sqrt(curveSpeed * curveSpeed + 2 * 6.5 * d))
-      }
-      paceGas *= clamp((desired - car.groundSpeed + 2.5) / 7)
-      cornerBrake = clamp((car.groundSpeed - desired) / 7)
-    }
     return {
-      gas: !yieldLane && time >= 0.09 * (index === 3 ? 0 : index + 1) ? paceGas : 0,
-      brake: Math.max(yieldLane && car.speed > 5 ? 0.66 : 0, cornerBrake),
+      gas: !yieldLane && time >= 0.09 * (index === 3 ? 0 : index + 1) ? clamp(pace) : 0,
+      brake: yieldLane && car.speed > 5 ? 0.66 : 0,
       hand: false,
       steer,
       shift,

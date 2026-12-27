@@ -210,7 +210,7 @@ export class Car implements Pose {
       tire.roll(distance)
     }
   }
-  before(input: Input, wet: number) {
+  before(input: Input, wet: number, laneKeeping = false) {
     const car = this.spec,
       kg = car.kg,
       b = this.body
@@ -221,7 +221,10 @@ export class Car implements Pose {
     const sin = Math.sin(this.yaw),
       cos = Math.cos(this.yaw)
     const speed = Math.abs(this.speed)
-    const assist = this.mode === 'Arcade' ? 1 : this.mode === 'Balanced' ? 0.55 : 0
+    // A drag driver selects a lane and cannot countersteer. Stabilise the
+    // automatic rack even in Simulation, without changing the player's preset
+    // or enabling assistance in any event with direct steering.
+    const assist = this.mode === 'Arcade' ? 1 : laneKeeping || this.mode === 'Balanced' ? 0.55 : 0
     const cfg = chassis[car.shape],
       setup = character[car.shape]
     const [sx, sz] = dimensions[car.shape]
@@ -441,7 +444,7 @@ export class Car implements Pose {
     // The gentler Balanced rack otherwise yaws ahead of its path after a
     // short motorway correction. Catch incipient sideslip only, not a drift,
     // a handbrake turn, the parking rack or an airborne chassis. Arcade
-    // already has a stronger rear sweep reserve; Simulation uses no assist.
+    // already has a stronger rear sweep reserve. Manual Simulation has no assist.
     const sideSpeed = Math.abs(this.lateral)
     const highway = assist && !arcade && !input.hand && this.speed > 32
       ? clamp((speed - 32) / 20) * clamp((sideSpeed - 1.15) / 1.2) *

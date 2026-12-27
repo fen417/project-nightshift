@@ -780,18 +780,24 @@ export function trafficShell(b: Build, far = false) {
   return { body, glass, inside, labels, effects }
 }
 
-// A single baked mesh for the car park. Transform the simplified body once
-// into the street batch and leave the running lights off.
+// Parked cars bake the ground elevation into the city batch. The drag
+// convoy uses the same body and wheel geometry in local space with lamps on.
 export function parkedCar(batch: Batch, pose: Pose, id: number, paint: number) {
+  trafficBody(batch, pose, id, paint, ground(pose.x, pose.z), false)
+}
+export function convoyCar(batch: Batch, id: number, paint: number) {
+  trafficBody(batch, { x: 0, z: 0, yaw: 0 }, id, paint, 0, true)
+}
+function trafficBody(batch: Batch, pose: Pose, id: number, paint: number, elevation: number, lit: boolean) {
   const shape = models[id].shape,
     [sx, sz] = dimensions[shape]
-  const y = ground(pose.x, pose.z) + 0.122
+  const y = elevation + 0.122
   const { body } = trafficShell(stock(id), true)
   const mapped = (i: number) => pt(pose, y + body.pos[i + 1], sx * body.pos[i], sz * body.pos[i + 2])
-  const colors = [black, paint, 0x142231, 0xb3cad1, 0x961f27]
+  const colors = [black, paint, 0x142231, lit ? ice : 0xb3cad1, lit ? red : 0x961f27]
   for (let i = 0; i < body.pos.length; i += 12) {
     const mode = body.col[(i / 3) * 4 + 3]
-    batch.quad(mapped(i), mapped(i + 3), mapped(i + 6), mapped(i + 9), colors[mode])
+    batch.quad(mapped(i), mapped(i + 3), mapped(i + 6), mapped(i + 9), colors[mode], lit && (mode === 3 || mode === 4) ? 2 : 0)
   }
   const radius = wheelRadius(shape)
   for (const s of [-1, 1])
