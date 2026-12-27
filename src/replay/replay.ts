@@ -179,7 +179,7 @@ export class Replay {
       this.cut = false
       this.previousReset = r.resets
       v.cutTo(c, s.weather)
-      this.audio?.seek(c, input.gas)
+      this.audio?.seek(c)
     }
     // Replay effects run on tape time. The live world stays paused throughout.
     const timestamp = Math.max(0, this.originalTime - this.tape.end) + this.position

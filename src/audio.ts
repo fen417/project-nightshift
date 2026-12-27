@@ -133,13 +133,13 @@ export class Sound extends Mixer {
     this.city.reset()
     this.score.start()
   }
-  seek(car: Car, gas: number) {
+  seek(car: Car) {
     this.levels(true)
     this.clear()
     this.playlist.resetPursuit()
     this.lastCue = 0
     this.impacts.reset(car)
-    this.motor.seek(car, gas)
+    this.motor.seek(car)
     this.city.reset()
     this.score.start()
   }

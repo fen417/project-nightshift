@@ -1,8 +1,19 @@
 NIGHTSHIFT · Sound effects
 
-Original nitrous effects for NIGHTSHIFT 0.44.0 generated with OpenAI Sound.
-nitro-open.mp3 | edited solenoid and pressure transient
-nitro-pull.mp3 | filtered sustained intake roar, crossfaded in Web Audio
+NIGHTSHIFT 0.58.0 | Original effects generated with OpenAI Sound
+Edited, pitch-tracked, looped and level-matched for Web Audio. These are
+designed sounds, not manufacturer recordings of the actual vehicles.
+motor-yarix.ogg, motor-volf.ogg, motor-verto.ogg, motor-hatch.ogg | four-cylinder engines
+motor-coupe.ogg, motor-sedan.ogg | six-cylinder engines
+motor-fastback.ogg, motor-suv.ogg, motor-gt.ogg | eight-cylinder engines
+motor-sport.ogg | ten-cylinder engine
+starter.ogg, linkage.ogg, spool.ogg | ignition, gear selector and turbo
+nitrous.ogg | valve opening and closing
+radio-key.ogg | radio switch and squelch only. Speech credits below.
+
+Music supplied for NIGHTSHIFT by the project owner, separate from the effects.
+Break The Horizon, Beyond the Limit (source title Overdrive), Static Run
+were remuxed from the supplied M4A files without re-encoding the Opus audio.
 
 Original effects for NIGHTSHIFT 0.43.0 generated with OpenAI Sound.
 Edited, filtered, level-matched and encoded for Web Audio playback.
@@ -20,8 +31,7 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 Audio excerpts from Freesound were trimmed, filtered, layered, level-matched
 and encoded for game playback. The engine applies the loop crossfades.
-The CC0 dedication applies to these source recordings only. The four music
-tracks are separate assets supplied for NIGHTSHIFT.
+The CC0 dedication applies to these source recordings only.
 
 rain-street.mp3 | Summer rain on quiet city street | tarasyoung
 https://freesound.org/people/tarasyoung/sounds/399685/

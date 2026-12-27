@@ -1,8 +1,38 @@
 import type { Dispatch, Pursuit } from '../../shared/police/pursuit'
 import { models } from '../../shared/catalog'
 import clips from '../../assets/sounds/pursuit-radio.json'
+import joins from '../../assets/sounds/pursuit-joins.json'
 
-const recordings: Record<string, (number | string)[]> = clips
+type RadioClip = [from: number, duration: number, text: string]
+const recordings: Record<string, RadioClip> = {}
+for (const [id, clip] of Object.entries(clips)) recordings[id] = clip.slice() as RadioClip
+
+// Some alignment cuts included the first consonant of the following
+// sentence in the preceding take. Move exactly that fragment into its
+// own take's 220 ms guard. Both ends already fade for 18 ms in the MP3.
+const overlap = 0.012
+const repairs = (joins as [string, string, number][]).map(([before, after, ms]) => {
+  const a = recordings[before]
+  const b = recordings[after]
+  const span = ms / 1000
+  a[1] -= span
+  b[0] -= span - overlap
+  b[1] += span - overlap
+  return { from: a[0] + a[1], to: b[0], span }
+})
+
+// Use the original times as input every time a new mixer decodes its sprite.
+export function joinRadio(buffer: AudioBuffer) {
+  const pcm = buffer.getChannelData(0)
+  const samples = (time: number) => Math.round(buffer.sampleRate * time)
+  for (const { from, to, span } of repairs) {
+    const src = samples(from),
+      dst = samples(to),
+      length = samples(span)
+    for (let i = 0; i < length; i++) pcm[dst + i] += pcm[src + i]
+  }
+}
+
 const takes = new Map<string, string[]>()
 for (const key of Object.keys(recordings)) {
   const name = key.slice(0, key.lastIndexOf('.'))
@@ -62,7 +92,7 @@ export function paintIndex(paint: string) {
   if (h < 247) return l > 0.67 || h < 201 ? 12 : 13
   return h < 297 ? 14 : 15
 }
-export const radioClip = (id: string) => recordings[id] as [number, number, string]
+export const radioClip = (id: string) => recordings[id]
 export interface Transmission {
   ids: string[]
   text: string

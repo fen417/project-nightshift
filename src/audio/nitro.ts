@@ -1,64 +1,60 @@
-import { gain, smooth, type Mixer } from './mixer'
-import { decode, joinLoop } from './recordings'
+import { clamp } from '../../shared/roads'
+import { filter, gain, smooth, type Mixer } from './mixer'
+import { cues } from './recordings'
 
-// The valve fires on the actual thrust edge, never on a denied key press.
-// Only a flowing reservoir needs a running loop.
+// The valve and release are one-shots. During injection, use the actual
+// firing pulses through a harder intake path, so the sound tracks shifts.
 export class NitroAudio {
-  private open?: AudioBuffer
-  private pull?: AudioBuffer
-  private active?: { source: AudioBufferSourceNode; volume: GainNode }
+  private clips: AudioBuffer[] = []
   private engaged = false
+  private peak = 0
   private next = 0
+  private intake: BiquadFilterNode
+  private level: GainNode
+  private opened = false
 
-  constructor(private studio: Mixer, private bus: AudioNode) {
-    void decode(studio, 'nitroOpen').then(b => this.open = b)
-    void decode(studio, 'nitroPull').then(b => {
-      if (!b || b.duration < 1.2 || studio.requests.signal.aborted) return
-      for (let i = 0; i < b.numberOfChannels; i++)
-        joinLoop(b.getChannelData(i), Math.round(.08 * b.sampleRate), Math.round(.39 * b.sampleRate))
-      this.pull = b
-    })
+  constructor(
+    private studio: Mixer,
+    private bus: AudioNode,
+    engine: AudioNode,
+    dry: AudioNode,
+  ) {
+    this.level = gain(engine)
+    this.intake = filter(filter(this.level, 3450), 610, 'peaking', 0.72)
+    this.intake.gain.value = 5.2
+    const throat = studio.ctx.createWaveShaper()
+    throat.curve = Float32Array.from({ length: 1025 }, (_, i) => 0.42 * Math.tanh((i / 512 - 1) * 5))
+    dry.connect(throat).connect(this.intake)
+    void cues(studio, 'nitrous').then((clips) => (this.clips = clips))
   }
+
   reset(level = 0) {
-    this.release(this.studio.ctx.currentTime)
     this.engaged = level > 0
+    this.peak = level
+    this.opened = false
     this.next = 0
+    const t = this.studio.ctx.currentTime
+    this.level.gain.cancelScheduledValues(t)
+    this.level.gain.setValueAtTime(0, t)
   }
-  private release(t: number) {
-    if (!this.active) return
-    const { source, volume } = this.active
-    smooth(volume.gain, 0, t, .029)
-    smooth(source.playbackRate, .58, t, .068)
-    source.stop(t + .19)
-    this.active = undefined
-  }
+
   update(level: number, rev: number, cabin: boolean, t: number) {
-    if (level <= 0) {
-      this.release(t)
-      this.engaged = false
-      return
+    const boost = clamp(level)
+    const enabled = boost > 0
+    if (enabled && !this.engaged) {
+      this.peak = 0
+      this.opened = t >= this.next
+      if (this.opened) {
+        if (this.clips[0]) this.studio.clip(this.bus, this.clips[0], cabin ? 0.44 : 0.66, 0.86 + 0.19 * rev)
+        this.next = t + 0.46
+      }
+    } else if (!enabled && this.engaged && this.opened && this.peak > 0.24 && this.clips[1]) {
+      this.studio.clip(this.bus, this.clips[1], (cabin ? 0.33 : 0.52) * this.peak, 0.92 + 0.12 * rev)
     }
-    if (!this.engaged && t >= this.next && this.open) {
-      this.studio.clip(this.bus, this.open, cabin ? .54 : .83, .96 + .11 * rev)
-      this.next = t + .48
-    }
-    this.engaged = true
-    const rate = .67 + .28 * rev + .18 * level
-    if (!this.active && this.pull) {
-      const source = this.studio.ctx.createBufferSource()
-      const volume = gain(this.bus)
-      source.buffer = this.pull
-      source.loop = true
-      source.loopStart = .47
-      source.loopEnd = this.pull.duration - .08
-      source.playbackRate.value = rate
-      source.connect(volume)
-      source.onended = () => { source.disconnect(); volume.disconnect() }
-      source.start(t, source.loopStart)
-      this.active = { source, volume }
-    }
-    if (!this.active) return
-    smooth(this.active.volume.gain, level * (cabin ? .33 : .54), t, .035)
-    smooth(this.active.source.playbackRate, rate, t, .084)
+    if (!enabled && !this.engaged) return
+    this.peak = Math.max(this.peak, boost)
+    this.engaged = enabled
+    smooth(this.intake.frequency, 380 + 840 * rev, t, 0.05)
+    smooth(this.level.gain, boost * 0.39, t, enabled ? 0.033 : 0.024)
   }
 }

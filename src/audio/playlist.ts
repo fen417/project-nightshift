@@ -51,6 +51,21 @@ export const tracks = [
     url: new URL('../../assets/music/no-escape.ogg', import.meta.url).href,
     lufs: -13.9,
   },
+  {
+    title: 'Break The Horizon',
+    url: new URL('../../assets/music/break-the-horizon.ogg', import.meta.url).href,
+    lufs: -14.8,
+  },
+  {
+    title: 'Beyond the Limit',
+    url: new URL('../../assets/music/beyond-the-limit.ogg', import.meta.url).href,
+    lufs: -14.2,
+  },
+  {
+    title: 'Static Run',
+    url: new URL('../../assets/music/static-run.ogg', import.meta.url).href,
+    lufs: -13.2,
+  },
 ] as const
 
 export const trackLevel = (lufs: number) => 10 ** ((-12.7 - lufs) / 20)

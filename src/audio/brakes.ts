@@ -50,11 +50,17 @@ export class Brakes {
     this.tread.set((0.155 * roll + 0.137 * drag + 0.084 * scrub) * (1 - 0.72 * loose), 0.72 + 0.56 * roll, t)
     this.grit.set(loose * moving * (0.26 + 0.38 * roll + 0.17 * scrub), 0.78 + 0.51 * roll, t, 0.085)
     const wander = 0.022 * Math.sin(t * 12.3) + 0.014 * Math.sin(t * 26.6)
-    this.skid.set(0.48 * squeal * (1 - 0.91 * loose), 0.69 + 0.23 * roll + 0.074 * scrub + wander, t, 0.031)
+    // A brief steering correction should not sound like a sustained slide.
+    this.skid.set(
+      0.34 * squeal * (1 - 0.91 * loose),
+      0.69 + 0.23 * roll + 0.074 * scrub + wander,
+      t,
+      squeal > 0.12 ? 0.067 : 0.1,
+    )
     if (abs && t >= this.nextPulse) {
       this.nextPulse = t + 1 / (11 + 3 * roll)
-      s.hit(this.rubber, t, 151, 0.58 * drag, 0.068, 1.23, 0.004, 0.06)
-      s.hit(this.rubber, t + 0.009, 436, 0.21 * drag, 0.043, 1.58)
+      s.hit(this.rubber, t, 340, 0.145 * drag, 0.055, 1.23, 0.004, 0.06)
+      s.hit(this.rubber, t + 0.009, 735, 0.078 * drag, 0.035, 1.58)
     }
   }
 }

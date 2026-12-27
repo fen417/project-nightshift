@@ -1,5 +1,4 @@
-// Called in Chromium from qa-night-streets after the production UI smoke.
-// Render only synthesized game audio in memory; return numbers, never media.
+// Render the production engine graph in Chromium and return measurements only.
 export async function measurePowertrains() {
   const [{ Mixer }, { Motor }, { stock, tune, models }, { settings }] = await Promise.all([
     import('/src/audio/mixer.ts'),
@@ -8,6 +7,7 @@ export async function measurePowertrains() {
     import('/src/settings.ts'),
   ])
   const original = window.AudioContext
+  const previous = { ...settings }
   const sr = 48000,
     len = 3.8
   window.AudioContext = function () {
@@ -67,9 +67,14 @@ export async function measurePowertrains() {
       m = new Motor(s),
       ctx = s.ctx,
       build = stock(id)
-    // Avoid sample decoding timing in this controlled engine-only comparison;
-    // tyre/weather field recordings are covered by the live test.
-    s.requests.abort()
+    // Let asynchronous decoding finish before the offline clock starts.
+    // A failed download should not silently measure the fallback instead.
+    const deadline = performance.now() + 12000
+    if (modifications) m.spool.prepare()
+    while (!m.prepare(models[id].shape) || !m.linkage.length || (modifications && !m.spool.loop)) {
+      if (performance.now() > deadline) throw Error('Missing motor audio for ' + models[id].shape)
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
     if (modifications) {
       build.mods.turbo = 2
       build.mods.exhaust = 2
@@ -83,6 +88,7 @@ export async function measurePowertrains() {
       gear: 3,
       rpm: 4050,
       lateral: 0,
+      looseSurface: 0,
       loads: [0, 0, 0, 0],
       slip: 0,
       gearbox: {},
@@ -90,7 +96,7 @@ export async function measurePowertrains() {
       impact: 0,
       nitroLevel: 0,
     }
-    m.seek(car, 0.18)
+    m.seek(car)
     const channel = ctx.createChannelMerger(4),
       left = ctx.createChannelSplitter(2)
     s.output.disconnect()
@@ -104,7 +110,8 @@ export async function measurePowertrains() {
     let where
     // Also monitor the exact triggered voices as a sidechain, leaving their
     // original envelopes, destination and relative levels unchanged.
-    const originalNote = s.note.bind(s),
+    const originalClip = s.clip.bind(s),
+      originalNote = s.note.bind(s),
       originalHit = s.hit.bind(s)
     const tapped = (bus) => {
       if (!where) return bus
@@ -113,9 +120,10 @@ export async function measurePowertrains() {
       tap.connect(where)
       return tap
     }
+    s.clip = (bus, ...args) => originalClip(tapped(bus), ...args)
     s.note = (bus, ...args) => originalNote(tapped(bus), ...args)
     s.hit = (bus, ...args) => originalHit(tapped(bus), ...args)
-    const tick = (gas, cabin = false) => m.update(car, gas, cabin, 0, 0, 0, 0, false, false)
+    const tick = (gas, cabin = false) => m.update(car, gas, cabin, 0, 0, 0, 0, false)
     tick(0.18)
     const stages = [
       [0.5, () => tick(0.87)],
@@ -198,6 +206,7 @@ export async function measurePowertrains() {
       upgradeLift: upgraded.lift,
     }
   } finally {
+    Object.assign(settings, previous)
     window.AudioContext = original
   }
 }

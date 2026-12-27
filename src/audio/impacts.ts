@@ -16,7 +16,10 @@ export class ImpactAudio {
   private cursor = new ImpactCursor()
   private nextAxle = 0
   private nextFlat = 0
-  private wasLoaded = false
+  private airborneAt?: number
+  private grounded = false
+  private landingUntil = -1
+  private onBridge?: boolean
   private lastBreak = -100
   private lastRoadside = -100
   private readonly slots: number[] = []
@@ -50,7 +53,9 @@ export class ImpactAudio {
     this.nextDistant = 0
     this.nextAxle = this.nextFlat = this.nextHit = this.previous = 0
     this.lastBreak = this.lastRoadside = this.lastCrash = this.lastFlat = this.lastFall = -100
-    this.wasLoaded = false
+    this.airborneAt = this.onBridge = undefined
+    this.grounded = false
+    this.landingUntil = -1
     this.drag.set(0, 1, this.m.ctx.currentTime, 0.01)
   }
   private play(name: Take, level: number, rate: number, pan = 0, delay = 0) {
@@ -141,14 +146,33 @@ export class ImpactAudio {
       rubbing ? 0.024 : 0.052,
     )
     if (rubbing) smooth(this.side.pan, c.lastHit?.zone === 2 ? -0.74 : 0.74, t)
-    const loaded = c.loads.some((l) => l > c.spec.kg * 4.3)
-    if (t >= this.nextAxle && speed > 7 && (bridge || (loaded && !this.wasLoaded))) {
-      const rate = 0.86 + 0.24 * clamp(speed / 42)
-      this.play('jounce', bridge ? 0.25 : 0.47, rate)
-      if (bridge) this.play('jounce', 0.17, rate * 0.91, 0, 2.65 / speed)
-      this.nextAxle = t + Math.max(0.17, 9 / speed)
+    // Cornering or braking can put almost half the car on one tyre.
+    // A landing needs actual flight followed by compression of the car.
+    const load = (c.loads[0] + c.loads[1] + c.loads[2] + c.loads[3]) / (c.spec.kg * 9.81)
+    if (load < 0.04 && this.grounded) this.airborneAt ??= t
+    // Touchdown and maximum spring compression can be several frames apart.
+    if (load >= 0.24) {
+      if (this.airborneAt !== undefined && t - this.airborneAt >= 0.12) this.landingUntil = t + 0.1
+      this.airborneAt = undefined
+      this.grounded = true
     }
-    this.wasLoaded = loaded
+    const landing = t <= this.landingUntil && load > 1.27
+    if (hit || landing || t < this.nextHit) this.landingUntil = -1
+    // Play the expansion joint only at a deck boundary, once per axle.
+    // Spawning or seeking onto the deck does not count as a crossing.
+    const joint = this.onBridge !== undefined && bridge !== this.onBridge
+    this.onBridge = bridge
+    if (!hit && t >= this.nextAxle && t >= this.nextHit) {
+      if (landing) {
+        this.play('jounce', 0.17 + 0.39 * clamp((load - 1.27) * 0.52), 0.94)
+        this.nextAxle = t + 0.4
+      } else if (joint && speed > 7 && load > 0.35) {
+        const rate = 1.14 + 0.14 * clamp(speed / 42)
+        this.play('jounce', 0.115, rate)
+        this.play('jounce', 0.074, rate * 0.93, 0, 2.65 / speed)
+        this.nextAxle = t + 0.55
+      }
+    }
     if (c.flats && speed > 1.5 && t >= this.nextFlat) {
       this.play('jounce', 0.17 + 0.16 * clamp(speed / 18), 1.24, c.flats & 5 ? -0.56 : 0.56)
       this.nextFlat = t + Math.max(0.105, 2.05 / speed)

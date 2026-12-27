@@ -73,6 +73,20 @@ export class Game {
       this.freshAudio = false
     }
   }
+  // Decode only the driver's engine while the scene loads. This is never
+  // a condition for joining the grid or leaving a loading screen.
+  private prepareSound(s: Session) {
+    if (this.muted || this.platformPaused) return
+    try {
+      if (!this.audio) {
+        this.audio = new Sound((title) => nowPlaying(this.ui, title))
+        this.audio.silence()
+      }
+      this.audio.motor.prepare(s.player.spec.shape)
+    } catch {
+      // A user gesture at the start can retry a blocked AudioContext.
+    }
+  }
   private beginSound() {
     if (this.platformPaused) {
       this.freshAudio = true
@@ -235,6 +249,7 @@ export class Game {
     this.view.resize()
     this.view.inspect(false)
     this.view.use(s.cars, garage, s.pursuit ?? s.racePolice, s.runs.length, s)
+    if (!garage) this.prepareSound(s)
     await this.view.prepare(s.cars, s.weather, s.run, garage, () => this.session === s)
     if (this.session !== s) return
     this.preparedQualityRevision = this.view.qualityRevision
@@ -286,18 +301,7 @@ export class Game {
     this.view.resize()
     this.view.inspect(false)
     this.view.use(s.cars, false, s.racePolice, s.runs.length, s)
-    // Build the audio graph before acknowledging the starting grid. Do not
-    // start music or race sound until driveOnline; no initial constructor
-    // work should land on the authoritative countdown.
-    if (!this.muted && !this.platformPaused && !this.audio) {
-      try {
-        this.audio = new Sound((title) => nowPlaying(this.ui, title))
-        this.audio.silence()
-      } catch {
-        // Same recoverable sound fallback as the live start.
-        this.toast('Звук недоступен')
-      }
-    }
+    this.prepareSound(s)
     return this.view.prepareGrid(s.cars, s.weather, s.run!, () => current() && this.session === s, stage)
   }
   driveOnline(s: Session, link: Link, lobby: Lobby) {

@@ -104,7 +104,11 @@ def main():
  wav=out/'pursuit-radio.wav'
  with wave.open(str(wav),'wb') as f:f.setnchannels(1);f.setsampwidth(2);f.setframerate(TARGET);f.writeframes(np.concatenate(assembled).tobytes())
  mp3=ROOT/'assets/sounds/pursuit-radio.mp3';subprocess.run(['ffmpeg','-v','error','-y','-i',str(wav),'-ac','1','-ar',str(TARGET),'-b:a','64k','-map_metadata','-1',str(mp3)],check=True)
- jdump(ROOT/'assets/sounds/pursuit-radio.json',manifest)
+ # Manual splice points only apply to the original timing map.
+ index=ROOT/'assets/sounds/pursuit-radio.json'
+ if not index.exists() or json.loads(index.read_text(encoding='utf-8'))!=manifest:
+  jdump(ROOT/'assets/sounds/pursuit-joins.json',[])
+ jdump(index,manifest)
  jdump(out/'sprite-qa.json',{'model':model,'voices':{r:v['name'] for r,v in roles.items()},'clips':len(manifest),'characters':sum(len(l['text']) for l in lines),'duration':samples/TARGET,'shortest':min(t[1] for t in durations),'longest':max(t[1] for t in durations),'peak':max(t[2] for t in durations),'bytes':mp3.stat().st_size,'sha256':hashlib.sha256(mp3.read_bytes()).hexdigest(),'all':durations})
  print('packed',len(manifest),'slots',round(samples/TARGET,2),'seconds',mp3.stat().st_size,'bytes',flush=True)
 if __name__=='__main__':main()

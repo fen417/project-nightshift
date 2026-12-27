@@ -1,8 +1,11 @@
 import { gain, smooth, type Mixer } from './mixer'
 
 export const recordings = {
-  nitroOpen: new URL('../../assets/sounds/nitro-open.mp3', import.meta.url).href,
-  nitroPull: new URL('../../assets/sounds/nitro-pull.mp3', import.meta.url).href,
+  starter: new URL('../../assets/sounds/starter.ogg', import.meta.url).href,
+  nitrous: new URL('../../assets/sounds/nitrous.ogg', import.meta.url).href,
+  spool: new URL('../../assets/sounds/spool.ogg', import.meta.url).href,
+  linkage: new URL('../../assets/sounds/linkage.ogg', import.meta.url).href,
+  radioKey: new URL('../../assets/sounds/radio-key.ogg', import.meta.url).href,
   street: new URL('../../assets/sounds/rain-street.mp3', import.meta.url).href,
   roof: new URL('../../assets/sounds/rain-roof.mp3', import.meta.url).href,
   thunder: new URL('../../assets/sounds/thunder.mp3', import.meta.url).href,
@@ -32,6 +35,22 @@ export async function decode(mixer: Mixer, file: keyof typeof recordings) {
   }
 }
 
+// Compact mono cue sheets. Keep each event independent so resets can
+// cancel individual sources without ever playing the neighbouring cue.
+export async function cues(mixer: Mixer, file: 'nitrous' | 'radioKey' | 'linkage') {
+  const pack = await decode(mixer, file)
+  if (!pack || mixer.requests.signal.aborted) return []
+  const [count, seconds] = { nitrous: [2, 0.52], radioKey: [4, 0.2], linkage: [3, 0.36] }[file]
+  if (pack.duration < count * seconds - 0.004) return []
+  const n = Math.round(seconds * pack.sampleRate)
+  const pcm = pack.getChannelData(0)
+  return Array.from({ length: count }, (_, i) => {
+    const cue = mixer.ctx.createBuffer(1, n, pack.sampleRate)
+    cue.getChannelData(0).set(pcm.subarray(n * i, n * (i + 1)))
+    return cue
+  })
+}
+
 // Crossfade in decoded samples instead of trusting encoder padding metadata.
 // Tail -> first window, then wrap to the first untouched sample after it.
 export function joinLoop(data: Float32Array, pad: number, length: number) {
@@ -54,7 +73,7 @@ export class RoadLoop {
   constructor(
     private mixer: Mixer,
     to: AudioNode,
-    private file: 'street' | 'roof' | 'spray' | 'rolling' | 'skid' | 'grit' | 'rattle',
+    private file: 'street' | 'roof' | 'spray' | 'rolling' | 'skid' | 'grit' | 'rattle' | 'spool',
     hz: number,
     private fade: number,
   ) {
