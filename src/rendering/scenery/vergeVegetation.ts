@@ -90,57 +90,14 @@ export function sculptPalm(a: Front, seed: number) {
   }
 }
 
-export function sculptFir(a: Front, h: number, seed: number) {
-  const rng = random(seed + 1817)
-  const skew = 0.29 * Math.sin(seed * 0.193),
-    phase = rng() * circle
-  const palette = [0x264737, 0x304f3c, 0x3f5b43, 0x29473c]
-  const trunk = (j: number, s: number) => {
-    const v = (j * circle) / 6,
-      r = 0.19 * (1 - s) + 0.039
-    return a.at(r * Math.cos(v) + skew * s, h * s - 0.16, r * Math.sin(v))
-  }
-  for (let k = 0; k < 3; k++)
-    for (let j = 0; j < 6; j++)
-      a.b.quad(
-        trunk(j, k / 3),
-        trunk(j + 1, k / 3),
-        trunk(j + 1, (k + 1) / 3),
-        trunk(j, (k + 1) / 3),
-        0x705542,
-        12,
-      )
-  // Procedural alpha-tested needle textures on three crossed planes make
-  // each tree legible at road speed, with broken-up branch edges on every view.
-  // Width lies inside the original fir crown, and the canopy cards extend
-  // up to the exact same terminal height.
-  const hCard = h * 0.93,
-    w = h * (0.43 + 0.015 * rng())
+// Keep the entire silhouette in the base batch. The nearby detail worker
+// reads these same card anchors and adds only a trunk and individual boughs.
+export function ridgeTree(a: Front, h: number, seed: number, species: number) {
+  const rng = random(Math.imul(seed, 0x9e3779b1))
+  const phase = a.p.yaw + rng() * circle
+  const width = h * ((species === 0 ? 0.41 : species === 1 ? 0.46 : 0.51) + 0.08 * rng())
   for (let j = 0; j < 3; j++) {
-    const p = { ...a.p, yaw: a.p.yaw + phase + (j * Math.PI) / 3 }
-    sign(a.b, p, a.y + hCard * 0.475, w, 52 + (Math.abs(seed) % 2), hCard, 9, 0xffffff)
-  }
-  // 3D branch fans project slightly beyond the cards, with open spaces
-  // between the branches rather than three stacked cones.
-  for (let k = 0; k < 5; k++) {
-    const y = h * (0.19 + k * 0.136)
-    const r = h * (0.205 - k * 0.031)
-    for (let j = 0; j < 4; j++) {
-      const t = phase + (j * circle) / 4 + k * 0.47 + (rng() - 0.5) * 0.18
-      const R = r * (0.74 + rng() * 0.31),
-        side = 0.17 * R
-      const p = (s: number, u: number, v: number) =>
-        a.at(
-          skew * (y / h) + R * s * Math.cos(t) - u * Math.sin(t),
-          y + v,
-          R * s * Math.sin(t) + u * Math.cos(t),
-        )
-      const root = p(0, 0, h * 0.13),
-        tip = p(1, 0, -0.095 * R)
-      const ink = palette[(j + k + Math.abs(seed)) % 4]
-      for (const s of [-1, 1]) {
-        a.b.quad(root, p(0.46, s * side * 0.72, 0.13 * R), p(0.85, s * side, -0.045 * R), tip, ink, 30)
-      }
-    }
+    const p = { ...a.p, yaw: phase + (j * Math.PI) / 3 }
+    sign(a.b, p, a.y + h * 0.475, width, 52 + species, h, 9)
   }
 }

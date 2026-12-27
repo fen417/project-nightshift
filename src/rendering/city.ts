@@ -74,11 +74,22 @@ export function buildCity(
   const dome = horizon.mesh('sky', scene, sky)
   dome.infiniteDistance = true
   const near: ReturnType<Batch['mesh']>[] = []
-  const canopies:CanopySite[]=[]
-  const collectCanopies=(b:Batch)=>{for(const s of takeCanopies(b))canopies.push(s)}
+  const canopies: CanopySite[] = []
+  const collectCanopies = (b: Batch) => {
+    for (const site of takeCanopies(b)) {
+      canopies.push(site)
+      // Conifer cards do not cast opaque shadows. Stamp the root and lower
+      // branches once into the existing ground occlusion channel.
+      if (site.species < 2 && site.height > 2.1) {
+        const [x, , z] = site.foot
+        const radius = Math.max(1.7, site.width * 0.61)
+        light.spot({ x, z, yaw: site.yaw }, radius, radius * 0.84, 0, 0, 0.76)
+      }
+    }
+  }
   const palmSites: PalmSite[] = []
   const addPalm=(site:PalmSite)=>palmSites.push(site)
-  // Paired small verge chunks: one visual LOD is enabled at a time.
+  // Paired coastal palms. Mountain trees share a single base on all tiers.
   const plants = new Map<Mesh, { high: Mesh; visible: boolean }>()
   let plantHigh = false
   const distant = new Map<ReturnType<Batch['mesh']>, number>()
@@ -192,7 +203,7 @@ export function buildCity(
     detail.clear()
     tileCache.clear()
   })
-  const landscape: Landscape = { scene, city, lights, light, far: farMesh, detail: (r) => detail.register(r),canopy:(s)=>canopies.push(s) }
+  const landscape: Landscape = { scene, city, lights, light, far: farMesh, detail: (r) => detail.register(r) }
   outerHills(landscape)
   const urbanLot = registerCityDetail(landscape)
   registerLumen(landscape)
@@ -256,7 +267,7 @@ export function buildCity(
     for (let chunk = 0; chunk < road.length; chunk += 128) {
       const geo = new Batch(true),
         bloom = new Batch()
-      const vegetation = ri === 14 || ri === 15 ? { low: new Batch(), high: new Batch() } : undefined
+      const vegetation = ri === 14 ? { low: new Batch(), high: new Batch() } : undefined
       if (ri === 2) {
         viaduct(geo, chunk, light)
         stationStairs(geo, chunk)
@@ -394,7 +405,6 @@ export function buildCity(
         }
       }
       collectCanopies(geo)
-      if(vegetation){collectCanopies(vegetation.low);collectCanopies(vegetation.high)}
       if (vegetation?.low.idx.length && vegetation.high.idx.length) {
         const low = vegetation.low.mesh('verge foliage', scene, city, 'static')
         const high = vegetation.high.mesh('verge foliage · feathered', scene, city, 'static')

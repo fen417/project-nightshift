@@ -20,14 +20,18 @@ export function canopyPatch(
   h: number,
   tilt: number,
   species: number,
+  drop = 0,
 ) {
-  const axis: Point = [Math.cos(yaw) * w * 0.5, 0, Math.sin(yaw) * w * 0.5]
+  // On conifers the outer end follows the downward slope of the branch.
+  // Place the thin, open edge of the atlas crop there, away from the trunk.
+  const axis: Point = [Math.cos(yaw) * w * 0.5, -drop * 0.5, Math.sin(yaw) * w * 0.5]
   const up: Point = [
     -Math.sin(yaw) * Math.sin(tilt) * h * 0.5,
     Math.cos(tilt) * h * 0.5,
     Math.cos(yaw) * Math.sin(tilt) * h * 0.5,
   ]
-  const corner = (s: number, t: number) => plus(p, plus(scale(axis, s), scale(up, t)))
+  const corner = (s: number, t: number) =>
+    plus(p, plus(scale(axis, s), scale(up, drop ? t * (1 - s * 0.32) : t)))
   b.quad(
     corner(-1, -1),
     corner(1, -1),
@@ -35,29 +39,10 @@ export function canopyPatch(
     corner(-1, 1),
     0xffffff,
     leafCluster,
-    0.32 / 4,
+    (drop ? -0.32 : 0.32) / 4,
     0.061,
-    (species + 0.12) / 4,
+    (species + (drop ? 0.44 : 0.12)) / 4,
     0.066,
-  )
-}
-function fullCard(b: SurfaceBatch, s: CanopySite, yaw: number) {
-  const axis: Point = [Math.cos(yaw) * s.width * 0.5, 0, Math.sin(yaw) * s.width * 0.5],
-    p = plus(s.foot, [0, s.height * 0.475, 0]),
-    up: Point = [0, s.height * 0.5, 0]
-  const corner = (x: number, y: number) => plus(p, plus(scale(axis, x), scale(up, y)))
-  const bleed = 3 / 2048
-  b.quad(
-    corner(-1, -1),
-    corner(1, -1),
-    corner(1, 1),
-    corner(-1, 1),
-    0xffffff,
-    9,
-    0.25 - 2 * bleed,
-    0.1875 - 2 * bleed,
-    s.species * 0.25 + bleed,
-    bleed,
   )
 }
 /** Clipping-free small leaf sprays for existing planted beds. No new planter
@@ -117,47 +102,39 @@ export function treeVolume(b: SurfaceBatch, s: CanopySite, quality: number) {
         u,
       )
     }
-  if (s.solid) {
-    fullCard(b, s, s.yaw)
-    fullCard(b, s, s.yaw + Math.PI * 0.5)
-  }
   if (fir) {
-    const levels = high ? 7 : 5
-    const low = s.species === 1 ? 0.28 : 0.14
+    const pine = s.species === 1
+    const levels = high ? 7 : 5,
+      n = high ? 4 : 3
+    const low = pine ? 0.31 : 0.17
+    const step = (0.86 - low) / (levels - 1)
     for (let k = 0; k < levels; k++) {
-      const t = low + ((0.84 - low) * k) / (levels - 1)
-      const reach = w * 0.44 * (s.species === 1 ? 0.92 - 0.44 * t : Math.pow(1 - t, 0.76))
-      const n = high ? 4 : 3
       for (let j = 0; j < n; j++) {
-        const a = phase + (j * TAU) / n + k * 2.399963 + (r() - 0.5) * 0.24
-        const length = reach * (0.76 + 0.24 * r())
-        const drop = h * (0.035 + 0.032 * r()) * (1 - t)
-        const from = centre(t),
-          tip = plus(from, [Math.cos(a) * length, -drop, Math.sin(a) * length])
-        b.beam(from, tip, Math.max(0.012, radius * 0.24 * (1 - t)), brown(k + j), branchBark)
-        // Downward, elongated boughs spread around the trunk in depth, not
-        // whole repeated upright sprites. A second angled patch overlaps only
-        // on Ultra, with slight irregularities in pitch and height.
-        const p = plus(from, [Math.cos(a) * length * 0.72, -drop * 0.6, Math.sin(a) * length * 0.72])
-        canopyPatch(
-          b,
-          p,
-          a,
-          Math.min(w * 0.47, length * 1.38),
-          h * (0.095 - 0.035 * t),
-          -0.38 + (r() - 0.5) * 0.5,
-          s.species,
-        )
-        if (high)
+        const t = low + (k + (r() - 0.5) * 0.63) * step
+        const reach = w * (pine ? 0.44 - 0.27 * t : 0.46 * Math.pow(1 - t, 0.76))
+        const a = phase + (j * TAU) / n + k * 2.399963 + (r() - 0.5) * 0.38
+        const length = reach * (0.74 + 0.26 * r())
+        const drop = length * (pine ? 0.12 + 0.33 * r() : 0.24 + 0.32 * r())
+        const from = centre(t)
+        const span: Point = [Math.cos(a) * length, -drop, Math.sin(a) * length]
+        b.beam(from, plus(from, span), Math.max(0.012, radius * 0.24 * (1 - t)), brown(k + j), branchBark)
+        const depth = Math.min(h * ((pine ? 0.16 : 0.13) - 0.055 * t), length * (0.62 + 0.34 * r()))
+        const roll = (r() - 0.5) * 1.3
+        canopyPatch(b, plus(from, scale(span, 0.61)), a, length * 1.22, depth, roll, s.species, drop * 1.22)
+        if (high) {
+          // A shorter fan leans out across the stem, alternating sides.
+          const side = (k + j) % 2 ? 1 : -1
           canopyPatch(
             b,
-            plus(p, [0, -h * 0.018, 0]),
-            a + 1.06,
-            Math.min(w * 0.29, length * 0.93),
-            h * 0.07,
-            0.46,
+            plus(from, scale(span, 0.72)),
+            a + side * 0.84,
+            length * 0.82,
+            depth * 0.87,
+            -side * 0.91,
             s.species,
+            drop * 0.52,
           )
+        }
       }
     }
   } else {

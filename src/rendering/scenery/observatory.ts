@@ -264,7 +264,7 @@ function truss(ctx: Pick<Landscape, 'detail' | 'far'>) {
   }
 }
 
-export function observatory(ctx: Pick<Landscape, 'detail' | 'far' | 'canopy'>) {
+export function observatory(ctx: Pick<Landscape, 'detail' | 'far'>) {
   uplands(ctx)
   ridgeInstruments(ctx)
   truss(ctx)

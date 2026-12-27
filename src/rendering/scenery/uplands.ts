@@ -6,6 +6,7 @@ import { Front } from '../frontage'
 import { clearance } from '../streetscape'
 import { ridgeSilhouettes, terrainBed as bed } from './taigaTerrain'
 import { roadsideGroundCover } from './taigaVerge'
+import { ridgeTree } from './vergeVegetation'
 import { hillDeck, timberShell, timberJoinery } from './taigaLodge'
 import { circle, duct, type Landscape } from './kit'
 import { terrainRock } from './terrainFinish'
@@ -132,8 +133,6 @@ export function pineAllowed(p: Pose) {
   for (const [x, z, r] of exclusions) if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) return false
   return true
 }
-const pine = [0x263b38, 0x364d42, 0x405648, 0x344940],
-  birch = [0x465844, 0x53694d, 0x3b5345, 0x627254]
 const rock = [0x4f5555, 0x656a63, 0x59605e, 0x414c4a, 0x79776b],
   sand = [0x61574d, 0x7f7161, 0x8c7964, 0x544d46, 0x927e67]
 const metal = 0x465359,
@@ -145,101 +144,13 @@ const base = (b: Batch, p: Pose, x = 0, z = 0) => {
 }
 const tr = (b: Batch, a: Point, c: Point, d: Point, col: number, k = 0) => b.quad(a, c, d, d, col, k)
 
-// Closed, lobed crowns avoid the transparency and aligned cutouts of crossed cards.
-// Multi-tier spruces have irregular branch skirts and offset terminal leaders.
-function crown(
-  a: Front,
-  x: number,
-  h: number,
-  z: number,
-  w: number,
-  tall: number,
-  seed: number,
-  spruce: boolean,
-) {
-  const rng = random(seed),
-    n = spruce ? 10 : 8
-  const skin = Array.from({ length: n }, () => ({ w: 0.68 + rng() * 0.45, y: rng() * 0.22, t: rng() * 0.17 }))
-  const pigment = spruce ? pine : birch,
-    y = h - tall * 0.45
-  const ring = (j: number, r: number, dh: number) => {
-    const l = skin[j % n],
-      t = ((j % n) * circle) / n + l.t
-    return a.at(
-      x + Math.sin(t) * w * l.w * r,
-      y + (dh + l.y * 0.55) * tall,
-      z + Math.cos(t) * w * l.w * r * 0.87,
-    )
-  }
-  for (let j = 0; j < n; j++) {
-    const c = pigment[(seed + j) % 4],
-      low = ring(j, spruce ? 0.72 : 0.58, 0),
-      lip = ring(j, 1, spruce ? 0.18 : 0.41)
-    a.b.quad(
-      low,
-      ring(j + 1, spruce ? 0.72 : 0.58, 0),
-      ring(j + 1, 1, spruce ? 0.18 : 0.41),
-      lip,
-      c,
-      30,
-      w,
-      tall * 0.3,
-    )
-    tr(a.b, low, a.at(x, y - 0.1 * tall, z), ring(j + 1, spruce ? 0.72 : 0.58, 0), pigment[0], 30)
-    if (spruce) tr(a.b, lip, ring(j + 1, 1, 0.18), a.at(x + 0.08 * w, y + tall, z - 0.09 * w), c, 30)
-    else {
-      const top = ring(j, 0.6, 0.8)
-      a.b.quad(lip, ring(j + 1, 1, 0.41), ring(j + 1, 0.6, 0.8), top, c, 30, w, tall * 0.42)
-      tr(a.b, top, ring(j + 1, 0.6, 0.8), a.at(x, y + tall, z), c, 30)
-    }
-  }
-}
-function tree(b: Batch, p: Pose, x: number, z: number, h: number, seed: number, leaf: boolean) {
-  const a = base(b, p, x, z),
-    r = random(seed),
-    sx = (r() - 0.5) * h * 0.14,
-    sz = (r() - 0.5) * h * 0.1
-  duct(
-    b,
-    a.at(0, -0.24, 0),
-    a.at(sx, h * 0.71, sz),
-    h * (leaf ? 0.012 : 0.016),
-    leaf ? 0x93948a : 0x574d43,
-    5,
-  )
-  if (!leaf) {
-    for (let i = 0; i < 4; i++) {
-      const t = i / 4
-      crown(
-        a,
-        sx * (0.52 + t * 0.5),
-        h * (0.4 + t * 0.55),
-        sz * t,
-        h * (0.23 - t * 0.137),
-        h * (0.39 - t * 0.13),
-        seed + i * 47,
-        true,
-      )
-    }
-  } else {
-    for (let i = 0; i < 3; i++) {
-      const t = (i * circle) / 3 + r() * 0.48,
-        dx = Math.sin(t) * h * 0.135,
-        dz = Math.cos(t) * h * 0.135,
-        y = h * (0.63 + r() * 0.13)
-      b.beam(a.at(sx * 0.52, h * (0.37 + 0.05 * i), sz * 0.52), a.at(dx, y, dz), h * 0.0065, 0x8a8172)
-      crown(a, dx, y, dz, h * 0.18, h * 0.32, seed + i * 29, false)
-    }
-    crown(a, sx * 0.5, h * 0.87, sz * 0.5, h * 0.145, h * 0.25, seed + 18, false)
-  }
-}
 function grove(b: Batch, s: Site) {
   const r = random(s.seed),
     count = s.ri === 19 ? 3 : 5
   for (let i = 0; i < count; i++) {
     const x = (i - (count - 1) / 2) * 4.35 + (r() - 0.5) * 1.2,
       z = (i % 2 ? 2.9 : -2.9) + r() * 2
-    tree(b, s.p, x, z, 7.8 + r() * 8.4, s.seed + i * 13, i % 3 === 0)
+    ridgeTree(base(b, s.p, x, z), 7.8 + r() * 8.4, s.seed + i * 13, i % 3 === 0 ? 2 : 0)
   }
 }
 function herbs(b: Batch, s: Site) {
@@ -556,7 +467,7 @@ function loader(b: Batch, s: Site) {
     0x80683b,
   )
 }
-export function uplands(ctx: Pick<Landscape, 'detail' | 'far' | 'canopy'>) {
+export function uplands(ctx: Pick<Landscape, 'detail' | 'far'>) {
   ridgeSilhouettes(ctx)
   roadsideGroundCover(ctx, pineAllowed)
   for (const s of uplandSites()) {
@@ -571,17 +482,11 @@ export function uplands(ctx: Pick<Landscape, 'detail' | 'far' | 'canopy'>) {
         build,
       })
     if (s.kind === 'wood') {
-      // The packed grove recipe retains its original geometry. Exact same
-      // seed/positions also drive the High/Ultra-only nearby crown layer.
-      if(ctx.canopy){
-        const r=random(s.seed),count=s.ri===19?3:5
-        for(let i=0;i<count;i++){
-          const x=(i-(count-1)/2)*4.35+(r()-.5)*1.2,z=(i%2?2.9:-2.9)+r()*2,h=7.8+r()*8.4
-          const p=offset(s.p,x,z),leaf=i%3===0
-          ctx.canopy({foot:[p.x,bed(p.x,p.z),p.z],height:h,width:h*(leaf?.54:.46),species:leaf?2:0,yaw:s.p.yaw,solid:true})
-        }
-      }
-      register('canopy', 1, 230, (b) => grove(b, s))
+      // Base trees must outlive streamed branches, even when a district
+      // tile is still loading. far() collects the actual tree anchors.
+      const trees = new Batch()
+      grove(trees, s)
+      ctx.far(trees, 'Pine ridge · grove ' + s.seed, false, 255)
       register('understory', 3, 98, (b) => herbs(b, s))
     } else if (s.kind === 'cut' || s.kind === 'quarry') {
       register('strata', 1, 282, (b) => ledge(b, s))

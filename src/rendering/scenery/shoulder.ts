@@ -8,11 +8,10 @@ import { clearance } from '../streetscape'
 import { cityLink, crossing, angle, ground, offset, roads } from '../../../shared/roads'
 import { brass, bulb, circle, night, rail, steel } from './kit'
 import { facilityAt, yardAt } from '../../../shared/curbs'
-import { sculptFir, sculptPalm } from './vergeVegetation'
+import { ridgeTree, sculptPalm } from './vergeVegetation'
 import { palmBark, strapBlade, palmStub } from './foliageFinish'
 import type { AddPalm } from './palmRemaster'
-import { noteCanopy } from './canopySites'
-import { pineAllowed } from './uplands'
+import { pineAllowed, terrainBed } from './uplands'
 import { terrainRock } from './terrainFinish'
 
 function palm(a: Front, i: number) {
@@ -44,25 +43,8 @@ function palm(a: Front, i: number) {
     }
   }
 }
-function fir(a: Front, h: number, t: number) {
-  noteCanopy(a.b,{foot:a.at(0,0,0),height:h,width:h*.452,species:Math.abs(t)%2|0,yaw:a.p.yaw,solid:true})
-  const tint = [0x233e38, 0x213a32, 0x1c3130, 0x385049][t % 4]
-  a.b.beam(a.at(0, -2, 0), a.at(0, h * 0.49, 0), 0.163, 0x583e2e)
-  for (let k = 0; k < 3; k++) {
-    const r = h * (0.226 - 0.04 * k),
-      y = h * (0.177 + 0.21 * k)
-    const edge = (j: number) =>
-      a.at(
-        r * Math.sin((circle * j) / 7 + t + k),
-        y + (j % 2) * r * 0.224,
-        r * Math.cos((circle * j) / 7 + t + k),
-      )
-    const tip = a.at(0, y + h * (0.51 - 0.049 * k), 0)
-    for (let j = 0; j < 7; j++) a.b.quad(edge(j), edge(j + 1), tip, tip, tint, 30)
-  }
-}
 export type VergeLods = { low: Batch, high: Batch }
-function alps(a: Front, ri: number, s: number, side: number, lod?: VergeLods) {
+function alps(a: Front, ri: number, s: number, side: number) {
   if (ri === 19 && s > 122 && s < 390) return
   const r = roads[ri],
     seed = s + ri * 67 + side * 3
@@ -70,11 +52,8 @@ function alps(a: Front, ri: number, s: number, side: number, lod?: VergeLods) {
   const bend = angle(r.at(s + 15).yaw - r.at(s - 15).yaw)
   const uphill = ground(a.p.x, a.p.z) > ground(r.at(s).x, r.at(s).z)
   const conifer = (p: typeof a.p, h: number, seed: number) => {
-    // Retain the established silhouettes elsewhere in the mountain range.
-    if(lod && ri === 15 && s >= 432 && s <= 1900){
-      fir(new Front(lod.low,p),h,seed)
-      sculptFir(new Front(lod.high,p),h,seed)
-    } else fir(new Front(a.b,p),h,seed)
+    const tree = new Front(a.b, p, terrainBed(p.x, p.z))
+    ridgeTree(tree, h, seed, Math.abs(seed) % 2)
   }
   if (ri === 15 || ri === 18 || ri === 19) {
     const tree = offset(a.p, side * (7.52 + 3.23 * z), z * 3.6)
@@ -236,7 +215,7 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
     return
   }
   const works = ri === 17 || ri === 20 || ri === 21
-  if (ri !== 16 && ri !== 17 && ri !== 20) alps(a, ri, s, side, lod)
+  if (ri !== 16 && ri !== 17 && ri !== 20) alps(a, ri, s, side)
   if (s % 36 === 0) light.spot(offset(p, -side * 1.05), 4.7, 6.9, works ? 0xff8220 : 0xffad52, 0.39)
   if (s % (works ? 48 : 64) === (side > 0 ? 0 : works ? 24 : 32) && clearance(p) > 0.3)
     lamp(a, halo, light, side, ri)

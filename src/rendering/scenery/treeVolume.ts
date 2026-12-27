@@ -11,15 +11,8 @@ const cellSide = 56
 export function canopyCells(sites: readonly CanopySite[]) {
   const unique = new Map<string, CanopySite>()
   for (const s of sites) {
-    const key = canopyKey(s),
-      prior = unique.get(key)
-    if (!prior) unique.set(key, s)
-    else if (prior.solid && !s.solid)
-      unique.set(key, {
-        ...s,
-        height: Math.max(prior.height, s.height),
-        width: Math.max(prior.width, s.width),
-      })
+    const key = canopyKey(s)
+    if (!unique.has(key)) unique.set(key, s)
   }
   const cells = new Map<string, Cell>()
   for (const s of unique.values()) {
