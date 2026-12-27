@@ -3,11 +3,11 @@ import './style.css'
 import './ui/fameDossier.css'
 import './ui/garage.css'
 import { menuSoundtrack } from './audio/menuMusic'
-import { network, podium, local, invite, showRooms } from './ui/network'
-import { lobbyShell, updateLobby } from './ui/lobbyGrid'
+import { RoomMenu, podium, invite } from './ui/network'
+import { lobbyFleet, lobbyShell, updateLobby } from './ui/lobbyGrid'
 import { gridLoading } from './ui/gridLoading'
 import { nextPaint, paintOverlay } from './multiplayer/gridWarmup'
-import { endpoints, peerUnavailable, rtcAvailable, serverUnavailable } from './multiplayer/endpoints'
+import { endpoints, rtcAvailable } from './multiplayer/endpoints'
 import type { Link } from './client'
 import type { Game } from './game'
 import type { Session } from '../shared/session'
@@ -59,27 +59,8 @@ const alert = document.querySelector<HTMLElement>('#alert')!
 let link: Link | undefined
 let lobbyState: { grid: import('../shared/network').Lobby; self: string; render: () => void } | undefined
 let lobbyTune: { model?: number; timeout?: ReturnType<typeof setTimeout>; stale?: boolean } | undefined
-let direct = endpoints.yandex && !endpoints.peerEnabled && endpoints.serverEnabled ? false : !!invite() || !local
+let rooms: RoomMenu | undefined
 let attempt = 0
-let stopSearch: (() => void) | undefined
-let query = 0
-function cancelSearch() {
-  query++
-  stopSearch?.()
-  stopSearch = undefined
-}
-async function discover() {
-  if (endpoints.yandex && (!endpoints.peerEnabled || !rtcAvailable())) return
-  cancelSearch()
-  const current = query
-  showRooms([], 'search')
-  try {
-    const { findRooms } = await import('./multiplayer/direct')
-    if (query === current && page === 'net' && direct) stopSearch = findRooms(showRooms)
-  } catch {
-    if (query === current) showRooms([], 'retry')
-  }
-}
 let game: Game | undefined,
   muted = false,
   alarm = 0,
@@ -424,7 +405,7 @@ function firstMenu() {
   home()
   if (page !== 'home' || !startupInvite) return
   startupInvite = false
-  if (invite() && (!endpoints.yandex || (endpoints.peerEnabled && rtcAvailable()))) action('net')
+  if (invite() && endpoints.peerEnabled && rtcAvailable()) action('net')
 }
 function showDriverName() {
   page = 'driver-name'
@@ -453,7 +434,8 @@ function home() {
   endCountdown?.()
   story = false
   street.close()
-  cancelSearch()
+  rooms?.cancelSearch()
+  rooms = undefined
   attempt++
   link?.leave()
   link = undefined
@@ -625,34 +607,21 @@ async function play(event?: Event, garage = false, spawn?: Pose, dest?: Place, m
     toast(endpoints.yandex ? 'Не удалось запустить заезд. Попробуйте ещё раз.' : 'Не удалось запустить 3D. Проверьте поддержку WebGL 2 и перезагрузите страницу.')
   }
 }
-async function connect(create: boolean, chosen?: string) {
-  if (endpoints.yandex && (direct ? !endpoints.peerEnabled || !rtcAvailable() : !endpoints.serverEnabled)) {
-    toast(direct ? peerUnavailable : serverUnavailable)
-    return
-  }
-  const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value.trim()
-  const address = direct ? '' : value('endpoint'),
-    code = chosen ?? value('code'),
-    model = Number(value('model')),
-    event = Number(value('venue'))
-  if (!create && !code) {
-    toast('Введите код комнаты')
-    return
-  }
-  if (!direct && !address) {
-    toast('Укажите адрес сервера и код для входа')
-    return
-  }
-  cancelSearch()
+function cancelJoin() {
+  if (page !== 'joining' || !rooms) return
+  attempt++
+  link?.leave()
+  link = undefined
+  page = 'net'
+  rooms.busy()
+}
+async function connect(create: boolean) {
+  if (page !== 'net' || !rooms) return
+  const choice = rooms.request(create)
+  if (!choice) return
+  const { model, event, code, listed } = choice
   const ticket = ++attempt
-  const listed = direct && create && value('visibility') === 'public'
-  let visibility = direct
-    ? listed
-      ? 'Публикация в списке…'
-      : create
-        ? 'Вход только по приглашению'
-        : undefined
-    : undefined
+  let visibility = listed ? 'Публикация в списке…' : create ? 'Вход только по приглашению' : undefined
   const publish = listed
     ? (visible: boolean) => {
         if (attempt !== ticket) return
@@ -662,7 +631,7 @@ async function connect(create: boolean, chosen?: string) {
       }
     : undefined
   page = 'joining'
-  screen('<div class="panel"><h2>Соединение…</h2></div>')
+  rooms.busy(create ? 'create' : 'join')
   try {
     const { Link } = await import('./client')
     if (page !== 'joining' || attempt !== ticket) return
@@ -675,7 +644,8 @@ async function connect(create: boolean, chosen?: string) {
           clearInterval(podiumTimer); podiumTimer=undefined
           backgroundMusic.scene('menu')
           back.hidden=false; canvas.hidden=true
-          screen(lobbyShell(id, direct, visibility, endpoints.yandex), true)
+          rooms = undefined
+          screen(lobbyShell(id, visibility, endpoints.yandex), true)
           page = 'lobby'
           updateLobby(ui, grid, self, import.meta.env.BASE_URL)
         }
@@ -783,18 +753,11 @@ async function connect(create: boolean, chosen?: string) {
     }))
     const garageDirectory = freeBuilds(), build = garageDirectory.find(b => b.id === model)
     const plate = build?.plate ?? career.p.cars.find((c) => c.id === model)?.plate
-    await l.connect({ plate, build, garage: garageDirectory, name: career.p.name, server: address, code: create ? '' : code, model, event, publish })
+    await l.connect({ plate, build, garage: garageDirectory, name: career.p.name, server: '', code, model, event, publish })
   } catch (e) {
-    console.warn(e)
     if (page === 'joining' && attempt === ticket) {
-      link?.leave()
-      action('net')
-      if (direct) {
-        toast(e instanceof Error ? e.message : 'Ошибка WebRTC')
-        return
-      }
-      toast('Нет подключения. Проверьте адрес сервера и код комнаты.')
-      ;(document.getElementById('endpoint') as HTMLInputElement).value = address
+      cancelJoin()
+      toast(e instanceof Error ? e.message : 'Ошибка подключения к комнате')
     }
   }
 }
@@ -830,8 +793,8 @@ function action(act: string, manual = false) {
       room.setEditing(true)
       return
     }
-    if (act === 'lobbycars') {
-      ui.querySelector<HTMLElement>('.pit-model[aria-pressed="true"]')?.focus()
+    if (act === 'lobbycars' || act === 'lobbytrack') {
+      lobbyFleet(ui, act === 'lobbycars' && !!ui.querySelector('.pit-fleet[hidden]'))
       return
     }
     if (/^lobbymodel\.\d+$/.test(act)) {
@@ -937,10 +900,6 @@ function action(act: string, manual = false) {
     return
   }
   if (game?.roam && street.act(page, game, code, arg)) return
-  if (page === 'net' && direct && code === 'room') {
-    void connect(false, arg)
-    return
-  }
   if (act === 'cruise' && (page === 'result' || page === 'pause')) {
     const car = game?.session?.player
     const pos =
@@ -1072,25 +1031,18 @@ function action(act: string, manual = false) {
       page = 'profiles'
       profiles.show()
       break
-    case 'discover':
-      if (page === 'net' && direct) void discover()
-      break
     case 'net':
-      cancelSearch()
+      rooms?.cancelSearch()
       page = 'net'
-      screen(network(career.p.car, direct, career.p.name))
+      screen('', true)
+      rooms = new RoomMenu(ui.querySelector<HTMLElement>('.screen')!, career.p.car, career.p.name)
       break
-    case 'direct':
-    case 'dedicated': {
-      const id = Number((document.querySelector('#model') as HTMLSelectElement).value)
-      cancelSearch()
-      direct = act === 'direct'
-      screen(network(id, direct, career.p.name))
+    case 'cancel-join':
+      cancelJoin()
       break
-    }
     case 'copy': {
       const code = document.querySelector('code')?.textContent ?? ''
-      const shareLink = direct && !endpoints.yandex
+      const shareLink = !endpoints.yandex
       const value = shareLink ? location.origin + location.pathname + '#join=' + code : code
       if (!navigator.clipboard) {
         toast('Выделите код комнаты')
@@ -1433,6 +1385,8 @@ window.onkeydown = (e) => {
   }
   if (k === 'Escape') {
     e.preventDefault()
+    if (page === 'joining') { cancelJoin(); return }
+    if (page === 'lobby' && lobbyFleet(ui, false)) return
     if (page === 'dossier') { action('dossier-back'); return }
     if (page === 'config' && settingsReturn === 'pause') {
       action('pause-menu')
@@ -1478,7 +1432,9 @@ const closePad = menuPad(
   ui,
   () => (platform?.blocked ? 'loading' : binding ? 'binding' : page),
   () => {
-    if (page === 'dossier') action('dossier-back')
+    if (page === 'lobby' && lobbyFleet(ui, false)) return
+    if (page === 'joining') cancelJoin()
+    else if (page === 'dossier') action('dossier-back')
     else if (page === 'arrival') showStandings()
     else if (page === 'result' && story) action('cruise')
     else if (page === 'config' && settingsReturn === 'pause') action('pause-menu')
@@ -1505,7 +1461,7 @@ window.onpagehide = (e) => {
   endCountdown?.()
   if (!e.persisted) endHold?.()
   if (game?.roam && game.session) save()
-  cancelSearch()
+  rooms?.cancelSearch()
   if (!e.persisted) street.close()
   if (!e.persisted) {
     closePad()
@@ -1513,6 +1469,9 @@ window.onpagehide = (e) => {
     game?.dispose()
   }
 }
+window.addEventListener('pageshow', e => {
+  if (e.persisted && page === 'net') rooms?.resumeSearch()
+})
 async function boot() {
   if (yandexEdition) {
     ui.inert = true

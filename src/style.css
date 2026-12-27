@@ -983,25 +983,6 @@ input[type='checkbox'] {
   }
 }
 
-.network label {
-  display: block;
-  color: #cee1f0;
-  margin: 1.1rem 0;
-  font-size: 0.9rem;
-}
-.network input,
-.network select {
-  display: block;
-  width: 100%;
-  padding: 0.67em;
-  background: #06121d;
-  border: 1px solid var(--line);
-  margin-top: 0.4em;
-}
-.network p {
-  font-size: 0.86rem;
-}
-
 #advice {
   position: absolute;
   top: 18%;
@@ -1044,9 +1025,6 @@ input[type='checkbox'] {
 }
 .invite button {
   font-size: 0.8rem;
-}
-.network h3 {
-  line-height: 1.48;
 }
 .camera-settings summary {
   cursor: pointer;

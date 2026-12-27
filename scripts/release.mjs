@@ -1,5 +1,5 @@
 import { confirmFirstCareer, confirmPilotName } from './driver-entry.mjs'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
@@ -84,6 +84,19 @@ async function isolatedRendezvous(p) {
       }
     }
   })
+}
+// The production menu is WebRTC-only. Exercise the optional loopback
+// transport from this fixture without shipping a URL switch or endpoint UI.
+async function localTransport(page, room = '') {
+  const asset = readdirSync('dist/assets').find(name => /^client-[\w-]+\.js$/.test(name))
+  assert.ok(dedicatedBots && !live && asset)
+  await page.evaluate(async ({ asset, ws, room }) => {
+    const { Link } = await import('./assets/' + asset)
+    const connect = Link.prototype.connect
+    Link.prototype.connect = function (request) {
+      return connect.call(this, { ...request, server: ws, code: room, publish: undefined })
+    }
+  }, { asset, ws, room })
 }
 const click = (p, act) => p.click('[data-act="' + act + '"]', { timeout: softwareGL ? readyTimeout : 12000 })
 async function tab(hash = '', instance = browser) {
@@ -174,21 +187,16 @@ try {
   }
   if (friends) {
     await click(p, 'net')
-    if (dedicatedBots) await p.locator('#endpoint').fill(ws)
-    else {
-      if (!live) await click(p, 'direct')
-      await p.selectOption('#visibility', 'private')
-    }
+    if (dedicatedBots) await localTransport(p)
+    await p.selectOption('#visibility', 'private')
     await click(p, 'create')
     const code = await p.locator('code').innerText({ timeout: 26000 })
     // Independent clients must not steal each other's foreground keyboard state.
     guestBrowser = await launch()
-    const q = await tab(dedicatedBots ? '' : '#join=' + code, guestBrowser)
-    if (dedicatedBots) {
-      await click(q, 'net')
-      await q.locator('#endpoint').fill(ws)
-      await q.locator('#code').fill(code)
-    } else assert.equal(await q.inputValue('#code'), code)
+    const invitation = dedicatedBots ? 'TESTLAB2' : code
+    const q = await tab('#join=' + invitation, guestBrowser)
+    if (dedicatedBots) await localTransport(q, code)
+    assert.equal(await q.inputValue('#code'), invitation)
     await q.selectOption('#model', '1')
     await click(q, 'join')
     await q.waitForSelector('code', { timeout: 26000 })

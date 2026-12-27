@@ -4,6 +4,7 @@ import { raceCapacity, networkVersion, venues, type Lobby } from '../../shared/n
 import { models } from '../../shared/catalog'
 import { validCircuitLaps } from '../../shared/onlineCourses'
 import { endpoints, rtcAvailable } from './endpoints'
+import { roomPattern } from './roomCode'
 
 // A signalling server can resolve a known Peer ID even when the server
 // does not expose a list of clients. One open lobby holds this ID. The
@@ -14,7 +15,6 @@ const indexId =
   (import.meta.env?.DEV && location.search === '?qa' ? '-qa' : '')
 const label = 'liora-list-2'
 export const options = endpoints.peerOptions
-export const roomPattern = /^[A-HJ-NP-Z2-9]{8}$/
 export type Listing = { code: string; event: number; model: number; players: number; ready: number; laps?: number }
 export type Discovery = 'search' | 'online' | 'empty' | 'retry'
 export function listing(code: string, grid: Lobby): Listing {
@@ -102,15 +102,16 @@ function catalogue(peer: Peer, own: () => Listing) {
         c.close()
         return
       }
-      const { code, event, players, ready, model } = data
+      const { code, event, players, ready, model, laps } = data
       const changed =
         !entry.row ||
         entry.row.players !== players ||
         entry.row.ready !== ready ||
         entry.row.model !== model ||
-        entry.row.event !== event
+        entry.row.event !== event ||
+        entry.row.laps !== laps
       entry.at = now
-      entry.row = { code, event, players, ready, model }
+      entry.row = { code, event, players, ready, model, laps }
       send(c, 1)
       if (changed) publish()
     })
@@ -285,12 +286,13 @@ export function browse(ticket: () => string, notify: (rows: Listing[], state: Di
         if (new Set(data.map((d) => d.code)).size !== data.length) return
         last = performance.now()
         clearTimeout(timer)
-        const rows = data.map(({ code, event, model, players, ready }) => ({
+        const rows = data.map(({ code, event, model, players, ready, laps }) => ({
           code,
           event,
           model,
           players,
           ready,
+          laps,
         }))
         notify(rows, rows.length ? 'online' : 'empty')
       })

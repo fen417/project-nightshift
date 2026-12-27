@@ -4,7 +4,7 @@ const enabled =
   'button:not(:disabled),select:not(:disabled),input:not(:disabled):not([type="hidden"]), summary'
 type Direction = 'left' | 'right' | 'up' | 'down'
 const focusFirst =
-  '.tune-track .chosen:enabled,.bench-tabs .chosen,.menu button.sel,.atlas-grid .primary:enabled,.stage-choices .chosen,.results .primary,.sms-actions .primary,.panel .primary,.tabs .chosen, .broadcast nav .chosen,.options select'
+  '.tune-track .chosen:enabled,.bench-tabs .chosen,.menu button.sel,.atlas-grid .primary:enabled,.stage-choices .chosen,.results .primary,.sms-actions .primary,.panel .primary,.tabs .chosen, .broadcast nav .chosen,.rooms-tabs [aria-pressed=true],.options select'
 function pick(root: HTMLElement) {
   const el = document.activeElement
   if (el instanceof HTMLElement && root.contains(el) && el.matches(enabled)) return el
@@ -100,6 +100,7 @@ export function menuPad(ui: HTMLElement, mode: () => string, back: () => void) {
       last = previous
     previous = page
     const tap = (i: number) => pressed[i] && !old[i]
+    if (page === 'joining' && tap(1)) back()
     if (['drive', 'loading', 'joining', 'binding'].includes(page)) {
       held = ''
       return

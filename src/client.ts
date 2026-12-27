@@ -59,6 +59,7 @@ export class Link {
   private finished = false
   private race?: number
   private lastRace = -1
+  private readonly handshake = new AbortController()
   private assetsReady = false
   private ackAt = -Infinity
   reconnecting = false
@@ -130,7 +131,7 @@ export class Link {
       ? await import('./multiplayer/direct')
       : await import('./multiplayer/colyseus')
     if (this.closed) return
-    const transport = await open(request, this)
+    const transport = await open({ ...request, signal: this.handshake.signal }, this)
     if (this.closed) {
       transport.close()
       return
@@ -226,7 +227,7 @@ export class Link {
       (notice.type === 'grid' || notice.type === 'start') &&
       notice.body?.courseVersion !== networkVersion
     ) {
-      this.disconnected('В этой комнате другая версия игровой симуляции. Обновите игру и сервер.')
+      this.disconnected('В этой комнате другая версия игровой симуляции. Всем участникам нужно обновить игру.')
       return
     }
     if (notice.type === 'grid') {
@@ -662,6 +663,7 @@ export class Link {
   leave() {
     if (!this.closed) {
       this.closed = true
+      this.handshake.abort()
       clearInterval(this.watchdog)
       this.connection?.close()
     }

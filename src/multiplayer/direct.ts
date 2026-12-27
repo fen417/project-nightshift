@@ -8,7 +8,8 @@ import type { Lobby } from '../../shared/network'
 import { maxRaceEntrants, raceCapacity, networkVersion, compatiblePhysics, rematchSeconds, readyIntent, type ReadyIntent } from '../../shared/network'
 import * as peerjs from 'peerjs'
 import type { DataConnection } from 'peerjs'
-import { advertise, browse, options, roomPattern, listing } from './directory'
+import { advertise, browse, options, listing } from './directory'
+import { roomCode } from './roomCode'
 import { RaceHost, type Notice } from '../../shared/host'
 import { models, type Build } from '../../shared/catalog'
 import { buildObject, raceGarage, validRaceBuild } from '../../shared/buildCodec'
@@ -31,14 +32,15 @@ export const open: Open = (request, receiver) => {
 // The signaling constructor is the only seam in the in-process transport test;
 // production always uses PeerJS and its normal WebRTC data channel.
 export function openDirect(
-  { model, build, garage, plate, name, code, event, publish }: Request,
+  { model, build, garage, plate, name, code, event, publish, signal }: Request,
   receiver: Receiver,
   makePeer = (id: string) => new peerjs.Peer(id, options),
 ): Promise<Transport> {
   return new Promise<Transport>((resolve, reject) => {
+    if (signal?.aborted) return reject(Error('Подключение отменено'))
     const owner = !code
-    const room = owner ? ticket() : code.replace(/[\s-]/g, '').toUpperCase()
-    if (!roomPattern.test(room)) return reject(Error('Нужны 8 символов из приглашения'))
+    const room = owner ? ticket() : roomCode(code)
+    if (!room) return reject(Error('Нужны 8 символов из приглашения'))
     const self = owner ? channel(room) : 'driver-' + ticket()
     const peer = makePeer(self)
     const guests = new Map<string, DataConnection>()
@@ -63,12 +65,14 @@ export function openDirect(
       active = false,
       closing = false
     const timeout = setTimeout(
-      () => fail('Нет ответа. Проверьте код комнаты или подключение к PeerServer.'),
+      () => fail('Нет ответа. Проверьте подключение к сети и код комнаты.'),
       16000,
     )
+    const abort = () => fail('Подключение отменено')
     const close = () => {
       if (closing) return
       closing = true
+      signal?.removeEventListener('abort', abort)
       clearTimeout(timeout)
       clearInterval(clock)
       clearTimeout(rematch)
@@ -90,6 +94,7 @@ export function openDirect(
       if (!active) reject(Error(why))
       else receiver.disconnected(why)
     }
+    signal?.addEventListener('abort', abort, { once: true })
     const transport: Transport = {
       diagnostics: () => {
         const all = owner ? [...pipes.values()] : uplink ? [uplink] : []
@@ -148,6 +153,7 @@ export function openDirect(
     }
     function accept() {
       clearTimeout(timeout)
+      signal?.removeEventListener('abort', abort)
       active = true
       resolve(transport)
     }
@@ -384,14 +390,12 @@ export function openDirect(
         fail(
           err.type === 'peer-unavailable'
             ? 'Комната не найдена. Проверьте код.'
-            : endpoints.serverEnabled
-              ? 'Не удалось подключиться к PeerServer. Повторите попытку или выберите сервер Colyseus.'
-              : 'Не удалось подключиться к PeerServer. Повторите попытку или играйте в одиночку.',
+            : 'Не удалось связаться со службой приглашений. Попробуйте ещё раз.',
         )
       else if (owner && !authority?.game && peer.disconnected) fail('Сервис приглашений недоступен')
     })
     peer.on('disconnected', () => {
-      if (!active || (owner && !authority?.game)) fail('Связь с PeerServer прервалась')
+      if (!active || (owner && !authority?.game)) fail('Связь со службой приглашений прервалась')
     })
   })
 }

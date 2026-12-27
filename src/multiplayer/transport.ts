@@ -36,6 +36,7 @@ export interface Request {
   name?: string
   event: number
   server: string
+  signal?: AbortSignal
   publish?: (listed: boolean) => void
 }
 export type Open = (request: Request, receiver: Receiver) => Promise<Transport>

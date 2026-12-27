@@ -1,6 +1,6 @@
 // The hosted edition never lets a player turn the game into an arbitrary
 // network client. Deployment owners configure the exact approved addresses.
-// Ordinary Pages/dev builds retain the existing manual endpoint and PeerJS.
+// The game menu uses PeerJS. The separate transport keeps its endpoint validation.
 type Env = {
   MODE?: string
   VITE_YANDEX_GAMES?: string

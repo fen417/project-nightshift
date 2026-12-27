@@ -5,7 +5,9 @@ import { freeBuild } from '../profiles/freeGarage'
 import { colors, venues, maxRaceEntrants, raceCapacity, type Lobby } from '../../shared/network'
 import { kinds } from '../../shared/race'
 import { onlineEvent, defaultCircuitLaps, maxCircuitLaps } from '../../shared/onlineCourses'
-import { raceOptions } from './raceOptions'
+import { raceOptions, raceDistance } from './raceOptions'
+import { icon } from './icons'
+import { showRoute } from './raceRoute'
 import { duelRules } from '../../shared/duel'
 import { racePoliceEligible } from '../../shared/police/racePolice'
 import { starterMetrics } from '../profiles/starterSpecs'
@@ -43,29 +45,80 @@ function modelRows(stockOnly = false) {
     })
     .join('')
 }
-export function lobbyShell(id: string, direct: boolean, visibility?: string, codeOnly = false) {
+export function lobbyShell(id: string, visibility?: string, codeOnly = false) {
   return `<section class="pit" aria-label="Сетевое лобби">
-    <div class="pit-topline"><button class="ghost" data-act="home">← Выйти в меню</button></div>
-    <div class="pit-banner"><div><span class="pit-kicker">ЛИОРА　/　${direct ? 'WebRTC' : 'Colyseus'}</span><h2>Стартовая решётка</h2></div><div class="pit-invite"><span>КОМНАТА</span><code>${safe(id)}</code><button class="ghost" data-act="copy">${direct && !codeOnly ? 'Скопировать ссылку' : 'Скопировать код'}</button></div></div>
-    ${visibility ? '<p class="publication" role="status">' + visibility + '</p>' : ''}
-    <div class="pit-workbench"><section class="pit-fleet" aria-labelledby="pit-fleet-label"><div class="pit-strip"><span>01　/　АВТОПАРК</span><b>КЛУБНЫЕ МАШИНЫ</b></div>
-      <h3 id="pit-fleet-label">Твоя машина</h3><p class="pit-car-rule">Нажми на модель, чтобы выбрать её для гонки. Сохранённый свободный тюнинг применяется автоматически.</p>
-      <div class="pit-row-head" aria-hidden="true"><span>Модель</span>${headings.map((h) => '<span>' + h + '</span>').join('')}</div>
-      <div class="pit-models">${modelRows()}</div><p class="pit-note">Шкалы сравнения — заводские замеры. У выбранной тюнингованной машины показаны фактические мощность и масса. Смена машины и её тюнинга сохраняет готовность. Добавление участников сохраняет готовность. Изменение маршрута или правил снимает готовность.</p>
-    </section>
-    <aside class="pit-stack"><section class="pit-selected" aria-label="Выбранная модель"><img alt="" width="360" height="240" decoding="async"><div><span class="pit-kicker">ВЫБРАНО</span><strong></strong><small></small><button class="pit-jump" data-act="lobbycars">К выбору машины ↓</button><button class="pit-tune" data-act="lobbytune">Тюнинг машины</button></div></section>
-    <section class="pit-race"><div class="pit-strip"><span>02　/　МАРШРУТ</span></div><h3 class="pit-route-name"></h3><p class="pit-route-facts"></p><p id="pit-duel-rules" hidden></p>
-      <div class="pit-owner" hidden><label>Сменить гонку<select id="lobby-event">${raceOptions(venues, raceCapacity)}</select></label>
-      <label id="lobby-lap-row" hidden>Количество кругов<select id="lobby-laps">${Array.from({ length: maxCircuitLaps }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></label>
-      <label>Боты на старте<select id="lobby-bots">${Array.from({ length: maxRaceEntrants }, (_, i) => `<option value="${i}">${i}</option>`).join('')}</select></label><button class="ghost" data-act="fillbots">Заполнить ботами</button></div>
-      <label class="pit-police pit-common-car"><input type="checkbox" id="lobby-common-car" aria-describedby="lobby-common-car-note"> Одна модель для всех</label><p id="lobby-common-car-note"></p>
-      <label class="pit-police"><input type="checkbox" id="lobby-stock" aria-describedby="lobby-stock-note"> Только сток машины</label><p id="lobby-stock-note"></p>
-      <label class="pit-police"><input type="checkbox" id="lobby-dry" aria-describedby="lobby-dry-note"> Без дождя</label><p id="lobby-dry-note"></p>
-      <label class="pit-police"><input type="checkbox" id="lobby-police" aria-describedby="lobby-police-note"> Полиция в гонке</label><p id="lobby-police-note"></p>
-    </section><section class="pit-field"><div class="pit-strip"><span>03　/　УЧАСТНИКИ</span><b class="pit-count"></b></div><ol>${Array.from({ length: maxRaceEntrants }, (_, i) => `<li><i style="--seat:${colors[i]}">${String(i + 1).padStart(2, '0')}</i><span></span><small></small></li>`).join('')}</ol>
-      <button data-act="ready" class="primary wide-btn" aria-pressed="false">Готов</button><p class="pit-status" role="status"></p>
-    </section></aside></div></section>`
+    <div class="rooms-bar">
+      <button class="rooms-back" data-act="home">${icon('back')} Выйти в меню</button>
+      ${visibility ? '<span class="publication" role="status">' + visibility + '</span>' : ''}
+    </div>
+    <div class="pit-banner">
+      <div class="rooms-title"><h2>Стартовая решётка</h2></div>
+      <div class="pit-invite"><span>Комната</span><code>${safe(id)}</code>
+        <button data-act="copy">${codeOnly ? 'Скопировать код' : 'Скопировать ссылку'}</button>
+      </div>
+    </div>
+    <div class="pit-workbench">
+      <section class="pit-race">
+        <div class="pit-title"><h3 class="pit-route-name"></h3><p class="pit-route-facts"></p></div>
+        <race-route></race-route>
+        <details id="pit-duel" hidden><summary>Правила дуэли</summary><p id="pit-duel-rules">${duelRules}</p></details>
+        <div class="pit-owner" hidden>
+          <label>Гонка<select id="lobby-event">${raceOptions(venues, raceCapacity)}</select></label>
+          <label id="lobby-lap-row" hidden>Круги<select id="lobby-laps">${Array.from({ length: maxCircuitLaps }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></label>
+          <label>Боты<select id="lobby-bots">${Array.from({ length: maxRaceEntrants }, (_, i) => `<option value="${i}">${i}</option>`).join('')}</select></label>
+          <button data-act="fillbots">Заполнить ботами</button>
+        </div>
+        <div class="pit-rules">
+          ${[['common-car', 'Одна модель для всех'], ['stock', 'Только сток'], ['dry', 'Без дождя'], ['police', 'Полиция в гонке']].map(([key, label]) =>
+            `<label><input type="checkbox" id="lobby-${key}" aria-describedby="lobby-${key}-note"><span>${label}<small id="lobby-${key}-note"></small></span></label>`
+          ).join('')}
+        </div>
+      </section>
+      <section class="pit-fleet" hidden aria-labelledby="pit-fleet-label">
+        <div class="pit-title"><h3 id="pit-fleet-label">Твоя машина</h3><button data-act="lobbytrack">${icon('back')} К трассе</button></div>
+        <p class="pit-car-rule"></p>
+        <div class="pit-row-head" aria-hidden="true"><span>Модель</span>${headings.map((h) => '<span>' + h + '</span>').join('')}</div>
+        <div class="pit-models">${modelRows()}</div><p class="pit-note"></p>
+      </section>
+      <aside class="pit-stack">
+        <section class="pit-selected" aria-label="Выбранная модель">
+          <img alt="" width="360" height="240" decoding="async">
+          <div><span class="rooms-caption">Твоя машина</span><strong></strong><small></small></div>
+          <div class="pit-tools">
+            <button data-act="lobbycars" aria-expanded="false">${icon('car')} Сменить машину</button>
+            <button data-act="lobbytune">${icon('cfg')} Тюнинг машины</button>
+          </div>
+        </section>
+        <section class="pit-field">
+          <div class="pit-title"><h3>Участники</h3><b class="pit-count"></b></div>
+          <ol>${Array.from({ length: maxRaceEntrants }, (_, i) => `<li><i style="--seat:${colors[i]}">${String(i + 1).padStart(2, '0')}</i><span></span><small></small></li>`).join('')}</ol>
+          <p class="pit-status" role="status"></p>
+          <button data-act="ready" class="rooms-go" aria-pressed="false">Готов</button>
+        </section>
+      </aside>
+    </div>
+  </section>`
 }
+
+export function lobbyFleet(root: HTMLElement, open: boolean) {
+  const fleet = root.querySelector<HTMLElement>('.pit-fleet')
+  if (!fleet || fleet.hidden === !open) return false
+  const button = root.querySelector<HTMLButtonElement>('[data-act="lobbycars"]')!
+  if (open && button.disabled) return false
+  fleet.hidden = !open
+  root.querySelector<HTMLElement>('.pit-race')!.hidden = open
+  button.setAttribute('aria-expanded', String(open))
+  button.innerHTML = open ? icon('map') + ' К трассе' : icon('car') + ' Сменить машину'
+  if (open) {
+    fleet.scrollIntoView({ block: 'nearest' })
+    fleet.querySelector<HTMLElement>('.pit-model[aria-pressed="true"]')?.focus()
+  } else {
+    button.focus({ preventScroll: true })
+    root.querySelector<HTMLElement>('.pit-race')!.scrollIntoView({ block: 'nearest' })
+  }
+  return true
+}
+
 const setText = (node: Element, value: string) => {
   if (node.textContent !== value) node.textContent = value
 }
@@ -83,9 +136,11 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
     humans = grid.racers.length - bots,
     capacity = raceCapacity(grid.event),
     available = Math.max(0, capacity - humans)
+  showRoute(root, grid.event, grid.laps)
   setText(el('.pit-route-name'), e.title)
-  setText(el('.pit-route-facts'), kinds[e.kind] + ' · ' + (e.kind==='duel'?'2 × '+fmt(Math.round(e.length/2)):fmt(Math.round(e.length))) + ' м' + (e.kind==='circuit'?' · '+(e.laps??1)+' кр.':''))
-  const duel=el('#pit-duel-rules');duel.hidden=e.kind!=='duel';setText(duel,e.kind==='duel'?duelRules:'')
+  const distance = e.kind === 'duel' ? '2 × ' + raceDistance(e.length / 2) : raceDistance(e.length)
+  setText(el('.pit-route-facts'), kinds[e.kind] + ' · ' + distance + (e.kind === 'circuit' ? ' · ' + e.laps + ' кр.' : ''))
+  el('#pit-duel').hidden = e.kind !== 'duel'
   const owner = grid.owner === self, common = !!grid.commonCar, locked = common && !owner
   el('.pit-owner').hidden = !owner
   for (const control of el('.pit-owner').querySelectorAll<HTMLButtonElement | HTMLSelectElement>(
@@ -93,7 +148,16 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
   ))
     control.disabled = grid.owner !== self
   const eventSelect = el<HTMLSelectElement>('#lobby-event')
-  for (const option of eventSelect.options) option.disabled = raceCapacity(Number(option.value)) < humans
+  for (const option of eventSelect.options) {
+    const id = Number(option.value)
+    option.disabled = raceCapacity(id) < humans
+    // The menu lists each event's default distance. Keep the selected one in
+    // sync with this room's lap count without rebuilding a focused select.
+    const title = id === grid.event && e.kind === 'circuit'
+      ? e.title + ' · ' + distance + ' · до ' + capacity + ' чел.'
+      : option.text
+    if (option.label !== title) option.label = title
+  }
   align(eventSelect, grid.event)
   const laps = el<HTMLSelectElement>('#lobby-laps')
   el('#lobby-lap-row').hidden = e.kind !== 'circuit'
@@ -118,13 +182,16 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
   }
   const tuneButton = el<HTMLButtonElement>('[data-act="lobbytune"]')
   tuneButton.disabled = stockOnly
-  setText(tuneButton, stockOnly ? 'Тюнинг отключён' : 'Тюнинг машины')
+  if (tuneButton.dataset.locked !== String(stockOnly)) {
+    tuneButton.dataset.locked = String(stockOnly)
+    tuneButton.innerHTML = icon(stockOnly ? 'lock' : 'cfg') + (stockOnly ? ' Только сток' : ' Тюнинг машины')
+  }
   setText(el('.pit-note'), stockOnly
     ? 'Все машины в заводской комплектации. Изменение маршрута или правил снимает готовность.'
     : 'Шкалы показывают заводские замеры. Мощность и масса выбранной машины учитывают тюнинг. Изменение маршрута или правил снимает готовность.')
   setText(el('#lobby-common-car-note'), common && stockOnly ? 'Хост выбирает одну заводскую модель для всех.' : common
     ? owner ? 'Вы выбираете общую модель. У пилотов свой сохранённый тюнинг, у ботов — заводской.' : 'Хост выбирает общую модель; ваш сохранённый тюнинг остаётся вашим.'
-    : owner ? 'У всех свои машины. Включите правило, чтобы выбрать общую модель.' : 'Хост разрешил выбирать собственную машину.')
+    : owner ? 'Каждый выбирает свою машину.' : 'Хост разрешил выбирать собственную машину.')
   setText(el('#pit-fleet-label'), common ? 'Модель всего лобби' : 'Твоя машина')
   setText(el('.pit-car-rule'), stockOnly
     ? (locked ? 'Модель выбрана хостом.' : 'Выбери модель в заводской комплектации.')
@@ -133,18 +200,19 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
     : common
       ? 'Все едут на выбранной модели, каждый со своим сохранённым тюнингом (или стоком). Боты — сток.'
       : 'Нажми на модель, чтобы выбрать её для гонки. Сохранённый свободный тюнинг применяется автоматически.')
+  if (locked) lobbyFleet(root, false)
   el<HTMLButtonElement>('[data-act="lobbycars"]').disabled = locked
   const dry = el<HTMLInputElement>('#lobby-dry')
   dry.disabled = !owner
   dry.checked = !!grid.dry
   setText(el('#lobby-dry-note'), dry.checked
-    ? 'Сухая трасса · без дождя, луж и мокрых отражений.'
+    ? 'Сухая трасса без луж и отражений.'
     : 'Дождь · мокрая трасса.')
   const police = el<HTMLInputElement>('#lobby-police'), eligible = racePoliceEligible(e, true)
   police.disabled = grid.owner !== self || !eligible
   police.checked = !!grid.police
   setText(el('#lobby-police-note'), !eligible
-    ? 'Недоступно в этом режиме: полиция не должна нарушать правила заезда.'
+    ? 'Недоступно в этом режиме.'
     : grid.owner !== self
       ? (grid.police ? 'Включено хостом · экипажи обязательно появятся.' : 'Выключено хостом.')
       : grid.police ? 'Экипажи обязательно появятся после старта.' : 'Чистый заезд без полиции.')
@@ -170,6 +238,7 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
     const d = grid.racers[i]
     li.hidden = i >= capacity
     li.classList.toggle('pit-open', !d)
+    li.classList.toggle('pit-ready', !!d && (d.bot || d.ready) && !d.editing)
     setText(li.querySelector('span')!, d ? d.name
       ? d.name + ' · ' + models[d.model].name
       : d.bot ? 'Бот ' + (i + 1) + ' · ' + models[d.model].name
