@@ -521,7 +521,7 @@ function rolling(b: Build, close = false) {
       }
     }
   }
-  ring(
+  if (!close || !cover) ring(
     [
       [0.087, 0.066],
       [hub + 0.005, 0.063],
@@ -533,7 +533,7 @@ function rolling(b: Build, close = false) {
     32,
     false,
   )
-  ring(
+  if (!close || !cover) ring(
     [
       [hub + 0.01, 0.03],
       [hub + 0.014, 0.027],
@@ -549,7 +549,7 @@ function rolling(b: Build, close = false) {
   const valve = Math.PI / count
   m.beam(v(lip - 0.025, edge - 0.005, valve), v(lip + 0.002, edge - 0.019, valve), 0.005, bore)
   m.beam(v(lip, edge - 0.018, valve), v(lip + 0.006, edge - 0.021, valve), 0.005, 0xafbac8, 16)
-  for (let s = -1; s <= 1; s++)
+  if (!close || !cover) for (let s = -1; s <= 1; s++)
     m.beam([hub + 0.017, -0.009, 0.008 * s], [hub + 0.017, 0.009, 0.008 * s + 0.005], 0.0027, 0xdbe2ec, 16)
   return m
 }

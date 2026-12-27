@@ -90,42 +90,44 @@ export function tunnel(m: Batch, shape: Shape, trim: number) {
       23,
       small ? 0.794 : 0.61,
     )
-    const side = plus ? -1 : 1
-    padded(m, [x + side * 0.082, top + 0.009, z], [0.016, 0.004, 0.079], black, 23, 0.36, undefined, 12)
-    for (let i = 0; i < 4; i++) {
-      printKey(
+    if (small) {
+      // Short rounded five-speed knob above the pleated boot.
+      padded(m, [x, top + 0.172, z - 0.006], [0.028, 0.009, 0.031], 0x51585f, 23, 0.73)
+      printKey(m, '1 3 5', x, top + 0.182, z + 0.003, 0.037, 0.012, 0xd2d5d7, 0x51585f, Math.PI / 2)
+      printKey(m, '2 4 R', x, top + 0.182, z - 0.016, 0.037, 0.012, 0xd2d5d7, 0x51585f, Math.PI / 2)
+      for (const offset of [-0.015, 0, 0.015]) {
+        m.beam([offset, top + 0.182, z - 0.011], [offset, top + 0.182, z - 0.002], 0.00085, 0xabadb1, 23)
+      }
+      m.beam([-0.015, top + 0.182, z - 0.007], [0.015, top + 0.182, z - 0.007], 0.00085, 0xabadb1, 23)
+    } else {
+      const side = plus ? -1 : 1
+      padded(m, [x + side * 0.082, top + 0.009, z], [0.016, 0.004, 0.079], black, 23, 0.36, undefined, 12)
+      for (let i = 0; i < 4; i++) {
+        printKey(
+          m,
+          'DNRP'[i],
+          x + side * 0.082,
+          top + 0.014,
+          z - 0.045 + i * 0.03,
+          0.021,
+          0.021,
+          0xd3dbe6,
+          black,
+          Math.PI / 2,
+        )
+      }
+      padded(m, [x, top + 0.17, z - 0.006], [0.028, 0.011, 0.047], satin, 29, 0.548, undefined, 16)
+      padded(
         m,
-        'DNRP'[i],
-        x + side * 0.082,
-        top + 0.014,
-        z - 0.045 + i * 0.03,
-        0.021,
-        0.021,
-        0xd3dbe6,
-        black,
-        Math.PI / 2,
+        [x - 0.032, top + 0.14, z - 0.003],
+        [0.009, 0.016, 0.021],
+        plus ? satin : 0x242830,
+        23,
+        0.55,
+        undefined,
+        12,
       )
     }
-    padded(
-      m,
-      [x, top + 0.17, z - 0.006],
-      [0.028, 0.011, small ? 0.026 : 0.047],
-      small ? 0x434859 : satin,
-      small ? 23 : 29,
-      0.548,
-      undefined,
-      16,
-    )
-    padded(
-      m,
-      [x - 0.032, top + 0.14, z - 0.003],
-      [0.009, 0.016, 0.021],
-      plus ? satin : 0x242830,
-      23,
-      0.55,
-      undefined,
-      12,
-    )
     if (!family(shape)) {
       for (const s of [-1, 1])
         sweep(

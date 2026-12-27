@@ -2,6 +2,7 @@ import { models, type Build } from '../../shared/catalog'
 import { trimOcclusion } from './trimOcclusion'
 import { TrimBatch } from './keycaps'
 import { RGB } from './geometry'
+import { yarixSeats } from './yarixCabin'
 import { seats } from './seats'
 import { enclosure } from './cabinShell'
 import { baseHeight } from './cabinLayout'
@@ -15,7 +16,8 @@ function trim(b: Build, roadLod: boolean) {
     trim = RGB(illumination[shape]),
     raised = baseHeight[shape]
   const inside = new TrimBatch(roadLod)
-  seats(inside, shape, raised)
+  if (shape === 'yarix') yarixSeats(inside)
+  else seats(inside, shape, raised)
   enclosure(inside, shape, raised, trim)
   // Construct the dashboard in its own frame. Keep static parts in a single
   // batch and only move the wheel and hands during steering.

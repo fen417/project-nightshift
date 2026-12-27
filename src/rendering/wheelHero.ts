@@ -1,3 +1,4 @@
+import { surface } from './trimGeometry'
 import { models, type Build } from '../../shared/catalog'
 import { Batch, type Point } from './geometry'
 import { aftermarketFace, aftermarketRim, brakeRadius } from './rimDesign'
@@ -64,55 +65,78 @@ function forged(m: Batch, angle: number, path: Knot[], paint: number, bright: nu
   }
 }
 function pressed(m: Batch, lip: number, edge: number, paint: number) {
-  // Deep eight-window pressed face for the small city car. Each opening has an
-  // actual rolled-over return; there is no opaque disc underneath the windows.
+  // Rolled silver wheel cover. Follow the casing at all three rim sizes.
+  // The slots have their own rounded returns and a dark steel wheel behind.
   const count = 8
-  const levels = [
-    [0.066, lip + 0.013, 0.013],
-    [0.09, lip + 0.023, 0.025],
-    [0.124, lip + 0.024, 0.098],
-    [edge - 0.048, lip + 0.016, 0.15],
-    [edge - 0.03, lip + 0.01, 0.12],
-    [edge - 0.017, lip + 0.002, 0.003],
+  const rows = [
+    [0.054, 0.017, 0],
+    [0.062, 0.019, 0],
+    [0.078, 0.022, 0],
+    [0.096, 0.024, 0.035],
+    [edge * 0.574, 0.025, 0.09],
+    [edge * 0.71, 0.023, 0.169],
+    [edge * 0.787, 0.018, 0.184],
+    [edge * 0.82, 0.014, 0.149],
+    [edge * 0.84, 0.012, 0.096],
+    [edge * 0.849, 0.011, 0],
+    [edge - 0.019, 0.009, 0],
+    [edge - 0.009, 0.011, 0],
+    [edge - 0.006, 0.008, 0],
+    [edge - 0.004, 0.003, 0],
   ]
-  for (let i = 0; i < count; i++) {
-    const t = (i * circle) / count
-    const v = (j: number, s: number, d = 0) => {
-      const [r, x, g] = levels[j]
-      return V(x + d, r, t + s * (Math.PI / count - g))
+  const N = rows.length - 1
+  for (let j = 0; j < count; j++) {
+    const point = (u: number, v: number, h = 0, d = 0) => {
+      const [r, x, g] = rows[Math.round(N * v)]
+      const t = 2 * u - 1,
+        a = (j * circle) / count + t * (Math.PI / count - g + d)
+      return V(lip + x + h + 0.005 * (1 - t * t) * Math.sin(Math.PI * v) ** 2, r, a)
     }
-    for (let j = 1; j < levels.length; j++) {
-      m.quad(v(j - 1, -1), v(j - 1, 1), v(j, 1), v(j, -1), paint, 0)
-      for (const side of [-1, 1]) {
-        m.quad(v(j - 1, side), v(j, side), v(j, side, -0.012), v(j - 1, side, -0.012), cold, 0)
-      }
+    surface(m, 8, N, (u, v) => point(u, v), paint, 16)
+    for (const end of [0, 1]) {
+      surface(
+        m,
+        3,
+        7,
+        (u, v) => point(end, (2 + 7 * v) / N, -0.014 * u, 0.027 * Math.sin(Math.PI * u * 0.66)),
+        cold,
+        13,
+      )
     }
   }
   section(
     m,
     [
-      [lip + 0.002, edge - 0.018],
-      [lip + 0.007, edge - 0.011],
-      [lip + 0.005, edge - 0.006],
+      [lip - 0.013, edge - 0.017],
+      [lip - 0.013, 0.057],
     ],
-    64,
-    alloy,
-    16,
+    48,
+    0x171d23,
+    0,
   )
   section(
     m,
     [
-      [lip + 0.013, 0.066],
-      [lip + 0.018, 0.058],
-      [lip + 0.012, 0.043],
+      [lip + 0.017, 0.055],
+      [lip + 0.011, 0.049],
+      [lip + 0.012, 0.038],
+      [lip + 0.016, 0.032],
+      [lip + 0.019, 0.028],
+      [lip + 0.021, 0.002],
     ],
-    40,
+    48,
     paint,
-    0,
+    16,
   )
+  for (const k of [-1, 1]) {
+    m.beam([lip + 0.021, k * 0.013, 0.012], [lip + 0.021, 0, -0.014], 0.0025, cold, 13)
+  }
 }
 export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub: number, paint: number) {
-  if (aftermarketRim(b.rims)) { aftermarketFace(m, b, lip, edge, 'high'); return }
+  if (aftermarketRim(b.rims)) {
+    aftermarketFace(m, b, lip, edge, 'high')
+    return
+  }
   const shape = models[b.id].shape
   const [count, sweep, h0, h1, form]: FaceStyle =
     b.rims === 1
@@ -285,6 +309,6 @@ export function fixedHeroBrake(b: Build) {
   m.beam(R(-0.034, 0.012), R(-0.026, 0.026), 0.0018, 0xaca89e)
   m.beam(R(-0.026, 0.026), R(0.028, 0.026), 0.0018, 0xaca89e)
   m.beam(R(0.028, 0.026), R(0.033, 0.012), 0.0018, 0xaca89e)
-  if (aftermarketRim(b.rims)) for(let i=0;i<m.pos.length;i+=3) m.pos[i]-=.009
+  if (aftermarketRim(b.rims)) for (let i = 0; i < m.pos.length; i += 3) m.pos[i] -= 0.009
   return m
 }

@@ -4,6 +4,7 @@ interface Group {
   name: string
   positions: Float32Array
   normals: Float32Array
+  contact?: Uint8Array
   indices: Uint16Array | Uint32Array
 }
 export type VehicleAsset = Group[]
@@ -12,9 +13,16 @@ interface Header {
   nodes: { mesh: number; name: string; scale: number[] }[]
   meshes: {
     name: string
-    primitives: { indices: number; attributes: { POSITION: number; NORMAL: number } }[]
+    primitives: { indices: number; attributes: { POSITION: number; NORMAL: number; _CONTACT?: number } }[]
   }[]
-  accessors: { bufferView: number; count: number; componentType: number; byteOffset: number }[]
+  accessors: {
+    bufferView: number
+    count: number
+    componentType: number
+    byteOffset: number
+    normalized?: boolean
+    type: string
+  }[]
   bufferViews: {
     extensions: {
       EXT_meshopt_compression: {
@@ -77,18 +85,35 @@ export async function decodeShell(bytes: ArrayBuffer, shape: string): Promise<Ve
         a.bufferView === b.bufferView,
     )
     check(node.scale.every((k) => k === 3) && mesh.name === node.name)
-    const buffer = decode(p.attributes.POSITION, 'ATTRIBUTES', 12)
+    const shade = p.attributes._CONTACT
+    const stride = shade === undefined ? 12 : 16
+    let contact: Uint8Array | undefined
+    if (shade !== undefined) {
+      const c = json.accessors[shade]
+      check(
+        c.componentType === 5121 &&
+          c.type === 'SCALAR' &&
+          c.normalized &&
+          c.bufferView === a.bufferView &&
+          c.count === a.count &&
+          c.byteOffset === 12,
+      )
+    }
+    const buffer = decode(p.attributes.POSITION, 'ATTRIBUTES', stride)
+    if (shade !== undefined) contact = new Uint8Array(a.count)
     const coords = new Int16Array(buffer.buffer),
       normal = new Int8Array(buffer.buffer)
     const positions = new Float32Array(a.count * 3),
       normals = new Float32Array(a.count * 3)
-    for (let i = 0; i < a.count; i++)
+    for (let i = 0; i < a.count; i++) {
+      if (contact) contact[i] = buffer[i * stride + 12]
       for (let j = 0; j < 3; j++) {
-        positions[i * 3 + j] = (coords[i * 6 + j] * 3) / 32767
-        normals[i * 3 + j] = normal[i * 12 + 8 + j] / 127
+        positions[i * 3 + j] = (coords[i * (stride / 2) + j] * 3) / 32767
+        normals[i * 3 + j] = normal[i * stride + 8 + j] / 127
       }
+    }
     const indices = new Uint16Array(decode(p.indices, 'TRIANGLES', 2).buffer)
     check(indices.length % 3 === 0 && indices.every((v) => v < a.count))
-    return { name: node.name, positions, normals, indices }
+    return { name: node.name, positions, normals, indices, contact }
   })
 }

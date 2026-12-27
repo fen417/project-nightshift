@@ -15,20 +15,20 @@ function compactHub(m: Batch, hide: number) {
   // An early three-spoke wheel. The horn pad flares into two short
   // lateral grips and tapers continuously into the lower spoke.
   const cross = [
-    [-0.123, 0.037, 0.013],
+    [-0.132, 0.034, 0.016],
     [-0.121, 0.039, 0.021],
-    [-0.105, 0.042, 0.023],
-    [-0.078, 0.054, 0.026],
+    [-0.105, 0.039, 0.023],
+    [-0.078, 0.049, 0.026],
     [-0.054, 0.073, 0.029],
-    [-0.038, 0.094, 0.031],
-    [-0.026, 0.121, 0.032],
-    [-0.021, 0.126, 0.033],
-    [0.013, 0.126, 0.033],
-    [0.019, 0.122, 0.032],
-    [0.026, 0.092, 0.031],
-    [0.041, 0.056, 0.026],
-    [0.048, 0.031, 0.021],
-    [0.05, 0.003, 0.008],
+    [-0.038, 0.1, 0.031],
+    [-0.026, 0.127, 0.032],
+    [-0.021, 0.138, 0.033],
+    [0.013, 0.138, 0.033],
+    [0.023, 0.135, 0.032],
+    [0.032, 0.112, 0.031],
+    [0.048, 0.075, 0.026],
+    [0.059, 0.038, 0.021],
+    [0.061, 0.003, 0.008],
   ]
   sweep(
     m,
@@ -37,15 +37,30 @@ function compactHub(m: Batch, hide: number) {
     23,
     40,
     [1, 0, 0],
-    0.49,
+    0.68,
   )
   for (const s of [-1, 1]) {
-    padded(m, [s * 0.148, -0.002, -0.006], [0.031, 0.026, 0.02], hide, 23, 0.44)
-    padded(m, [s * 0.125, -0.002, -0.013], [0.0018, 0.024, 0.021], 0x171f27, 23, 0.38)
+    padded(m, [s * 0.15, -0.002, -0.006], [0.029, 0.022, 0.02], hide, 23, 0.62)
+    padded(m, [s * 0.134, -0.002, -0.013], [0.0018, 0.023, 0.022], 0x343d49, 23, 0.53)
   }
-  padded(m, [0, -0.143, -0.008], [0.036, 0.037, 0.019], hide, 23, 0.43)
-  padded(m, [0, -0.122, -0.017], [0.038, 0.0024, 0.019], 0x313948, 23, 0.44)
-  padded(m, [0, -0.117, -0.02], [0.039, 0.0054, 0.019], hide, 23, 0.44)
+  padded(m, [0, -0.151, -0.004], [0.036, 0.032, 0.018], hide, 23, 0.62)
+  padded(m, [0, -0.131, -0.012], [0.034, 0.0024, 0.021], 0x313948, 23, 0.44)
+  // Moulded finger scallops on the back of the urethane rim.
+  for (const s of [-1, 1]) {
+    for (let j = 0; j < 4; j++) {
+      const a = s === 1 ? 0.45 + j * 0.155 : Math.PI - 0.45 - j * 0.155
+      padded(
+        m,
+        [Math.cos(a) * 0.174, Math.sin(a) * 0.174, 0.011],
+        [0.012, 0.013, 0.009],
+        hide,
+        23,
+        0.86,
+        undefined,
+        12,
+      )
+    }
+  }
 }
 
 export function steering(shape: Shape, trim: number) {
@@ -60,7 +75,7 @@ export function steering(shape: Shape, trim: number) {
     gt = shape === 'gt'
   const flat = flatWheel(shape),
     hide = compact
-      ? 0x8b96a4
+      ? 0x888e91
       : plus
         ? 0x272a2e
         : van
@@ -285,7 +300,7 @@ export function steering(shape: Shape, trim: number) {
       28,
     )
   }
-  const radius = compact ? 0.019 : plus ? 0.025 : retro ? 0.031 : luxe ? 0.024 : 0.022
+  const radius = plus ? 0.025 : retro ? 0.031 : luxe ? 0.024 : 0.022
   ring(
     m,
     0,
@@ -299,7 +314,7 @@ export function steering(shape: Shape, trim: number) {
       [0.88, 0.001],
       [0.018, 0.0003],
     ],
-    compact ? 0x8c96a3 : black,
+    compact ? 0x69747a : black,
     23,
   )
   ring(
@@ -314,12 +329,30 @@ export function steering(shape: Shape, trim: number) {
       [0.923, -0.0005],
       [0.88, 0],
     ],
-    compact ? 0x747f8d : 0xacb7c0,
+    compact ? 0x899194 : 0xacb7c0,
     13,
   )
-  for (const s of [-1, 1]) {
-    m.beam([s * radius * 0.63, 0.005, -0.055], [0, -0.012, -0.055], 0.0023, compact ? 0x76808a : 0xc4cbd2, 13)
-  }
+  if (compact) {
+    // Inset maker's mark matching the grille and tailgate badges.
+    sweep(
+      m,
+      [
+        [-0.012, -0.011, -0.055, 0.0021],
+        [-0.009, 0.007, -0.055, 0.0021],
+        [-0.007, 0.007, -0.055, 0.0021],
+        [0.006, -0.011, -0.055, 0.0021],
+        [0.008, -0.011, -0.055, 0.0021],
+        [0.012, 0.007, -0.055, 0.0021],
+      ],
+      0xc0c9cf,
+      13,
+      8,
+      [0, 0, 1],
+    )
+  } else
+    for (const s of [-1, 1]) {
+      m.beam([s * radius * 0.63, 0.005, -0.055], [0, -0.012, -0.055], 0.0023, 0xc4cbd2, 13)
+    }
   for (let j = -3; j <= 3; j++)
     m.box([0.004 * j, -0.039, -0.052], 0.002, 0.004, 0.001, compact ? 0x535b65 : 0x1e232a, 23)
   return m

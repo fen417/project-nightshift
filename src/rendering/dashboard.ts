@@ -6,11 +6,12 @@ import { displays, baseHeight, type Shape, family } from './cabinLayout'
 import { padded, curve, surface, sweep, type Joint } from './trimGeometry'
 import { black, graphite } from './dashControls'
 import { touring } from './touringCabins'
+import { yarixDash } from './yarixCabin'
 import { cityCabin } from './cityCabins'
 
 const tau = Math.PI * 2
-const skins: Record<Shape, number> = {
-  yarix: 0x506b81,
+type StandardDash = Exclude<Shape, 'yarix'>
+const skins: Record<StandardDash, number> = {
   volf: 0x36383d,
   verto: 0x3b3d42,
   sedan: 0x3a302e,
@@ -22,19 +23,16 @@ const skins: Record<Shape, number> = {
   gt: 0x292329,
 }
 
-function pad(m: Batch, shape: Shape) {
+function pad(m: Batch, shape: StandardDash) {
   const p = profiles[shape],
     skin = skins[shape],
-    lift = baseHeight[shape],
-    small = shape === 'yarix'
+    lift = baseHeight[shape]
   const half = 0.782
   const at = (u: number, t: number, h = 0): Point => {
     const x = 2 * u - 1,
       end = p.screen - 0.017 + (shape === 'verto' ? glazing.vertoCowl * (1 - x * x) : 0)
     const z = mix(0.488 + 0.046 * x * x, end, t)
-    // The Yarix has a low centre instrument pod in front of the raised bulkhead.
-    // Rise toward the demister after the dial, rather than cutting through its lower rim.
-    const y = mix(small ? 0.847 : 0.86, p.belt - lift - 0.026 + 0.03 * (1 - x * x), small ? t * t : t)
+    const y = mix(0.86, p.belt - lift - 0.026 + 0.03 * (1 - x * x), t)
     return [x * half, y + 0.021 * Math.sin(Math.PI * t) - 0.021 * x * x * (1 - t) + h, z]
   }
   surface(m, 44, 13, at, skin)
@@ -59,12 +57,8 @@ function pad(m: Batch, shape: Shape) {
     (u, v) => {
       const x = 2 * u - 1,
         [z, y] = ribs[Math.round(v * (ribs.length - 1))]
-      const swell = small ? 0.018 * Math.sin((x + 0.11) * Math.PI * 3) : 0.007 * Math.cos(x * 6)
-      return [
-        x * half,
-        y - ((small ? 0.013 : 0) + 0.021 * x * x) * (1 - v) + swell * Math.sin(Math.PI * v),
-        z + 0.046 * x * x,
-      ]
+      const swell = 0.007 * Math.cos(x * 6)
+      return [x * half, y - 0.021 * x * x * (1 - v) + swell * Math.sin(Math.PI * v), z + 0.046 * x * x]
     },
     skin,
   )
@@ -95,17 +89,6 @@ function pad(m: Batch, shape: Shape) {
     for (let j = -2; j <= 2; j++)
       m.box([a[0], a[1] + 0.006, a[2] + 0.009 * j], 0.082, 0.002, 0.003, graphite, 23)
   }
-  if (small) {
-    const seam: Joint[] = []
-    for (let i = 0; i <= 48; i++) {
-      const a = (tau * i) / 48
-      seam.push([
-        ...at(0.762 + 0.115 * curve(Math.cos(a), 0.58), 0.346 + 0.208 * curve(Math.sin(a), 0.57), 0.0002),
-        0.00165,
-      ])
-    }
-    sweep(m, seam, 0x283545, 23, 6)
-  }
   if (!family(shape)) {
     for (let j = 0; j < 45; j++) {
       const u = 0.623 + j * 0.0075
@@ -126,10 +109,9 @@ function pad(m: Batch, shape: Shape) {
 }
 const plastic = 0x22272d
 
-function hood(m: Batch, shape: Shape) {
+function hood(m: Batch, shape: StandardDash) {
   const f = displays(shape).cluster
-  const small = shape === 'yarix',
-    skin = skins[shape]
+  const skin = skins[shape]
   const co = Math.cos(f.yaw ?? 0),
     si = Math.sin(f.yaw ?? 0)
   const point = (dx: number, dy: number, dz: number): Point => [
@@ -142,11 +124,11 @@ function hood(m: Batch, shape: Shape) {
   const section = (u: number, wide: number, high: number, depth: number, dy: number): Point => {
     const a = tau * u,
       upper = Math.sin(a) >= 0
-    const power = small ? 0.852 : upper ? (shape === 'verto' ? 0.722 : 0.64) : 0.39
+    const power = upper ? (shape === 'verto' ? 0.722 : 0.64) : 0.39
     const x = curve(Math.cos(a), power)
     const y = curve(Math.sin(a), power)
-    const w = f.w * 0.5 + (small ? 0.042 : 0.009) + wide
-    const h = f.h * 0.5 + (small ? 0.025 : 0.009) + high
+    const w = f.w * 0.5 + 0.009 + wide
+    const h = f.h * 0.5 + 0.009 + high
     return point(w * x, h * y + dy, depth + Math.max(0, -depth) * (0.28 * x * x + 0.31 * Math.max(0, -y)))
   }
   const loft = (stations: number[][], color: number) => {
@@ -168,19 +150,12 @@ function hood(m: Batch, shape: Shape) {
     m,
     48,
     1,
-    (u, v) =>
-      section(
-        u,
-        v ? 0.004 : -0.495 * f.w - (small ? 0.042 : 0.009),
-        v ? 0.004 : -0.495 * f.h - (small ? 0.025 : 0.009),
-        0.003,
-        0,
-      ),
+    (u, v) => section(u, v ? 0.004 : -0.495 * f.w - 0.009, v ? 0.004 : -0.495 * f.h - 0.009, 0.003, 0),
     black,
     0,
     true,
   )
-  const reach = small ? 0.09 : 0.041
+  const reach = 0.041
   loft(
     [
       [0, 0, 0.004, 0],
@@ -199,41 +174,23 @@ function hood(m: Batch, shape: Shape) {
       [0.03, 0.029, -reach + 0.044, 0.006],
       [0.031, 0.029, 0.049, 0.001],
       [0.026, 0.023, 0.128, -0.018],
-      [0.018, 0.008, small ? 0.2 : 0.186, small ? -0.049 : -0.043],
-      [0.012, 0.005, small ? 0.267 : 0.231, small ? -0.134 : -0.099],
+      [0.018, 0.008, 0.186, -0.043],
+      [0.012, 0.005, 0.231, -0.099],
     ],
     skin,
   )
-  if (!small) {
-    const line: Joint[] = []
-    for (let i = 0; i <= 32; i++) line.push([...section(i / 64, 0.012, 0.016, -reach - 0.002, 0.002), 0.0019])
-    sweep(m, line, shape === 'sedan' || shape === 'suv' ? 0x9b7c60 : 0x4e535b)
-  } else {
-    padded(m, [-0.024, 0.829, 0.658], [0.249, 0.046, 0.196], skin, 23, 0.662)
-    // On the compact the binnacle is in the middle of the upper pad.
-    // The panel directly behind the steering wheel is a storage hatch.
-    padded(m, [-0.404, 0.779, 0.483], [0.215, 0.087, 0.065], 0x506b81, 23, 0.57, undefined, 32)
-    const seam: Joint[] = []
-    // Trace the actual superellipsoid. A straight recessed line breaks up
-    // as it disappears behind the domed door of the driver's compartment.
-    for (let i = 0; i <= 32; i++) {
-      const u = i / 16 - 1,
-        x = u * 0.188,
-        h = 0.033 - 0.031 * u * u,
-        power = 2 / 0.57
-      const depth = (1 - Math.abs(x / 0.215) ** power - (h / 0.087) ** power) ** (1 / power)
-      seam.push([-0.404 + x, 0.779 + h, 0.483 - 0.065 * depth, 0.00155])
-    }
-    sweep(m, seam, 0x232933, 23, 6)
-    padded(m, [-0.404, 0.805, 0.418], [0.046, 0.008, 0.005], 0x303746, 23, 0.49)
-    padded(m, [-0.404, 0.802, 0.414], [0.041, 0.005, 0.005], 0x626b7b, 23, 0.5)
-  }
+  const line: Joint[] = []
+  for (let i = 0; i <= 32; i++) line.push([...section(i / 64, 0.012, 0.016, -reach - 0.002, 0.002), 0.0019])
+  sweep(m, line, shape === 'sedan' || shape === 'suv' ? 0x9b7c60 : 0x4e535b)
 }
 export function dashboard(m: Batch, shape: Shape, trim: number) {
-  pad(m, shape)
-  hood(m, shape)
-  if (family(shape)) cityCabin(m, shape)
-  else touring(m, shape, trim, skins[shape])
+  if (shape === 'yarix') yarixDash(m)
+  else {
+    pad(m, shape)
+    hood(m, shape)
+    if (family(shape)) cityCabin(m, shape)
+    else touring(m, shape, trim, skins[shape])
+  }
   // Back of the column and its two fixed stalks.
   padded(m, [-0.405, 0.713, 0.398], [0.09, 0.048, 0.109], graphite, 23, 0.519)
   sweep(

@@ -20,20 +20,28 @@ for profile in profiles:
         continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     shell=Shell()
-    body=Body(profile,shell)
-    body.flanks()
-    body.upper()
-    body.cabin()
-    trim(body)
-    hardware(body)
-    pressings(body)
-    # Apply one continuous end section to the metal, lamp pockets and trims.
-    for part in shell.parts.values():
-        part.points = [body.form(*point) for point in part.points]
-    install(body)
+    if profile.name == 'yarix':
+        from scp10 import build
+        build(profile, shell)
+    else:
+        body=Body(profile,shell)
+        body.flanks()
+        body.upper()
+        body.cabin()
+        trim(body)
+        hardware(body)
+        pressings(body)
+        # Apply one continuous end section to the metal, lamp pockets and trims.
+        for part in shell.parts.values():
+            part.points = [body.form(*point) for point in part.points]
+        install(body)
     shell.build(profile.color)
+    if profile.name == 'yarix':
+        from contact import bake
+        from scp10 import SZ
+        bake(.86, SZ)
     target=str(Path(out)/(profile.name+'.glb'))
     bpy.ops.export_scene.gltf(filepath=target,export_format='GLB',export_yup=True,
-                              export_normals=True,export_texcoords=False,export_animations=False,
+                              export_normals=True,export_attributes=profile.name == 'yarix',export_texcoords=False,export_animations=False,
                               export_materials='EXPORT',export_cameras=False,export_lights=False)
-    print('NIGHTSHIFT',profile.name,len(shell.parts),'groups',sum(len(p.faces) for p in shell.parts.values()),'quads')
+    print('NIGHTSHIFT',profile.name,len(shell.parts),'groups',sum(len(p.faces) for p in shell.parts.values()),'faces')

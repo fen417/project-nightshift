@@ -2,7 +2,7 @@ import { highRoof, type Model } from '../../shared/catalog'
 import { Batch, type Point } from './geometry'
 import { padded, sweep, surface, type Joint } from './trimGeometry'
 
-type Shape = Model['shape']
+type Shape = Exclude<Model['shape'], 'yarix'>
 const vinyl = 0x1a2028,
   black = 0x0b0f14,
   satin = 0x9aa2ae
@@ -16,13 +16,11 @@ const layout: Record<Shape, [number, number, number]> = {
   sport: [1.044, 0, 0],
   hatch: [1.282, -1.304, 1.187],
   suv: [1.442, -1.318, 1.348],
-  yarix: [1.275, -1.27, 1.159],
   volf: [1.328, -1.301, 1.238],
   verto: [1.354, -1.104, 1.215],
 }
 // Outer fabric, centre insert and piping
 const fabrics: Record<Shape, [number, number, number]> = {
-  yarix: [0x505976, 0x687999, 0x8497ae],
   volf: [0x333840, 0x454a55, 0x777d86],
   verto: [0x37393e, 0x56565b, 0x909499],
   coupe: [0x202937, 0x343d4c, 0x509a98],
@@ -37,26 +35,18 @@ export function seats(m: Batch, shape: Shape, raised: number) {
   const [top, station, limit] = layout[shape],
     [shell, cloth, thread] = fabrics[shape]
   const bucket = ['gt', 'sport', 'coupe', 'fastback'].includes(shape)
-  const soft = shape === 'yarix',
-    tall = highRoof(shape)
-  const fabric = soft || shape === 'volf' || shape === 'verto' || shape === 'hatch'
+  const tall = highRoof(shape)
+  const fabric = shape === 'volf' || shape === 'verto' || shape === 'hatch'
   const hide = fabric ? 28 : 23
-  const pattern = soft
-    ? 27.68
-    : shape === 'volf' || shape === 'hatch'
-      ? 27.82
-      : shape === 'verto'
-        ? 28.136
-        : bucket
-          ? 28.26
-          : 28.38
+  const pattern =
+    shape === 'volf' || shape === 'hatch' ? 27.82 : shape === 'verto' ? 28.136 : bucket ? 28.26 : 28.38
   const row = (z: number, count: number, high: number, hip: number, front = false, third = false) => {
     const pitch = front ? 0.808 : count === 3 ? 0.45 : third ? 0.525 : 0.574
     const width = front ? 0.252 : count === 3 ? 0.218 : third ? 0.245 : 0.26
     const depth = front ? 0.234 : third ? 0.174 : 0.192
     const recline = front ? (bucket ? 0.153 : 0.113) : third ? 0.064 : 0.094
     const racing = front && bucket
-    const rest = front ? (soft ? 0.158 : 0.17) : third ? 0.117 : 0.132
+    const rest = front ? 0.17 : third ? 0.117 : 0.132
     const shoulder = high - rest - (racing ? -0.014 : front ? 0.026 : 0.012)
     const middle = (shoulder + hip) * 0.5,
       span = (shoulder - hip) * 0.5
@@ -90,7 +80,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
       const at = (dx: number, dy: number, dz: number): Point => [x + dx, dy, dz]
       const n = front ? 24 : 12
       const taper = (t: number) => 1 - 0.084 * t - (racing ? 0.135 : 0.061) * t * t
-      const centre = width * (racing ? 0.673 : soft ? 0.711 : 0.696)
+      const centre = width * (racing ? 0.673 : 0.696)
       // Reclined shell and lumbar insert, independent of the thigh support.
       padded(
         m,
@@ -106,7 +96,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
       // outer edges roll under the bolsters. Stitches use the same section,
       // so they stay flush when the thickness or recline changes.
       const rows = front ? 28 : 14
-      const panels = racing ? 4 : soft ? 2 : 3
+      const panels = racing ? 4 : 3
       const cover = (back: boolean) => {
         const atCover = (u: number, v: number, extra = 0): Point => {
           const a = u * 2 - 1,
@@ -201,10 +191,9 @@ export function seats(m: Batch, shape: Shape, raised: number) {
           m.box(at(s * 0.166, hip - 0.179, seatZ - 0.017), 0.029, 0.016, 0.419, 0x4b505a, 13)
         }
       }
-      if (soft && count === 3 && i === 1) continue
       const headZ = z + (racing ? 0.016 : 0.026),
         headH = high - (i === 1 && count === 3 ? 0.038 : 0)
-      const wide = front ? (soft ? 0.125 : shape === 'volf' ? 0.119 : 0.13) : third ? 0.102 : 0.113
+      const wide = front ? (shape === 'volf' ? 0.119 : 0.13) : third ? 0.102 : 0.113
       if (!racing) {
         for (const s of [-1, 1]) {
           const xx = s * wide * 0.51
@@ -218,7 +207,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
         [wide, rest * 0.5, 0.066],
         shell,
         hide,
-        soft ? 0.786 : 0.62,
+        0.62,
         ([a, b, c], u, t) => [x + (a - x) * (1 - 0.061 * t), b, c + 0.009 * t + 0.013 * u * u],
         n,
       )

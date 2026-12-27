@@ -149,7 +149,7 @@ class Shell:
     def build(self,paint):
         colors={'paint':paint,'hood':paint,'roof':paint,'accent':(.063,.09,.14),
                 'black':(.008,.012,.018),'rubber':(.022,.026,.032),'tint':(.014,.042,.07),
-                'mirror':(.56,.66,.74),'metal':(.33,.4,.46),'lamp':(.82,.95,1.),
+                'mirror':(.56,.66,.74),'metal':(.33,.4,.46),'bright':(.8,.82,.81),'lattice':(.12,.14,.16),'lamp':(.82,.95,1.),
                 'opticglass':(.85,.93,1.),'opal':(.77,.86,.96),'ruby':(.71,.052,.098),'amber':(1.,.49,.035),
                 'turnL':(1.,.39,.021),'turnR':(1.,.39,.021),'wingglass':(.6,.71,.81),
                 'tail':(1.,.016,.012),'lens':(.18,.004,.005),'reverse':(.97,.98,1.)}

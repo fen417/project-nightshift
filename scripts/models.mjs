@@ -70,6 +70,22 @@ function surfaceIndices(indices, points) {
   return indices.subarray(0, count)
 }
 
+// Key edges by the actual positions sent to the GPU. A vent may add
+// internal edges, but no replacement may lose an edge of the stock hem.
+function boundary(packed, stride, indices) {
+  const point = (i) => packed.toString('hex', i * stride, i * stride + 6)
+  const edges = new Map()
+  for (let i = 0; i < indices.length; i += 3) {
+    const corners = [point(indices[i]), point(indices[i + 1]), point(indices[i + 2])]
+    for (let j = 0; j < 3; j++) {
+      const a = corners[j], b = corners[(j + 1) % 3]
+      const key = a < b ? a + b : b + a
+      edges.set(key, (edges.get(key) ?? 0) + 1)
+    }
+  }
+  return new Set([...edges].filter(([, count]) => count === 1).map(([key]) => key))
+}
+
 // Each material owns an indexed triangle mesh with position + normal. Keep the
 // GLB self-contained, using the standard quantization and meshopt extensions.
 function pack(shape) {
@@ -94,6 +110,7 @@ function pack(shape) {
   const source = gltf.accessors
   gltf.accessors = []
   const views = []
+  const bonnets = new Map()
   const faceCount = gltf.meshes.reduce((sum, m) => sum + source[m.primitives[0].indices].count / 3, 0)
   const retention = Math.max(.72, Math.min(.8, 74000 / faceCount))
   for (const mesh of gltf.meshes) {
@@ -101,6 +118,13 @@ function pack(shape) {
     const prim = mesh.primitives[0]
     const pos = { ...source[prim.attributes.POSITION] }
     const normal = { ...source[prim.attributes.NORMAL] }
+    const contact = source[prim.attributes._CONTACT]
+    const stride = contact ? 16 : 12
+    if (contact) {
+      assert.equal(contact.count, pos.count)
+      assert.equal(contact.componentType, 5126)
+      assert.equal(contact.type, 'SCALAR')
+    }
     const ix = { ...source[prim.indices] }
     prim.attributes.POSITION = gltf.accessors.push(pos) - 1
     prim.attributes.NORMAL = gltf.accessors.push(normal) - 1
@@ -139,12 +163,17 @@ function pack(shape) {
     }
     ix.count = indices.length
     const [map, len] = MeshoptEncoder.reorderMesh(indices, true, true)
-    const packed = Buffer.alloc(len * 12)
+    const packed = Buffer.alloc(len * stride)
     const max = [-32768, -32768, -32768],
       min = [32767, 32767, 32767]
     for (let v = 0; v < pos.count; v++) {
       if (v >= map.length || map[v] >= len) continue
-      const dst = map[v] * 12
+      const dst = map[v] * stride
+      if (contact) {
+        const value = bin.readFloatLE(offset(contact) + v * (data(contact).byteStride ?? 4))
+        assert.ok(value >= 0 && value <= 1)
+        packed.writeUInt8(Math.round(255 * value), dst + 12)
+      }
       for (let j = 0; j < 3; j++) {
         const src = (3 * v + j) * 4
         const value = points[3 * v + j]
@@ -155,6 +184,8 @@ function pack(shape) {
         packed.writeInt8(n, dst + 8 + j)
       }
     }
+    if (shape === 'yarix' && /^(hood\d+__)?hood$/.test(mesh.name))
+      bonnets.set(mesh.name, boundary(packed, stride, indices))
     const add = (buffer, count, stride, mode) => {
       const bytes = MeshoptEncoder.encodeGltfBuffer(buffer, count, stride, mode, 0)
       const ext = {
@@ -180,7 +211,14 @@ function pack(shape) {
       compressed += bytes.length + pad(bytes.length)
       return views.length - 1
     }
-    const bufferView = add(packed, len, 12, 'ATTRIBUTES')
+    const bufferView = add(packed, len, stride, 'ATTRIBUTES')
+    if (contact) {
+      // Keep vertex attributes four-byte aligned. Meshopt compresses the
+      // padding, and unshaded models keep their existing 12-byte layout.
+      prim.attributes._CONTACT = gltf.accessors.push({
+        bufferView, count: len, type: 'SCALAR', componentType: 5121, normalized: true, byteOffset: 12,
+      }) - 1
+    }
     Object.assign(pos, {
       bufferView,
       count: len,
@@ -194,6 +232,16 @@ function pack(shape) {
     ix.bufferView = add(Buffer.from(Uint16Array.from(indices).buffer), ix.count, 2, 'TRIANGLES')
     ix.byteOffset = 0
     triangles += ix.count / 3
+  }
+  if (shape === 'yarix') {
+    const factory = bonnets.get('hood')
+    assert.ok(factory?.size, 'Missing factory bonnet')
+    for (let i = 2; i <= 7; i++) {
+      const option = bonnets.get('hood' + i + '__hood')
+      for (const edge of factory)
+        assert.ok(option?.has(edge), 'Bonnet ' + i + ' lost factory seam ' + edge)
+    }
+    console.log('Yarix: ' + factory.size + ' identical perimeter edges on all replacement bonnets')
   }
   gltf.bufferViews = views
   gltf.buffers = [

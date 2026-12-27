@@ -117,41 +117,61 @@ export function gauges(g: Screen, c: Car, parked = false) {
     color = illumination[shape]
   const speed = Math.round(c.groundSpeed * 3.6),
     tach = c.rpm / 1000
-  const gear = parked ? 'P' : c.gear < 0 ? 'R' : c.gear === 0 ? 'N' : String(c.gear)
+  const gear = parked
+    ? shape === 'yarix'
+      ? 'N'
+      : 'P'
+    : c.gear < 0
+      ? 'R'
+      : c.gear === 0
+        ? 'N'
+        : String(c.gear)
   const max = Math.ceil(c.spec.max / 40) * 40
   g.fillStyle = '#030811'
   g.fillRect(0, 0, 568, 256)
   g.textAlign = 'center'
   if (shape === 'yarix') {
-    g.fillStyle = '#030c0c'
+    // Period vacuum-fluorescent cluster. The speed is nearest the driver's
+    // line of sight. Keep signals, the tach arc and gear readable at night.
+    g.fillStyle = '#02070a'
     g.fillRect(0, 0, 568, 256)
     const value = String(speed).padStart(3, ' ')
     g.save()
-    g.translate(115, 5)
-    g.scale(0.833, 1)
-    for (let i = 0; i < 3; i++) if (value[i] !== ' ') segment(g, 235 + i * 87, Number(value[i]), color)
+    g.translate(25, -3)
+    g.scale(0.91, 1.06)
+    for (let i = 0; i < 3; i++) if (value[i] !== ' ') segment(g, i * 88, Number(value[i]), color)
     g.restore()
     for (let j = 0; j <= 28; j++) {
-      const x = 53 + j * 7.94,
-        y = 154 - 63 * Math.sin(j / 22)
-      g.fillStyle = tach * 3.5 >= j ? (j >= 23 ? '#ff6437' : color) : '#12312b'
-      g.fillRect(x, y, 5, 17 + j * 0.27)
+      const x = 292 + j * 8.37,
+        y = 129 - 52 * Math.sin(j / 20)
+      g.fillStyle = tach * 4 >= j ? (j >= 23 ? '#ff7546' : color) : '#12312b'
+      g.fillRect(x, y, 6, 19 + j * 0.2)
       if (j % 4 === 0) {
-        g.font = 'bold 23px monospace'
+        g.font = 'bold 25px monospace'
         g.fillStyle = j >= 24 ? '#ec4e2d' : color
-        g.fillText(String(j / 4), x, y - 7)
+        g.fillText(String(j / 4), x, y - 9)
       }
     }
     g.fillStyle = color
-    g.font = 'bold 22px monospace'
-    g.fillText('×1000 r/min', 193, 169)
-    g.font = 'bold 28px monospace'
-    g.fillText('km/h', 477, 229)
-    g.font = 'bold 36px monospace'
-    g.fillText(gear, 89, 205)
-    g.font = 'bold 23px monospace'
-    g.fillText('GEAR', 142, 205)
-    g.fillText(String(Math.round(c.rpm)).padStart(4, '0') + ' RPM', 248, 206)
+    g.font = 'bold 26px monospace'
+    g.fillText('×1000', 441, 145)
+    g.font = 'bold 31px monospace'
+    g.fillText('km/h', 209, 227)
+    g.font = 'bold 44px monospace'
+    g.fillText(gear, 328, 211)
+    g.font = 'bold 27px monospace'
+    g.fillText(String(Math.round(c.rpm)).padStart(4, '0') + ' rpm', 450, 206)
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? 55 : 515
+      if (c.turnSignal?.lit !== side) continue
+      g.fillStyle = '#65ffa2'
+      g.beginPath()
+      g.moveTo(x + side * 19, 27)
+      g.lineTo(x - side * 4, 11)
+      g.lineTo(x - side * 4, 43)
+      g.fill()
+      g.fillRect(x - side * 4, 20, -side * 16, 14)
+    }
   } else if (shape === 'volf') {
     dial(g, 119, 132, 100, tach, 8, 1, '#5c83ff', true, '', 'blue')
     dial(g, 449, 132, 100, speed, max, 20, '#5c83ff', false, 'km/h', 'blue')

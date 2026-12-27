@@ -456,7 +456,7 @@ export function studioParts(asset: VehicleAsset, b: Build): Part[] {
   const preset = presetFilms(b)
   const signature = asset.map(p=>geometryId(p.positions)).join(',')
   return [
-    ...kitTrim(b),
+    ...(models[b.id].shape === 'yarix' ? [] : kitTrim(b)),
     ...[...preset, ...(b.layers ?? [])].map((l, i) => cachedFilm(asset, b, l, i, signature)).filter((p) => p.indices.length),
   ]
 }

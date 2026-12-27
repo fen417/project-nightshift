@@ -1,3 +1,4 @@
+import { yarixDoor } from './yarixCabin'
 import { sideBow, starterGlass } from './starterGlazing'
 import { dimensions, highRoof, wheelRadius, type Model } from '../../shared/catalog'
 import profiles from '../../shared/bodyProfiles.json'
@@ -19,31 +20,29 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     verto = shape === 'verto',
     city = yarix || volf || verto
   const sporty = shape === 'sport' || shape === 'coupe' || shape === 'fastback' || shape === 'gt'
-  const trim = yarix
-    ? 0x536c80
-    : verto
-      ? 0x383939
-      : volf
-        ? 0x333639
-        : shape === 'suv'
-          ? 0x493632
-          : shape === 'sedan'
-            ? 0x4c392d
-            : 0x262a33
+  const trim = verto
+    ? 0x383939
+    : volf
+      ? 0x333639
+      : shape === 'suv'
+        ? 0x493632
+        : shape === 'sedan'
+          ? 0x4c392d
+          : 0x262a33
   const lining = city ? 0x74767b : sporty ? 0x25262c : 0x4a494c
   // Body.form in tools/vehicles/surfaces.py draws the back corners in
   // after lofting the glass. Fit the headliner and the two jambs to the
   // same curved seam, above the arch and the lower bumper recesses.
   const radius = wheelRadius(shape)
   const limit = 1.34 + ((radius + p.gap) * 1.015) / dimensions[shape][1]
-  const corner = yarix ? 0.098 : volf ? 0.148 : verto ? 0.132 : 0.71 * p.roundness
+  const corner = volf ? 0.148 : verto ? 0.132 : 0.71 * p.roundness
   const ramp = (a: number, b: number, x: number) => {
     const t = clamp((x - a) / (b - a))
     return t * t * (3 - 2 * t)
   }
   const station = 2.235
   const formed = (x: number, y: number, z: number) => {
-    if (z >= -limit + 0.27) return z
+    if (yarix || z >= -limit + 0.27) return z
     const lock = limit - 0.27 * ramp(2 * radius + 0.018, 2 * radius + 0.184, y)
     if (z >= -lock) return z
     const u = Math.min(1, Math.abs(x) / 0.906)
@@ -87,7 +86,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   const floor = 0.264 + lift * 0.52
   const shelf = tall ? p.belt - 0.061 : p.belt + p.kick - 0.072
   const fireWall = ['gt', 'sport'].includes(shape) ? -0.68 : rear
-  m.box([0, floor - 0.046, (rear + 0.877) * 0.5], 1.588, 0.103, 0.877 - rear, rubber, 28)
+  m.box([0, floor - 0.046, (rear + 0.877) * 0.5], yarix ? 1.078 : 1.588, 0.103, 0.877 - rear, rubber, 28)
   if (!tall) {
     const z = Math.max(rear + 0.25, shape === 'sedan' ? -1.117 : sporty ? -1.04 : -1.19)
     const front = Math.max(z, fireWall)
@@ -103,8 +102,8 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     for (const s of [-1, 1])
       padded(m, [s * 0.471, shelf - 0.007, (rear + front) * 0.5], [0.115, 0.009, 0.064], rubber, 15)
   } else {
-    m.box([0, (shelf + floor) * 0.5, rear + 0.032], 1.453, shelf - floor, 0.077, plastic, 23)
-    if (!verto)
+    m.box([0, (shelf + floor) * 0.5, rear + 0.032], yarix ? 1.08 : 1.453, shelf - floor, 0.077, plastic, 23)
+    if (!verto && !yarix)
       padded(
         m,
         [0, shelf - 0.046, (rear - 1.28) * 0.5],
@@ -185,14 +184,18 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       const t = clamp((p.screen - z) / (p.screen - p.back))
       return p.belt + p.kick * (0.48 * t + 0.52 * t * t * (3 - 2 * t))
     }
+    // SCP-10's curved hatch has a separate centre and edge station.
+    // Its rear pillar meets the outside edge, 158 mm ahead of the centre.
+    const backEdge = yarix ? -1.622 : p.back
     const side = (u: number, v: number, inset: number): Point => {
-      const foot = mix(p.back, p.screen, u),
+      const foot = mix(backEdge, p.screen, u),
         z = mix(foot, mix(p.sail, p.crown, u), v)
       const w =
         mix(
           (tall ? 0.834 : 0.81) +
             0.016 * Math.exp(-((z + 0.55) ** 2)) -
-            0.025 * ramp(1.55, station, Math.abs(z)),
+            0.025 * ramp(1.55, station, Math.abs(z)) -
+            (yarix ? 0.04 * (1 - ramp(0, 0.19, u)) : 0),
           p.roof_width,
           v,
         ) +
@@ -203,7 +206,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       return [s * (w - inset), y - 0.009, formed(w, y, z) + tuck(u)]
     }
     const inner = (z: number, v: number, inset: number) => {
-      const a = mix(p.back, p.sail, v),
+      const a = mix(backEdge, p.sail, v),
         b = mix(p.screen, p.crown, v)
       return side((z - a) / (b - a), v, inset)
     }
@@ -213,7 +216,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
         9,
         18,
         (u, v) => {
-          const z = mix(end ? p.screen : p.back, end ? p.crown : p.sail, v)
+          const z = mix(end ? p.screen : backEdge, end ? p.crown : p.sail, v)
           const edge = end
             ? fit
               ? z - fit.post - 0.082 * (1 - v) ** 6 - 0.085 * v ** 8
@@ -269,8 +272,8 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     const post = (v: number) =>
       shape === 'sport'
         ? base + 0.414 * v - 0.077 * Math.sin(Math.PI * v)
-        : base + (four ? -0.076 : 0.106) * v
-    const bHalf = four ? 0.054 : 0.026
+        : base + (yarix ? -0.012 : four ? -0.076 : 0.106) * v
+    const bHalf = yarix ? 0.041 : four ? 0.054 : 0.026
     surface(
       m,
       5,
@@ -313,6 +316,31 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       satin,
       13,
     )
+    if (yarix) {
+      // Line the hatch below the glass. Keep all trim inside the quarter
+      // panels and let the cargo shelf cover the inner wheel housings.
+      if (s === 1) {
+        padded(m, [0, 0.911, -1.532], [0.698, 0.029, 0.198], 0x414752, 28, 0.42, ([x, y, z]) => [
+          x,
+          y,
+          z + 0.09 * (x / 0.698) ** 4 * ramp(-1.4, -1.73, z),
+        ])
+        surface(
+          m,
+          32,
+          6,
+          (q, t) => {
+            const u = 2 * q - 1
+            return [u * 0.709, 0.827 + 0.202 * t - 0.021 * u * u, -1.72 + 0.123 * u ** 4]
+          },
+          0x323941,
+          23,
+        )
+      }
+      padded(m, [s * 0.58, 0.786, -1.345], [0.121, 0.117, 0.354], 0x4e5864, 23, 0.56)
+      yarixDoor(m, s, floor)
+      continue
+    }
     const profile = [
       [0.814, -0.007],
       [0.768, -0.011],
@@ -347,7 +375,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     // The inner sail meets the door foot (Verso) or the outer mirror triangle.
     const [, my, mz] = side(fit?.mount ?? 0.854, fit?.mountV ?? 0.114, 0)
     const bottom = belt(mz) - 0.022
-    const height = fit?.doorFoot ? 0.039 : my + (yarix ? 0.046 : 0.083) - bottom
+    const height = fit?.doorFoot ? 0.039 : my + 0.083 - bottom
     // Balance the return of the mirror mount against the much lower
     // side glass of the mid-engine car and the two sports coupes.
     const rake = shape === 'sport' ? 0.075 : volf ? 0.052 : sporty ? 0.037 : 0.019
@@ -415,12 +443,12 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       const z = (a + b) * 0.5,
         d = (b - a) * 0.485,
         sy = belt(z) - 0.179
-      if (city && b > 0) return frontDoor(m, s, z, sy, d, yarix, verto)
+      if (city && b > 0) return frontDoor(m, s, z, sy, d, verto)
       padded(
         m,
         [s * 0.731, sy, z],
         [0.037, 0.146, d],
-        city ? (yarix ? 0x8995a6 : 0x494d53) : trim,
+        city ? 0x494d53 : trim,
         city ? 28 : 23,
         0.49,
         ([x, y, p], _, v, w) => [x + s * 0.014 * w * w, y + 0.029 * w - 0.025 * w * w * v, p],
@@ -453,7 +481,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
           [s * 0.664, sy + 0.056, center + 0.044, 0.011],
           [s * 0.666, sy + 0.062, center - 0.063, 0.007],
         ],
-        city && yarix ? plastic : satin,
+        satin,
         13,
         8,
       )
@@ -462,7 +490,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
         m,
         [s * 0.688, padY, z - 0.018],
         [0.057, 0.038, d * 0.772],
-        city && yarix ? 0x464f60 : plastic,
+        plastic,
         23,
         0.52,
         ([x, y, k], _, __, w) => [x, y + 0.042 * w, k],
@@ -508,10 +536,10 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
 
 // The front handles and switch packs follow the door pressings. Resolve
 // mounting locations in the card's local coordinates for left and right.
-function frontDoor(m: Batch, s: number, z: number, y: number, d: number, yarix: boolean, verto: boolean) {
+function frontDoor(m: Batch, s: number, z: number, y: number, d: number, verto: boolean) {
   const metal = 0x9ba2a9,
-    tone = yarix ? 0x818d9e : verto ? 0x44484f : 0x33363a
-  const ridge = yarix ? 0x475d78 : verto ? 0x232732 : 0x191d24
+    tone = verto ? 0x44484f : 0x33363a
+  const ridge = verto ? 0x232732 : 0x191d24
   const width = 2 * d
   const h = (u: number) => y + 0.029 * (u - 0.5) * 2
   const at = (u: number) => z + width * (u - 0.5)
@@ -538,14 +566,14 @@ function frontDoor(m: Batch, s: number, z: number, y: number, d: number, yarix: 
         flare = q ** 10
       return [s * (w + 0.041 * flare), y + h + 0.017 * q - 0.014 * flare, at(u) + 0.171 * u - 0.04 * (1 - u)]
     },
-    yarix ? 0x8594a4 : verto ? 0x333841 : 0x36393e,
+    verto ? 0x333841 : 0x36393e,
     28,
   )
-  const handle = verto ? 0.372 : yarix ? 0.71 : 0.762
+  const handle = verto ? 0.372 : 0.762
   const cy = h(handle) + 0.052,
     cz = at(handle)
-  const slot = yarix ? 0.082 : verto ? 0.074 : 0.099
-  padded(m, [s * 0.691, cy, cz], [0.018, 0.042, slot], ridge, 23, yarix ? 0.8 : 0.417)
+  const slot = verto ? 0.074 : 0.099
+  padded(m, [s * 0.691, cy, cz], [0.018, 0.042, slot], ridge, 23, 0.417)
   padded(m, [s * 0.679, cy, cz], [0.012, 0.034, slot - 0.009], rubber, 23, 0.523)
   sweep(
     m,
@@ -556,18 +584,18 @@ function frontDoor(m: Batch, s: number, z: number, y: number, d: number, yarix: 
       [s * 0.66, cy + 0.002, cz - slot * 0.53, 0.0065],
       [s * 0.664, cy + 0.005, cz - slot * 0.63, 0.004],
     ],
-    yarix ? plastic : metal,
-    yarix ? 23 : 13,
+    metal,
+    13,
     10,
   )
   m.box([s * 0.666, cy + 0.01, cz + slot * 0.564], 0.009, 0.021, 0.011, 0x4f555c, 23)
   m.box([s * 0.66, cy + 0.012, cz + slot * 0.577], 0.003, 0.011, 0.006, 0x9f3e30)
   // Sloped armrest on the early hatch, switch ramp rising into the
   // front of the door on the MPV and a flatter palm rest on the Plus.
-  const rise = verto ? 0.238 : yarix ? 0.123 : 0.044
+  const rise = verto ? 0.238 : 0.044
   const perch = (u: number) => y - 0.113 + rise * u
-  const a = verto ? 0.383 : yarix ? 0.211 : 0.149,
-    b = verto ? 0.986 : yarix ? 0.707 : 0.932
+  const a = verto ? 0.383 : 0.149,
+    b = verto ? 0.986 : 0.932
   const run = at(b) - at(a)
   const spine = (u: number): Point => [s * (0.66 + 0.043 * (2 * u - 1) ** 4), perch(u), at(a) + u * run]
   const path: Joint[] = Array.from({ length: 15 }, (_, i) => {
@@ -627,7 +655,7 @@ function frontDoor(m: Batch, s: number, z: number, y: number, d: number, yarix: 
       0.54,
       ([x, py, z], _, v) => [x, py, z + 0.047 * v],
     )
-  } else if (!yarix) {
+  } else {
     sweep(
       m,
       [

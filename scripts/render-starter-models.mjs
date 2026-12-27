@@ -7,8 +7,7 @@ import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { decodeShell } from '../src/rendering/glb.ts'
 import { previewWheelMesh } from '../src/rendering/wheels.ts'
-import { refineCoachwork } from '../src/rendering/coachworkFinish.ts'
-import { refineVehicleOptics } from '../src/rendering/vehicleOptics.ts'
+import { refinedVehicleAsset } from '../src/rendering/refinedVehicleAsset.ts'
 import { dimensions, wheelRadius, wheelSites, models, stock } from '../shared/catalog.ts'
 const folder = mkdtempSync(join(tmpdir(), 'nightshift-preview-'))
 const audit = !!process.env.NS_BODY_VIEWS
@@ -26,7 +25,7 @@ try {
   const bytes=readFileSync(resolve('assets/models',shape+'.glb'))
   const asset=await decodeShell(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),shape)
   const enabled=new Set(['','wing'+b.wing,'hood'+b.hood,'body'+b.body,'front'+b.front,'rear'+b.rear,'skirts'+b.skirts])
-  const body=refineVehicleOptics(refineCoachwork(asset,shape),shape)
+  const body=refinedVehicleAsset(asset,shape)
     .filter(g=>enabled.has(g.name.includes('__')?g.name.split('__')[0]:''))
     .map(g=>({name:g.name.split('__').pop(),positions:[...g.positions],normals:[...g.normals],indices:[...g.indices]}))
   const wheels=previewWheelMesh(b).map(w=>({positions:w.pos,normals:w.norm,indices:w.idx,colors:w.col}))

@@ -68,6 +68,7 @@ palette={
  'lamp':('#c6ecff','lens'),'tail':('#be081b','lens'),'reverse':('#d6e4ec','lens'),
  'turnL':('#e88308','lens'),'turnR':('#e88308','lens'),'lens':('#6a1222','lens'),
  'opal':('#c2d1d5','lens'),'ruby':('#b60d19','lens'),'amber':('#e9a341','lens'),
+ 'bright':('#e6e8e6','metal'),'lattice':('#606572','metal'),
  'metal':('#758297','metal'),'seam':('#060912','rubber'),'black':('#0b1019','rubber'),
  'carbon':('#151c26','rubber'),'rubber':('#111721','rubber'),'vent':('#151b2b','rubber'),
 }

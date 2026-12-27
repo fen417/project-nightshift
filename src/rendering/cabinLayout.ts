@@ -20,7 +20,7 @@ export const baseHeight: Record<Shape, number> = {
 export const cameraHeights: Record<Shape, [number, number, number]> = {
   coupe: [1.052, -0.233, 1.211],
   fastback: [1.092, -0.261, 1.271],
-  yarix: [1.132, -0.279, 1.26],
+  yarix: [1.132, -0.279, 1.095],
   volf: [1.167, -0.271, 1.31],
   verto: [1.19, -0.27, 1.35],
   hatch: [1.09, -0.272, 1.24],
@@ -41,8 +41,8 @@ export function displays(shape: Shape): { cluster: Face; radio: Face; climate?: 
   switch (shape) {
     case 'yarix':
       return {
-        cluster: { x: -0.017, y: 0.912, z: 0.67, w: 0.284, h: 0.082, yaw: 0.254 },
-        radio: { x: 0.026, y: 0.786, z: 0.372, w: 0.091, h: 0.038 },
+        cluster: { x: -0.007, y: 0.9, z: 0.673, w: 0.293, h: 0.084, yaw: 0.201 },
+        radio: { x: 0.013, y: 0.78, z: 0.343, w: 0.094, h: 0.039 },
       }
     case 'volf':
       return {
