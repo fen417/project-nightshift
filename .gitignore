@@ -3,9 +3,15 @@ dist/
 .env*
 *.log
 test-results/
-*.blend1
+*.blend[0-9]*
 .DS_Store
 __pycache__/
+.ruff_cache/
+.pytest_cache/
+.venv/
+*.pyc
+*.tsbuildinfo
+Thumbs.db
 
 # Local QA output; never commit evidence or generated artifacts.
 /captures/
@@ -15,3 +21,9 @@ __pycache__/
 /playwright-report/
 /coverage/
 /artifacts/
+/benchmarks/
+/recordings/
+/traces/
+*.cpuprofile
+*.heapsnapshot
+*.trace

@@ -48,13 +48,6 @@ WASD/стрелки — движение, пробел — ручник, Shift �
 
 ## Архив разработки
 
-Старые тесты, скриншоты, референсы, отчёты и разовые диагностические скрипты убраны из актуального дерева. Весь набор сохранён в [снимке 0.35.0 до очистки](https://github.com/fen417/project-nightshift/tree/47b4dbdf2c00340aa65731e51e97849fa6342d6c). Для исторических деталей: [полная документация](https://github.com/fen417/project-nightshift/blob/47b4dbdf2c00340aa65731e51e97849fa6342d6c/README.md), [история версий](https://github.com/fen417/project-nightshift/blob/47b4dbdf2c00340aa65731e51e97849fa6342d6c/docs/HISTORY.md), [приёмка 0.35.0](https://github.com/fen417/project-nightshift/blob/47b4dbdf2c00340aa65731e51e97849fa6342d6c/docs/QA_0350.md), [воспроизведение замеров](https://github.com/fen417/project-nightshift/blob/47b4dbdf2c00340aa65731e51e97849fa6342d6c/docs/QA_GRAPHICS_035_HARNESS.md).
-
-Чтобы запустить прежние тесты, откройте отдельное рабочее дерево этого коммита:
-```sh
-git worktree add --detach ../nightshift-qa 47b4dbdf2c00340aa65731e51e97849fa6342d6c
-cd ../nightshift-qa
-npm ci
-npm test
-```
-Это проверяет архивную версию, а не текущие будущие изменения. Для новой правки восстановите только нужные сценарии в отдельном рабочем дереве либо создайте целевую проверку. Не складывайте скриншоты, журналы и временные отчёты в main.
+- [История изменений](docs/UPDATES.md) и [подробные записи до 0.59.0](https://github.com/fen417/project-nightshift/blob/729f013a24e1b19a73572a371d1272d480c865e6/HANDOFF.md).
+- [Снимок 0.59.0](https://github.com/fen417/project-nightshift/tree/729f013a24e1b19a73572a371d1272d480c865e6/assets) хранит исходные MP3 плейлиста и погони, а также прежние атласы фасадов и комнат. Игра использует Ogg/Opus и обновлённые атласы.
+- [Тесты, скриншоты и отчёты 0.35.0](https://github.com/fen417/project-nightshift/tree/47b4dbdf2c00340aa65731e51e97849fa6342d6c) доступны в истории Git. Для отдельного файла используйте `git show <коммит>:<путь>`. Результаты замеров и временные сборки храните за пределами рабочей папки.
