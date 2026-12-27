@@ -8,8 +8,9 @@ import { refineVehicleOptics } from './vehicleOptics'
 // across GC on the weak lower-level caches; no unbounded per-build snapshots.
 type Entry = { original: VehicleAsset; shape: Model['shape']; refined: VehicleAsset }
 const recent: Entry[] = []
-// Both body generators supply fitted panels and optics in the GLB.
-export const hasFittedPanels = (shape: Model['shape']) => shape === 'yarix' || shape === 'volf'
+// All three starter cars supply fitted panels and optics in the GLB.
+export const hasFittedPanels = (shape: Model['shape']) =>
+  shape === 'yarix' || shape === 'volf' || shape === 'verto'
 
 export function refinedVehicleAsset(original: VehicleAsset, shape: Model['shape']) {
   if (hasFittedPanels(shape)) return original

@@ -89,6 +89,97 @@ function dial(
   g.font = 'bold ' + Math.round(r * 0.143) + 'px Arial'
   g.fillText(tach ? '×1000' : unit, x, y + 0.44 * r)
 }
+// Three overlapping Optitron-style wells. The third dial reads the actual
+// boost reservoir rather than implying that the game simulates fuel consumption.
+function vertoDials(g: Screen, car: Car, gear: string, speed: number, parked: boolean) {
+  const white = '#ebf3f0',
+    red = '#ff543b'
+  function well(x: number, y: number, r: number, value: number, max: number, step: number, unit: string) {
+    const fuel = unit === 'N₂O',
+      rpm = x < 200
+    const circle = (radius: number, color: string, size = 0, a = 0, b = Math.PI * 2) => {
+      g.beginPath()
+      g.arc(x, y, radius, a, b)
+      if (size) {
+        g.lineWidth = size
+        g.strokeStyle = color
+        g.stroke()
+      } else {
+        g.fillStyle = color
+        g.fill()
+      }
+    }
+    circle(r + 3, '#090c10')
+    circle(r, '#617181', 3.5)
+    circle(r - 3, '#becbd1', 1.5, Math.PI * 1.03, Math.PI * 1.91)
+    circle(r - 6, '#39474b', 3)
+    const num = max / step,
+      ticks = fuel ? 16 : num * (rpm ? 5 : 4)
+    // The speed scale leaves a wider gap below the needle for the LCD.
+    const arc = (i: number) => Math.PI * (fuel ? 1.19 + 0.62 * i : rpm ? 0.725 + 1.55 * i : 0.78 + 1.44 * i)
+    circle(r - 9, '#e8f1ea', 2, arc(0), arc(1))
+    if (rpm) circle(r - 13, red, 7, arc(0.813), arc(1))
+    if (fuel) circle(r - 13, red, 5, arc(0), arc(0.144))
+    const needle = (angle: number, a: number, b: number, c: string, width: number) => {
+      const dx = Math.cos(angle),
+        dy = Math.sin(angle)
+      g.beginPath()
+      g.moveTo(x + a * dx, y + a * dy)
+      g.lineTo(x + b * dx, y + b * dy)
+      g.lineWidth = width
+      g.strokeStyle = c
+      g.stroke()
+    }
+    g.font = '600 ' + (rpm ? 15 : 16) + 'px Arial'
+    for (let i = 0; i <= ticks; i++) {
+      const t = i / ticks,
+        angle = arc(t)
+      const major = i % (ticks / num) === 0,
+        color = rpm && t > 0.81 ? red : white
+      needle(angle, r - 9, r - (major ? 20 : 14), color, major ? 3 : 1.2)
+      if (major) {
+        const label = fuel ? ['E', '', '½', '', 'F'][i / 4] : String(Math.round(max * t))
+        g.fillStyle = color
+        const end = fuel && (i === 0 || i === ticks)
+        g.fillText(label, x + (r - 31) * Math.cos(angle), y + (end ? 17 : 5) + (r - 31) * Math.sin(angle))
+      }
+    }
+    g.fillStyle = fuel && car.nitroActive ? '#4ff7dc' : white
+    g.font = fuel ? 'bold 18px Arial' : 'bold 12px Arial'
+    g.fillText(unit, x, y + (fuel ? 29 : rpm ? r * 0.364 : -27))
+    needle(arc(Math.min(1, Math.max(0, value / max))), -12, r - 12, red, 4)
+    circle(9, '#c2cacf')
+    circle(6, '#23272b')
+    circle(2, red)
+  }
+  well(94, 139, 79, parked ? 0 : car.rpm / 1000, 8, 1, '×1000')
+  well(474, 139, 79, car.nitroCharge ?? 1, 1, 0.25, 'N₂O')
+  well(284, 124, 111, speed, Math.max(240, Math.ceil(car.spec.max / 40) * 40), 20, 'km/h')
+  g.fillStyle = '#122935'
+  // The speed readout stays above the steering boss with the seat lowered.
+  g.fillRect(238, 145, 92, 33)
+  g.fillStyle = '#cde9f3'
+  g.font = 'bold 26px monospace'
+  g.fillText(gear, 252, 170)
+  g.fillRect(266, 148, 2, 27)
+  g.fillText(String(speed), 299, 170)
+  g.fillStyle = '#f0a335'
+  g.font = 'bold 12px Arial'
+  if (!parked && car.abs) g.fillText('ABS', 448, 187)
+  if (!parked && car.tcs) g.fillText('TRC', 495, 187)
+  const signal = car.turnSignal?.lit
+  if (!parked && signal) {
+    const x = 284 + signal * 122
+    g.fillStyle = '#61ed91'
+    g.beginPath()
+    g.moveTo(x + signal * 12, 39)
+    g.lineTo(x, 29)
+    g.lineTo(x, 49)
+    g.fill()
+    g.fillRect(x - signal * 12, 34, signal * 13, 10)
+  }
+}
+
 function segment(g: Screen, x: number, digit: number, color: string) {
   const bits = [126, 48, 109, 121, 51, 91, 95, 112, 127, 123][digit]
   g.save()
@@ -118,7 +209,7 @@ export function gauges(g: Screen, c: Car, parked = false) {
   const speed = Math.round(c.groundSpeed * 3.6),
     tach = c.rpm / 1000
   const gear = parked
-    ? shape === 'yarix' || shape === 'volf'
+    ? shape === 'yarix' || shape === 'volf' || shape === 'verto'
       ? 'N'
       : 'P'
     : c.gear < 0
@@ -186,15 +277,7 @@ export function gauges(g: Screen, c: Car, parked = false) {
     g.font = 'bold 35px monospace'
     g.fillText(gear, 284, 186)
   } else if (shape === 'verto') {
-    const scale = '#88bfb3'
-    dial(g, 91, 143, 77, tach, 8, 1, scale, true, '', 'ice')
-    dial(g, 284, 125, 110, speed, max, 20, scale, false, 'km/h', 'ice')
-    dial(g, 475, 143, 76, Math.abs(c.accel), 16, 4, scale, false, 'm/s²', 'ice')
-    g.fillStyle = '#071414'
-    g.fillRect(236, 189, 96, 34)
-    g.fillStyle = '#9ad4bc'
-    g.font = 'bold 29px monospace'
-    g.fillText(gear + ' ' + speed, 284, 217)
+    vertoDials(g, c, gear, speed, parked)
   } else if (shape === 'sport' || shape === 'hatch' || shape === 'gt') {
     const cx = 284
     dial(g, cx, 126, 117, tach, 8, 1, color, true)

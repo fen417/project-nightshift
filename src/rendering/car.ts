@@ -52,7 +52,8 @@ function wheel(b: Build, side: number, policeTier?: number) {
   ring(0.34, -tire, 0.34, tire, 0x0c0f16, 0)
   ring(0.34, tire, 0.317, tire + 0.02, 0x171a23, 0)
   const cap = !spec && b.rims === 0 && models[b.id].shape === 'yarix'
-  const edge = custom || cap ? rimEdge(b) : .25
+  const van = !spec && b.rims === 0 && models[b.id].shape === 'verto'
+  const edge = custom || cap || van ? rimEdge(b) : .25
   const lip = tire + .021
   ring(0.317, tire + 0.02, edge + .015, tire + 0.02, 0x10121b, 0)
   ring(edge + .015, tire + 0.02, edge, tire + 0.024, rim, 8)
@@ -84,8 +85,19 @@ function wheel(b: Build, side: number, policeTier?: number) {
     }
     return m
   }
+  if (van) {
+    // Same aperture and wide cast spokes as the road and garage meshes.
+    for (let j = 0; j < 5; j++) {
+      const angle = j * 2 * Math.PI / 5
+      for (const s of [-1, 1]) {
+        m.quad(v(lip, .057, angle), v(lip, .057, angle + s * .59),
+          v(lip + .004, edge, angle + s * .215), v(lip + .004, edge, angle), rim, 8)
+      }
+    }
+    return m
+  }
   const count = spec?.spokes ?? [
-    ({ yarix: 12, volf: 5, verto: 10 } as Record<string, number>)[models[b.id].shape] ?? 6,
+    ({ yarix: 12, volf: 5 } as Record<string, number>)[models[b.id].shape] ?? 6,
     9,
     5,
   ][b.rims]

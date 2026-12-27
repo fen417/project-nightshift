@@ -77,7 +77,7 @@ export function buildExterior(
 ) {
   const palette = materials(b)
   const shape = models[b.id].shape
-  // Each Yarix and Volf part, including the optional bolt-on packages, is
+  // Each starter car part, including the optional bolt-on packages, is
   // constructed at export against the same dies as the stock apertures.
   const fitted = hasFittedPanels(shape)
   const option = (key: Parameters<typeof bodyBaseSelection>[0]) =>

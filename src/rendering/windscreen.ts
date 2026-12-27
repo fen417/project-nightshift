@@ -75,6 +75,7 @@ void main(){gl_FragColor=vec4(paint,1.);}
 const glassFragment = `
 precision highp float;
 uniform vec4 motion,weather;
+uniform float bladeReach;
 varying vec3 panel;
 float hash(vec2 p){
  vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
@@ -84,7 +85,7 @@ float hash(vec2 p){
 float age(vec2 p,float axis){
  vec2 d=p-vec2(axis,${hinge});
  float r=length(d);
- if(r<${bladeStart}||r>${bladeEnd})return 10.;
+ if(r<${bladeStart}||r>bladeReach)return 10.;
  float x=(atan(d.y,d.x)-${parked})/${travel};
  if(x<0.||x>1.)return 10.;
  // Solve the crank equation for the previous outward or return pass.
@@ -125,7 +126,7 @@ void main(){
  float ridge=.1*edge*film;
  gl_FragColor=vec4(vec3(.031,.053,.076)*ridge,min(.66,h*.63+ridge));
 }`
-function wipers() {
+function wipers(reach: number) {
   const batch = new Batch()
   for (let i = 0; i < 2; i++) {
     const add = (x: number, h: number, z: number): Point => [x, h, z]
@@ -135,7 +136,7 @@ function wipers() {
     batch.beam(add(0.14, 0.036, -0.016), add(0.417, 0.031, -0.01), 0.009, 0x18212e, i)
     batch.beam(add(0.395, 0.026, -0.01), add(0.486, 0.027, 0.0), 0.014, 0x0e1929, i)
     for (let j = 0; j < 20; j++) {
-      const at = (n: number, h: number) => add(bladeStart + ((bladeEnd - bladeStart) * n) / 20, h, 0)
+      const at = (n: number, h: number) => add(bladeStart + ((reach - bladeStart) * n) / 20, h, 0)
       batch.beam(at(j, 0.011), at(j + 1, 0.011), 0.0078, 0x070a12, i)
       batch.beam(at(j, 0.021), at(j + 1, 0.021), 0.0058, 0x253345, i)
     }
@@ -159,7 +160,7 @@ export class Windscreen {
       { vertexSource: glassVertex, fragmentSource: glassFragment },
       {
         attributes: ['position', 'normal'],
-        uniforms: ['worldViewProjection', 'profile', 'shape', 'cowl', 'sectionBow', 'motion', 'weather'],
+        uniforms: ['worldViewProjection', 'profile', 'shape', 'cowl', 'sectionBow', 'motion', 'weather', 'bladeReach'],
         needAlphaBlending: true,
       },
     ))
@@ -182,7 +183,11 @@ export class Windscreen {
       mat.setVector4('profile', new Vector4(belt, height, screen, crown))
       mat.setVector4('shape', new Vector4(roof_width, tall ? 0.834 : 0.81, lift, 0.036 + front_drop))
     }
-    this.blades = wipers().mesh('wipers', scene, arms)
+    // The narrow upper corners of the Verto would clip a full sweep.
+    // The visible tip and the cleared rain film must end at the same radius.
+    const reach = key === 'verto' ? 0.686 : bladeEnd
+    glass.setFloat('bladeReach', reach)
+    this.blades = wipers(reach).mesh('wipers', scene, arms)
     this.blades.parent = frame
     this.blades.alwaysSelectAsActiveMesh = true
     this.blades.isPickable = false

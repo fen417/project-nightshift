@@ -13,7 +13,6 @@ type FaceStyle = [number, number, number, number, number]
  * Shape-specific faces still honour every player's selected aftermarket rim. */
 const stock: Record<string, FaceStyle> = {
   yarix: [10, 0.04, 0.024, 0.023, 0],
-  verto: [5, 0.13, 0.026, 0.018, 2],
   hatch: [5, -0.09, 0.023, 0.015, 2],
   sedan: [8, 0.1, 0.019, 0.021, 3],
   fastback: [5, 0.2, 0.03, 0.039, 1],
@@ -179,14 +178,93 @@ export function plusCasting(m: Batch, lip: number, edge: number, hub: number, pa
   }
 }
 
+// The five wide arms of the 16-inch Verto wheel merge into a rolled rim.
+// Each row gives radius, face height, half the aperture and depth of the
+// central flute. The ends of adjacent segments meet at both full rings.
+export function vertoCasting(
+  m: Batch,
+  lip: number,
+  edge: number,
+  hub: number,
+  paint: number,
+  close: boolean,
+) {
+  const n = rimSpokes('verto', 0)
+  const rows = [
+    [0.054, hub + 0.006, 0, 0],
+    [0.068, hub + 0.011, 0, 0],
+    [0.074, hub + 0.013, 0.103, 0.001],
+    [0.086, lip - 0.003, 0.211, 0.003],
+    [0.104, lip + 0.003, 0.292, 0.006],
+    [edge * 0.584, lip + 0.008, 0.358, 0.0075],
+    [edge * 0.731, lip + 0.01, 0.409, 0.006],
+    [edge * 0.85, lip + 0.009, 0.424, 0.004],
+    [edge - 0.021, lip + 0.007, 0.415, 0.002],
+    [edge - 0.015, lip + 0.005, 0.389, 0.0005],
+    [edge - 0.012, lip + 0.004, 0.352, 0],
+    [edge - 0.01, lip + 0.003, 0.285, 0],
+    [edge - 0.009, lip + 0.003, 0, 0],
+    [edge - 0.002, lip + 0.005, 0, 0],
+  ]
+  const last = rows.length - 1
+  for (let j = 0; j < n; j++) {
+    const point = (t: number, i: number, depth = 0): Point => {
+      const [r, h, opening, flute] = rows[i]
+      const angle = (j * circle) / n + t * (Math.PI / n - opening)
+      const crown = flute * (0.25 * (1 - t * t) - Math.max(0, 1 - 3.2 * t * t) ** 2)
+      const shoulder = opening > 0 ? 0.0038 * Math.abs(t) ** 10 : 0
+      return V(h + crown - shoulder - depth, r, angle)
+    }
+    surface(m, close ? 12 : 6, last, (u, v) => point(u * 2 - 1, Math.round(v * last)), paint, 16)
+    // Return the cut edges inside the barrel. Stay forward of the fixed
+    // caliper even with the narrowest tyre and the largest brake upgrade.
+    for (const sign of [-1, 1]) {
+      surface(
+        m,
+        close ? 3 : 1,
+        last - 2,
+        (u, v) => {
+          const i = 1 + Math.round(v * (last - 2))
+          return point(sign, i, 0.014 * u)
+        },
+        cold,
+        16,
+      )
+    }
+  }
+  if (close) {
+    surface(
+      m,
+      36,
+      3,
+      (u, v) => {
+        const i = Math.round(v * 3)
+        return V(hub + [0.01, 0.015, 0.016, 0.014][i], [0.031, 0.028, 0.026, 0.0245][i], circle * u)
+      },
+      alloy,
+      16,
+      true,
+    )
+  }
+  const x = hub + 0.016
+  const cap: Point[] = [
+    [x, -0.012, -0.015],
+    [x, 0.012, -0.01],
+    [x, -0.012, 0.01],
+    [x, 0.012, 0.015],
+  ]
+  for (let j = 1; j < cap.length; j++) m.beam(cap[j - 1], cap[j], 0.003, 0xd9dfe4, 16)
+}
+
 export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub: number, paint: number) {
   if (aftermarketRim(b.rims)) {
     aftermarketFace(m, b, lip, edge, 'high')
     return
   }
   const shape = models[b.id].shape
-  if (shape === 'volf' && b.rims !== 1 && b.rims !== 2) {
-    plusCasting(m, lip, edge, hub, paint, true)
+  if ((shape === 'volf' || shape === 'verto') && b.rims !== 1 && b.rims !== 2) {
+    const cast = shape === 'verto' ? vertoCasting : plusCasting
+    cast(m, lip, edge, hub, paint, true)
     boltSeats(m, 5, hub)
     return
   }

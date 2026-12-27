@@ -1,4 +1,5 @@
 import { Batch, type Point } from './geometry'
+import { vertoTunnel } from './vertoTunnel'
 import { volfTunnel } from './volfTunnel'
 import { printKey } from './keycaps'
 import { panel, padded, sweep, surface, curve } from './trimGeometry'
@@ -6,16 +7,16 @@ import { black, graphite, satin } from './dashControls'
 import { baseHeight, family, type Shape } from './cabinLayout'
 
 export function tunnel(m: Batch, shape: Shape, trim: number) {
-  const small = shape === 'yarix',
-    van = shape === 'verto'
+  const small = shape === 'yarix'
   pedals(m, shape, trim)
   if (shape === 'volf') return volfTunnel(m)
-  const top = small ? 0.325 : van ? 0.331 : 0.469
+  if (shape === 'verto') return vertoTunnel(m)
+  const top = small ? 0.325 : 0.469
   const x = 0,
     z = small ? 0.067 : 0.142
   const skin = small ? 0x4f5764 : 0x272a30
   padded(m, [0, (top + 0.164) * 0.5, 0.09], [0.122, (top - 0.164) * 0.5, 0.434], skin, 23, 0.33)
-  if (!small && !van) {
+  if (!small) {
     const face = (u: number, v: number): Point => [
       (u - 0.5) * (0.218 + 0.091 * v),
       top - 0.016 + (0.533 - top + 0.016) * v,
@@ -45,7 +46,8 @@ export function tunnel(m: Batch, shape: Shape, trim: number) {
       )
     }
   }
-  if (!van) {
+  // Keep the pleated boot profile separate from the cup recesses below.
+  {
     const gaiter = (u: number, w: number, d: number, h: number, pinch: number): Point => {
       const a = 2 * Math.PI * u,
         f = 1 + pinch * Math.cos(a * 6 + h * 34)
@@ -134,10 +136,10 @@ export function tunnel(m: Batch, shape: Shape, trim: number) {
         )
     }
   }
-  if (small || van) {
+  if (small) {
     for (const s of [-1, 1]) {
-      const cx = small ? 0.054 * s : 0.044,
-        cz = small ? 0.254 : -0.043 + s * 0.069
+      const cx = 0.054 * s,
+        cz = 0.254
       const profile = [
         [0.05, -0.016],
         [0.051, 0.018],
@@ -219,7 +221,7 @@ function pedals(m: Batch, shape: Shape, trim: number) {
       }
   }
   pedal(-0.243, 0.052, 0.134, 0.037)
-  if (shape === 'volf') {
+  if (shape === 'volf' || shape === 'verto') {
     pedal(-0.369, 0.078, 0.073, 0)
     pedal(-0.502, 0.076, 0.076, -0.004)
     pedal(-0.616, 0.081, 0.151, 0.066, true)

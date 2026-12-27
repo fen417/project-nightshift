@@ -20,9 +20,12 @@ for profile in profiles:
         continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     shell=Shell()
-    fitted = profile.name in {'yarix', 'volf'}
+    fitted = profile.name in {'yarix', 'volf', 'verto'}
     if fitted:
-        if profile.name == 'volf':
+        if profile.name == 'verto':
+            from ar10 import build, SZ
+            width = 0.915
+        elif profile.name == 'volf':
             from volf import build, SZ
             width = 0.909
         else:

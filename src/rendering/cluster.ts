@@ -162,8 +162,31 @@ function navigation(g: CanvasRenderingContext2D, track: string, map?: HTMLCanvas
 }
 function radioDisplay(g: CanvasRenderingContext2D, shape: Shape, track: string) {
   const van = shape === 'verto'
-  const text = van ? '#a2edcf' : '#1c301b'
-  g.fillStyle = van ? '#092627' : '#b9cb8e'
+  if (van) {
+    g.fillStyle = '#09201f'
+    g.fillRect(568, 0, 456, 256)
+    g.fillStyle = '#a7ebd7'
+    g.font = 'bold 25px monospace'
+    g.fillText(track ? 'DISC      STEREO   RPT' : 'FM 1        ST      RDS', 796, 36)
+    g.fillRect(593, 51, 405, 2)
+    g.font = 'bold 50px monospace'
+    g.fillText(track ? track.toUpperCase() : '88.7   LIORA', 796, 110, 409)
+    g.fillStyle = '#0f2427'
+    g.fillRect(568, 150, 456, 106)
+    g.fillStyle = '#ace7dc'
+    g.font = 'bold 46px monospace'
+    g.fillText('21.0', 649, 219)
+    g.fillText('21.0', 943, 219)
+    g.font = 'bold 21px Arial'
+    g.fillText('AUTO', 796, 192)
+    for (let j = 0; j < 6; j++) {
+      g.fillStyle = j < 3 ? '#ace7dc' : '#284340'
+      g.fillRect(747 + 17 * j, 231, 12, -(8 + j * 4))
+    }
+    return
+  }
+  const text = '#1c301b'
+  g.fillStyle = '#b9cb8e'
   g.fillRect(568, 0, 456, 256)
   g.fillStyle = text
   g.font = 'bold 31px monospace'

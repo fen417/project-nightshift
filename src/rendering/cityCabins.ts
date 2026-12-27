@@ -2,7 +2,7 @@ import { printKey } from './keycaps'
 import { Batch, type Point } from './geometry'
 import { padded, panel, surface, sweep } from './trimGeometry'
 import { black, button, climate, graphite, hazard, rotary, roundVent, satin, slotVent } from './dashControls'
-import type { Shape } from './cabinLayout'
+import { displays, type Shape } from './cabinLayout'
 
 type Station = [number, number, number] // height, half width, depth
 // A continuous fascia with radiused returns. Stations include the flare into
@@ -139,161 +139,180 @@ function plus(m: Batch) {
 }
 
 function van(m: Batch) {
-  const x = 0.018,
-    silver = 0xadb2b3,
-    edge = 0x626d78,
-    white = 0xcbdacb
+  const x = 0.013,
+    silver = 0xacafb1,
+    machined = 0xc1c4c7,
+    dark = 0x242930,
+    ink = 0xdfeae7
+  const face = displays('verto')
+  // The radio, climate module and gear surround share one silver pressing.
+  // Return the lower wings all the way underneath the cantilevered shifter.
   stack(
     m,
     x,
     [
-      [0.835, 0.15, 0.498],
-      [0.859, 0.15, 0.477],
-      [0.861, 0.15, 0.449],
-      [0.854, 0.151, 0.414],
-      [0.829, 0.151, 0.38],
-      [0.78, 0.148, 0.37],
-      [0.681, 0.138, 0.351],
-      [0.604, 0.13, 0.343],
-      [0.538, 0.122, 0.35],
-      [0.512, 0.12, 0.352],
-      [0.495, 0.119, 0.337],
-      [0.463, 0.113, 0.16],
-      [0.447, 0.111, 0.111],
-      [0.412, 0.108, 0.101],
-      [0.371, 0.095, 0.146],
+      [0.84, 0.148, 0.585],
+      [0.879, 0.15, 0.532],
+      [0.881, 0.15, 0.469],
+      [0.868, 0.152, 0.405],
+      [0.847, 0.153, 0.381],
+      [0.824, 0.15, 0.371],
+      [0.778, 0.148, 0.364],
+      [0.692, 0.143, 0.351],
+      [0.659, 0.14, 0.346],
+      [0.565, 0.132, 0.33],
+      [0.543, 0.128, 0.312],
+      [0.531, 0.126, 0.281],
+      [0.506, 0.125, 0.172],
+      [0.477, 0.12, 0.097],
+      [0.456, 0.115, 0.076],
+      [0.43, 0.111, 0.076],
+      [0.402, 0.103, 0.113],
+      [0.389, 0.102, 0.151],
+      [0.38, 0.105, 0.266],
+      [0.323, 0.118, 0.417],
     ],
     silver,
     29,
   )
+  // Instrument-panel tray with its own lid, hinge line and thumb release.
+  padded(m, [x, 0.866, 0.542], [0.153, 0.021, 0.136], 0x20242a, 23, 0.356)
+  padded(m, [x, 0.88, 0.539], [0.148, 0.016, 0.131], 0x383d43, 23, 0.355)
+  padded(m, [x, 0.89, 0.451], [0.034, 0.008, 0.017], dark, 23, 0.52, undefined, 12)
+  m.box([x, 0.896, 0.451], 0.039, 0.002, 0.004, 0x81878d, 13)
+  panel(m, [x, 0.841, 0.369], 0.226, 0.036, 0.026, 0.007, black)
+  hazard(m, x, 0.84, 0.363)
   for (const s of [-1, 1]) {
-    padded(m, [s * 0.67, 0.749, 0.478], [0.063, 0.087, 0.053], 0x373941, 23, 0.39)
-    padded(m, [x + s * 0.172, 0.76, 0.466], [0.043, 0.095, 0.065], 0x24272c, 23, 0.436)
-    slotVent(m, x + s * 0.176, 0.768, 0.386, 0.048, 0.136, true)
-    slotVent(m, s * 0.675, 0.755, 0.409, 0.068, 0.124, true)
-    button(m, x + s * 0.176, 0.685, 0.38, 0.042, 0.013, white)
-    for (let j = 0; j < 3; j++)
-      button(
-        m,
-        x + s * 0.099,
-        0.589 + j * 0.023,
-        0.339,
-        0.038,
-        0.017,
-        [(s === 1 ? ['A/C', 'AUTO', 'OFF'] : ['MODE', 'FRONT', 'REAR'])[j], white],
-        0x46494e,
-      )
-    rotary(m, x + s * 0.108, 0.785, 0.362, 0.019, 0x838b8e, 0xc8cbca)
-    for (let j = 0; j < 2; j++)
-      button(
-        m,
-        x + s * 0.107,
-        0.734 + j * 0.019,
-        0.35,
-        0.036,
-        0.012,
-        [(s < 0 ? ['AM', 'FM'] : ['CD', 'AUX'])[j], 0x202329],
-        edge,
-      )
-  }
-  for (const s of [-1, 1]) {
-    const u = x + s * 0.14
+    button(m, x + s * 0.062, 0.841, 0.366, 0.079, 0.029, 0, 0x363c41)
+    if (s > 0) printKey(m, 'AIRBAG', x + 0.062, 0.841, 0.365, 0.052, 0.0095, 0xadadab, 0x363c41)
+    const u = x + s * 0.177
+    padded(m, [u, 0.744, 0.453], [0.046, 0.11, 0.064], dark, 23, 0.38)
+    slotVent(m, u, 0.773, 0.381, 0.048, 0.132, true, 0x22262c)
+    button(m, u, 0.678, 0.38, 0.041, 0.012, 0x7f8589)
+    for (let j = -4; j <= 4; j++) m.box([u + j * 0.003, 0.679, 0.378], 0.001, 0.008, 0.003, 0x909398, 23)
+    // The outer vents have a silver lip, recessed vanes and a roller.
+    padded(m, [s * 0.674, 0.759, 0.48], [0.071, 0.096, 0.063], 0x3e4449, 23, 0.42)
+    slotVent(m, s * 0.674, 0.771, 0.408, 0.078, 0.118, false, 0x71797e)
+    button(m, s * 0.674, 0.69, 0.41, 0.058, 0.014, 0x9c9c98)
+    padded(m, [u, 0.623, 0.44], [0.051, 0.081, 0.054], 0x343940, 23, 0.49)
+    rotary(m, u, 0.617, 0.38, 0.024, 0x1a1e24, satin)
+    if (s < 0) printKey(m, 'START', u, 0.618, 0.359, 0.033, 0.012, ink, 0x1a1e24)
+    else m.box([u, 0.617, 0.359], 0.018, 0.003, 0.002, 0x90969c, 23)
     sweep(
       m,
       [
-        [u, 0.851, 0.414, 0.0026],
-        [u, 0.803, 0.378, 0.0026],
-        [x + s * 0.133, 0.686, 0.353, 0.0026],
-        [x + s * 0.124, 0.609, 0.345, 0.0026],
-        [x + s * 0.114, 0.514, 0.354, 0.0026],
+        [x + s * 0.149, 0.852, 0.388, 0.002],
+        [x + s * 0.144, 0.802, 0.37, 0.002],
+        [x + s * 0.14, 0.702, 0.354, 0.002],
+        [x + s * 0.131, 0.571, 0.336, 0.002],
+        [x + s * 0.119, 0.524, 0.28, 0.002],
+        [x + s * 0.111, 0.498, 0.167, 0.002],
+        [x + s * 0.103, 0.463, 0.088, 0.002],
       ],
-      0x8a9095,
+      0x81888d,
       29,
-      8,
+      7,
     )
   }
-  panel(m, [x, 0.84, 0.375], 0.198, 0.028, 0.031, 0.005, graphite)
-  hazard(m, x, 0.84, 0.371)
-  for (const s of [-1, 1]) button(m, x + s * 0.06, 0.84, 0.372, 0.07, 0.023, 0, 0x474c53)
-  panel(m, [x, 0.755, 0.352], 0.162, 0.108, 0.028, 0.011, edge, 29)
-  panel(m, [x, 0.776, 0.349], 0.125, 0.048, 0.009, 0.004, 0x304247)
-  coinSlot(m, x, 0.738, 0.346, 0.146)
+  // Factory CD deck. The upper and lower screens use separate windows of
+  // the existing instrument atlas, even when the radio changes track.
+  panel(m, [x, 0.754, 0.344], 0.266, 0.123, 0.039, 0.013, 0x737a7e, 29)
+  panel(m, [x, 0.754, 0.342], 0.261, 0.119, 0.024, 0.011, silver, 29)
+  const lcd = face.radio
+  panel(m, [lcd.x, lcd.y, lcd.z + 0.003], lcd.w + 0.012, lcd.h + 0.01, 0.014, 0.005, graphite)
+  coinSlot(m, x, 0.738, 0.34, 0.168)
   for (let i = 0; i < 6; i++)
-    button(m, x - 0.062 + i * 0.025, 0.715, 0.345, 0.022, 0.014, [String(i + 1), white])
-  panel(m, [x, 0.612, 0.338], 0.15, 0.094, 0.024, 0.008, edge, 29)
-  panel(m, [x, 0.633, 0.336], 0.138, 0.038, 0.014, 0.004, 0x25373c)
-  rotary(m, x, 0.588, 0.331, 0.02, silver, 0xc4ccca)
-  for (const s of [-1, 1])
-    button(m, x + s * 0.047, 0.587, 0.332, 0.045, 0.018, [s > 0 ? 'TEMP +' : 'TEMP −', white])
-  // Raised gear gate with the guide positions inset in the silver surround.
-  padded(m, [x, 0.479, 0.232], [0.087, 0.009, 0.093], black, 23, 0.364, ([a, b, c], _, __, w) => [
-    a,
-    b + 0.017 * w,
-    c,
-  ])
-  for (let j = -1; j <= 1; j++) {
-    const offset = j * 0.016
-    m.box([x + 0.012 + offset, 0.489 + 0.003 * j, 0.214 + 0.023 * j], 0.025, 0.006, 0.03, 0x333a41, 23)
+    button(m, x - 0.074 + i * 0.0296, 0.716, 0.338, 0.027, 0.016, [String(i + 1), ink], dark)
+  for (const s of [-1, 1]) {
+    const u = x + s * 0.105
+    rotary(m, u, 0.784, 0.34, 0.0185, 0x787e83, machined)
+    for (const j of [-1, 0, 1]) {
+      const label = s < 0 ? ['AM', 'FM', 'DISC'][j + 1] : ['TA', 'PTY', 'AUX'][j + 1]
+      button(m, u, 0.735 + j * 0.019, 0.338, 0.033, 0.016, [label, 0x272a30], 0x9ea4aa)
+    }
+    button(m, x + s * 0.042, 0.802, 0.338, 0.078, 0.011, 0, 0x7c8388)
+    m.box([x + s * 0.026, 0.802, 0.337], 0.012, 0.002, 0.002, 0x1f2327, 0)
   }
-  for (let i = 0; i < 4; i++) {
-    const gz = 0.178 + i * 0.032,
-      gy = 0.491 + 0.183 * (gz - 0.232)
-    printKey(m, 'DNRP'[i], x - 0.06, gy, gz, 0.022, 0.02, 0xe1ecf5, 0x121619, 1.39)
-  }
-  sweep(
+  panel(m, [x, 0.681, 0.341], 0.217, 0.005, 0.012, 0.002, 0x53595d)
+  // Dual-zone climate controls, two rotary bezels and the central fan dial.
+  panel(m, [x, 0.617, 0.322], 0.24, 0.099, 0.035, 0.017, 0x252a31)
+  const climate = face.climate!
+  panel(
     m,
-    [
-      [x + 0.017, 0.469, 0.229, 0.014],
-      [x + 0.017, 0.523, 0.216, 0.014],
-      [x + 0.017, 0.562, 0.182, 0.013],
-    ],
-    satin,
-    13,
-    14,
-    [1, 0, 0],
+    [climate.x, climate.y, climate.z + 0.002],
+    climate.w + 0.01,
+    climate.h + 0.01,
+    0.012,
+    0.005,
+    0x435059,
   )
-  padded(m, [x + 0.017, 0.58, 0.173], [0.035, 0.049, 0.046], 0x26292e, 23, 0.752)
-  padded(m, [x + 0.017, 0.593, 0.163], [0.031, 0.033, 0.04], 0x35393f, 23, 0.65)
-  padded(m, [x + 0.017, 0.615, 0.167], [0.023, 0.011, 0.031], 0x8d949c, 29, 0.693, undefined, 12)
-  // A shallow third compartment above the audio panel, with a pull on
-  // the leading edge of its lid.
-  padded(m, [x, 0.86, 0.53], [0.144, 0.012, 0.093], 0x20242a, 23, 0.31)
-  padded(m, [x, 0.866, 0.529], [0.14, 0.009, 0.092], 0x51555b, 23, 0.31)
-  padded(m, [x, 0.873, 0.474], [0.024, 0.004, 0.008], 0x30343a, 23, 0.46, undefined, 12)
-  // Both glove compartments sweep across to the passenger vent. The
-  // deep shadow under the upper one runs into the middle controls.
+  for (const s of [-1, 1]) {
+    const q = x + s * 0.092
+    rotary(m, q, 0.627, 0.32, 0.022, 0x44494c, silver)
+    for (let j = 0; j < 9; j++) {
+      const a = Math.PI * (0.125 + j * 0.094)
+      m.box(
+        [q + 0.025 * Math.cos(a), 0.627 + 0.025 * Math.sin(a), 0.32],
+        0.0026,
+        0.004,
+        0.003,
+        j > 4 ? 0x7694b5 : 0xd5796c,
+        3,
+      )
+    }
+    printKey(m, 'TEMP', q, 0.628, 0.299, 0.028, 0.011, ink, 0x44494c)
+    for (const j of [0, 1]) {
+      const label = (s < 0 ? ['AUTO', 'OFF'] : ['A/C', 'MODE'])[j]
+      button(m, x + s * (0.038 + 0.046 * j), 0.586, 0.318, 0.042, 0.018, [label, ink], 0x3d4146)
+    }
+    button(m, x + s * 0.063, 0.552, 0.317, 0.079, 0.019, [s < 0 ? 'FRONT' : 'REAR', 0x242829], 0x858e93)
+  }
+  rotary(m, x, 0.587, 0.316, 0.015, 0x3c4248, satin, ink)
+  // Two hinged storage bins. The leading edge is swept towards the door.
   const glove = (u: number, t: number): Point => [
-    0.222 + 0.413 * u,
-    0.701 + 0.148 * t + 0.007 * u,
-    0.43 + 0.029 * u * u + 0.016 * t * t,
+    0.222 + 0.407 * u,
+    0.693 + 0.143 * t + 0.006 * u,
+    0.424 + 0.025 * u * u + 0.015 * t * t,
   ]
-  surface(m, 24, 10, glove, 0x42464c)
-  for (const end of [0, 1])
+  surface(m, 24, 12, glove, 0x43474c)
+  for (const end of [0, 1]) {
     sweep(
       m,
-      Array.from({ length: 21 }, (_, i) => [...glove(i / 20, end), end ? 0.0013 : 0.0034]),
-      0x202329,
+      Array.from({ length: 25 }, (_, i) => [...glove(i / 24, end), end ? 0.0018 : 0.0038]),
+      black,
       23,
       6,
     )
-  padded(m, [0.431, 0.696, 0.484], [0.217, 0.02, 0.054], 0x171b20, 23, 0.38)
-  padded(m, [0.293, 0.694, 0.429], [0.039, 0.008, 0.008], 0x36393d, 23, 0.36)
-  padded(m, [0.442, 0.602, 0.505], [0.236, 0.073, 0.087], 0x42464b, 23, 0.43, ([x, y, z], u, v) => [
+    const p = glove(end, 0)
+    m.beam(p, glove(end, 1), 0.0023, dark, 23)
+  }
+  printKey(m, 'SRS AIRBAG', 0.491, 0.792, 0.437, 0.068, 0.009, 0x787e81, 0x41464b)
+  padded(m, [0.423, 0.684, 0.467], [0.214, 0.022, 0.051], 0x11171c, 23, 0.396, ([x, y, z], u) => [
     x,
     y,
-    z + 0.019 * u + 0.015 * v * v,
+    z + 0.022 * u,
   ])
-  panel(m, [0.439, 0.541, 0.435], 0.349, 0.087, 0.067, 0.031, 0x303236)
-  panel(m, [0.44, 0.558, 0.432], 0.109, 0.021, 0.014, 0.008, 0x141619)
-  button(m, 0.44, 0.552, 0.425, 0.092, 0.013, 0, edge)
-  for (const s of [-1, 1]) {
-    const k = x + s * 0.178
-    padded(m, [k, 0.641, 0.44], [0.057, 0.086, 0.048], 0x2c3037, 23, 0.5)
-    rotary(m, k, 0.626, 0.391, 0.024, 0x202328, satin)
-    if (s < 0) printKey(m, 'START', k, 0.626, 0.369, 0.033, 0.012, white, 0x191d23)
-    else m.box([k, 0.626, 0.369], 0.011, 0.003, 0.002, 0x7c858e, 23)
-  }
-  button(m, x, 0.423, 0.093, 0.042, 0.024, ['Es', white])
+  padded(m, [0.29, 0.688, 0.402], [0.045, 0.009, 0.008], 0x6f767b, 29, 0.414, undefined, 12)
+  padded(m, [0.44, 0.59, 0.523], [0.231, 0.088, 0.099], 0x737474, 23, 0.469, ([x, y, z], u, v) => [
+    x,
+    y,
+    z + 0.023 * u + 0.013 * v * v,
+  ])
+  panel(m, [0.437, 0.562, 0.402], 0.336, 0.103, 0.076, 0.032, 0x65686b)
+  panel(m, [0.437, 0.579, 0.399], 0.113, 0.023, 0.014, 0.008, 0x141619)
+  button(m, 0.437, 0.573, 0.392, 0.097, 0.014, 0, 0x888d91)
+  panel(m, [-0.635, 0.605, 0.442], 0.157, 0.095, 0.104, 0.022, 0x616569)
+  for (let i = -1; i <= 1; i++) button(m, -0.638 + 0.042 * i, 0.616, 0.434, 0.036, 0.029, 0x959da2)
+  // Carpeted toe boards cover the gap to the wheel liners and centre box.
+  for (const s of [-1, 1])
+    surface(
+      m,
+      12,
+      5,
+      (u, v) => [s * (0.09 + 0.633 * u), 0.205 + 0.371 * v, 0.846 - 0.239 * v + 0.018 * u],
+      0x2a2c2f,
+      28,
+    )
 }
 
 export function cityCabin(m: Batch, shape: Shape) {

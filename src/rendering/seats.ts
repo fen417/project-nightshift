@@ -2,7 +2,7 @@ import { highRoof, type Model } from '../../shared/catalog'
 import { Batch, type Point } from './geometry'
 import { padded, sweep, surface, type Joint } from './trimGeometry'
 
-type Shape = Exclude<Model['shape'], 'yarix' | 'volf'>
+type Shape = Exclude<Model['shape'], 'yarix' | 'volf' | 'verto'>
 const vinyl = 0x1a2028,
   black = 0x0b0f14,
   satin = 0x9aa2ae
@@ -16,11 +16,9 @@ const layout: Record<Shape, [number, number, number]> = {
   sport: [1.044, 0, 0],
   hatch: [1.282, -1.304, 1.187],
   suv: [1.442, -1.318, 1.348],
-  verto: [1.354, -1.104, 1.215],
 }
 // Outer fabric, centre insert and piping
 const fabrics: Record<Shape, [number, number, number]> = {
-  verto: [0x37393e, 0x56565b, 0x909499],
   coupe: [0x202937, 0x343d4c, 0x509a98],
   fastback: [0x1f2025, 0x363439, 0xae5538],
   gt: [0x3e2126, 0x261e26, 0xb47862],
@@ -34,16 +32,16 @@ export function seats(m: Batch, shape: Shape, raised: number) {
     [shell, cloth, thread] = fabrics[shape]
   const bucket = ['gt', 'sport', 'coupe', 'fastback'].includes(shape)
   const tall = highRoof(shape)
-  const fabric = shape === 'verto' || shape === 'hatch'
+  const fabric = shape === 'hatch'
   const hide = fabric ? 28 : 23
-  const pattern = shape === 'hatch' ? 27.82 : shape === 'verto' ? 28.136 : bucket ? 28.26 : 28.38
-  const row = (z: number, count: number, high: number, hip: number, front = false, third = false) => {
-    const pitch = front ? 0.808 : count === 3 ? 0.45 : third ? 0.525 : 0.574
-    const width = front ? 0.252 : count === 3 ? 0.218 : third ? 0.245 : 0.26
-    const depth = front ? 0.234 : third ? 0.174 : 0.192
-    const recline = front ? (bucket ? 0.153 : 0.113) : third ? 0.064 : 0.094
+  const pattern = shape === 'hatch' ? 27.82 : bucket ? 28.26 : 28.38
+  const row = (z: number, count: number, high: number, hip: number, front = false) => {
+    const pitch = front ? 0.808 : count === 3 ? 0.45 : 0.574
+    const width = front ? 0.252 : count === 3 ? 0.218 : 0.26
+    const depth = front ? 0.234 : 0.192
+    const recline = front ? (bucket ? 0.153 : 0.113) : 0.094
     const racing = front && bucket
-    const rest = front ? 0.17 : third ? 0.117 : 0.132
+    const rest = front ? 0.17 : 0.132
     const shoulder = high - rest - (racing ? -0.014 : front ? 0.026 : 0.012)
     const middle = (shoulder + hip) * 0.5,
       span = (shoulder - hip) * 0.5
@@ -57,17 +55,15 @@ export function seats(m: Batch, shape: Shape, raised: number) {
         23,
         0.39,
       )
-      if (!third && shape !== 'verto') {
-        padded(
-          m,
-          [0, middle - 0.036, z + 0.01],
-          [Math.min(0.68, pitch * count * 0.5), span, 0.056],
-          shell,
-          hide,
-          0.51,
-          ([a, b, c], _, t) => [a, b, c - recline * t * 0.5],
-        )
-      }
+      padded(
+        m,
+        [0, middle - 0.036, z + 0.01],
+        [Math.min(0.68, pitch * count * 0.5), span, 0.056],
+        shell,
+        hide,
+        0.51,
+        ([a, b, c], _, t) => [a, b, c - recline * t * 0.5],
+      )
     }
     const spine = (h: number) => z + (recline * (shoulder - h)) / (2 * span)
     for (let i = 0; i < count; i++) {
@@ -190,7 +186,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
       }
       const headZ = z + (racing ? 0.016 : 0.026),
         headH = high - (i === 1 && count === 3 ? 0.038 : 0)
-      const wide = front ? 0.13 : third ? 0.102 : 0.113
+      const wide = front ? 0.13 : 0.113
       if (!racing) {
         for (const s of [-1, 1]) {
           const xx = s * wide * 0.51
@@ -280,5 +276,4 @@ export function seats(m: Batch, shape: Shape, raised: number) {
   }
   row(shape === 'sport' ? -0.423 : shape === 'gt' ? -0.46 : -0.494, 2, top, 0.481 + raised * 0.8, true)
   if (station) row(station, bucket ? 2 : 3, limit, tall ? 0.494 + raised * 0.59 : bucket ? 0.411 : 0.464)
-  if (shape === 'verto') row(-1.662, 2, 1.165, 0.567, false, true)
 }

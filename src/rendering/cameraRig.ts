@@ -43,7 +43,6 @@ export class CabinInspection {
       p = profiles[shape],
       lift = baseHeight[shape],
       seats = this.key === 'seats'
-    const z = seats ? Math.min(0.419, p.crown + 0.342) * length : inspectionEye.z * length
     const y =
       (seats ? p.height - (p.crown < 0.13 ? 0.231 : 0.142) : inspectionEye.y + lift) -
       car.build.height * 0.027
@@ -53,6 +52,14 @@ export class CabinInspection {
     const tight = clamp((1.24 - viewport) / 0.75)
     const narrow = clamp((1.65 - viewport) / 0.93)
     const vertical = clamp((0.85 - viewport) / 0.4)
+    // Verto's tall front seatbacks sit on either side of the inspection
+    // point. Ease forward between them when turning to a door or framing
+    // the dashboard in portrait, keeping the central wide shot unchanged.
+    const slide = shape === 'verto' && !seats
+      ? clamp(Math.max(narrow * 1.32, (Math.abs(this.yaw) - 0.075) / 0.66))
+      : 0
+    const z = seats ? Math.min(0.419, p.crown + 0.342) * length
+      : (inspectionEye.z + 0.298 * slide * slide * (3 - 2 * slide)) * length
     const x = seats ? 0 : (inspectionEye.x - 0.15 * narrow - 0.105 * vertical) * width
     cam.position.set(x, y, z)
     const yaw = (seats ? Math.PI + 0.355 * vertical : 0.044 + 0.1 * narrow - 0.165 * vertical) + this.yaw
@@ -211,9 +218,9 @@ export class CameraRig {
         : index === 1
           ? (seatForward + settings.seatDepth - this.forward * 0.44) * length
           : index === 2
-            // The Plus has a deep scuttle. Mount the camera in front of
+            // On tall MPVs mount the camera in front of
             // the wiper pivots, also at minimum height and the widest FOV.
-            ? (shape === 'volf' ? profiles.volf.screen + 0.068 : 1.08) * length
+            ? (shape === 'volf' ? profiles.volf.screen + 0.068 : shape === 'verto' ? profiles.verto.screen + 0.112 : 1.08) * length
             : 2.465 * length
     const recoil = this.recoil.sample(c, dt, vibration && live, back, chase)
     const pos = offset(anchor, x + (recoil?.lateral ?? 0), z + (recoil?.forward ?? 0))

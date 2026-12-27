@@ -1,5 +1,5 @@
 import { Batch, type Point } from './geometry'
-import { padded, panel, surface, sweep } from './trimGeometry'
+import { padded, panel, surface, sweep, type Joint } from './trimGeometry'
 import { family, type Shape } from './cabinLayout'
 import { black, button, ring, satin } from './dashControls'
 
@@ -63,6 +63,148 @@ function compactHub(m: Batch, hide: number) {
   }
 }
 
+// The early three-spoke MPV wheel has a low split spoke, a broad ribbed pad
+// and two triangular switch pods. Give the thumb rests a continuous back.
+function vertoHub(m: Batch, hide: number) {
+  for (const s of [-1, 1]) {
+    const satin = 0xa8afb3
+    padded(m, [s * 0.109, -0.003, -0.008], [0.062, 0.04, 0.024], hide, 23, 0.535, ([x, y, z], u, v) => [
+      x,
+      y + 0.007 * s * u,
+      z + 0.009 * s * u + 0.005 * v * v,
+    ])
+    padded(
+      m,
+      [s * 0.114, -0.004, -0.026],
+      [0.037, 0.039, 0.011],
+      satin,
+      29,
+      0.412,
+      ([x, y, z], u, v) => [x + s * (0.008 * v + 0.009 * u * s * v), y + 0.008 * s * u, z + 0.004 * s * u],
+      20,
+    )
+    padded(
+      m,
+      [s * 0.115, 0.001, -0.036],
+      [0.028, 0.027, 0.006],
+      0x272b30,
+      23,
+      0.553,
+      ([x, y, z], u, v) => [x + s * (0.006 * v + 0.005 * u * s * v), y + 0.005 * s * u, z + 0.004 * s * u],
+      16,
+    )
+    const x = s * 0.116
+    for (const j of [-1, 1]) {
+      const q = x + s * j * 0.012
+      padded(
+        m,
+        [q, 0.005 + j * 0.002, -0.042 + j * 0.002],
+        [0.011, 0.015, 0.003],
+        0x41464a,
+        23,
+        0.534,
+        undefined,
+        12,
+      )
+      for (const side of [-1, 1]) {
+        const y = 0.005 + j * 0.002 + side * 0.007,
+          z = -0.0456 + j * 0.002
+        if (j > 0) {
+          m.box([q, y, z], 0.008, 0.0015, 0.001, 0xd3d9db, 23)
+          if (side > 0) m.box([q, y, z], 0.0015, 0.008, 0.001, 0xd3d9db, 23)
+        } else
+          for (const a of [-1, 1])
+            m.beam([q + a * 0.0033, y - side * 0.0016, z], [q, y + side * 0.0017, z], 0.0011, 0xc3c7ca, 23)
+      }
+    }
+    button(m, s * 0.11, -0.019, -0.042, 0.026, 0.01, 0xacb3b7, 0x34373c)
+    // Split lower grip flows from the horn surround into the leather rim.
+    sweep(
+      m,
+      [
+        [s * 0.055, -0.028, -0.02, 0.027, 0.022],
+        [s * 0.047, -0.064, -0.024, 0.024, 0.021],
+        [s * 0.035, -0.094, -0.023, 0.019, 0.02],
+        [s * 0.027, -0.127, -0.014, 0.017, 0.018],
+        [s * 0.024, -0.161, -0.004, 0.022, 0.019],
+        [s * 0.022, -0.172, 0.002, 0.016, 0.014],
+      ],
+      hide,
+      23,
+      16,
+      [1, 0, 0],
+      0.679,
+    )
+    sweep(
+      m,
+      [
+        [s * 0.049, -0.062, -0.044, 0.003, 0.003],
+        [s * 0.038, -0.085, -0.043, 0.005, 0.003],
+        [s * 0.029, -0.111, -0.039, 0.006, 0.003],
+        [s * 0.022, -0.138, -0.03, 0.005, 0.003],
+        [s * 0.021, -0.155, -0.023, 0.002, 0.002],
+      ],
+      0x8d959b,
+      29,
+      9,
+      [1, 0, 0],
+    )
+    padded(m, [s * 0.163, 0.039, 0.002], [0.016, 0.036, 0.018], hide, 23, 0.584, ([x, y, z], _, v) => [
+      x - s * 0.007 * v,
+      y,
+      z,
+    ])
+  }
+  const front = ([x, y, z]: Point, _u: number, v: number, w: number): Point => [
+    x * (0.93 + 0.284 * v - 0.081 * v * v),
+    y,
+    z - 0.007 * v - 0.004 * w,
+  ]
+  padded(m, [0, -0.007, -0.016], [0.094, 0.076, 0.03], 0x14171b, 23, 0.454, front, 28)
+  padded(m, [0, -0.008, -0.021], [0.091, 0.074, 0.031], hide, 23, 0.489, front, 32)
+  const badge = (u: number, v: number, h: number): Point => [
+    0.029 * u,
+    0.006 + 0.019 * v,
+    -0.058 - 0.002 * v - h,
+  ]
+  surface(
+    m,
+    36,
+    5,
+    (u, v) => {
+      const [r, h] = [
+        [1.1, -0.006],
+        [1.08, 0.001],
+        [1, 0.003],
+        [0.919, 0.003],
+        [0.873, 0],
+        [0.84, -0.004],
+      ][Math.round(v * 5)]
+      return badge(r * Math.cos(tau * u), r * Math.sin(tau * u), h)
+    },
+    0xc5cbce,
+    13,
+    true,
+  )
+  padded(m, [0, 0.006, -0.056], [0.026, 0.018, 0.003], 0x0e1116, 23, 0.886)
+  sweep(
+    m,
+    [
+      [-0.49, -0.46],
+      [-0.33, 0.48],
+      [-0.23, 0.48],
+      [0.245, -0.469],
+      [0.326, -0.469],
+      [0.473, 0.48],
+    ].map(([x, y]): Joint => [...badge(x, y, 0.004), 0.00177]),
+    0xbec8cc,
+    13,
+    8,
+    [0, 0, 1],
+  )
+  for (let j = -4; j <= 4; j++) m.box([j * 0.0033, -0.033, -0.051], 0.002, 0.004, 0.001, 0x191c20, 23)
+}
+
 export function steering(shape: Shape, trim: number) {
   const m = new Batch()
   const compact = shape === 'yarix',
@@ -79,7 +221,7 @@ export function steering(shape: Shape, trim: number) {
       : plus
         ? 0x272a2e
         : van
-          ? 0x383a40
+          ? 0x202429
           : luxe
             ? 0x332821
             : gt
@@ -131,7 +273,7 @@ export function steering(shape: Shape, trim: number) {
       true,
     )
   for (const s of [-1, 1]) {
-    if (compact) continue
+    if (compact || van) continue
     const end = plus ? 0.034 : 0.037
     // Broad moulded top spokes, narrowing to meet the finger rests.
     padded(m, [s * 0.109, -0.005, -0.007], [0.074, end, 0.023], hide, 23, 0.46, ([x, y, z], u, v) => [
@@ -172,34 +314,24 @@ export function steering(shape: Shape, trim: number) {
               )
         }
     }
-    if ((!city || van) && !retro) {
+    if (!city && !retro) {
       const x = s * 0.111
-      if (!van) padded(m, [x, -0.008, -0.03], [0.05, 0.029, 0.009], 0x262d34, 14, 0.44, undefined, 12)
+      padded(m, [x, -0.008, -0.03], [0.05, 0.029, 0.009], 0x262d34, 14, 0.44, undefined, 12)
       for (let i = 0; i < 3; i++) {
         const y = 0.007 - 0.014 * i
-        button(
-          m,
-          x,
-          y,
-          van ? -0.035 : -0.042,
-          0.037 - 0.003 * i,
-          0.011,
-          van ? 0x77818b : 0x708794,
-          van ? 0x252931 : black,
-        )
-        if (i === 0) m.box([x, y, van ? -0.036 : -0.043], 0.0014, 0.006, 0.001, 0x8f9bac)
+        button(m, x, y, -0.042, 0.037 - 0.003 * i, 0.011, 0x708794, black)
+        if (i === 0) m.box([x, y, -0.043], 0.0014, 0.006, 0.001, 0x8f9bac)
       }
-      if (!van)
-        sweep(
-          m,
-          [
-            [s * 0.065, 0.015, -0.038, 0.0035],
-            [s * 0.12, 0.023, -0.038, 0.0035],
-            [s * 0.162, 0.022, -0.018, 0.003],
-          ],
-          satin,
-          13,
-        )
+      sweep(
+        m,
+        [
+          [s * 0.065, 0.015, -0.038, 0.0035],
+          [s * 0.12, 0.023, -0.038, 0.0035],
+          [s * 0.162, 0.022, -0.018, 0.003],
+        ],
+        satin,
+        13,
+      )
     }
     if (retro) {
       padded(m, [s * 0.112, -0.003, -0.029], [0.04, 0.024, 0.009], 0x72787e, 29, 0.58, undefined, 12)
@@ -236,12 +368,16 @@ export function steering(shape: Shape, trim: number) {
       m.box([s * 0.118, 0.042, 0.028], 0.012, 0.002, 0.002, black, 0)
       if (s > 0) m.box([s * 0.118, 0.042, 0.028], 0.002, 0.012, 0.002, black, 0)
     }
-    if (plus || van) {
+    if (plus) {
       for (const a of [0.776, -1.024]) {
         const q = s < 0 ? Math.PI - a : a
         surface(m, 12, 1, (u, t) => at(q + 0.016 * t, tau * u, 0.00051), black, 0, true)
       }
     }
+  }
+  if (van) {
+    vertoHub(m, hide)
+    return m
   }
   if (compact) compactHub(m, hide)
   else if (luxe) {
@@ -306,7 +442,7 @@ export function steering(shape: Shape, trim: number) {
       )
   }
   if (!compact) {
-    const width = plus ? 0.102 : van ? 0.087 : luxe ? 0.09 : retro ? 0.066 : 0.079
+    const width = plus ? 0.102 : luxe ? 0.09 : retro ? 0.066 : 0.079
     const height = plus ? 0.09 : luxe ? 0.063 : retro ? 0.066 : 0.069
     const deform = (p: Point, u: number, v: number): Point => [
       p[0] * (city ? 0.93 + 0.249 * v - 0.043 * v * v : 1),

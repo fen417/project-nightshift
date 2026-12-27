@@ -1,3 +1,4 @@
+import { vertoSide } from './vertoCabin'
 import { volfDoor } from './volfCabin'
 import { yarixDoor } from './yarixCabin'
 import { sideBow, starterGlass } from './starterGlazing'
@@ -21,29 +22,21 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     verto = shape === 'verto',
     city = yarix || volf || verto
   const sporty = shape === 'sport' || shape === 'coupe' || shape === 'fastback' || shape === 'gt'
-  const trim = verto
-    ? 0x383939
-    : volf
-      ? 0x333639
-      : shape === 'suv'
-        ? 0x493632
-        : shape === 'sedan'
-          ? 0x4c392d
-          : 0x262a33
+  const trim = volf ? 0x333639 : shape === 'suv' ? 0x493632 : shape === 'sedan' ? 0x4c392d : 0x262a33
   const lining = city ? 0x74767b : sporty ? 0x25262c : 0x4a494c
   // Body.form in tools/vehicles/surfaces.py draws the back corners in
   // after lofting the glass. Fit the headliner and the two jambs to the
   // same curved seam, above the arch and the lower bumper recesses.
   const radius = wheelRadius(shape)
   const limit = 1.34 + ((radius + p.gap) * 1.015) / dimensions[shape][1]
-  const corner = verto ? 0.132 : 0.71 * p.roundness
+  const corner = 0.71 * p.roundness
   const ramp = (a: number, b: number, x: number) => {
     const t = clamp((x - a) / (b - a))
     return t * t * (3 - 2 * t)
   }
   const station = 2.235
   const formed = (x: number, y: number, z: number) => {
-    if (yarix || volf || z >= -limit + 0.27) return z
+    if (city || z >= -limit + 0.27) return z
     const lock = limit - 0.27 * ramp(2 * radius + 0.018, 2 * radius + 0.184, y)
     if (z >= -lock) return z
     const u = Math.min(1, Math.abs(x) / 0.906)
@@ -87,14 +80,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   const floor = 0.264 + lift * 0.52
   const shelf = tall ? p.belt - 0.061 : p.belt + p.kick - 0.072
   const fireWall = ['gt', 'sport'].includes(shape) ? -0.68 : rear
-  m.box(
-    [0, floor - 0.046, (rear + 0.877) * 0.5],
-    yarix || volf ? 1.078 : 1.588,
-    0.103,
-    0.877 - rear,
-    rubber,
-    28,
-  )
+  m.box([0, floor - 0.046, (rear + 0.877) * 0.5], city ? 1.078 : 1.588, 0.103, 0.877 - rear, rubber, 28)
   if (!tall) {
     const z = Math.max(rear + 0.25, shape === 'sedan' ? -1.117 : sporty ? -1.04 : -1.19)
     const front = Math.max(z, fireWall)
@@ -110,15 +96,8 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     for (const s of [-1, 1])
       padded(m, [s * 0.471, shelf - 0.007, (rear + front) * 0.5], [0.115, 0.009, 0.064], rubber, 15)
   } else {
-    m.box(
-      [0, (shelf + floor) * 0.5, rear + 0.032],
-      yarix || volf ? 1.08 : 1.453,
-      shelf - floor,
-      0.077,
-      plastic,
-      23,
-    )
-    if (!verto && !yarix && !volf)
+    m.box([0, (shelf + floor) * 0.5, rear + 0.032], city ? 1.08 : 1.453, shelf - floor, 0.077, plastic, 23)
+    if (!city)
       padded(
         m,
         [0, shelf - 0.046, (rear - 1.28) * 0.5],
@@ -193,6 +172,10 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     for (const x of [s * p.roof_width * 0.24, s * p.roof_width * 0.77]) {
       const z = visorZ + 0.061
       padded(m, [x, underside(x, z) - 0.01, z], [0.018, 0.01, 0.012], lining, 23, 0.5, undefined, 12)
+    }
+    if (verto) {
+      vertoSide(m, s, floor, roof)
+      continue
     }
     // Inner pressings meet the same side glass section as the exported body.
     const belt = (z: number) => {
@@ -462,7 +445,6 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       const z = (a + b) * 0.5,
         d = (b - a) * 0.485,
         sy = belt(z) - 0.179
-      if (city && b > 0) return frontDoor(m, s, z, sy, d, verto)
       padded(
         m,
         [s * 0.731, sy, z],
@@ -548,161 +530,11 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     if (four) door(p.jamb - 0.036, base - 0.014, false)
     else padded(m, [s * 0.711, belt(-0.936) - 0.205, -0.999], [0.063, 0.19, 0.35], trim)
     padded(m, [s * 0.694, floor + 0.233, -1.446], [0.099, 0.264, 0.326], plastic, 28, 0.5)
-    if (!verto) padded(m, [s * 0.696, floor + 0.162, 0.31], [0.031, 0.103, 0.108], rubber, 15)
+    padded(m, [s * 0.696, floor + 0.162, 0.31], [0.031, 0.103, 0.108], rubber, 15)
     padded(m, [s * 0.384, floor + 0.01, 0.194], [0.246, 0.02, 0.338], 0x171a20, 28, 0.31)
   }
 }
 
-// The front handles and switch packs follow the door pressings. Resolve
-// mounting locations in the card's local coordinates for left and right.
-function frontDoor(m: Batch, s: number, z: number, y: number, d: number, verto: boolean) {
-  const metal = 0x9ba2a9,
-    tone = verto ? 0x44484f : 0x33363a
-  const ridge = verto ? 0x232732 : 0x191d24
-  const width = 2 * d
-  const h = (u: number) => y + 0.029 * (u - 0.5) * 2
-  const at = (u: number) => z + width * (u - 0.5)
-  // Tuck the top edge under the window ledge, with a folded return
-  // running all the way from the B-pillar to the dash end cap.
-  const insert = [
-    [0.759, 0.165],
-    [0.717, 0.154],
-    [0.702, 0.133],
-    [0.695, 0.101],
-    [0.694, 0.023],
-    [0.699, -0.101],
-    [0.706, -0.157],
-    [0.721, -0.186],
-    [0.748, -0.189],
-  ]
-  surface(
-    m,
-    26,
-    insert.length - 1,
-    (u, t) => {
-      const [w, h] = insert[Math.round(t * (insert.length - 1))]
-      const q = 2 * u - 1,
-        flare = q ** 10
-      return [s * (w + 0.041 * flare), y + h + 0.017 * q - 0.014 * flare, at(u) + 0.171 * u - 0.04 * (1 - u)]
-    },
-    verto ? 0x333841 : 0x36393e,
-    28,
-  )
-  const handle = verto ? 0.372 : 0.762
-  const cy = h(handle) + 0.052,
-    cz = at(handle)
-  const slot = verto ? 0.074 : 0.099
-  padded(m, [s * 0.691, cy, cz], [0.018, 0.042, slot], ridge, 23, 0.417)
-  padded(m, [s * 0.679, cy, cz], [0.012, 0.034, slot - 0.009], rubber, 23, 0.523)
-  sweep(
-    m,
-    [
-      [s * 0.683, cy + 0.002, cz + slot * 0.65, 0.01],
-      [s * 0.664, cy - 0.008, cz + slot * 0.5, 0.011],
-      [s * 0.659, cy - 0.009, cz + slot * 0.21, 0.008],
-      [s * 0.66, cy + 0.002, cz - slot * 0.53, 0.0065],
-      [s * 0.664, cy + 0.005, cz - slot * 0.63, 0.004],
-    ],
-    metal,
-    13,
-    10,
-  )
-  m.box([s * 0.666, cy + 0.01, cz + slot * 0.564], 0.009, 0.021, 0.011, 0x4f555c, 23)
-  m.box([s * 0.66, cy + 0.012, cz + slot * 0.577], 0.003, 0.011, 0.006, 0x9f3e30)
-  // Sloped armrest on the early hatch, switch ramp rising into the
-  // front of the door on the MPV and a flatter palm rest on the Plus.
-  const rise = verto ? 0.238 : 0.044
-  const perch = (u: number) => y - 0.113 + rise * u
-  const a = verto ? 0.383 : 0.149,
-    b = verto ? 0.986 : 0.932
-  const run = at(b) - at(a)
-  const spine = (u: number): Point => [s * (0.66 + 0.043 * (2 * u - 1) ** 4), perch(u), at(a) + u * run]
-  const path: Joint[] = Array.from({ length: 15 }, (_, i) => {
-    const u = i / 14,
-      taper = 1 - 0.57 * (u * 2 - 1) ** 6
-    return [...spine(u), 0.043 * taper, 0.025 * taper]
-  })
-  sweep(m, path, tone, 23, 14, [1, 0, 0], 0.48)
-  // Use the exact plane of the armrest for the bezels and the switches.
-  const pitch = Math.atan2(rise, run)
-  const controls = s < 0 ? 4 : 1
-  const start = m.pos.length
-  padded(m, [0, 0, 0], [0.033, 0.011, controls > 1 ? 0.062 : 0.033], plastic, 23, 0.386, undefined, 12)
-  for (let i = 0; i < controls; i++) {
-    const dx = controls > 1 ? ((i % 2) - 0.5) * 0.027 : 0
-    const dz = controls > 1 ? (Math.floor(i / 2) - 0.5) * 0.046 : 0
-    padded(m, [dx, 0.011, dz], [0.011, 0.0065, 0.019], 0x41474f, 23, 0.425, undefined, 12)
-    m.box([dx, 0.018, dz - 0.006], 0.01, 0.001, 0.003, 0xbfc8cd, 3)
-  }
-  const [x, hy, k] = spine(0.694)
-  for (let i = start; i < m.pos.length; i += 3) {
-    const dy = m.pos[i + 1],
-      dz = m.pos[i + 2],
-      ny = m.norm[i + 1],
-      nz = m.norm[i + 2]
-    m.pos[i] += x
-    m.pos[i + 1] = hy + 0.027 + dy * Math.cos(pitch) + dz * Math.sin(pitch)
-    m.pos[i + 2] = k + dz * Math.cos(pitch) - dy * Math.sin(pitch)
-    m.norm[i + 1] = ny * Math.cos(pitch) + nz * Math.sin(pitch)
-    m.norm[i + 2] = nz * Math.cos(pitch) - ny * Math.sin(pitch)
-  }
-
-  if (verto) {
-    sweep(
-      m,
-      Array.from({ length: 15 }, (_, i) => {
-        const u = i / 14
-        return [
-          s * (0.71 - 0.018 * Math.sin(u * Math.PI)),
-          y - 0.234 + 0.106 * u,
-          at(u),
-          0.009,
-          0.014,
-        ] as Joint
-      }),
-      metal,
-      29,
-      10,
-      [1, 0, 0],
-    )
-    padded(
-      m,
-      [s * 0.694, y - 0.068, at(0.962)],
-      [0.019, 0.115, 0.117],
-      0x161c23,
-      15,
-      0.54,
-      ([x, py, z], _, v) => [x, py, z + 0.047 * v],
-    )
-  } else {
-    sweep(
-      m,
-      [
-        [s * 0.68, y - 0.11, at(0.44), 0.018],
-        [s * 0.64, y - 0.086, at(0.486), 0.02],
-        [s * 0.64, y + 0.003, at(0.596), 0.021],
-        [s * 0.674, y + 0.038, at(0.657), 0.026],
-      ],
-      0x252933,
-      23,
-      12,
-    )
-    sweep(
-      m,
-      [
-        [s * 0.715, y + 0.089, at(-0.014), 0.003],
-        [s * 0.696, y + 0.111, at(0.66), 0.004],
-        [s * 0.705, y + 0.128, at(1.19), 0.003],
-      ],
-      0x777c84,
-      29,
-      8,
-    )
-  }
-}
-
-// The driving camera uses the live lens pass in rearView.ts. Other views
-// see both sides of the actual housing, including its mounting foot.
 export function cabinMirror(shape: Model['shape']) {
   const m = new Batch(),
     p = profiles[shape]

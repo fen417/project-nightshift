@@ -1,4 +1,4 @@
-"""Optional stamped parts for the two hatchbacks. Generate from the same dies
+"""Optional stamped parts for the three starter cars. Generate from the same dies
 as the stock panels, in their own groups. Only the fitted parts enter the
 opaque vertex batch. No per-frame ray casts or runtime mesh generation.
 """
@@ -55,7 +55,7 @@ def arch(m, d, s, a, outline, radius):
                 m.pod(key + ('metal' if k == 5 else 'rubber'), (x, y, z), (0.007, 0.013, 0.014), 0.68, 6, 4)
 
 
-def skirt(m, d, s, floor, plus=False):
+def skirt(m, d, s, floor, tall=False):
     for k, (drop, width, lift, material) in enumerate(
         [
             (0.018, 0.042, 0.011, 'paint'),
@@ -72,13 +72,13 @@ def skirt(m, d, s, floor, plus=False):
         key = 'skirts' + str(k) + '__'
 
         def station(q, t, h):
-            z = (0.916 if plus else 0.925) * q
+            z = (0.916 if tall else 0.925) * q
             shape = abs(q) ** 4
             pinch = 1 - 0.16 * shape - 0.26 * ramp(0.86, 1, abs(q))
             if k == 6:
                 pinch -= 0.24 * cos(q * 3)
             flare = lift * shape * (1 - 0.37 * q)
-            x = (0.899 if plus else 0.873) + (0.05 + width) * t * pinch
+            x = (0.899 if tall else 0.873) + (0.05 + width) * t * pinch
             y = floor - drop + h * (drop + 0.073 + flare) + shape * 0.022
             return (s * x, y, z)
 
@@ -120,7 +120,7 @@ def skirt(m, d, s, floor, plus=False):
                     )
 
 
-def apron(m, d, side, plus=False):
+def apron(m, d, side, tall=False, van=False):
     front = side == 1
     # The lead edge follows the lower return. The center steps down below
     # the cooling intake, outer shoulders sweep up onto the stock bumper.
@@ -143,10 +143,17 @@ def apron(m, d, side, plus=False):
             u = abs(q)
             a = (0.026 if front else 0.051) + rise * ramp(0.419, 0.76, u) * (1 - 0.44 * u**10)
             # Keep the exhaust aperture open in every rear kit.
-            relief = 0 if front or plus else 0.079 * (1 - ramp(0.014, 0.146, abs(q + 0.548)))
-            if plus:
+            relief = 0 if front or tall else 0.079 * (1 - ramp(0.014, 0.146, abs(q + 0.548)))
+            if tall:
                 # Leave the stock fog housings and reflector strip clear.
                 a *= 0.72 if front else 0.59
+            if van:
+                if front:
+                    # End the high returns just below the 0.246 m fog recess.
+                    a = min(a, 0.073)
+                else:
+                    # Leave room for the rolled exhaust tip on the left.
+                    relief = 0.054 * (1 - ramp(0.076, 0.146, abs(q + 0.474)))
             y = 0.166 - drop + h * (drop + a) + relief * (1 - 0.21 * h)
             x, _, z = d(q * width, max(0.166, y))
             roll = ramp(0.63, 1.0, u)
@@ -193,7 +200,7 @@ def apron(m, d, side, plus=False):
                     m.pod(accent, (x, y + 0.013, z - side * 0.052), (0.015, 0.078, 0.139), 0.38, 10, 4)
 
 
-def bonnet_kit(m, base, cut, plus=False):
+def bonnet_kit(m, base, cut, tall=False, van=False):
     # Only one pressed sheet is fitted. Every replacement is trimmed to
     # the original hem at the grille, lamp brows, wings and scuttle.
     hem, xs, ys = cut
@@ -203,7 +210,7 @@ def bonnet_kit(m, base, cut, plus=False):
             m.patch(
                 name + '__accent',
                 steps(0.101, 0.164, 5),
-                steps(0.804 if plus else 0.693, 1.391, 44),
+                steps(0.704 if van else 0.804 if tall else 0.693, 1.391, 44),
                 lambda x, t: d(s * x / base(1, t)[0], t, 0.0035),
             )
 
@@ -215,7 +222,7 @@ def bonnet_kit(m, base, cut, plus=False):
         if k in [3, 5, 7]:
             peak = 0.064 if k == 5 else 0.041
             width = 0.303 if k == 5 else 0.265
-            start, run = (0.844, 0.469) if plus else (0.767, 0.502)
+            start, run = (0.844, 0.469) if tall else (0.767, 0.502)
 
             def crown(q, t):
                 # A raised centre with zero first and second derivatives at
@@ -231,7 +238,7 @@ def bonnet_kit(m, base, cut, plus=False):
             extra = [
                 (u, t)
                 for u in steps(-width, width, 21)
-                for t in (steps(start, start + run, 21) if plus else steps(0.77, 1.27, 21))
+                for t in (steps(start, start + run, 21) if tall else steps(0.77, 1.27, 21))
             ]
             if k != 7:
                 bands(d, 'bands' + str(k))
@@ -247,7 +254,7 @@ def bonnet_kit(m, base, cut, plus=False):
         if k != 3:
             x0, half, depth, count, sweep, rise = layout[k]
             for s in [-1, 1]:
-                for j, t in enumerate(steps(0.995 if plus else 0.924, 1.247 if plus else 1.176, count - 1)):
+                for j, t in enumerate(steps(0.995 if tall else 0.924, 1.247 if tall else 1.176, count - 1)):
                     a = j / (count - 1)
                     q = s * (x0 + sweep * (a - 0.42))
                     radius = half * (0.876 + 0.124 * sin(pi * a))
@@ -368,19 +375,19 @@ def wings(m, roof, p):
             m.parts[key + ('paint' if k in [1, 3, 7] else 'carbon')].grid(rows, loop=True)
 
 
-def graphics(m, d, s, roof, width, plus):
+def graphics(m, d, s, roof, width, tall):
     m.patch(
         'decal__sticker',
         steps(-0.39, 0.39, 20),
-        steps(0.532, 0.827, 12) if plus else steps(0.369, 0.66, 12),
+        steps(0.532, 0.827, 12) if tall else steps(0.369, 0.66, 12),
         lambda z, y: d(z, y, 0.004),
     )
     for j in range(3):
         m.patch(
             'vinyl__accent',
             steps(0, 1, 4),
-            steps(0.525, 0.813, 22) if plus else steps(0.30, 0.691, 22),
-            lambda t, h: d(-0.79 + 0.254 * j + 0.895 * (h - (0.5 if plus else 0.28)) + 0.159 * t, h, 0.004),
+            steps(0.525, 0.813, 22) if tall else steps(0.30, 0.691, 22),
+            lambda t, h: d(-0.79 + 0.254 * j + 0.895 * (h - (0.5 if tall else 0.28)) + 0.159 * t, h, 0.004),
         )
     for j in range(2):
         m.patch(
@@ -391,7 +398,7 @@ def graphics(m, d, s, roof, width, plus):
                 z,
                 (
                     0.294 + 0.071 * j + 0.039 * t
-                    if plus
+                    if tall
                     else 0.315 + 0.084 * j + 0.048 * t + 0.068 * ramp(-0.37, -0.97, z)
                 ),
                 0.004,
@@ -403,19 +410,20 @@ def graphics(m, d, s, roof, width, plus):
 
 
 def install(m, p, f, b, r, flanks, outline, bonnet_cut, radius=0.348):
-    plus = p.name == 'volf'
+    tall = p.name in ('volf', 'verto')
     for d, s in zip(flanks, [-1, 1]):
         for a in [-1.34, 1.34]:
             arch(m, d, s, a, outline, radius)
-        skirt(m, d, s, p.clearance, plus)
-        graphics(m, d, s, r, p.roof_width, plus)
-    apron(m, f, 1, plus)
-    apron(m, b, -1, plus)
-    bonnet_kit(m, f, bonnet_cut, plus)
+        skirt(m, d, s, p.clearance, tall)
+        graphics(m, d, s, r, p.roof_width, tall)
+    van = p.name == 'verto'
+    apron(m, f, 1, tall, van)
+    apron(m, b, -1, tall, van)
+    bonnet_kit(m, f, bonnet_cut, tall, van)
     wings(m, r, p)
 
 
-def aero(m, f, b, flanks, outline):
+def aero(m, f, b, flanks, outline, van=False):
     # Club splitter and Neon splitter share the base channel. Bolt-on aero
     # sits one level below the maximum-drop valance and uses its own mounts.
     for k in [1, 2, 5]:
@@ -426,6 +434,8 @@ def aero(m, f, b, flanks, outline):
         def plate(q, section):
             u, h = section
             x, _, z = d(q, 0.207)
+            if van and k == 5:
+                h -= 0.024 * (1 - ramp(0.05, 0.101, abs(q + 0.445)))
             return (x * 1.041, 0.108 + h + 0.016 * q**6, z + side * (u * (1 - 0.75 * q**6)))
 
         path = [
@@ -444,7 +454,8 @@ def aero(m, f, b, flanks, outline):
                 x, y, z = plate(s * q, (-0.047, 0.017))
                 m.box(key + 'carbon', (x, 0.155, z), (0.037, 0.086, 0.087))
             if k == 2:
-                for t in [0.317, 0.405]:
+                # Verto has a high clear fog pod just below the bumper strip.
+                for t in [0.382, 0.411] if van else [0.317, 0.405]:
 
                     def wing(q, h):
                         x, y, z = d(s * q, t + 0.091 * (q - 0.73))

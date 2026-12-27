@@ -5,11 +5,12 @@ points. All other stampings, the glazing and the kits share the same dies.
 Dimensions are in the car frame before the catalogue width / wheelbase scale.
 """
 
-from functools import lru_cache
-from math import cos, sin, pi, exp, hypot, sqrt
-from die import Die, bezier, chain, curve, mirror, oval, scale, rolled_sheet, pane, parting
+from math import cos, exp, hypot, pi, sin, sqrt
+
+from die import Die, bezier, chain, curve, mirror, oval, pane, parting, rolled_sheet, scale
+from hatch_kits import aero, install
+from hatch_parts import arch_liner, axial, circular_optics, panel_edges, plate, pull, reflectors, wiper_well
 from mesh import mix, ramp, steps
-from hatch_kits import install, aero
 
 SZ = 2.578 / 2.68
 FLOOR, TOP, TAIL = 0.166, 1.42, 1.133
@@ -260,27 +261,6 @@ FIXED = chain(
 )
 
 
-def arch_liner(d, s, a):
-    m = d.m
-    lip = [d(z, y) for z, y in outline(a)]
-    inset = [(x - s * 0.018, y, z) for x, y, z in lip]
-    m.parts['paint'].grid(
-        [
-            [d(z, y, -0.002) for z, y in outline(a, 0.024)],
-            [d(z, y, 0.0035) for z, y in outline(a, 0.009)],
-            lip,
-            inset,
-        ]
-    )
-    bore = 0.436 if a > 0 else 0.553
-    deep = [(s * bore, y, z) for _, y, z in lip]
-    m.parts['rubber'].grid([inset, [(s * 0.855, y + 0.007, z) for _, y, z in lip], deep])
-    m.strip('black', deep, [(s * bore, 0.192, a)] * len(deep))
-    m.box('black', (s * (bore - 0.021), 0.406, a), (0.041, 0.47, 0.675))
-    for dz in [-ARCH / SZ, ARCH / SZ]:
-        m.box('rubber', (s * 0.702, 0.184, a + dz), (0.321, 0.036, 0.018))
-
-
 def mirrors(d, s):
     m = d.m
     support = chain(
@@ -343,30 +323,6 @@ def mirrors(d, s):
     )
 
 
-def pull(d, z, y, driver):
-    ring = oval(z, y, 0.095, 0.044, 0.914, 32)
-    d.bevel('paint', ring, [(1.025, -0.001), (1, 0.002), (0.9, 0.002), (0.76, -0.008)])
-    d.bevel('paint', ring, [(0.877, 0.002), (0.82, 0.005), (0.48, 0.001), (0.01, 0.001)])
-
-    def handle(t, a):
-        k = 0.57 + 0.43 * (1 - abs(t) ** 7)
-        return d(
-            z + t * 0.116,
-            y + 0.005 - 0.006 * t + 0.017 * k * cos(a),
-            0.022 + 0.015 * (1 - t**4) + 0.017 * k * sin(a) - 0.015 * abs(t) ** 9,
-        )
-
-    d.m.patch('paint', steps(0, pi * 2, 12)[:-1], steps(-1, 1, 24), lambda a, t: handle(t, a), loop=True)
-    cap = oval(z - 0.101, y + 0.01, 0.021, 0.019, 0.65, 18)
-    d.bevel('seam', cap, [(1, 0.003), (1, 0.02), (0.01, 0.022)])
-    d.bevel('paint', cap, [(0.93, 0.021), (0.86, 0.027), (0.03, 0.028)])
-    if driver:
-        d.bevel(
-            'metal', oval(z - 0.101, y + 0.01, 0.009, 0.009, 1, 16), [(1, 0.027), (0.81, 0.03), (0.01, 0.03)]
-        )
-        d.cord('seam', [(z - 0.101, y + 0.005), (z - 0.101, y + 0.015)], 0.031, 0.0015)
-
-
 def doors(d, s, bounds):
     bottom = chain(
         [bounds[0]], outline(-AX), [(z, FLOOR) for z in steps(-0.92, 0.92, 12)], outline(AX), [(1.81, FLOOR)]
@@ -413,7 +369,7 @@ def doors(d, s, bounds):
     for q, c in windows:
         pane(d, q, c, steps(-1.412, 1.08, 52), steps(0.965, 1.505, 14))
     for a in (-AX, AX):
-        arch_liner(d, s, a)
+        arch_liner(d, s, a, outline, ARCH, SZ)
     # Black B-post covers and two thinner divisions in the doors.
     for foot, top, width, lo, hi in [
         (0.799, 0.808, 0.029, 0.97, 1.174),
@@ -464,35 +420,9 @@ def doors(d, s, bounds):
 
 
 def greenhouse(m, p, f, b, w, r, g, flanks):
-    xs = sorted(steps(-1, 1, 62) + [s * u for s in [-1, 1] for u in [0.922, 0.955, 0.982, 0.991]])
-    t = steps(0, 1, 32)
-
-    def rows(sections):
-        return sorted(set(steps(FLOOR, sections[-1][0], 60) + [x[0] for x in sections[1:]]))
-
-    frows, brows = rows(nose_rows), rows(tail_rows)
-
-    def rect(ys):
-        return chain(
-            [(x, ys[0]) for x in xs],
-            [(1, y) for y in ys],
-            [(x, ys[-1]) for x in xs[::-1]],
-            [(-1, y) for y in ys[::-1]],
-        )
-
-    def boundary(d, ys):
-        return [(z, y) for _, y, z in [d(1, t) for t in ys]]
-
-    rim = chain(
-        boundary(b, brows)[:1],
-        boundary(f, frows),
-        boundary(w, t),
-        boundary(r, t[::-1]),
-        boundary(g, t[::-1]),
-        boundary(b, brows[::-1]),
+    rect, t, frows, brows, xs = panel_edges(
+        f, b, w, r, g, flanks, doors, FLOOR, nose_rows, tail_rows
     )
-    for d, s in zip(flanks, [-1, 1]):
-        doors(d, s, rim)
     wind = oval(0, 0.497, 0.955, 0.463, 0.248, 86)
     rear = oval(0, 0.503, 0.931, 0.479, 0.367, 86)
     for d, edge in [(w, wind), (g, rear)]:
@@ -587,49 +517,6 @@ LIGHT = chain(
 )
 
 
-def axial(d, sign=1):
-    """Build a lamp recess along the sightline, avoiding pinched corners
-    where the surface normal turns into the outside edge of the bumper."""
-
-    def at(u, t, h=0):
-        x, y, z = d(sign * u, t)
-        return x, y + (0.345 * h if d.side > 0 else 0), z + d.side * h
-
-    def rim(key, ring, rows, c=None):
-        d.m.parts[key].grid([[at(x, v, h) for x, v in scale(ring, k, c)] for k, h in rows], loop=True)
-
-    return at, rim
-
-
-def circular_optics(d, s):
-    # A circle in panel UV becomes a teardrop at the shoulder. Work in
-    # physical X/Y here and find the surface depth of each lens sample.
-    @lru_cache(maxsize=16000)
-    def depth(x, y):
-        q, t = x, y
-        for i in range(4):
-            a, h, z = d(q, t)
-            tx, ty, _ = d(q + 0.0003, t)
-            ux, uy, _ = d(q, t + 0.0003)
-            ax, ay, bx, by = tx - a, ty - h, ux - a, uy - h
-            det = ax * by - ay * bx
-            if abs(det) < 1e-10:
-                break
-            q = max(0.30, min(0.947, q + 0.0003 * ((x - a) * by - (y - h) * bx) / det))
-            t += 0.0003 * (ax * (y - h) - ay * (x - a)) / det
-            if abs(x - a) + abs(y - h) < 0.00002:
-                return z
-        return d(q, t)[2]
-
-    def at(x, y, h=0):
-        return (s * x, y, depth(x, y) + d.side * h)
-
-    def rim(key, ring, rows):
-        d.m.parts[key].grid([[at(x, y, h) for x, y in scale(ring, k)] for k, h in rows], loop=True)
-
-    return at, rim
-
-
 def lamp(f, s):
     m = f.m
     at, rim = axial(f, s)
@@ -649,46 +536,7 @@ def lamp(f, s):
         c,
     )
     rim('metal', HEAD, [(0.884, -0.011), (0.854, -0.027), (0.814, -0.04)], c)
-    point, dish = circular_optics(f, s)
-    # Two differently sized bowls in one continuous chrome mask.
-    for i, (u, t, rx, ry) in enumerate([(0.536, 0.686, 0.054, 0.049), (0.715, 0.731, 0.087, 0.079)]):
-        ring = oval(u, t, rx, ry, 1, 48)
-        dish('mirror', ring, [(1.09, -0.044), (1, -0.011), (0.974, -0.006), (0.893, -0.018), (0.862, -0.026)])
-        dish('bright', ring, [(1.02, -0.009), (0.993, -0.004), (0.948, -0.004), (0.916, -0.013)])
-        for j in range(20):
-
-            def rib(a, r):
-                return point(
-                    u + rx * r * cos(a),
-                    t + ry * r * sin(a),
-                    -0.079 + 0.072 * r * r + 0.0023 * r * sin(20 * a),
-                )
-
-            m.patch(
-                'bright',
-                steps(j * pi / 10, (j + 1) * pi / 10, 3),
-                [0.23, 0.453, 0.603, 0.732, 0.858, 0.946],
-                rib,
-            )
-        dish(
-            'mirror', ring, [(0.45, -0.064), (0.396, -0.039), (0.34, -0.029), (0.19, -0.028), (0.02, -0.036)]
-        )
-        dish('opal', ring, [(0.34, -0.027), (0.277, -0.022), (0.181, -0.021)])
-        dish(
-            'lamp' if i else 'bright',
-            ring,
-            [(0.222, -0.026), (0.182, -0.018), (0.119, -0.012), (0.002, -0.01)],
-        )
-        for a in (-0.78, 2.41):
-            m.tube(
-                'metal',
-                [
-                    point(u + rx * r * cos(a), t + ry * r * sin(a), -0.021 + 0.007 * r)
-                    for r in [0.227, 0.5, 0.82]
-                ],
-                0.0016,
-                5,
-            )
+    reflectors(f, s, [(0.536, 0.686, 0.054, 0.049), (0.715, 0.731, 0.087, 0.079)])
     # Clear corner flutes in front of the amber indicator capsule.
     pod = oval(0.841, 0.772, 0.033, 0.046, 0.74, 26)
     rim('opal', pod, [(1, -0.042), (0.99, -0.009), (0.694, -0.017), (0.01, -0.044)])
@@ -848,19 +696,6 @@ def fog(f, s):
     rim('opticglass', bulb, [(0.889, 0.006), (0.641, 0.012), (0.382, 0.015), (0.01, 0.017)])
 
 
-def plate(m, front):
-    y, w, h, z, s = (0.523, 0.463, 0.12, 2.250, 1) if front else (0.803, 0.517, 0.146, -2.015, -1)
-    m.pod('black', (0, y, z - s * 0.015), (w + 0.045, h + 0.025, 0.056), 0.246, 32, 10)
-    m.patch(
-        'frontplate' if front else 'plate',
-        [-w / 2, w / 2],
-        [-h / 2, h / 2],
-        lambda x, t: (x, y + t, z + s * 0.014),
-    )
-    for a in (-1, 1):
-        m.pod('metal', (a * (w / 2 + 0.009), y, z + s * 0.011), (0.01, 0.01, 0.005), 0.97, 10, 4)
-
-
 def ends(m, f, b, w, fedge, bedge):
     # Grille top -> inner lamp -> crown -> A-pillar. Every replacement
     # uses this complete chain, with no part of the stock hood underneath.
@@ -890,19 +725,7 @@ def ends(m, f, b, w, fedge, bedge):
         xs,
         sorted(set(steps(0.18, 1.125, 48) + [k[0] for k in tail_rows[2:-1]])),
     )
-    # Perforated wiper well and the flexible seal at the base of the glass.
-    m.patch('rubber', steps(-0.922, 0.922, 48), [TOP - 0.028, TOP - 0.014, TOP], lambda q, t: f(q, t, 0.003))
-    m.patch(
-        'black',
-        steps(-0.913, 0.913, 48),
-        [0, 0.018, 0.035, 0.057],
-        lambda q, t: w(q, t * (1 - 0.88 * q**8), 0.0035),
-    )
-    w.cord('rubber', [(q, 0.053 * (1 - 0.88 * q**8)) for q in steps(-0.913, 0.913, 56)], 0.004, 0.004, 7)
-    for i in range(-19, 20):
-        q = 0.018 * i
-        w.cord('rubber', [(q, 0.004), (q, 0.04)], 0.0047, 0.003, 5)
-    parting(f, [(q, TOP - 0.029) for q in steps(-0.922, 0.922, 56)])
+    wiper_well(m, f, w, TOP)
     cooling(f, GRILLE, (0, 0.714), [(0.685, 0.389), (0.732, 0.43)])
     cooling(f, LOWER, (0, 0.347), [(0.296, 0.496), (0.333, 0.486), (0.368, 0.472), (0.402, 0.455)])
     for s in (-1, 1):
@@ -959,8 +782,8 @@ def ends(m, f, b, w, fedge, bedge):
         )
     medallion(m, f, 0, 0.708)
     medallion(m, b, 0, 1.012)
-    plate(m, True)
-    plate(m, False)
+    plate(m, True, 0.523, 0.463, 0.12, 2.250)
+    plate(m, False, 0.803, 0.517, 0.146, -2.015)
     return hem, xs, ys
 
 
