@@ -66,7 +66,7 @@ float peerBeams(vec3 point,vec3 normal){
 uniform sampler2D beamDepth;
 uniform float beamReady;
 float beamTap(vec2 st,float z){
- float depth=78.*dot(texture2D(beamDepth,st).rg,vec2(1.,1./255.));
+ float depth=78.*dot(fieldTap(beamDepth,st).rg,vec2(1.,1./255.));
  return smoothstep(.09+.004*z,.24+.017*z,z-depth);
 }
 float beamOcclusion(vec3 point,vec3 normal){

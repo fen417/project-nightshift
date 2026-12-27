@@ -291,7 +291,7 @@ export class Lens {
   private lut?: ReturnType<typeof stockTexture>
   private glare = false
   private volumes = false
-  private lights = new Float32Array(6*12)
+  private lights = new Float32Array(10*12)
   private fog = 0
   private rain = 0
   private tunnel = 0
@@ -318,6 +318,7 @@ export class Lens {
   private contact = false
   private reflect = false
   private streetEnabled = false
+  get depthVolumes() { return this.screenDepth && this.volumes }
   get streetEffects() {
     return { depthContact: this.screenDepth && this.contact, wetSSR: this.screenDepth && this.reflect }
   }
@@ -547,7 +548,7 @@ export class Lens {
         e.setFloat2('rainLens',this.clock,this.lensWet)
       }
       if(volumes && this.screenDepth){
-        const count=this.lamps.gatherVolumes(this.camera.position,this.camera.getViewMatrix().m,this.lights,this.grade===3?6:4)
+        const count=this.lamps.gatherVolumes(this.camera.position,this.camera.getViewMatrix().m,this.lights,this.grade===3?10:6)
         e.setFloatArray4('lightVolume',this.lights)
         e.setInt('volumeCount',count)
         e.setFloat2('airDensity',Math.min(1.2,this.rain*.69+this.fog*.94),this.tunnel)

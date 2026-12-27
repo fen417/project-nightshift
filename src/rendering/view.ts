@@ -20,6 +20,8 @@ import { Engine } from '@babylonjs/core/Engines/engine'
 import { Scene } from '@babylonjs/core/scene'
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
+import { valueNoise } from './valueNoise'
+import { SceneMaterial } from './sceneMaterial'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
@@ -199,6 +201,7 @@ export class View {
   get qualityRevision() { return this._qualityRevision }
   private streetMaterials = new Set<ShaderMaterial>()
   private vehicleMaterials = new Set<ShaderMaterial>()
+  private noiseField?: ReturnType<typeof valueNoise>
   private scale = 1
   private order = new OpaqueOrder()
   private baseScale = 1
@@ -352,7 +355,7 @@ export class View {
     return m
   }
   private material(fragment: string, alpha = false) {
-    const m = new ShaderMaterial(
+    const m = new SceneMaterial(
       'Liora',
       this.scene,
       {
@@ -424,6 +427,7 @@ export class View {
         needAlphaBlending: alpha,
       },
     )
+    m.setDefine('FIELD_LOD', this.engine.webGLVersion >= 2)
     // The city effects, instrument displays and cars are constructed after
     // quality(), so setting only the three original world materials left
     // Low compiling the complete HQ vehicle and city programs.
@@ -582,6 +586,14 @@ export class View {
     this.directLight.configure(photographic && g.environment >= 1 ? Math.min(g.base,g.environment) : 0)
     const caps = this.engine.getCaps()
     const fullLight = high && caps.maxTexturesImageUnits >= 16
+    const useNoise = fullLight && this.engine.webGLVersion >= 2
+    if (useNoise) this.noiseField ??= valueNoise(this.scene)
+    for (const m of [this.city, this.road]) {
+      m.setDefine('FILTERED_NOISE', useNoise)
+      if (useNoise) m.setTexture('valueNoise', this.noiseField!)
+      else m.removeTexture('valueNoise')
+    }
+    if (!useNoise) { this.noiseField?.dispose(); this.noiseField = undefined }
     this.bounce.configure(fullLight && g.indirect && g.environment >= 1 && caps.maxTextureSize >= 1536)
     this.districtField.configure(fullLight && g.coatProbes && caps.maxTextureSize >= 1536)
     this.beamWidth = fullLight && g.headShadows && g.fixtureLight && g.shadow > 0 && caps.maxRenderTextureSize >= 512
@@ -824,17 +836,19 @@ export class View {
     }
     return drew
   }
+  private streetPrograms(surface: ShaderMaterial) {
+    return Number(!!this.vehicles[0].mat.getEffect()?.isReady()) |
+      (Number(!!surface.getEffect()?.isReady()) << 1) |
+      (Number(!!this.city.getEffect()?.isReady()) << 2) |
+      (Number(this.lens.ready) << 3)
+  }
   async prepare(cars: Car[], weather: Weather, run: Run | undefined, garage: boolean, current = () => true) {
     const budget = surfaceWarmupMs(this.gfx, garage)
     const advanced = budget > 4000
     const started = performance.now(), until = started + budget
     const surface = garage ? this.workshop!.floor : this.road
     // High and Ultra share the detailed glazing and road shader family.
-    const primaryReady = () =>
-      Number(!!this.vehicles[0].mat.getEffect()?.isReady()) |
-      (Number(!!surface.getEffect()?.isReady()) << 1) |
-      (Number(!!this.city.getEffect()?.isReady()) << 2) |
-      (Number(this.lens.ready) << 3)
+    const primaryReady = () => this.streetPrograms(surface)
     const grace = !garage && this.gfx.base >= 2 ? new StreetProgramWarmup(started, primaryReady()) : undefined
     do {
       if (!current() || this.scene.isDisposed) return
@@ -868,7 +882,10 @@ export class View {
   // game loop does not render. Prepare only on a changed-recipe resume, with
   // the existing camera and frozen session; never tick physics/countdown.
   async prepareQualityResume(s: Session, roam: Roam | undefined, current: () => boolean) {
-    const until = performance.now() + 24_000
+    // First use of High/Ultra can be a cold link even from a running
+    // Low session. Apply the same progress-gated grace as street entry.
+    const started = performance.now()
+    const warmup = new StreetProgramWarmup(started, 0)
     let consecutive = 0
     try {
       do {
@@ -878,10 +895,13 @@ export class View {
         consecutive = this.qualityResumeDrawn() ? consecutive + 1 : 0
         // An explicitly checked mesh can start compiling just in time for
         // its next actual draw. Require two complete frames before the HUD.
-        if (consecutive >= 2 && performance.now() < until) return true
-        if (performance.now() >= until) return false
+        const now = performance.now()
+        if (this.gfx.base >= 2) warmup.observe(now, this.streetPrograms(this.road))
+        if (consecutive >= 2 && now < warmup.until) return true
+        if (now >= warmup.until) return false
+        if (now - started > 600 && !consecutive) await new Promise(resolve => setTimeout(resolve, 32))
         await nextPaint()
-      } while (performance.now() < until)
+      } while (performance.now() < warmup.until)
       return false
     } finally {
       this.resetLowFrameClock()
@@ -1251,6 +1271,7 @@ export class View {
     // extra spatial taps still run only at its existing highest particle tier.
     const airTier = garage ? 0 : this.gfx.lightHaze ? Math.max(2,this.gfx.particles)
       : this.gfx.base >= 1 && this.gfx.particles >= 1 && !settings.customActive ? 1 : 0
+    this.streetLook.w = this.gfx.lightHaze ? (this.lens.depthVolumes ? 2 : 1) : 0
     const fogGround = this.gfx.base >= 1 ? ground(c.x,c.z) : 0
     const illuminate = (m: ShaderMaterial) => {
       m.setFloat('airTier', airTier)

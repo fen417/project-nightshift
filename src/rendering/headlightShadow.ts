@@ -68,7 +68,13 @@ export class HeadlightShadow {
     const p = this.pose, dx = x-p.x, dz = z-p.y
     const f = dx*p.z+dz*p.w-this.mount.z, a = Math.abs(p.z), b = Math.abs(p.w)
     const extent = a*w+b*d
-    return f+extent>.22 && f-extent<74 && Math.abs(dx*p.w-dz*p.z) < b*w+a*d+.82*(f+extent)
+    if (f + extent < .22 || f - extent > 77) return false
+    // Support of the AABB along the two actual projector side planes.
+    // Using independent maxima for depth and lateral offset admitted
+    // entire blocks beside the light, displacing real occluders on turns.
+    const s = dx*p.w - dz*p.z
+    return s - .82*f <= Math.abs(p.w - .82*p.z)*w + Math.abs(p.z + .82*p.w)*d &&
+          -s - .82*f <= Math.abs(p.w + .82*p.z)*w + Math.abs(p.z - .82*p.w)*d
   }
   private score = (m: AbstractMesh) => {
     const b = m.getBoundingInfo().boundingBox, c = b.centerWorld, e = b.extendSizeWorld
@@ -91,8 +97,8 @@ export class HeadlightShadow {
       const b = m.getBoundingInfo().boundingBox, c = b.centerWorld, e = b.extendSizeWorld
       if (this.intersects(c.x,c.z,e.x,e.z)) this.blocks.push(m)
     }
-    const budget = this.width > 512 ? 8 : 5
-    if (this.blocks.length>budget) {
+    const budget = 5
+    if (this.width <= 512 && this.blocks.length > budget) {
       this.blocks.sort(this.compare)
       this.blocks.length = budget
     }

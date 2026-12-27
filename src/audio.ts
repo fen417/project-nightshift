@@ -45,7 +45,7 @@ export class Sound extends Mixer {
   readonly rain = this.city.rain
   readonly rubber = this.motor.rubber
   readonly engine = this.motor.engine
-  readonly voices = this.motor.oscillators
+  readonly voices = [this.motor.exhaust, this.motor.intake, this.motor.gearbox]
   readonly passer = this.city.cars[0].engine
   readonly pan = this.city.cars[0].source
   readonly reflections = this.motor.reflections

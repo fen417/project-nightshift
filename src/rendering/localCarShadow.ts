@@ -11,7 +11,7 @@ import type { CarView } from './car'
 import type { Car } from '../../shared/physics'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
-import { HeightCaptureSignature, compactStreetCaster } from './shadowCapture'
+import { HeightCaptureSignature, compactStreetCaster, shadowSlopeX, shadowSlopeZ } from './shadowCapture'
 
 /** Shared local orthographic height shadow. Low uses the contact decal,
  * Medium includes cars, High and Ultra include nearby static street furniture.
@@ -27,14 +27,14 @@ uniform vec4 shadowOrigin;
 
 float roadCast(vec3 p){
  if(shadowOrigin.w<=0.)return 0.;
- vec2 uv=.5+(p.xz-shadowOrigin.xy-vec2(.53,-.33)*(p.y-shadowOrigin.z))/shadowOrigin.w;
+ vec2 uv=.5+(p.xz-shadowOrigin.xy-vec2(${shadowSlopeX},${shadowSlopeZ})*(p.y-shadowOrigin.z))/shadowOrigin.w;
  if(any(lessThan(uv,vec2(.015)))||any(greaterThan(uv,vec2(.985))))return 0.;
  float height=clamp((p.y-shadowOrigin.z+12.)/24.,0.,1.)+.0047;
  vec2 off=vec2(shadowOrigin.w<70.?.00165:.00112);
- vec2 a=texture2D(carShadow,uv+off).rg;
- vec2 b=texture2D(carShadow,uv-off).rg;
- vec2 c=texture2D(carShadow,uv+vec2(off.x,-off.y)).rg;
- vec2 d=texture2D(carShadow,uv+vec2(-off.x,off.y)).rg;
+ vec2 a=fieldTap(carShadow,uv+off).rg;
+ vec2 b=fieldTap(carShadow,uv-off).rg;
+ vec2 c=fieldTap(carShadow,uv+vec2(off.x,-off.y)).rg;
+ vec2 d=fieldTap(carShadow,uv+vec2(-off.x,off.y)).rg;
  float edge=smoothstep(.008,.09,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
  vec4 occluded=smoothstep(height,height+.012,vec4(a.x,b.x,c.x,d.x));
  // Street shade leaves the emissive pavement pools legible in both weathers.
@@ -101,7 +101,7 @@ export class LocalCarShadow {
       {
         vertexSource: `precision highp float;attribute vec3 position;uniform mat4 world;uniform vec4 shadowOrigin;
       varying float h;void main(){vec3 p=(world*vec4(position,1.)).xyz;float y=p.y-shadowOrigin.z;
-      vec2 g=(p.xz-shadowOrigin.xy-vec2(.53,-.33)*y)/(shadowOrigin.w*.5);
+      vec2 g=(p.xz-shadowOrigin.xy-vec2(${shadowSlopeX},${shadowSlopeZ})*y)/(shadowOrigin.w*.5);
       h=clamp((y+12.)/24.,0.,1.);gl_Position=vec4(g,1.-2.*h,1.);}`,
         fragmentSource: `precision highp float;varying float h;void main(){gl_FragColor=vec4(h,1.,0.,1.);}`,
       },
@@ -121,7 +121,7 @@ export class LocalCarShadow {
         float k=mod(color.a,32.);
         vec3 p=position;
         float y=p.y-shadowOrigin.z;
-        vec2 g=(p.xz-shadowOrigin.xy-vec2(.53,-.33)*y)/(shadowOrigin.w*.5);
+        vec2 g=(p.xz-shadowOrigin.xy-vec2(${shadowSlopeX},${shadowSlopeZ})*y)/(shadowOrigin.w*.5);
         h=clamp((y+12.)/24.,0.,1.);
         // Skip glow cards, foliage rectangles, tiled road lips and overlays.
         bool solid=k<1.5 || (k>10.5 && k<14.5) || (k>21.5 && k<24.5);
@@ -136,6 +136,7 @@ export class LocalCarShadow {
     // linking. Readiness of the normal paint/street shader is not enough.
     t.customIsReadyFunction = (mesh) => mesh.isReady(false) &&
       (mesh.name === 'block' || mesh.name === 'height caster' ? this.streetInk : this.ink).isReady(mesh)
+    t.anisotropicFilteringLevel = 1
     road.setTexture('carShadow', t)
     this.facade?.setTexture('carShadow',t)
   }
@@ -161,10 +162,14 @@ export class LocalCarShadow {
     m.freezeWorldMatrix()
     this.compact.set(source,m)
   }
-  private streetCasters(x: number, z: number, span: number, allowBuild: boolean) {
-    // Only identity-transform world batches. Reuse the spatially culled
-    // candidate list, refreshing on travel rather than every physics tick.
-    if ((this.anchorX - x) ** 2 + (this.anchorZ - z) ** 2 >= 36) {
+  private streetCasters(span: number, allowBuild: boolean) {
+    const x = this.origin.x - shadowSlopeX * this.origin.z
+    const z = this.origin.y - shadowSlopeZ * this.origin.z
+    // Pad by the maximum travel before refresh. The exact check runs
+    // every frame in projected space, including vertical motion.
+    const near = span * 0.5 + 0.1
+    const travel = 6
+    if ((this.anchorX - x) ** 2 + (this.anchorZ - z) ** 2 >= travel * travel) {
       this.anchorX = x
       this.anchorZ = z
       this.casters.length = 0
@@ -172,35 +177,22 @@ export class LocalCarShadow {
       for (let i = 0; i < all.length; i++) {
         const mesh = all.data[i]
         if (mesh.name !== 'block' || !mesh.isWorldMatrixFrozen) continue
-        const b = mesh.getBoundingInfo().boundingBox
-        const near = span * 0.5 + 14
-        if (
-          b.maximumWorld.x < x - near ||
-          b.minimumWorld.x > x + near ||
-          b.maximumWorld.z < z - near ||
-          b.minimumWorld.z > z + near
-        )
-          continue
+        const b = mesh.metadata?.shadowFootprint
+        if (b && (b.maxX < x - near - travel || b.minX > x + near + travel ||
+                  b.maxZ < z - near - travel || b.minZ > z + near + travel)) continue
         this.casters.push(mesh)
-      }
-      if (this.casters.length > 8) {
-        const score = (m: AbstractMesh) => {
-          const c = m.getBoundingInfo().boundingBox.centerWorld
-          return (c.x - x) ** 2 + (c.z - z) ** 2
+        if (!this.known.has(mesh)) {
+          this.target.setMaterialForRendering(mesh, this.streetInk)
+          this.known.add(mesh)
         }
-        this.casters.sort((a, b) => score(a) - score(b))
-        this.casters.length = 8
       }
-      for (const m of this.casters)
-        if (!this.known.has(m)) {
-          this.target.setMaterialForRendering(m, this.streetInk)
-          this.known.add(m)
-        }
     }
     this.streetInk.setVector4('shadowOrigin', this.origin)
     let built = false
     for (const m of this.casters) {
       if (m.isDisposed() || !m.isEnabled() || !m.isVisible) continue
+      const b = m.metadata?.shadowFootprint
+      if (b && (b.maxX < x - near || b.minX > x + near || b.maxZ < z - near || b.minZ > z + near)) continue
       // Build at most one subset during a loading-overlay render. Never
       // introduce a geometry upload hitch while a player is driving.
       if (allowBuild && !built && !this.compact.has(m) && this.compact.size < 8) {
@@ -247,7 +239,7 @@ export class LocalCarShadow {
       }
       this.list.push(m)
     }
-    if (environment >= 2) this.streetCasters(x, z, span, allowBuild)
+    if (environment >= 2) this.streetCasters(span, allowBuild)
     const submitted = this.target.renderList!
     if (submitted.length !== this.list.length || this.list.some((m, i) => submitted[i] !== m))
       submitted.splice(0, submitted.length, ...this.list)

@@ -1,5 +1,7 @@
 // Compact immutable district tiles. Render-thread work is limited to binding typed arrays;
 // original static recipes still exist as the offline/error fallback. File format is versioned.
+import type { Scene } from '@babylonjs/core/scene'
+import { fetchDistrict } from './districtFetch'
 import type { DetailRecipe } from './detailStream'
 export type Chunk = {
   pos: Float32Array
@@ -55,12 +57,28 @@ export function unpackTile(data: ArrayBuffer) {
   return recipes
 }
 type Tile = { size: number; data: Map<string, PackedDetail> }
-const maxBytes = 12 * 1048576
+const maxTileBytes = 12 * 1048576
 export class DistrictTileCache {
   private tiles = new Map<string, Tile>()
   private pending = new Map<string, AbortController>()
   private failed = new Set<string>()
   private bytes = 0
+  private capacity = maxTileBytes
+  private trim(limit: number) {
+    while (this.bytes > limit && this.tiles.size) {
+      const first = this.tiles.keys().next().value!
+      this.bytes -= this.tiles.get(first)!.size
+      this.tiles.delete(first)
+    }
+  }
+  configure(quality: number) {
+    // Compressed sectors expand to shared buffers behind several meshes.
+    // Hold a local neighbourhood once instead of repeatedly inflating it.
+    const bytes = (quality >= 3 ? 36 : quality >= 2 ? 24 : 12) * 1048576
+    if (bytes === this.capacity) return
+    this.capacity = bytes
+    this.trim(bytes)
+  }
   hits = 0
   misses = 0
   fallbacks = 0
@@ -80,15 +98,11 @@ export class DistrictTileCache {
     void this.load(key, active.signal)
       .then((buf) => {
         if (this.pending.get(key) !== active) return
-        if (buf.byteLength > maxBytes) throw Error('oversized tile')
+        if (buf.byteLength > maxTileBytes) throw Error('oversized tile')
         const started = performance.now()
         const tile = { size: buf.byteLength, data: unpackTile(buf) }
         this.lastDecode = performance.now() - started
-        while (this.bytes + tile.size > maxBytes && this.tiles.size) {
-          const first = this.tiles.keys().next().value!
-          this.bytes -= this.tiles.get(first)!.size
-          this.tiles.delete(first)
-        }
+        this.trim(this.capacity - tile.size)
         this.tiles.set(key, tile)
         this.bytes += tile.size
       })
@@ -165,14 +179,68 @@ export class DistrictTileCache {
     }
   }
 }
-export function districtLoader() {
+export function districtLoader(scene: Scene) {
   if (!import.meta.env?.PROD || typeof DecompressionStream === 'undefined') return undefined
   const version = document.querySelector('meta[name="application-version"]')?.getAttribute('content')
   if (!version) return undefined
   const base = new URL('districts/' + encodeURIComponent(version) + '/', document.baseURI)
-  return async (key: string, signal: AbortSignal) => {
-    const res = await fetch(new URL(key + '.nsg', base), { signal })
-    if (!res.ok || !res.body) throw Error('missing district tile')
-    return new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  let worker: Worker | undefined
+  let serial = 0
+  type Pending = { finish: (buffer?: ArrayBuffer) => void; retry: () => void }
+  const active = new Map<number, Pending>()
+  const close = () => {
+    worker?.terminate()
+    worker = undefined
+    for (const req of active.values()) req.retry()
+    active.clear()
+  }
+  if (typeof Worker !== 'undefined') {
+    try {
+      worker = new Worker(new URL('./district.worker.ts', import.meta.url), { type: 'module' })
+      worker.onmessage = ({ data }: MessageEvent<{ id: number; buffer?: ArrayBuffer }>) => {
+        active.get(data.id)?.finish(data.buffer)
+      }
+      worker.onerror = worker.onmessageerror = close
+      scene.onDisposeObservable.addOnce(() => {
+        for (const req of active.values()) req.finish()
+        close()
+      })
+    } catch {
+      close()
+    }
+  }
+
+  return (key: string, signal: AbortSignal) => {
+    const url = new URL(key + '.nsg', base).href
+    if (!worker || signal.aborted) return fetchDistrict(url, signal)
+    return new Promise<ArrayBuffer>((resolve, reject) => {
+      const id = ++serial
+      const remove = () => {
+        active.delete(id)
+        signal.removeEventListener('abort', cancel)
+      }
+      const cancel = () => {
+        remove()
+        worker?.postMessage({ id })
+        reject(signal.reason)
+      }
+      active.set(id, {
+        finish: (buffer) => {
+          remove()
+          if (buffer) resolve(buffer)
+          else reject(Error('missing district tile'))
+        },
+        retry: () => {
+          remove()
+          resolve(fetchDistrict(url, signal))
+        },
+      })
+      signal.addEventListener('abort', cancel, { once: true })
+      try {
+        worker!.postMessage({ id, url })
+      } catch {
+        close()
+      }
+    })
   }
 }

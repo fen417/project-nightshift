@@ -1,4 +1,5 @@
 import { compressedStreet } from '../streetTextures'
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import type { Scene } from '@babylonjs/core/scene'
@@ -23,6 +24,7 @@ const smallRooms = new URL('../../../assets/materials/rooms-next-small.webp', im
  * fetches these images. On a tier switch keep the ready old atlas visible until
  * the replacement is resident, then dispose it. Never download all three. */
 export class FacadeResources {
+  private neutral?: RawTexture
   private scan?: Texture
   private pending?: Texture
   private rooms?: Texture
@@ -37,6 +39,8 @@ export class FacadeResources {
     material.setDefine('FACADE_CAPTURE', false).setDefine('FACADE_GRAD', false)
     material.removeTexture('facadeScan')
     material.removeTexture('facadeRooms')
+    this.neutral?.dispose()
+    this.neutral = undefined
     this.scan?.dispose()
     this.pending?.dispose()
     this.rooms?.dispose()
@@ -55,12 +59,9 @@ export class FacadeResources {
       old?.dispose()
     }
     if(!this.scan?.isReady())return
-    const engine=scene.getEngine()
     material.setTexture('facadeRooms',this.rooms)
-    // WebGL2 can explicitly differentiate the UNWRAPPED metric UV. The older
-    // texture2D path remains valid as a guarded compatibility fallback.
-    material.setDefine('FACADE_GRAD','webGLVersion' in engine && Number(engine.webGLVersion)>1)
-      .setDefine('FACADE_CAPTURE',true)
+    this.neutral?.dispose()
+    this.neutral = undefined
   }
 
   configure(scene: Scene, material: ShaderMaterial, tier: number) {
@@ -70,6 +71,20 @@ export class FacadeResources {
     if(!quality || this.roomsFailed || caps.maxTexturesImageUnits<6 || caps.maxTextureSize<1024) {
       this.clear(material)
       return
+    }
+    // Start linking the final variants before WebP/KTX2 decoding. Until
+    // both maps arrive use a flat normal and neutral albedo. Changing tier
+    // retains the previous pair, and definitive failures clear the feature.
+    if (!this.scan && !this.neutral) {
+      const t = this.neutral = RawTexture.CreateRGBATexture(
+        new Uint8Array([128,128,128,255]), 1, 1, scene, false, false, Texture.NEAREST_SAMPLINGMODE,
+      )
+      t.name = 'Liora · facade warmup'
+      t.anisotropicFilteringLevel = 1
+      material.setTexture('facadeScan',t).setTexture('facadeRooms',t)
+      const engine = scene.getEngine()
+      material.setDefine('FACADE_GRAD','webGLVersion' in engine && Number(engine.webGLVersion)>1)
+        .setDefine('FACADE_CAPTURE',true)
     }
     this.requestedTier=quality
     if(this.pending && this.pendingTier!==quality){

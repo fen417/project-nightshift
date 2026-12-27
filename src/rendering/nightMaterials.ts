@@ -14,7 +14,7 @@ vec4 readIncident(sampler2D atlas, vec2 p, vec3 ray){
  vec2 uv=clamp((p-vec2(${probeLeft}.,${probeSouth}.))/${probeSpan}.,border,1.-border);
  float a=atan(ray.z,ray.x+.00001)*(${directions}./6.2831853)+${directions}.;
  vec2 rows=(uv.y+mod(floor(a)+vec2(0.,1.),${directions}.))/${directions}.;
- vec4 v=mix(texture2D(atlas,vec2(uv.x,rows.x)),texture2D(atlas,vec2(uv.x,rows.y)),fract(a));
+ vec4 v=mix(fieldTap(atlas,vec2(uv.x,rows.x)),fieldTap(atlas,vec2(uv.x,rows.y)),fract(a));
  return v;
 }
 // Same horizon sampler, two packed pages. Only High/Ultra's detailed
@@ -26,11 +26,11 @@ void readHorizon(sampler2D atlas,vec2 p,vec3 ray,bool detailed,out vec4 wall,out
  vec2 uv=clamp((p-vec2(${probeLeft}.,${probeSouth}.))/${probeSpan}.,border,1.-border);
  float a=atan(ray.z,ray.x+.00001)*(${directions}./6.2831853)+${directions}.;
  vec2 rows=(uv.y+mod(floor(a)+vec2(0.,1.),${directions}.))/(${directions}.*${skylinePages}.);
- wall=mix(texture2D(atlas,vec2(uv.x,rows.x)),texture2D(atlas,vec2(uv.x,rows.y)),fract(a));
+ wall=mix(fieldTap(atlas,vec2(uv.x,rows.x)),fieldTap(atlas,vec2(uv.x,rows.y)),fract(a));
  if(detailed){
    rows+=1./${skylinePages}.;
-   vec4 f0=texture2D(atlas,vec2(uv.x,rows.x));
-   vec4 f1=texture2D(atlas,vec2(uv.x,rows.y));
+   vec4 f0=fieldTap(atlas,vec2(uv.x,rows.x));
+   vec4 f1=fieldTap(atlas,vec2(uv.x,rows.y));
    float t=fract(a);
    facade=mix(f0,f1,t);
    // Adjacent azimuths can hit different buildings. Interpolated distance
@@ -56,7 +56,9 @@ vec3 shaftLight(vec3 dir,float distanceToSurface){
 #ifdef LITE_STREET
  return vec3(0.);
 #else
- if(streetLook.w<.5 || airTier<1.5 || lightBars[0].w<.01)return vec3(0.);
+ // With readable scene depth the camera integrates these shafts once in
+ // volumeRadiance. Keep this geometric fallback for photo and older devices.
+ if(streetLook.w<.5 || streetLook.w>1.5 || airTier<1.5 || lightBars[0].w<.01)return vec3(0.);
  vec3 sum=vec3(0.);
  float moisture=.12+climate.z*1.3+climate.y*.75;
  for(int j=0;j<12;j+=3){
@@ -109,10 +111,17 @@ vec3 finishSurface(vec3 diffuse,vec3 n,vec3 v,vec3 albedo,float rough,float meta
  vec3 result=diffuse*diffuse*(1.-.56*metal)+min(spec,vec3(.82))*vec3(.116,.145,.18)*(1.-climate.w*.8);
  vec3 bounce=(airGlow*.25+env.rgb*.44)*(f0+(.07+.34*metal)*pow(1.-min(1.,nv),4.));
  result+=bounce*bounce+albedo*albedo*env.a*.033;
+ #ifdef FIXTURE_GRID
+ if(d<108. && hasSurfaceBars() && (metal>.1||rough<.58)){
+   vec3 localSpec=paintLights(P,n,ray,albedo,rough);
+   result+=localSpec*localSpec*(.023+.17*metal)*stripWeight(d);
+ }
+ #else
  if(d<30. && lightBars[0].w>.0 && (metal>.1||rough<.58)){
    vec3 localSpec=paintLights(P,n,ray,albedo,rough);
    result+=localSpec*localSpec*(.023+.17*metal)*(1.-smoothstep(16.,30.,d));
  }
+ #endif
  #ifdef DISTRICT_FIELD
  if(d<70. && rough<.62){
    vec3 strip=districtReflection(P,ray,rough);

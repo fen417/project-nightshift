@@ -25,7 +25,7 @@ import { clamp } from '../../shared/roads'
 import { neonLight } from '../../shared/customization'
 import { hasNeonKit } from './neonKit'
 import { trafficShell } from './trafficShell'
-import { loadAsset, buildExterior } from './modelLibrary'
+import { loadAsset, buildExterior, trafficExterior } from './modelLibrary'
 import { immutableVehicleMesh } from './vehicleGeometryCache'
 import { equipment } from './policeAppearance'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
@@ -338,11 +338,31 @@ export class CarView {
     this.exteriorGrade = -1
     const ticket = ++this.detailRequest
     const style = structuredClone(b)
-    loadAsset(b.id)
-      .then(async (asset) => {
-        if (this.compactOpponent) await raceMeshReady
-        if (this.root.isDisposed() || ticket !== this.detailRequest) return
-        const high = (this.exterior = buildExterior(asset, style, this.root.getScene(), this.mat, vehicleGrade(settings), this.compactOpponent, !!this.pane))
+    const current = () => !this.root.isDisposed() && ticket === this.detailRequest
+    const prepare = async () => {
+      const scene = this.root.getScene()
+      if (!this.pane && !this.compactOpponent) {
+        const prepared = await trafficExterior(style, scene, this.mat, vehicleGrade(settings), current, () => {
+          if (!current()) return
+          this.releaseDetail()
+          this.requestDetail(style, onDetail)
+        })
+        if (prepared || !current()) return prepared
+      }
+      const asset = await loadAsset(b.id)
+      if (this.compactOpponent) await raceMeshReady
+      if (!current()) return
+      return buildExterior(asset, style, scene, this.mat, vehicleGrade(settings), this.compactOpponent, !!this.pane)
+    }
+    void prepare()
+      .then((high) => {
+        if (!high) return
+        if (!current()) {
+          high.body.dispose()
+          high.glass.dispose()
+          return
+        }
+        this.exterior = high
         high.body.parent = high.glass.parent = this.detail
         high.body.setEnabled(false)
         high.glass.setEnabled(false)

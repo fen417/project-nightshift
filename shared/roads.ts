@@ -638,6 +638,4 @@ export const connections = junctionDefs.map(([main, , ...others], node) =>
   }),
 )
 export const crossing = (p: Pose, pad = 0) => junctions.some((j) => distance(p, j) < 17 + pad)
-export function random(seed: number) {
-  return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 0) / 4294967296
-}
+export { random } from './random'

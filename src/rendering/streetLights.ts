@@ -54,18 +54,22 @@ export class StreetLights {
     const near=this.fogCandidates, score=this.fogDistance, seen=this.fogSeen
     seen.clear()
     near.length=score.length=0
-    // Query the already expanded lamp grid along the view direction.
-    for(let k=0;k<=3;k++){
-      const d=20*k
-      for(const b of this.grid.at(eye.x+d*view[2],eye.z+d*view[10])){
+    // Each fixture is indexed with 32 m of padding. A 4x4 sample grid
+    // covers the entire 116 m search disc, including the sides on a turn.
+    for(let x=-84;x<=84;x+=56) for(let z=-84;z<=84;z+=56){
+      for(const b of this.grid.at(eye.x+x,eye.z+z)){
         if(seen.has(b))continue
         seen.add(b)
         const dx=b.x-eye.x,dy=b.y-eye.y,dz=b.z-eye.z
         const depth=dx*view[2]+dy*view[6]+dz*view[10]
         const side=Math.abs(dx*view[0]+dy*view[4]+dz*view[8])
-        if(depth< -6 || depth>67 || side>depth*1.4+10)continue
-        const rank=Math.sqrt(dx*dx+dy*dy+dz*dz)+.4*side+(b.color>=0?9:0)
-        if(rank>=75)continue
+        const d2=dx*dx+dy*dy+dz*dz
+        if(d2>=116*116)continue
+        // Continuous off-axis penalty. A suddenly removed peripheral
+        // candidate would change the fade threshold of all brighter lamps.
+        const fringe=Math.max(0,-10*depth,3.75*(side-1.65*depth-6))
+        const rank=Math.sqrt(d2)+.4*side+(b.color>=0?9:0)+fringe
+        if(rank>=116)continue
         let i=near.length
         while(i>0 && score[i-1]>rank){
           if(i<=max){near[i]=near[i-1];score[i]=score[i-1]}
@@ -74,11 +78,11 @@ export class StreetLights {
         if(i<=max){near[i]=b;score[i]=rank}
       }
     }
-    const count=Math.min(max,near.length), edge=score[max]??75
+    const count=Math.min(max,near.length), edge=score[max]??116
     for(let i=0;i<count;i++){
       const b=near[i],j=i*12,dx=b.x-eye.x,dy=b.y-eye.y,dz=b.z-eye.z
       const rgb=lampColour(b.color,true)
-      const k=clamp((edge-score[i])/10)*clamp((67-score[i])/17)
+      const k=clamp((edge-score[i])/13)*clamp((108-score[i])/32)
       const energy=k*k*(3-2*k)*Math.min(1.25,.57+.48*Math.sqrt(b.half*b.radius))
       out[j]=dx*view[0]+dy*view[4]+dz*view[8]
       out[j+1]=dx*view[1]+dy*view[5]+dz*view[9]
@@ -155,14 +159,35 @@ export class StreetLights {
 
 export const streetReflections = `
 uniform vec4 lightBars[${limit * 3}];
+// Only world-space receivers use the grid. Paint on a moving car keeps its
+// own six-slot list and the same finite-emitter analytic highlight.
+#ifdef FIXTURE_GRID
+bool hasSurfaceBars(){return fixtureGridReady>.5 || lightBars[0].w>.0;}
+float stripWeight(float d){return fixtureGridReady>.5 ? 1.-smoothstep(68.,108.,d) : 1.-smoothstep(21.,32.,d);}
+bool surfaceBar(int i,vec4 ids,vec4 weights,vec3 p,out vec4 bar,out vec4 axis,out vec4 lamp){
+ if(fixtureGridReady>.5)return fixtureStrip(ids[i],weights,p,bar,axis,lamp);
+ bar=lightBars[i*3];axis=lightBars[i*3+1];lamp=lightBars[i*3+2];
+ return lamp.w>.001;
+}
+#else
+bool hasSurfaceBars(){return lightBars[0].w>.0;}
+float stripWeight(float d){return 1.-smoothstep(21.,32.,d);}
+#endif
 vec3 paintLights(vec3 pos,vec3 n,vec3 ray,vec3 base,float sheen){
  vec3 color=vec3(0.);
+ #ifdef FIXTURE_GRID
+ vec4 weights,ids=fixtureIds(pos,weights);
+ for(int j=0;j<4;j++){
+   vec4 origin,line,emission;
+   if(!surfaceBar(j,ids,weights,pos,origin,line,emission))continue;
+ #else
  for(int j=0;j<${limit * 3};j+=3){
    vec4 emission=lightBars[j+2];
    // Empty/faded slots have exactly zero emitted radiance. Keep the
    // fixed six-light upper bound; no material bindings or tier changes.
    if(emission.w<=0.)continue;
    vec4 origin=lightBars[j], line=lightBars[j+1];
+ #endif
    vec3 toLight=origin.xyz-pos;
    float along=dot(ray,line.xyz);
    // Closest point on the emitter to the reflected view ray.

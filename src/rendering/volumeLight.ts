@@ -4,7 +4,7 @@
 // a depth blur, random samples or any ray-march history.
 export const volumeShader = `
 #ifdef STREET_VOLUME
-uniform vec4 lightVolume[18];
+uniform vec4 lightVolume[30];
 uniform int volumeCount;
 uniform vec2 airDensity;
 float airChord(vec3 eyeRay,vec3 center,float endZ,float invRadius){
@@ -23,10 +23,10 @@ float airChord(vec3 eyeRay,vec3 center,float endZ,float invRadius){
 vec3 volumeRadiance(float z){
  if(volumeCount==0 || z<1. || streetDepth.z<.5)return vec3(0.);
  vec3 ray=normalize(streetPoint(vUV,1.));
- float stop=min(76.,z/max(ray.z,.05));
+ float stop=min(114.,z/max(ray.z,.05));
  vec3 light=vec3(0.);
  vec3 shaftRay=ray-.52*groundUp*dot(ray,groundUp);
- for(int i=0;i<6;i++){
+ for(int i=0;i<10;i++){
    if(i>=volumeCount)break;
    vec4 source=lightVolume[3*i],power=lightVolume[3*i+1],axis=lightVolume[3*i+2];
    float along=dot(source.xyz,ray);
@@ -52,7 +52,7 @@ vec3 volumeRadiance(float z){
      shaft*=.72+.28*clamp(dot(ray,groundUp)+.4,0.,1.);
    }
    float fade=smoothstep(-3.,7.,along);
-   light+=power.rgb*fade*(core*(.125+.34*airDensity.x)+shaft*(.057+.179*airDensity.x));
+   light+=power.rgb*fade*(core*(.125+.34*airDensity.x)+shaft*(.075+.221*airDensity.x));
  }
  return min(light,vec3(.74))*(1.-.68*airDensity.y);
 }

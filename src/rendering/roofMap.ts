@@ -36,6 +36,7 @@ export function roofMap(scene: Scene, size = roofSize) {
     false,
     Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
   )
+  t.anisotropicFilteringLevel = 1
   t.name = 'Liora · rain cover'
   t.wrapU = t.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE
   return t

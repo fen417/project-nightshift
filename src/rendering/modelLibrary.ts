@@ -2,7 +2,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import type { Scene } from '@babylonjs/core/scene'
 import type { Material } from '@babylonjs/core/Materials/material'
-import { fitBumperTips } from './bumperFit'
+import { exteriorPanels, packExterior, type ExteriorBuffers } from './exteriorData'
+import { prepareTraffic } from './vehiclePreparation'
 import { studioParts } from './studioTrim'
 import { neonParts } from './neonKit'
 import { bodyTuningParts, bodyBaseSelection } from './bodyTuning'
@@ -65,16 +66,7 @@ function materials(b: Build): Record<string, [number, number]> {
   }
 }
 
-// Batch the selected parts by visibility, keeping the glass independent for cockpit mode.
-export function buildExterior(
-  asset: VehicleAsset,
-  b: Build,
-  scene: Scene,
-  mat: Material,
-  grade: number,
-  compactOpponent = false,
-  translucent = true,
-) {
+function selection(b: Build) {
   const palette = materials(b)
   const shape = models[b.id].shape
   // Each starter car part, including the optional bolt-on packages, is
@@ -95,22 +87,72 @@ export function buildExterior(
     fitted && b.vinyl === 3 ? 'bands' + (b.hood === 7 ? 3 : b.hood === 3 || b.hood === 5 ? b.hood : 0) : '',
     b.vinyl === 3 ? 'stripe' : b.vinyl === 1 || b.vinyl === 2 ? 'vinyl' : '',
   ])
+  return { b, palette, shape, enabled, fitted }
+}
+
+function upload(buffers: ExteriorBuffers, scene: Scene, mat: Material, windows: boolean, target?: Mesh) {
+  const data = new VertexData()
+  Object.assign(data, buffers)
+  const m = target ?? new Mesh(windows ? 'glazing' : 'coachwork', scene)
+  data.applyToMesh(m)
+  if (!target) m.material = mat
+  m.isPickable = m.hasVertexAlpha = false
+  return m
+}
+
+// Stream the stock GLB path only. A kit requiring procedural additions must
+// always keep the full studio/body/neon pipeline, including on police cars.
+export async function trafficExterior(
+  b: Build,
+  scene: Scene,
+  mat: Material,
+  grade: number,
+  current: () => boolean,
+  reload: () => void,
+) {
+  if (
+    b.neon ||
+    b.aero ||
+    b.layers?.length ||
+    b.vinyl >= 4 ||
+    b.hood >= 3 ||
+    b.wing >= 3 ||
+    b.front >= 3 ||
+    b.rear >= 3 ||
+    b.skirts >= 3 ||
+    b.body >= 2
+  )
+    return
+  const layout = selection(b)
+  const url = new URL(urls['../../assets/models/' + layout.shape + '.glb'], document.baseURI).href
+  const high = grade >= 2
+  const result = await prepareTraffic(scene, url, layout, high)
+  if (!result || !current()) return
+  return {
+    body: upload(result.body, scene, mat, false),
+    glass: upload(result.glass, scene, mat, true),
+    setGrade(value: number) {
+      if (!layout.fitted && value >= 2 !== high) reload()
+    },
+  }
+}
+
+// Batch the selected parts by visibility, keeping the glass independent for cockpit mode.
+export function buildExterior(
+  asset: VehicleAsset,
+  b: Build,
+  scene: Scene,
+  mat: Material,
+  grade: number,
+  compactOpponent = false,
+  translucent = true,
+) {
+  const layout = selection(b)
+  const { shape, fitted } = layout
   let high = grade >= 2
   const source = (hi: boolean) => (hi ? refinedVehicleAsset(asset, shape) : asset)
   function group(windows: boolean, partsSource: VehicleAsset, target?: Mesh) {
-    const original = partsSource.flatMap((g) => {
-      const [option, name] = g.name.includes('__') ? g.name.split('__') : ['', g.name]
-      if (!enabled.has(option) || (name === 'tint' || name === 'opticglass') !== windows) return []
-      // Every vented or raised bonnet replaces the entire panel.
-      // The contrast option alone reuses the stock die.
-      if (fitted && b.hood >= 2 && g.name === 'hood') return []
-      if (fitted && b.hood === 7 && name === 'hood') return [{ ...g, kind: 14, color: palette.carbon[0] }]
-      // Civilian LODs share an opaque material with the body.
-      if (name === 'opticglass' && !translucent) return []
-      const [color, mode] = palette[name]
-      const kind = option === 'vinyl' && b.vinyl === 2 ? 3 : mode
-      return [{ ...g, kind, color }]
-    })
+    const original = exteriorPanels(partsSource, windows, translucent, layout)
     const parts = original.map((p) =>
       compactOpponent
         ? { ...p, ...raceMesh(p, partsSource !== asset), kind: p.kind, color: p.color, name: p.name }
@@ -130,66 +172,7 @@ export function buildExterior(
       if (!fitted) parts.push(...bodyTuningParts(b, partsSource, partsSource !== asset))
       parts.push(...neonParts(b))
     }
-    const count = parts.reduce((n, p) => n + p.positions.length / 3, 0)
-    const positions = new Float32Array(3 * count),
-      uvs = new Float32Array(2 * count),
-      normals = new Float32Array(3 * count),
-      colors = new Float32Array(4 * count)
-    const total = parts.reduce((n, p) => n + p.indices.length, 0)
-    const indices = count > 65535 ? new Uint32Array(total) : new Uint16Array(total)
-    let start = 0,
-      it = 0
-    for (const p of parts) {
-      positions.set(p.positions, start * 3)
-      if ('uvs' in p && p.uvs instanceof Float32Array) uvs.set(p.uvs, start * 2)
-      if (p.kind === 27) {
-        const heights = p.positions.filter((_, i) => i % 3 === 1)
-        const y0 = Math.min(...heights),
-          dy = Math.max(...heights) - y0
-        for (let i = 0; i < p.positions.length; i += 3) {
-          const x = p.positions[i]
-          const offset = x - Math.sign(x) * 1.028
-          uvs[2 * (start + i / 3)] = 0.5 - Math.sign(x) * 0.333 - offset * 1.53
-          uvs[2 * (start + i / 3) + 1] = 0.06 + (0.88 * (p.positions[i + 1] - y0)) / dy
-        }
-      }
-      // Front and rear plates share a livery but have different stamping sizes
-      // and mounting heights, including a high hatch mount on the two MPVs.
-      if (p.kind === 26 || p.kind === 21) {
-        const y0 = Math.min(...p.positions.filter((_, i) => i % 3 === 1))
-        const front = p.kind === 26
-        for (let i = 0; i < p.positions.length; i += 3) {
-          uvs[2 * (start + i / 3)] = 0.5 + p.positions[i] / (front ? -0.463 : 0.517)
-          uvs[2 * (start + i / 3) + 1] = 0.75 + (0.25 * (p.positions[i + 1] - y0)) / (front ? 0.12 : 0.146)
-        }
-      }
-      normals.set(p.normals, start * 3)
-      if (/^(front|rear)\d+__/.test(p.name))
-        fitBumperTips(shape, positions, normals, start * 3, start * 3 + p.positions.length)
-      const c = [(p.color >> 16) / 255, ((p.color >> 8) & 255) / 255, (p.color & 255) / 255, p.kind + 32]
-      const contact = p.contact
-      if (contact) {
-        // Baked cavity shading is part of the existing colour buffer. Keep
-        // the material selector in alpha and all moving lights untouched.
-        for (let i = 0; i < contact.length; i++) {
-          const fade = contact[i] / 255,
-            offset = 4 * (i + start)
-          colors[offset] = c[0] * fade
-          colors[offset + 1] = c[1] * fade
-          colors[offset + 2] = c[2] * fade
-          colors[offset + 3] = c[3]
-        }
-      } else for (let i = 0; i < p.positions.length / 3; i++) colors.set(c, 4 * (i + start))
-      for (const ix of p.indices) indices[it++] = start + ix
-      start += p.positions.length / 3
-    }
-    const data = new VertexData()
-    Object.assign(data, { positions, normals, colors, indices, uvs })
-    const m = target ?? new Mesh(windows ? 'glazing' : 'coachwork', scene)
-    data.applyToMesh(m)
-    if (!target) m.material = mat
-    m.isPickable = m.hasVertexAlpha = false
-    return m
+    return upload(packExterior(parts, shape), scene, mat, windows, target)
   }
   const first = source(high),
     body = group(false, first),

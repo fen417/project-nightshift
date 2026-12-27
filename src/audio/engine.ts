@@ -101,21 +101,72 @@ export function harmonics(shape: Shape, intake = false) {
   return { real, imag }
 }
 
-// The player and the three nearby Doppler pass-by voices reuse one wave bank
-// per shape/context (including in spectating and replays).
-const waveBanks = new WeakMap<BaseAudioContext, Map<Shape, PeriodicWave[]>>()
-export function modelWaves(ctx: BaseAudioContext, shape: Shape) {
-  let bank = waveBanks.get(ctx)
-  if (!bank) waveBanks.set(ctx, (bank = new Map()))
-  let waves = bank.get(shape)
-  if (!waves) {
-    waves = [false, true].map((intake) => {
-      const { real, imag } = harmonics(shape, intake)
-      return ctx.createPeriodicWave(real, imag)
-    })
-    bank.set(shape, waves)
+// The offline fallback needs just one 720-degree cycle at 6–90 Hz.
+// Even with Doppler its highest (128th) partial stays below 12 kHz.
+// Building a browser PeriodicWave synthesizes many unused band-limited
+// octaves synchronously whenever a new traffic model passes the driver.
+const cycleSize = 1024
+const sine = Float32Array.from({ length: cycleSize }, (_, i) => Math.sin((2 * Math.PI * i) / cycleSize))
+const cycles = new WeakMap<BaseAudioContext, Map<string, AudioBuffer>>()
+function firingCycle(ctx: BaseAudioContext, shape: Shape, intake: boolean) {
+  let bank = cycles.get(ctx)
+  if (!bank) cycles.set(ctx, (bank = new Map()))
+  const key = shape + (intake ? '/intake' : '/pipe')
+  const cached = bank.get(key)
+  if (cached) return cached
+  const audio = ctx.createBuffer(1, cycleSize, ctx.sampleRate)
+  const samples = audio.getChannelData(0)
+  const { real, imag } = harmonics(shape, intake)
+  let peak = 0
+  for (let i = 0; i < cycleSize; i++) {
+    let value = 0
+    for (let k = 1; k < real.length; k++) {
+      const phase = i * k
+      value +=
+        real[k] * sine[(phase + cycleSize / 4) & (cycleSize - 1)] + imag[k] * sine[phase & (cycleSize - 1)]
+    }
+    samples[i] = value
+    peak = Math.max(peak, Math.abs(value))
   }
-  return waves
+  for (let i = 0; i < cycleSize; i++) samples[i] /= peak
+  bank.set(key, audio)
+  return audio
+}
+
+export class FiringLoop {
+  private source?: AudioBufferSourceNode
+  private volume?: GainNode
+  private shape?: Shape
+  constructor(
+    private out: AudioNode,
+    private intake = false,
+  ) {}
+
+  update(shape: Shape, hz: number, t: number) {
+    const ctx = this.out.context
+    const rate = (hz * cycleSize) / ctx.sampleRate
+    if (this.source && this.shape === shape) {
+      smooth(this.source.playbackRate, rate, t, 0.025)
+      return
+    }
+    this.stop(t)
+    this.shape = shape
+    const source = (this.source = ctx.createBufferSource())
+    source.buffer = firingCycle(ctx, shape, this.intake)
+    source.loop = true
+    source.playbackRate.value = rate
+    const volume = (this.volume = gain(this.out))
+    source.connect(volume)
+    source.start(t)
+    smooth(volume.gain, 1, t, 0.009)
+  }
+
+  stop(t: number) {
+    if (!this.source || !this.volume) return
+    smooth(this.volume.gain, 0, t, 0.035)
+    this.source.stop(t + 0.21)
+    this.source = this.volume = undefined
+  }
 }
 
 export function combustion(c: Car, gas: number, countdown: number, reverse = 0) {
@@ -138,7 +189,9 @@ export class Motor {
   private ignition = false
   readonly engine: GainNode
   readonly layers: GainNode[]
-  readonly oscillators: OscillatorNode[]
+  readonly gearbox: OscillatorNode
+  readonly exhaust: FiringLoop
+  readonly intake: FiringLoop
   readonly nitro: NitroAudio
   readonly turbo: GainNode
   readonly texture: GainNode
@@ -150,7 +203,6 @@ export class Motor {
   readonly brakes: Brakes
   private pipe: BiquadFilterNode
   private inlet: BiquadFilterNode
-  private shape?: Shape
   lastGear = 1
   impact = 0
   private nextGear = 0
@@ -191,9 +243,11 @@ export class Motor {
     this.dry = gain(this.timbre, 1)
     this.bank = new MotorBank(studio, this.dry)
     // Use the original firing-order bank only while fetching, or offline.
-    this.texture = gain(this.dry, 0.4)
+    this.texture = gain(this.dry, 0.47)
     this.layers = [gain(this.texture, 0.74), gain(this.texture, 0.31), gain(this.engine)]
-    this.oscillators = this.layers.map((level) => oscillator(level, 'sine', 48))
+    this.exhaust = new FiringLoop(this.layers[0])
+    this.intake = new FiringLoop(this.layers[1], true)
+    this.gearbox = oscillator(this.layers[2], 'sine', 48)
     this.spool = new RoadLoop(studio, filter(this.filter, 2950), 'spool', 1900, 0.31)
     this.turbo = this.spool.volume
     this.nitro = new NitroAudio(studio, this.filter, this.engine, this.dry)
@@ -228,13 +282,6 @@ export class Motor {
     this.impact = car.impact
     this.spool.set(0, 1, t, 0.012)
   }
-  private voice(shape: Shape) {
-    if (this.shape === shape) return
-    this.shape = shape
-    const waves = modelWaves(this.mixer.ctx, shape)
-    this.oscillators[0].setPeriodicWave(waves[0])
-    this.oscillators[1].setPeriodicWave(waves[1])
-  }
   update(
     c: Car,
     gas: number,
@@ -245,7 +292,6 @@ export class Motor {
     enclosed: number,
     hand: boolean,
   ) {
-    this.voice(c.spec.shape)
     const { rpm, load, throttle } = combustion(c, gas, countdown, reverse)
     const speed = Math.abs(c.speed)
     const rev = clamp((rpm - 850) / 6450)
@@ -265,13 +311,15 @@ export class Motor {
     }
     const warm = this.ignition ? clamp(age * 2.45) : 1
     const recorded = this.bank.update(c.spec.shape, rpm, load, t)
-    smooth(this.texture.gain, recorded ? 0 : 0.47, t, 0.035)
-    if (!recorded || this.texture.gain.value > 0.003) {
-      smooth(this.oscillators[0].frequency, rpm / 120, t, 0.025)
-      smooth(this.oscillators[1].frequency, rpm / 120, t, 0.025)
+    if (recorded) {
+      this.exhaust.stop(t)
+      this.intake.stop(t)
+    } else {
+      this.exhaust.update(c.spec.shape, rpm / 120, t)
+      this.intake.update(c.spec.shape, rpm / 120, t)
     }
     const reverseGear = c.gear < 0
-    smooth(this.oscillators[2].frequency, 80 + speed * (reverseGear ? 52 : 24), t, 0.037)
+    smooth(this.gearbox.frequency, 80 + speed * (reverseGear ? 52 : 24), t, 0.037)
     smooth(this.layers[2].gain, (reverseGear ? 0.04 : 0.002 * c.build.mods.gearbox) * clamp(speed * 0.16), t)
     smooth(this.pipe.frequency, signature.pipeHz, t, 0.067)
     smooth(this.pipe.gain, signature.pipeDb, t, 0.069)

@@ -131,6 +131,7 @@ export class SurfaceResources {
             false,
             Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
           ))
+          h.anisotropicFilteringLevel = 1
           h.name = 'Street Kings · reflection skyline'
           // Reuse the vehicle horizon pages for glazing. No additional bake.
           if (g.base >= 2 && this.caps.maxTexturesImageUnits >= 16)
@@ -148,6 +149,7 @@ export class SurfaceResources {
             Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
           ))
           t.wrapU = t.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE
+          t.anisotropicFilteringLevel = 1
           t.name = 'Liora · incident light'
           this.cells = cells
           for (const m of this.carReceivers) this.bindCoat(m)

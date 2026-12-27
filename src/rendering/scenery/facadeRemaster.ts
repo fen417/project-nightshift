@@ -530,6 +530,14 @@ vec3 wetFlagstone(vec3 c,vec3 base,vec3 n,float d,float k,inout float paving){
  vec3 localLight=vec3(.16,.157,.161)+incident.rgb*(.40+.25*wet);
  vec3 reflected=airGlow*.22+incident.rgb*(.10+.09*mottling);
 #ifdef NIGHTSHIFT_HIGH
+ #ifdef FIXTURE_GRID
+ if(d<108.&&streetLook.x>.5){
+   float fade=stripWeight(d);
+   vec4 weights,ids=fixtureIds(P,weights);
+   for(int j=0;j<4;j++){
+     vec4 origin,axis,power;
+     if(!surfaceBar(j,ids,weights,P,origin,axis,power))continue;
+ #else
  if(d<58.&&streetLook.x>.5){
    // The nearest two existing local emitters provide diffuse AND specular
    // energy from the same segment. No duplicate six-light reflection or
@@ -538,6 +546,7 @@ vec3 wetFlagstone(vec3 c,vec3 base,vec3 n,float d,float k,inout float paving){
    for(int j=0;j<6;j+=3){
      vec4 power=lightBars[j+2],origin=lightBars[j],axis=lightBars[j+1];
      if(power.w<=0.)continue;
+ #endif
      vec3 toLight=origin.xyz-P;
      float slide=clamp(-dot(axis.xyz,toLight),-origin.w,origin.w);
      vec3 point=toLight+axis.xyz*slide;

@@ -41,6 +41,7 @@ export function gradeCube(index:number){
 }
 export function stockTexture(scene:Scene,stock:number){
   const t=RawTexture.CreateRGBATexture(gradeCube(stock),size*size,size,scene,false,false,Constants.TEXTURE_BILINEAR_SAMPLINGMODE)
+  t.anisotropicFilteringLevel = 1
   t.wrapU=t.wrapV=Constants.TEXTURE_CLAMP_ADDRESSMODE
   t.gammaSpace=false
   t.name='Liora · print '+stock

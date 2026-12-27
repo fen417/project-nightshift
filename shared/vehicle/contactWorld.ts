@@ -22,6 +22,13 @@ function travel(a:Candidate,bx:number,by:number,bz:number,bvx:number,bvz:number,
   return dv
 }
 export class CityContactWorld extends R.World {
+  // Rapier 0.21 reconciles every JS handle after each substep to discover
+  // pieces torn off soft bodies. The city only creates/removes rigid bodies
+  // and colliders explicitly, which already updates the corresponding sets.
+  // Keep the normal reconciliation if a deformable object is ever present.
+  override mapNewSoftBodies() {
+    if (this.softBodies.len()) super.mapNewSoftBodies()
+  }
   readonly sidewalkFixtures = new Set<number>()
   private cars:Candidate[]=[]
   private count=0

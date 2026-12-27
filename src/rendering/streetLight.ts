@@ -577,6 +577,12 @@ void main(){
    }
    #endif
    c=sqrt(max(litEnergy,vec3(0.)));
+   #ifdef FIXTURE_GRID
+   // The diffuse component already has the real directional moment and
+   // visibility here. Reuse it for the soft edge outside a saturated pool.
+   if(streetLook.x>.5 && directFieldReady>.5)c+=sourceEnergy*(.11+base*.70)*(.41*receive)*(1.-.62*incident.a)*(1.-.74*confidence);
+   else
+   #endif
    if(streetLook.x>.5 && d<34.)c+=fixtureBounce(P,n,incident)*(.11+base*.70)*(1.-smoothstep(23.,34.,d))*(1.-.74*confidence);
    #else
    if(streetLook.x>.5 && d<34.)c+=fixtureBounce(P,n,incident)*(.11+base*.70)*(1.-smoothstep(23.,34.,d));

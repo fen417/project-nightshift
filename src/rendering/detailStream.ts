@@ -24,7 +24,9 @@ export const worldBudgets = [
   { range: 142, detailReach: 0, groups: 0, bytes: 0 },
   { range: 193, detailReach: 185, groups: 32, bytes: 12 * 1048576 },
   { range: 266, detailReach: 220, groups: 60, bytes: 28 * 1048576 },
-  { range: 365, detailReach: 278, groups: 80, bytes: 64 * 1048576 },
+  // Dense Lumen crossings can have 144 in-range groups using <13 MiB.
+  // Leave room for the next block while keeping the hard allocation cap.
+  { range: 365, detailReach: 278, groups: 160, bytes: 64 * 1048576 },
 ] as const
 
 interface Entry {
@@ -174,6 +176,10 @@ export class DetailStream {
         if (e.dist > reach + (e.value ? 52 : 18)) continue
         // Additions close to the road first, rather than insertion order of remote districts.
         e.wanted = d < reach + (e.visible ? 8 : 0)
+        // Reserve the Ultra working set for the real view first. A 48 m
+        // prediction may schedule speculative uploads with spare capacity,
+        // but cannot evict an in-range frontage when the driver brakes.
+        if (q === 3 && !e.wanted) e.dist += budget.detailReach + 8
         this.queue.push(e)
       }
       this.queue.sort(

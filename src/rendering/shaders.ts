@@ -164,6 +164,15 @@ vec3 strobes(){
  return emergencyLight(beaconA)+emergencyLight(beaconB);
 }
 uniform float time;
+// Data atlases have one level and their own filtering. Explicit LOD keeps
+// samples in their branches on drivers that flatten implicit derivatives.
+vec4 fieldTap(sampler2D field,vec2 uv){
+#ifdef FIELD_LOD
+ return textureLod(field,uv,0.);
+#else
+ return texture2D(field,uv);
+#endif
+}
 ${directLighting}
 ${bounceLighting}
 float sat(float a){return clamp(a,0.,1.);}
@@ -173,10 +182,18 @@ float hash(vec2 p){
  p3+=dot(p3,p3.yzx+33.33);
  return fract((p3.x+p3.y)*p3.z);
 }
+#ifdef FILTERED_NOISE
+uniform sampler2D valueNoise;
+float noise(vec2 p){
+ vec2 f=fract(p);
+ return textureLod(valueNoise,(floor(p)+f*f*(3.-2.*f)+.5)/256.,0.).r;
+}
+#else
 float noise(vec2 p){
  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);
 }
+#endif
 // Height-dependent extinction. Use a cheap analytic integral of an
 // exponential density along the view ray; one spatial modulation on High,
 // two additional fixed world-space taps only on Ultra. No fullscreen fog pass.
@@ -454,8 +471,15 @@ float roadWetLobe(vec3 n,vec3 v,vec3 l,float rough,float angular,float pool,floa
 vec3 roadLampLobes(vec3 p,vec3 n,vec3 viewDir,float rough,float pool,float film){
  vec3 flux=vec3(0.);
  vec3 ray=reflect(-viewDir,n);
+ #ifdef FIXTURE_GRID
+ vec4 weights,ids=fixtureIds(p,weights);
+ for(int j=0;j<4;j++){
+   vec4 bar,axis,lamp;
+   if(!surfaceBar(j,ids,weights,p,bar,axis,lamp))continue;
+ #else
  for(int j=0;j<18;j+=3){
    vec4 bar=lightBars[j],axis=lightBars[j+1],lamp=lightBars[j+2];
+ #endif
    if(lamp.w<=.001 || bar.y<=p.y+.08)continue;
    vec3 center=bar.xyz-p;
    float along=dot(ray,axis.xyz);
@@ -975,8 +999,12 @@ void main(){
    // dielectric energy. A functioning planar capture already contains many
    // fixtures: its confidence reduces duplicate analytic light.
    float nearLight=(1.-smoothstep(17.,32.,d))*(.46+.54*(1.-reliability*step(.5,mirrors)));
+   #ifdef FIXTURE_GRID
+   if(roadTier>1.5 && wet>.04 && d<108.){
+   #else
    if(roadTier>1.5 && wet>.04 && d<32.){
-     if(lightBars[0].w>.0)
+   #endif
+     if(hasSurfaceBars())
 #ifdef NIGHTSHIFT_REMASTER
        {
 #if defined(NIGHTSHIFT_HIGH) || defined(NIGHTSHIFT_ULTRA)
@@ -988,20 +1016,24 @@ void main(){
          vec3 glint=min(paintLights(P,rnWet,reflected,vec3(0.),rough)*1.95,vec3(3.1));
 #endif
          float power=wet*(.53+.47*coverage)*(.19+.91*fres)*(1.-.67*drain)*
+                #ifdef FIXTURE_GRID
+                (.80+.20*nearLight)*stripWeight(d);
+                #else
                 (.80+.20*nearLight)*(1.-smoothstep(24.,32.,d));
+                #endif
          lampEnergy=glint*glint*power*(.49+1.12*mineralFlecks);
        }
 #else
        mir+=min(paintLights(P,rnWet,reflected,vec3(0.),rough),vec3(1.7))*.95*nearLight;
 #endif
-     if(streetLook.x>.5 && coverage>.06){
+     if(d<32. && streetLook.x>.5 && coverage>.06){
        float glow=roadHeadlight(driver,beamMount,P,reflected,rough)+
           roadHeadlight(beamPeerA,mountPeerA,P,reflected,rough)+
           roadHeadlight(beamPeerB,mountPeerB,P,reflected,rough);
        mir+=vec3(.80,.91,1.)*min(1.6,glow)*nearLight*1.16;
      }
 #ifdef NIGHTSHIFT_REMASTER
-     if(areaPractical.w>.5 && (heroRoad?coverage>.025:runoff>.045)){
+     if(d<32. && areaPractical.w>.5 && (heroRoad?coverage>.025:runoff>.045)){
        // Reuse the proven three-car finite reflector evaluation. No duplicate
        // unrolled pair loops in the high-end road program.
        vec3 rubyRay=normalize(mix(reflect(-toward,rn),reflected,.69+.12*pool));
@@ -1040,12 +1072,26 @@ void main(){
     c+=areaPractical.rgb*poolLight.rgb*(.045+.17*runoff)*(1.-.78*poolLight.a)*reach;
     if(!refinedWet && runoff>.065)c+=localTailMirrors(P,reflected,rough)*(.22+.58*runoff)*reach;
  }
+ #ifdef FIXTURE_GRID
+ if(!refinedWet && roadTier>1.5 && d<108. && wet>.04 && hasSurfaceBars()){
+   vec3 strip=paintLights(P,rn,reflected,aggregate,rough);
+   c+=strip*(.16+.14*pool)*film*stripWeight(d);
+ }
+ #else
  if(!refinedWet && roadTier>1.5 && d<29. && wet>.04 && lightBars[0].w>.0){
    vec3 strip=paintLights(P,rn,reflected,aggregate,rough);
    c+=strip*(.16+.14*pool)*film*(1.-smoothstep(17.,29.,d));
  }
+ #endif
  c+=leak*(.025+.053*wet)*(.48+.46*cos(vec3(0.,2.1,4.2)+14.*low+fres*8.));
  float beam=streetLook.x>.5?dippedBeam(P,rn)+peerBeams(P,rn)*.69:head(local(driver,P));
+ #if defined(FIXTURE_GRID) && defined(NIGHTSHIFT_REMASTER)
+ if(streetLook.x>.5 && directFieldReady>.5){
+   float receive=max(0.,dot(rn,fieldDirection));
+   c+=fieldLight*min(1.,.46/(.72+hotRoad))*(.19+aggregate*.55)*receive*(1.-poolLight.a*.62)*(1.-smoothstep(98.,175.,d));
+ }
+ else
+ #endif
  if(streetLook.x>.5 && d<34.) c+=fixtureBounce(P,rn,poolLight)*(.19+aggregate*.55)*(1.-smoothstep(23.,34.,d));
  c+=vec3(.302,.317,.328)*beam*(.962+grit+.071*rubber)*mix(1.,dark,.52);
 #ifdef NIGHTSHIFT_REMASTER
@@ -1178,7 +1224,11 @@ void main(){
 #endif
      vec3 farEnergy=min(fieldLight*min(24.,lobe*lobe)*.91/shoulderKnee,vec3(5.5))*filmPower*(.47+1.13*mineralFlecks);
      float nearMagnitude=max(lampEnergy.r,max(lampEnergy.g,lampEnergy.b))-.28*max(farEnergy.r,max(farEnergy.g,farEnergy.b));
+     #ifdef FIXTURE_GRID
+     float nearTrust=stripWeight(d)*smoothstep(.014,.22,nearMagnitude);
+     #else
      float nearTrust=(1.-smoothstep(20.,32.,d))*smoothstep(.014,.22,nearMagnitude);
+     #endif
      lampEnergy=mix(farEnergy,lampEnergy,nearTrust);
 #ifdef NIGHTSHIFT_HIGH
      // Compress the *chosen* light too: otherwise a strong six-bar near

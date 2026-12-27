@@ -2,7 +2,7 @@ import { roadCouldBeCloser } from '../../shared/roadBounds'
 import { isLumenRoad } from '../../shared/lumen'
 import type { Car } from '../../shared/physics'
 import { MotorBank } from './motorBank'
-import { modelWaves, voices } from './engine'
+import { FiringLoop, voices } from './engine'
 import { NightStreets, tunnelRoom } from './nightStreets'
 import { RainAudio } from './rain'
 import type { Weather } from '../../shared/weather'
@@ -39,27 +39,25 @@ export function doppler(driver: Mobile, other: Mobile) {
 
 class PassBy {
   readonly source: PannerNode
-  readonly engine: OscillatorNode
+  readonly engine: FiringLoop
   private gain: GainNode
   private tire: GainNode
   private bank: MotorBank
-  private fallback: GainNode
   private color: BiquadFilterNode
-  private shape?: Car['spec']['shape']
   car?: Car
   constructor(studio: Mixer, destination: AudioNode) {
     this.source = spot(destination, 3.8, true)
     this.gain = gain(this.source)
     this.color = filter(this.gain, 766)
     this.bank = new MotorBank(studio, gain(this.color, 1.72), true)
-    this.fallback = gain(this.color, 1)
-    this.engine = oscillator(this.fallback, 'sine', 38)
+    this.engine = new FiringLoop(this.color)
     this.tire = studio.noise(this.source, 630).volume
   }
   move(driver: Car, car: Car | undefined, t: number, wet: number) {
     if (!car) {
       if (this.car) {
         this.bank.stop(t)
+        this.engine.stop(t)
         smooth(this.gain.gain, 0, t, 0.019)
         smooth(this.tire.gain, 0, t, 0.019)
       }
@@ -72,14 +70,9 @@ class PassBy {
     place(this.source, p.x, p.y, p.z, t, car === this.car ? 0.026 : 0.006)
     const rpm = car.rpm > 1000 ? car.rpm : Math.max(900, 760 + speed * 119)
     const model = car.spec.shape
-    if (this.shape !== model) {
-      this.shape = model
-      this.engine.setPeriodicWave(modelWaves(this.source.context, model)[0])
-    }
     const rate = doppler(driver, car)
-    const recorded = this.bank.update(model, rpm, 1, t, rate)
-    smooth(this.fallback.gain, recorded ? 0 : 1, t, 0.035)
-    smooth(this.engine.frequency, (rpm / 120) * rate, t, 0.036)
+    if (this.bank.update(model, rpm, 1, t, rate)) this.engine.stop(t)
+    else this.engine.update(model, (rpm / 120) * rate, t)
     smooth(
       this.color.frequency,
       ((0.36 + 0.31 * clamp(rpm / 6750)) * voices[model].cut) / (1 + p.distance * 0.009),

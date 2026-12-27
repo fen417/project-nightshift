@@ -32,6 +32,7 @@ import { walkRoadRibbon } from './roadRibbon'
 import { roadSurfaceTag } from './roadSurface'
 import { registerCoast, registerQuayLot } from './scenery/coastalRemaster'
 import { registerCityDetail, stationStairs, trainTrimBody } from './scenery/urbanDetail'
+import { streetFootprint } from './shadowCapture'
 import { DetailStream, worldBudgets } from './detailStream'
 import { DistrictTileCache, districtLoader } from './detailPack'
 import { preciseMesh } from './preciseMesh'
@@ -128,7 +129,8 @@ export function buildCity(
   farMesh(far, 'skyline')
   type Mesh = ReturnType<Batch['mesh']>
   let reflectionChange: ((mesh: AbstractMesh, add: boolean) => void) | undefined
-  const tileCache = new DistrictTileCache(districtLoader())
+  const tileCache = new DistrictTileCache(districtLoader(scene))
+  scene.onDisposeObservable.addOnce(() => tileCache.clear())
   const detail = new DetailStream(
     (recipe, reach) => {
       const packed = tileCache.get(recipe)
@@ -399,7 +401,11 @@ export function buildCity(
         near.push(low)
         plants.set(low, {high,visible:false})
       }
-      if (geo.idx.length) near.push(geo.mesh('block', scene, city, 'static'))
+      if (geo.idx.length) {
+        const m = geo.mesh('block', scene, city, 'static')
+        m.metadata = { shadowFootprint: streetFootprint(geo.pos, geo.col) }
+        near.push(m)
+      }
       if (bloom.idx.length) near.push(bloom.mesh('halos', scene, lights, 'static'))
     }
   })
@@ -486,6 +492,7 @@ export function buildCity(
     palmRemaster.update(p.x,p.z,range)
     if(treeVolume.active&&city.getEffect()?.isReady())treeVolume.update(p.x,p.z)
     if(terrainBackdrop.active&&city.getEffect()?.isReady())terrainBackdrop.update()
+    if (quality !== lastGrade) tileCache.configure(quality)
     if (!quality && lastGrade) tileCache.clear()
     lastGrade = quality
     detail.update(p.x, p.z, quality)
@@ -495,7 +502,10 @@ export function buildCity(
     // Begin fetching/uploading the starting cell while optional cars and baked
     // samplers are already being awaited. Same planner, budget and cache as
     // driving; never wait for decoration to admit a client to the race.
-    warmGridDetail: (p: Pose, quality: number) => detail.warm(p.x, p.z, quality),
+    warmGridDetail: (p: Pose, quality: number) => {
+      tileCache.configure(quality)
+      detail.warm(p.x, p.z, quality)
+    },
     gantryIds: () => detail.matchingIds('port-gantry-frame-'),
     onReflectionChange: (fn: (mesh: AbstractMesh, add: boolean) => void) => {
       reflectionChange = fn

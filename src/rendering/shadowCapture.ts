@@ -2,6 +2,22 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import type { Vector4 } from '@babylonjs/core/Maths/math.vector'
 
+// Project static casters once, including tall roofs outside the ground tile.
+export const shadowSlopeX = 0.53, shadowSlopeZ = -0.33
+export function streetFootprint(positions: ArrayLike<number>, colors: ArrayLike<number>) {
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity
+  for (let p = 0, a = 3; p < positions.length; p += 3, a += 4) {
+    if (!castsStreetShadow(colors[a])) continue
+    const y = positions[p + 1]
+    const x = positions[p] - y * shadowSlopeX, z = positions[p + 2] - y * shadowSlopeZ
+    minX = Math.min(minX, x)
+    maxX = Math.max(maxX, x)
+    minZ = Math.min(minZ, z)
+    maxZ = Math.max(maxZ, z)
+  }
+  return { minX, minZ, maxX, maxZ }
+}
+
 /** The street caster shader clips discarded vertices outside its volume.
  * Preserve every mixed triangle exactly; skip only triangles for which all
  * three vertices are clipped to the same homogeneous point. */

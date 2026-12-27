@@ -8,7 +8,9 @@ uniform sampler2D sceneDepth;
 uniform vec4 streetProjection, streetDepth;
 uniform vec3 groundUp;
 float streetZ(vec2 uv){
- float raw=texture2D(sceneDepth,uv).r;
+ // STREET_DEPTH runs on WebGL 2. These render targets have only level
+ // zero. Avoid implicit derivatives inside divergent AO and SSR loops.
+ float raw=textureLod(sceneDepth,uv,0.).r;
  return streetDepth.x*streetDepth.y / max(.00001,streetDepth.y-raw*(streetDepth.y-streetDepth.x));
 }
 vec3 streetPoint(vec2 uv,float z){
@@ -132,7 +134,7 @@ vec3 streetDepthEffects(vec4 src,out float currentDepth){
        slack=.16+.02*j;
        #endif
        if(delta>=slack)break;
-       vec4 tap=texture2D(ORIGINAL,uv);
+       vec4 tap=textureLod(ORIGINAL,uv,0.);
        // A second road sample is not a reflection of a foreground object.
        if(tap.a>.95){
          float edge=smoothstep(0.,.105,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
