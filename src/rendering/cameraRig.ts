@@ -211,7 +211,9 @@ export class CameraRig {
         : index === 1
           ? (seatForward + settings.seatDepth - this.forward * 0.44) * length
           : index === 2
-            ? 1.08 * length
+            // The Plus has a deep scuttle. Mount the camera in front of
+            // the wiper pivots, also at minimum height and the widest FOV.
+            ? (shape === 'volf' ? profiles.volf.screen + 0.068 : 1.08) * length
             : 2.465 * length
     const recoil = this.recoil.sample(c, dt, vibration && live, back, chase)
     const pos = offset(anchor, x + (recoil?.lateral ?? 0), z + (recoil?.forward ?? 0))

@@ -20,8 +20,14 @@ for profile in profiles:
         continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     shell=Shell()
-    if profile.name == 'yarix':
-        from scp10 import build
+    fitted = profile.name in {'yarix', 'volf'}
+    if fitted:
+        if profile.name == 'volf':
+            from volf import build, SZ
+            width = 0.909
+        else:
+            from scp10 import build, SZ
+            width = 0.86
         build(profile, shell)
     else:
         body=Body(profile,shell)
@@ -36,12 +42,11 @@ for profile in profiles:
             part.points = [body.form(*point) for point in part.points]
         install(body)
     shell.build(profile.color)
-    if profile.name == 'yarix':
+    if fitted:
         from contact import bake
-        from scp10 import SZ
-        bake(.86, SZ)
+        bake(width, SZ)
     target=str(Path(out)/(profile.name+'.glb'))
     bpy.ops.export_scene.gltf(filepath=target,export_format='GLB',export_yup=True,
-                              export_normals=True,export_attributes=profile.name == 'yarix',export_texcoords=False,export_animations=False,
+                              export_normals=True,export_attributes=fitted,export_texcoords=False,export_animations=False,
                               export_materials='EXPORT',export_cameras=False,export_lights=False)
     print('NIGHTSHIFT',profile.name,len(shell.parts),'groups',sum(len(p.faces) for p in shell.parts.values()),'faces')

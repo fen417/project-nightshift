@@ -111,6 +111,7 @@ function pack(shape) {
   gltf.accessors = []
   const views = []
   const bonnets = new Map()
+  const fitted = shape === 'yarix' || shape === 'volf'
   const faceCount = gltf.meshes.reduce((sum, m) => sum + source[m.primitives[0].indices].count / 3, 0)
   const retention = Math.max(.72, Math.min(.8, 74000 / faceCount))
   for (const mesh of gltf.meshes) {
@@ -184,7 +185,7 @@ function pack(shape) {
         packed.writeInt8(n, dst + 8 + j)
       }
     }
-    if (shape === 'yarix' && /^(hood\d+__)?hood$/.test(mesh.name))
+    if (fitted && /^(hood\d+__)?hood$/.test(mesh.name))
       bonnets.set(mesh.name, boundary(packed, stride, indices))
     const add = (buffer, count, stride, mode) => {
       const bytes = MeshoptEncoder.encodeGltfBuffer(buffer, count, stride, mode, 0)
@@ -233,7 +234,7 @@ function pack(shape) {
     ix.byteOffset = 0
     triangles += ix.count / 3
   }
-  if (shape === 'yarix') {
+  if (fitted) {
     const factory = bonnets.get('hood')
     assert.ok(factory?.size, 'Missing factory bonnet')
     for (let i = 2; i <= 7; i++) {
@@ -241,7 +242,7 @@ function pack(shape) {
       for (const edge of factory)
         assert.ok(option?.has(edge), 'Bonnet ' + i + ' lost factory seam ' + edge)
     }
-    console.log('Yarix: ' + factory.size + ' identical perimeter edges on all replacement bonnets')
+    console.log(shape + ': ' + factory.size + ' identical perimeter edges on all replacement bonnets')
   }
   gltf.bufferViews = views
   gltf.buffers = [

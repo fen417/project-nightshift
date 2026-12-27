@@ -46,8 +46,9 @@ export class Instruments {
     }
     const { cluster, radio, climate } = displays(shape)
     glass(cluster, 1, 1, 566, 254)
-    glass(radio, 571, 2, 451, family(shape) ? 142 : 252)
-    if (climate) glass(climate, 571, 154, 451, 100)
+    const plus = shape === 'volf'
+    glass(radio, 571, 2, 451, plus ? 186 : family(shape) ? 142 : 252)
+    if (climate) glass(climate, 571, plus ? 194 : 154, 451, plus ? 60 : 100)
     this.keys = keycaps(panels, legends, shape === 'sedan')
     const mesh = panels.mesh('dash', scene, mat)
     mesh.parent = frame
@@ -66,6 +67,22 @@ export class Instruments {
     g.textAlign = 'center'
     this.keys(g, parked ? 'P' : car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : 'D', t)
     gauges(g, car, parked)
+    if (car.spec.shape === 'volf') {
+      if (!parked)
+        drawMap(
+          this.map.getContext('2d')!,
+          car,
+          run,
+          roam,
+          undefined,
+          undefined,
+          undefined,
+          this.radarZoom.update(car.groundSpeed, t),
+        )
+      navigation(g, track, parked ? undefined : this.map)
+      this.texture.update()
+      return
+    }
     if (family(car.spec.shape)) {
       radioDisplay(g, car.spec.shape, track)
       this.texture.update()
@@ -93,20 +110,69 @@ export class Instruments {
   }
 }
 
+// Split the existing dashboard atlas between the double-DIN screen and
+// the temperature strip. Keep the navigation square after UV scaling.
+function navigation(g: CanvasRenderingContext2D, track: string, map?: HTMLCanvasElement) {
+  g.fillStyle = '#122554'
+  g.fillRect(568, 0, 456, 190)
+  g.fillStyle = '#233e7d'
+  g.fillRect(570, 2, 452, 35)
+  g.fillStyle = '#ccddff'
+  g.font = 'bold 23px Arial'
+  g.fillText(map ? 'NAV' : 'FM 1', 623, 28)
+  g.fillText('LIORA', 796, 28)
+  g.fillText(track ? 'CD' : 'RDS', 961, 28)
+  const x = map ? 906 : 796
+  if (map) {
+    g.drawImage(map, 573, 39, 219, 148)
+    g.fillStyle = '#7291cb'
+    g.fillRect(794, 41, 2, 146)
+  } else {
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const a = 796 + s * 188
+        g.fillStyle = '#273f7a'
+        g.fillRect(a - 29, 44 + 48 * i, 58, 40)
+        g.fillStyle = '#a7bce3'
+        g.font = 'bold 25px monospace'
+        g.fillText(String(i + (s < 0 ? 1 : 4)), a, 72 + 48 * i)
+      }
+    }
+  }
+  g.font = 'bold 23px Arial'
+  g.fillStyle = '#96b5ed'
+  g.fillText(track ? 'AUDIO CD' : 'STEREO', x, 74)
+  g.fillStyle = '#eef5ff'
+  g.font = 'bold 42px Arial'
+  g.fillText(track ? track.toUpperCase() : '88.7', x, 123, map ? 192 : 278)
+  g.font = 'bold 22px Arial'
+  g.fillText(track ? 'PLAY' : 'MHz', x, 161)
+  g.fillStyle = '#300c16'
+  g.fillRect(568, 190, 456, 66)
+  g.font = 'bold 42px monospace'
+  g.fillStyle = '#ff6556'
+  g.fillText('21.0', 631, 237)
+  g.fillText('21.0', 963, 237)
+  g.font = 'bold 31px Arial'
+  g.fillText('AUTO', 796, 234)
+  for (const i of [-1, 1]) {
+    g.fillStyle = '#13151c'
+    g.fillRect(793 + i * 95, 190, 9, 66)
+  }
+}
 function radioDisplay(g: CanvasRenderingContext2D, shape: Shape, track: string) {
-  const plus = shape === 'volf',
-    van = shape === 'verto'
-  const text = plus ? '#b4caff' : van ? '#a2edcf' : '#1c301b'
-  g.fillStyle = plus ? '#142254' : van ? '#092627' : '#b9cb8e'
+  const van = shape === 'verto'
+  const text = van ? '#a2edcf' : '#1c301b'
+  g.fillStyle = van ? '#092627' : '#b9cb8e'
   g.fillRect(568, 0, 456, 256)
   g.fillStyle = text
   g.font = 'bold 31px monospace'
   g.fillText(track ? 'CD     STEREO' : 'FM1      STEREO', 795, 37)
   g.font = 'bold 57px monospace'
   g.fillText(track ? track.toUpperCase() : '88.7  LIORA', 795, 113, 411)
-  g.fillStyle = plus ? '#290c10' : '#092627'
+  g.fillStyle = '#092627'
   g.fillRect(568, 150, 456, 106)
-  g.fillStyle = plus ? '#ff563a' : text
+  g.fillStyle = text
   g.font = 'bold 57px monospace'
   g.fillText('21.0  AUTO  21.0', 795, 225, 413)
 }

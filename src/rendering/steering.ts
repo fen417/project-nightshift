@@ -132,13 +132,46 @@ export function steering(shape: Shape, trim: number) {
     )
   for (const s of [-1, 1]) {
     if (compact) continue
-    const end = plus ? 0.027 : 0.037
+    const end = plus ? 0.034 : 0.037
     // Broad moulded top spokes, narrowing to meet the finger rests.
     padded(m, [s * 0.109, -0.005, -0.007], [0.074, end, 0.023], hide, 23, 0.46, ([x, y, z], u, v) => [
       x,
       y + 0.012 * s * u - 0.006 * u * u,
       z + 0.012 * s * u + 0.004 * v * v,
     ])
+    if (plus) {
+      const x = s * 0.121
+      padded(
+        m,
+        [x, -0.003, -0.027],
+        [0.032, 0.031, 0.009],
+        0x17191e,
+        23,
+        0.37,
+        ([a, b, c], u, v) => [a + 0.006 * s * v, b, c + 0.004 * s * u],
+        16,
+      )
+      for (const j of [-1, 1])
+        for (const i of [-1, 1]) {
+          const a = x + i * 0.012 + j * 0.003 * s,
+            b = -0.002 + j * 0.013,
+            d = -0.037 + 0.002 * i * s
+          padded(m, [a, b, d], [0.011, 0.012, 0.003], 0x3a3c40, 23, 0.62, undefined, 12)
+          const ink = 0xb8b5b1
+          if (i * s > 0) {
+            m.box([a, b, d - 0.0032], 0.01, 0.0014, 0.0009, ink, 23)
+            if (j > 0) m.box([a, b, d - 0.0032], 0.0014, 0.01, 0.0009, ink, 23)
+          } else
+            for (const k of [-1, 1])
+              m.beam(
+                [a + k * 0.004, b - j * 0.002, d - 0.0031],
+                [a, b + j * 0.002, d - 0.0031],
+                0.0014,
+                ink,
+                23,
+              )
+        }
+    }
     if ((!city || van) && !retro) {
       const x = s * 0.111
       if (!van) padded(m, [x, -0.008, -0.03], [0.05, 0.029, 0.009], 0x262d34, 14, 0.44, undefined, 12)
@@ -244,15 +277,16 @@ export function steering(shape: Shape, trim: number) {
     if (retro || hatch)
       panel(m, [0, -0.119, -0.034], 0.059, 0.025, 0.011, 0.01, retro ? 0x888c91 : 0x485367, 29)
     if (plus)
-      padded(
+      sweep(
         m,
-        [0, -0.118, -0.033],
-        [0.036, 0.013, 0.008],
-        0xc3c6c9,
-        29,
-        0.39,
-        ([x, y, z], _, v) => [x, y, z - 0.003 * v],
-        12,
+        [
+          [-0.038, -0.109, -0.035, 0.0015],
+          [0, -0.109, -0.037, 0.0015],
+          [0.038, -0.109, -0.035, 0.0015],
+        ],
+        black,
+        23,
+        6,
       )
   } else {
     for (const s of [-1, 1])
@@ -273,7 +307,7 @@ export function steering(shape: Shape, trim: number) {
   }
   if (!compact) {
     const width = plus ? 0.102 : van ? 0.087 : luxe ? 0.09 : retro ? 0.066 : 0.079
-    const height = plus ? 0.074 : luxe ? 0.063 : retro ? 0.066 : 0.069
+    const height = plus ? 0.09 : luxe ? 0.063 : retro ? 0.066 : 0.069
     const deform = (p: Point, u: number, v: number): Point => [
       p[0] * (city ? 0.93 + 0.249 * v - 0.043 * v * v : 1),
       p[1],
@@ -300,7 +334,7 @@ export function steering(shape: Shape, trim: number) {
       28,
     )
   }
-  const radius = plus ? 0.025 : retro ? 0.031 : luxe ? 0.024 : 0.022
+  const radius = plus ? 0.03 : retro ? 0.031 : luxe ? 0.024 : 0.022
   ring(
     m,
     0,

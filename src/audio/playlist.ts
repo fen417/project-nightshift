@@ -46,6 +46,11 @@ export const tracks = [
     url: new URL('../../assets/music/noise-complaint.ogg', import.meta.url).href,
     lufs: -14.6,
   },
+  {
+    title: 'No Escape',
+    url: new URL('../../assets/music/no-escape.ogg', import.meta.url).href,
+    lufs: -13.9,
+  },
 ] as const
 
 export const trackLevel = (lufs: number) => 10 ** ((-12.7 - lufs) / 20)

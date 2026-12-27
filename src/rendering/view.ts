@@ -1,3 +1,4 @@
+import { hasFittedPanels } from './refinedVehicleAsset'
 import { FacadeResources } from './scenery/facadeResources'
 import { TerrainResources } from './scenery/terrainResources'
 import type { Session } from '../../shared/session'
@@ -1107,9 +1108,9 @@ export class View {
     // Reserve centimetre-scale clipping only for close inspection. With
     // the exterior rig the old 45 mm near plane quantized shop fronts
     // several centimetres apart to the same depth across an intersection.
-    // The SCP-10 bonnet starts immediately below the camera. At wide
+    // A fitted bonnet starts immediately below the camera. At wide
     // angles the 24 cm exterior clip plane would slice through the panel.
-    const nearHood = !photo && idx === 2 && !this.look && c.spec.shape === 'yarix'
+    const nearHood = !photo && idx === 2 && !this.look && hasFittedPanels(c.spec.shape)
     cam.minZ = garage || cut || replay || staging ? 0.045
       : nearHood ? (settings.hoodHeight < -0.025 || settings.hoodFov > 76 ? 0.045 : 0.09)
       : idx === 1 && !this.look ? 0.09

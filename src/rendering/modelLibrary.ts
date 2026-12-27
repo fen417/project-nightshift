@@ -7,7 +7,7 @@ import { studioParts } from './studioTrim'
 import { neonParts } from './neonKit'
 import { bodyTuningParts, bodyBaseSelection } from './bodyTuning'
 import { RGB } from './geometry'
-import { refinedVehicleAsset } from './refinedVehicleAsset'
+import { hasFittedPanels, refinedVehicleAsset } from './refinedVehicleAsset'
 import { raceMesh } from './raceMesh'
 import { decodeShell, type VehicleAsset } from './glb'
 import { models, type Build } from '../../shared/catalog'
@@ -77,9 +77,9 @@ export function buildExterior(
 ) {
   const palette = materials(b)
   const shape = models[b.id].shape
-  // Every SCP-10 fitment, including the optional bolt-on packages, is
+  // Each Yarix and Volf part, including the optional bolt-on packages, is
   // constructed at export against the same dies as the stock apertures.
-  const fitted = shape === 'yarix'
+  const fitted = hasFittedPanels(shape)
   const option = (key: Parameters<typeof bodyBaseSelection>[0]) =>
     key + (fitted ? b[key] : bodyBaseSelection(key, b[key]))
   const enabled = new Set([
@@ -101,7 +101,7 @@ export function buildExterior(
     const original = partsSource.flatMap((g) => {
       const [option, name] = g.name.includes('__') ? g.name.split('__') : ['', g.name]
       if (!enabled.has(option) || (name === 'tint' || name === 'opticglass') !== windows) return []
-      // Every vented or raised SCP-10 bonnet replaces the entire panel.
+      // Every vented or raised bonnet replaces the entire panel.
       // The contrast option alone reuses the stock die.
       if (fitted && b.hood >= 2 && g.name === 'hood') return []
       if (fitted && b.hood === 7 && name === 'hood') return [{ ...g, kind: 14, color: palette.carbon[0] }]

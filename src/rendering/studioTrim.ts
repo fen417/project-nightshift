@@ -1,3 +1,4 @@
+import { hasFittedPanels } from './refinedVehicleAsset'
 import { models, wheelRadius, dimensions, type Build, type VinylLayer } from '../../shared/catalog'
 import profiles from '../../shared/bodyProfiles.json'
 import type { VehicleAsset } from './glb'
@@ -456,7 +457,7 @@ export function studioParts(asset: VehicleAsset, b: Build): Part[] {
   const preset = presetFilms(b)
   const signature = asset.map(p=>geometryId(p.positions)).join(',')
   return [
-    ...(models[b.id].shape === 'yarix' ? [] : kitTrim(b)),
+    ...(hasFittedPanels(models[b.id].shape) ? [] : kitTrim(b)),
     ...[...preset, ...(b.layers ?? [])].map((l, i) => cachedFilm(asset, b, l, i, signature)).filter((p) => p.indices.length),
   ]
 }

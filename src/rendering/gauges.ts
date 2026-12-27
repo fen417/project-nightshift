@@ -118,7 +118,7 @@ export function gauges(g: Screen, c: Car, parked = false) {
   const speed = Math.round(c.groundSpeed * 3.6),
     tach = c.rpm / 1000
   const gear = parked
-    ? shape === 'yarix'
+    ? shape === 'yarix' || shape === 'volf'
       ? 'N'
       : 'P'
     : c.gear < 0

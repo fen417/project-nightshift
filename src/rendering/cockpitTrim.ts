@@ -1,4 +1,5 @@
 import { Batch, type Point } from './geometry'
+import { volfTunnel } from './volfTunnel'
 import { printKey } from './keycaps'
 import { panel, padded, sweep, surface, curve } from './trimGeometry'
 import { black, graphite, satin } from './dashControls'
@@ -6,11 +7,11 @@ import { baseHeight, family, type Shape } from './cabinLayout'
 
 export function tunnel(m: Batch, shape: Shape, trim: number) {
   const small = shape === 'yarix',
-    plus = shape === 'volf',
     van = shape === 'verto'
   pedals(m, shape, trim)
-  const top = small ? 0.325 : van ? 0.331 : plus ? 0.419 : 0.469
-  const x = plus ? -0.013 : 0,
+  if (shape === 'volf') return volfTunnel(m)
+  const top = small ? 0.325 : van ? 0.331 : 0.469
+  const x = 0,
     z = small ? 0.067 : 0.142
   const skin = small ? 0x4f5764 : 0x272a30
   padded(m, [0, (top + 0.164) * 0.5, 0.09], [0.122, (top - 0.164) * 0.5, 0.434], skin, 23, 0.33)
@@ -100,13 +101,12 @@ export function tunnel(m: Batch, shape: Shape, trim: number) {
       }
       m.beam([-0.015, top + 0.182, z - 0.007], [0.015, top + 0.182, z - 0.007], 0.00085, 0xabadb1, 23)
     } else {
-      const side = plus ? -1 : 1
-      padded(m, [x + side * 0.082, top + 0.009, z], [0.016, 0.004, 0.079], black, 23, 0.36, undefined, 12)
+      padded(m, [x + 0.082, top + 0.009, z], [0.016, 0.004, 0.079], black, 23, 0.36, undefined, 12)
       for (let i = 0; i < 4; i++) {
         printKey(
           m,
           'DNRP'[i],
-          x + side * 0.082,
+          x + 0.082,
           top + 0.014,
           z - 0.045 + i * 0.03,
           0.021,
@@ -117,16 +117,7 @@ export function tunnel(m: Batch, shape: Shape, trim: number) {
         )
       }
       padded(m, [x, top + 0.17, z - 0.006], [0.028, 0.011, 0.047], satin, 29, 0.548, undefined, 16)
-      padded(
-        m,
-        [x - 0.032, top + 0.14, z - 0.003],
-        [0.009, 0.016, 0.021],
-        plus ? satin : 0x242830,
-        23,
-        0.55,
-        undefined,
-        12,
-      )
+      padded(m, [x - 0.032, top + 0.14, z - 0.003], [0.009, 0.016, 0.021], 0x242830, 23, 0.55, undefined, 12)
     }
     if (!family(shape)) {
       for (const s of [-1, 1])
@@ -228,8 +219,14 @@ function pedals(m: Batch, shape: Shape, trim: number) {
       }
   }
   pedal(-0.243, 0.052, 0.134, 0.037)
-  pedal(-0.388, 0.105, 0.07, 0)
-  pedal(-0.581, 0.078, 0.151, 0.066, true)
+  if (shape === 'volf') {
+    pedal(-0.369, 0.078, 0.073, 0)
+    pedal(-0.502, 0.076, 0.076, -0.004)
+    pedal(-0.616, 0.081, 0.151, 0.066, true)
+  } else {
+    pedal(-0.388, 0.105, 0.07, 0)
+    pedal(-0.581, 0.078, 0.151, 0.066, true)
+  }
   // Heel pad, bound mat and rubber traction ribs.
   padded(m, [-0.395, base + 0.037, 0.302], [0.163, 0.007, 0.114], black, 23, 0.46, undefined, 12)
   for (let j = 0; j < 9; j++)

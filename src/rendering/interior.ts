@@ -2,6 +2,7 @@ import { models, type Build } from '../../shared/catalog'
 import { trimOcclusion } from './trimOcclusion'
 import { TrimBatch } from './keycaps'
 import { RGB } from './geometry'
+import { volfSeats } from './volfCabin'
 import { yarixSeats } from './yarixCabin'
 import { seats } from './seats'
 import { enclosure } from './cabinShell'
@@ -17,6 +18,7 @@ function trim(b: Build, roadLod: boolean) {
     raised = baseHeight[shape]
   const inside = new TrimBatch(roadLod)
   if (shape === 'yarix') yarixSeats(inside)
+  else if (shape === 'volf') volfSeats(inside)
   else seats(inside, shape, raised)
   enclosure(inside, shape, raised, trim)
   // Construct the dashboard in its own frame. Keep static parts in a single

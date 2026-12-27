@@ -1,3 +1,4 @@
+import { volfDoor } from './volfCabin'
 import { yarixDoor } from './yarixCabin'
 import { sideBow, starterGlass } from './starterGlazing'
 import { dimensions, highRoof, wheelRadius, type Model } from '../../shared/catalog'
@@ -35,14 +36,14 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   // same curved seam, above the arch and the lower bumper recesses.
   const radius = wheelRadius(shape)
   const limit = 1.34 + ((radius + p.gap) * 1.015) / dimensions[shape][1]
-  const corner = volf ? 0.148 : verto ? 0.132 : 0.71 * p.roundness
+  const corner = verto ? 0.132 : 0.71 * p.roundness
   const ramp = (a: number, b: number, x: number) => {
     const t = clamp((x - a) / (b - a))
     return t * t * (3 - 2 * t)
   }
   const station = 2.235
   const formed = (x: number, y: number, z: number) => {
-    if (yarix || z >= -limit + 0.27) return z
+    if (yarix || volf || z >= -limit + 0.27) return z
     const lock = limit - 0.27 * ramp(2 * radius + 0.018, 2 * radius + 0.184, y)
     if (z >= -lock) return z
     const u = Math.min(1, Math.abs(x) / 0.906)
@@ -86,7 +87,14 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   const floor = 0.264 + lift * 0.52
   const shelf = tall ? p.belt - 0.061 : p.belt + p.kick - 0.072
   const fireWall = ['gt', 'sport'].includes(shape) ? -0.68 : rear
-  m.box([0, floor - 0.046, (rear + 0.877) * 0.5], yarix ? 1.078 : 1.588, 0.103, 0.877 - rear, rubber, 28)
+  m.box(
+    [0, floor - 0.046, (rear + 0.877) * 0.5],
+    yarix || volf ? 1.078 : 1.588,
+    0.103,
+    0.877 - rear,
+    rubber,
+    28,
+  )
   if (!tall) {
     const z = Math.max(rear + 0.25, shape === 'sedan' ? -1.117 : sporty ? -1.04 : -1.19)
     const front = Math.max(z, fireWall)
@@ -102,8 +110,15 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     for (const s of [-1, 1])
       padded(m, [s * 0.471, shelf - 0.007, (rear + front) * 0.5], [0.115, 0.009, 0.064], rubber, 15)
   } else {
-    m.box([0, (shelf + floor) * 0.5, rear + 0.032], yarix ? 1.08 : 1.453, shelf - floor, 0.077, plastic, 23)
-    if (!verto && !yarix)
+    m.box(
+      [0, (shelf + floor) * 0.5, rear + 0.032],
+      yarix || volf ? 1.08 : 1.453,
+      shelf - floor,
+      0.077,
+      plastic,
+      23,
+    )
+    if (!verto && !yarix && !volf)
       padded(
         m,
         [0, shelf - 0.046, (rear - 1.28) * 0.5],
@@ -184,9 +199,9 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       const t = clamp((p.screen - z) / (p.screen - p.back))
       return p.belt + p.kick * (0.48 * t + 0.52 * t * t * (3 - 2 * t))
     }
-    // SCP-10's curved hatch has a separate centre and edge station.
-    // Its rear pillar meets the outside edge, 158 mm ahead of the centre.
-    const backEdge = yarix ? -1.622 : p.back
+    // On the two formed hatches the glass ends further aft in the
+    // centre. Join the C-pillar at the corresponding side station.
+    const backEdge = yarix ? -1.622 : volf ? -1.777 : p.back
     const side = (u: number, v: number, inset: number): Point => {
       const foot = mix(backEdge, p.screen, u),
         z = mix(foot, mix(p.sail, p.crown, u), v)
@@ -195,7 +210,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
           (tall ? 0.834 : 0.81) +
             0.016 * Math.exp(-((z + 0.55) ** 2)) -
             0.025 * ramp(1.55, station, Math.abs(z)) -
-            (yarix ? 0.04 * (1 - ramp(0, 0.19, u)) : 0),
+            (yarix ? 0.04 * (1 - ramp(0, 0.19, u)) : volf ? 0.029 * (1 - ramp(0, 0.17, u)) : 0),
           p.roof_width,
           v,
         ) +
@@ -272,8 +287,8 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     const post = (v: number) =>
       shape === 'sport'
         ? base + 0.414 * v - 0.077 * Math.sin(Math.PI * v)
-        : base + (yarix ? -0.012 : four ? -0.076 : 0.106) * v
-    const bHalf = yarix ? 0.041 : four ? 0.054 : 0.026
+        : base + (yarix || volf ? -0.012 : four ? -0.076 : 0.106) * v
+    const bHalf = yarix ? 0.041 : volf ? 0.043 : four ? 0.054 : 0.026
     surface(
       m,
       5,
@@ -341,6 +356,10 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       yarixDoor(m, s, floor)
       continue
     }
+    if (volf) {
+      volfDoor(m, s, floor, belt)
+      continue
+    }
     const profile = [
       [0.814, -0.007],
       [0.768, -0.011],
@@ -378,7 +397,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     const height = fit?.doorFoot ? 0.039 : my + 0.083 - bottom
     // Balance the return of the mirror mount against the much lower
     // side glass of the mid-engine car and the two sports coupes.
-    const rake = shape === 'sport' ? 0.075 : volf ? 0.052 : sporty ? 0.037 : 0.019
+    const rake = shape === 'sport' ? 0.075 : sporty ? 0.037 : 0.019
     const face = (u: number, t: number): Point => {
       const a = mz - 0.12 + 0.028 * t + 0.052 * t ** 5
       const b = mz + 0.143 - 0.053 * t - 0.095 * t ** 7

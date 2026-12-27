@@ -1,7 +1,7 @@
 import { surface } from './trimGeometry'
 import { models, type Build } from '../../shared/catalog'
 import { Batch, type Point } from './geometry'
-import { aftermarketFace, aftermarketRim, brakeRadius } from './rimDesign'
+import { aftermarketFace, aftermarketRim, brakeRadius, rimSpokes } from './rimDesign'
 
 const circle = Math.PI * 2
 const V = (x: number, r: number, theta: number): Point => [x, r * Math.sin(theta), r * Math.cos(theta)]
@@ -13,7 +13,6 @@ type FaceStyle = [number, number, number, number, number]
  * Shape-specific faces still honour every player's selected aftermarket rim. */
 const stock: Record<string, FaceStyle> = {
   yarix: [10, 0.04, 0.024, 0.023, 0],
-  volf: [5, 0.018, 0.021, 0.04, 1],
   verto: [5, 0.13, 0.026, 0.018, 2],
   hatch: [5, -0.09, 0.023, 0.015, 2],
   sedan: [8, 0.1, 0.019, 0.021, 3],
@@ -132,12 +131,65 @@ function pressed(m: Batch, lip: number, edge: number, paint: number) {
     m.beam([lip + 0.021, k * 0.013, 0.012], [lip + 0.021, 0, -0.014], 0.0025, cold, 13)
   }
 }
+// Six-spoke casting on the early Plus. The rounded ends of the openings
+// turn back into the barrel; all three tyre profiles use this same section.
+export function plusCasting(m: Batch, lip: number, edge: number, hub: number, paint: number, close: boolean) {
+  const n = rimSpokes('volf', 0)
+  const rows = [
+    [0.056, hub + 0.006, 0],
+    [0.069, hub + 0.009, 0],
+    [0.081, lip + 0.001, 0.056],
+    [0.099, lip + 0.006, 0.139],
+    [edge * 0.56, lip + 0.009, 0.21],
+    [edge * 0.72, lip + 0.01, 0.281],
+    [edge * 0.846, lip + 0.008, 0.32],
+    [edge - 0.019, lip + 0.007, 0.317],
+    [edge - 0.014, lip + 0.006, 0.298],
+    [edge - 0.011, lip + 0.005, 0.275],
+    [edge - 0.009, lip + 0.004, 0.219],
+    [edge - 0.008, lip + 0.004, 0],
+    [edge - 0.004, lip + 0.005, 0],
+  ]
+  const last = rows.length - 1
+  for (let j = 0; j < n; j++) {
+    const point = (u: number, i: number, depth = 0): Point => {
+      const [r, ax, g] = rows[i]
+      const t = 2 * u - 1
+      const crown = i > 1 && i < 10 ? 0.0024 * (1 - t * t) : 0
+      return V(ax + crown - depth, r, (j * circle) / n + t * (Math.PI / n - g))
+    }
+    surface(m, close ? 8 : 4, last, (u, v) => point(u, Math.round(v * last)), paint, 16)
+    for (const end of [0, 1]) {
+      surface(
+        m,
+        close ? 3 : 1,
+        10,
+        (u, v) => {
+          const i = 1 + Math.round(v * 10)
+          return point(end, i, 0.018 * u)
+        },
+        cold,
+        16,
+      )
+    }
+  }
+  for (const s of [-1, 1]) {
+    m.beam([hub + 0.016, s * 0.012, 0.01], [hub + 0.016, 0, -0.013], 0.003, 0xd4d7d9, 16)
+    m.beam([hub + 0.016, s * 0.004, 0.013], [hub + 0.016, 0, 0], 0.002, 0xb8bec3, 16)
+  }
+}
+
 export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub: number, paint: number) {
   if (aftermarketRim(b.rims)) {
     aftermarketFace(m, b, lip, edge, 'high')
     return
   }
   const shape = models[b.id].shape
+  if (shape === 'volf' && b.rims !== 1 && b.rims !== 2) {
+    plusCasting(m, lip, edge, hub, paint, true)
+    boltSeats(m, 5, hub)
+    return
+  }
   const [count, sweep, h0, h1, form]: FaceStyle =
     b.rims === 1
       ? [8, 0.102, 0.014, 0.013, 2]
@@ -234,7 +286,9 @@ export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub
   }
   // Near sidewall mold lines and lettering are part of the tire casing in
   // wheels.ts, not flat bars floating at a fixed axial offset from the rim.
-  const nBolt = shape === 'yarix' || shape === 'hatch' ? 4 : 5
+  boltSeats(m, shape === 'yarix' || shape === 'hatch' ? 4 : 5, hub)
+}
+function boltSeats(m: Batch, nBolt: number, hub: number) {
   for (let j = 0; j < nBolt; j++) {
     const t = (j * circle) / nBolt,
       yc = Math.sin(t) * 0.045,

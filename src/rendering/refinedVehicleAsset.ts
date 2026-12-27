@@ -8,9 +8,11 @@ import { refineVehicleOptics } from './vehicleOptics'
 // across GC on the weak lower-level caches; no unbounded per-build snapshots.
 type Entry = { original: VehicleAsset; shape: Model['shape']; refined: VehicleAsset }
 const recent: Entry[] = []
+// Both body generators supply fitted panels and optics in the GLB.
+export const hasFittedPanels = (shape: Model['shape']) => shape === 'yarix' || shape === 'volf'
+
 export function refinedVehicleAsset(original: VehicleAsset, shape: Model['shape']) {
-  // SCP-10 has the pressed surfaces, reflector facets and grille in its GLB.
-  if (shape === 'yarix') return original
+  if (hasFittedPanels(shape)) return original
   const at = recent.findIndex((x) => x.original === original && x.shape === shape)
   if (at >= 0) {
     const [value] = recent.splice(at, 1)

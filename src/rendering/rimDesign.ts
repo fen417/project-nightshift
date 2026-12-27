@@ -344,7 +344,7 @@ export function aftermarketFace(
 export function rimSpokes(shape: (typeof models)[number]['shape'], id: number) {
   const stockSpokes = {
     yarix: 8,
-    volf: 5,
+    volf: 6,
     verto: 5,
     coupe: 6,
     sedan: 8,

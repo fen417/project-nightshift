@@ -21,7 +21,7 @@ export const cameraHeights: Record<Shape, [number, number, number]> = {
   coupe: [1.052, -0.233, 1.211],
   fastback: [1.092, -0.261, 1.271],
   yarix: [1.132, -0.279, 1.095],
-  volf: [1.167, -0.271, 1.31],
+  volf: [1.207, -0.271, 1.178],
   verto: [1.19, -0.27, 1.35],
   hatch: [1.09, -0.272, 1.24],
   sedan: [1.09, -0.263, 1.236],
@@ -47,8 +47,8 @@ export function displays(shape: Shape): { cluster: Face; radio: Face; climate?: 
     case 'volf':
       return {
         cluster: driver,
-        radio: { x: 0.015, y: 0.788, z: 0.369, w: 0.182, h: 0.039 },
-        climate: { x: 0.015, y: 0.654, z: 0.39, w: 0.151, h: 0.024 },
+        radio: { x: 0.015, y: 0.78, z: 0.365, w: 0.144, h: 0.083 },
+        climate: { x: 0.015, y: 0.654, z: 0.381, w: 0.191, h: 0.02 },
       }
     case 'verto':
       return {

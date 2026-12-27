@@ -5,12 +5,10 @@ curves are also the cutting boundaries of the flanks. A single wheel lip
 drives the inner return, wheel-house liner, extensions and mud flaps.
 """
 
-from functools import lru_cache
 from math import cos, exp, hypot, pi, sin, sqrt
 
-from die import Die, bezier, chain, curve, mirror, normal, oval, scale
-from mathutils import Vector
-from mesh import lerp, mix, ramp, steps
+from die import Die, bezier, chain, curve, mirror, oval, scale, pane, parting, rolled_sheet, badge
+from mesh import mix, ramp, steps
 
 SZ = 2.37 / 2.68
 R = 0.348
@@ -214,28 +212,7 @@ def jig(m, p):
             - 0.046 * (1 - q * q) * sin(pi * v),
         )
 
-    def rolled(fn):
-        # Match the last transverse tangent to the local fender plane.
-        # The correction vanishes on the seam but its derivative cancels
-        # the component normal to the side. Using the same basis on all
-        # five panels keeps their shared edges coincident in three axes.
-        @lru_cache(maxsize=4096)
-        def correction(t):
-            end = Vector(fn(1, t))
-            n = normal(side, end.z, end.y)
-            tangent = (Vector(fn(1.0004, t)) - Vector(fn(0.9996, t))) / 0.0008
-            return n * n.dot(tangent)
-
-        def sample(q, t):
-            x, y, z = fn(q, t)
-            u = abs(q)
-            if u <= 0.82 or u == 1:
-                return x, y, z
-            a, b, c = correction(t) * ((1 - u) * ((u - 0.82) / 0.18) ** 3)
-            return (x + (a if q > 0 else -a), y + b, z + c)
-
-        return sample
-
+    rolled = rolled_sheet(side)
     return (
         Die(m, rolled(front)),
         Die(m, rolled(rear), -1),
@@ -264,32 +241,6 @@ BACK_PANE = chain(
     bezier((-0.308, 1.315), (-0.306, 1.21), (-0.302, 1.06), (-0.299, 1.0), 6),
     bezier((-0.299, 1.0), (-0.297, 0.971), (-0.301, 0.951), (-0.326, 0.953), 5),
 )
-
-
-def pane(d, ring, c, sx, sy, framed=True):
-    # Rolled body -> EPDM gasket -> ceramic border -> clear opening.
-    if framed:
-        d.bevel('paint', ring, [(1.012, -0.002), (1, 0.0), (0.995, -0.001), (0.99, -0.009)], c)
-        d.bevel('rubber', ring, [(0.998, -0.002), (0.987, 0.001), (0.972, -0.002), (0.97, -0.014)], c)
-        d.bevel('black', ring, [(0.98, -0.009), (0.942, -0.010), (0.94, -0.011)], c)
-        d.sheet('tint', scale(ring, 0.946, c), us=sx, vs=sy, depth=-0.011)
-    else:
-        d.bevel('rubber', ring, [(1.012, -0.003), (1, 0.003), (0.988, 0.004), (0.973, 0)], c)
-        d.bevel('black', ring, [(0.977, 0.001), (0.911, 0.001), (0.904, -0.001)], c)
-        d.sheet('tint', scale(ring, 0.914, c), us=sx, vs=sy)
-
-
-def parting(d, line, w=0.0028):
-    # Maintain a sub-millimetre chord error even on the folded sill.
-    line = [
-        p
-        for a, b in zip(line, line[1:])
-        for p in [lerp(a, b, t) for t in steps(0, 1, 1 + int(hypot(a[0] - b[0], a[1] - b[1]) / 0.016))[:-1]]
-    ] + line[-1:]
-    # Two returned edges, then the dark paint break between them.
-    for a in (-1, 1):
-        d.route('paint', line, [(a * k * w, h) for k, h in [(2.2, -0.0008), (1.2, 0.0011), (0.72, 0.0005)]])
-    d.route('seam', line, [(-w, 0.0021), (w, 0.0021)])
 
 
 def handle(d, z, y, lock):
@@ -559,32 +510,6 @@ INTAKE = chain(
     bezier((0.455, 0.233), (0.502, 0.254), (0.511, 0.308), (0.481, 0.317)),
     bezier((0.481, 0.317), (0.441, 0.325), (0.123, 0.319), (0, 0.317), 14),
 )
-
-
-def badge(d, u, v):
-    # NIGHTSHIFT compass inside an oval chrome shield.
-    frame = oval(u, v, 0.058, 0.042, 0.97, 36)
-    d.bevel('seam', frame, [(1, 0), (0.99, 0.012), (0.01, 0.013)])
-    d.bevel('mirror', frame, [(1, 0.009), (0.968, 0.017), (0.88, 0.018), (0.86, 0.014)])
-    # Raised diagonal bridge between two narrow, forward-raked strokes.
-    d.bevel('bright', frame, [(0.966, 0.017), (0.911, 0.019), (0.876, 0.018)])
-    d.cord(
-        'bright',
-        [
-            (u - d.side * q, v + t)
-            for q, t in [
-                (-0.024, -0.02),
-                (-0.016, 0.02),
-                (-0.012, 0.02),
-                (0.012, -0.02),
-                (0.016, -0.02),
-                (0.024, 0.02),
-            ]
-        ],
-        0.019,
-        0.0046,
-        9,
-    )
 
 
 def headlight(f, s):
@@ -933,7 +858,7 @@ def build(p, m):
     fedge, bedge = glass(m, p, f, b, w, r, g, flanks)
     bonnet_cut = ends(m, f, b, w, fedge, bedge)
     floorpan(m, f, b)
-    from scp10_kits import aero, install
+    from hatch_kits import aero, install
 
     install(m, p, f, b, r, flanks, wheel_outline, bonnet_cut)
     aero(m, f, b, flanks, wheel_outline)

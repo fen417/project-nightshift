@@ -2,7 +2,7 @@ import { highRoof, type Model } from '../../shared/catalog'
 import { Batch, type Point } from './geometry'
 import { padded, sweep, surface, type Joint } from './trimGeometry'
 
-type Shape = Exclude<Model['shape'], 'yarix'>
+type Shape = Exclude<Model['shape'], 'yarix' | 'volf'>
 const vinyl = 0x1a2028,
   black = 0x0b0f14,
   satin = 0x9aa2ae
@@ -16,12 +16,10 @@ const layout: Record<Shape, [number, number, number]> = {
   sport: [1.044, 0, 0],
   hatch: [1.282, -1.304, 1.187],
   suv: [1.442, -1.318, 1.348],
-  volf: [1.328, -1.301, 1.238],
   verto: [1.354, -1.104, 1.215],
 }
 // Outer fabric, centre insert and piping
 const fabrics: Record<Shape, [number, number, number]> = {
-  volf: [0x333840, 0x454a55, 0x777d86],
   verto: [0x37393e, 0x56565b, 0x909499],
   coupe: [0x202937, 0x343d4c, 0x509a98],
   fastback: [0x1f2025, 0x363439, 0xae5538],
@@ -36,10 +34,9 @@ export function seats(m: Batch, shape: Shape, raised: number) {
     [shell, cloth, thread] = fabrics[shape]
   const bucket = ['gt', 'sport', 'coupe', 'fastback'].includes(shape)
   const tall = highRoof(shape)
-  const fabric = shape === 'volf' || shape === 'verto' || shape === 'hatch'
+  const fabric = shape === 'verto' || shape === 'hatch'
   const hide = fabric ? 28 : 23
-  const pattern =
-    shape === 'volf' || shape === 'hatch' ? 27.82 : shape === 'verto' ? 28.136 : bucket ? 28.26 : 28.38
+  const pattern = shape === 'hatch' ? 27.82 : shape === 'verto' ? 28.136 : bucket ? 28.26 : 28.38
   const row = (z: number, count: number, high: number, hip: number, front = false, third = false) => {
     const pitch = front ? 0.808 : count === 3 ? 0.45 : third ? 0.525 : 0.574
     const width = front ? 0.252 : count === 3 ? 0.218 : third ? 0.245 : 0.26
@@ -193,7 +190,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
       }
       const headZ = z + (racing ? 0.016 : 0.026),
         headH = high - (i === 1 && count === 3 ? 0.038 : 0)
-      const wide = front ? (shape === 'volf' ? 0.119 : 0.13) : third ? 0.102 : 0.113
+      const wide = front ? 0.13 : third ? 0.102 : 0.113
       if (!racing) {
         for (const s of [-1, 1]) {
           const xx = s * wide * 0.51
