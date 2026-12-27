@@ -1,4 +1,5 @@
-import { sidewalkOffset } from '../../shared/sidewalks'
+import { parkingBays } from '../../shared/gardenParking'
+import { furnitureLine } from '../../shared/sidewalks'
 import { areaOf, crossing, ground, offset, roads } from '../../shared/roads'
 import { facilityAt } from '../../shared/curbs'
 import { printFace } from './scenery/streetPrints'
@@ -17,7 +18,7 @@ function shelter(a: Front) {
     a.box(x, 1.52, -0.88, 0.17, 2.62, 0.21, 0x747d8f)
     a.blade(x, 1.61, 0, 1.61, 1.92, x < 0 ? 1 : 6)
   }
-  a.box(0, 1.13, 0.9, 5.24, 0.81, 0.21, 0x213048)
+  a.box(0, 1.13, 0.9, 5.24, 0.81, 0.21, 0x213048, 0, true)
   a.box(0, 2.18, 0.9, 5.24, 0.81, 0.21, 0x112436)
   a.label(0, 2.19, 0.76, 3.57, 0.69, 35)
   for (const x of [-1.8, 1.8]) a.box(x, 0.52, 0.54, 0.31, 0.56, 0.46, 0x43516b)
@@ -33,7 +34,7 @@ function shelter(a: Front) {
 }
 function bench(a: Front) {
   for (let i = 0; i < 5; i++)
-    a.box(0, 0.58, -0.26 + i * 0.128, 2.64, 0.082, 0.111, i % 2 ? 0x995e3c : 0xb88359)
+    a.box(0, 0.58, -0.26 + i * 0.128, 2.64, 0.082, 0.111, i % 2 ? 0x995e3c : 0xb88359, 0, true)
   for (let i = 0; i < 3; i++)
     a.box(0, 0.767 + 0.138 * i, 0.29, 2.64, 0.118, 0.082, i % 2 ? 0x865236 : 0x9e6745)
   for (const x of [-1, 1]) {
@@ -51,7 +52,7 @@ function bench(a: Front) {
 }
 function kiosk(a: Front, ad: number) {
   a.box(0, 0.25, 0, 2.13, 0.23, 0.63, 0x223445)
-  a.box(0, 1.68, 0, 1.86, 2.7, 0.43, 0x374254)
+  a.box(0, 1.68, 0, 1.86, 2.7, 0.43, 0x374254, 0, true)
   for (const side of [-1, 1]) {
     const face = offset(a.p, 0, side * 0.23)
     if (side === 1) face.yaw += Math.PI
@@ -77,7 +78,7 @@ function streetServices(a: Front, district: number, slot: number) {
     a.panel(-0.94, 1.25, -0.284, 0.429, 0.092, seam)
     a.box(-0.94, 1.32, -0.302, 0.46, 0.049, 0.12, trim)
     a.panel(-0.94, 0.96, -0.284, 0.307, 0.17, 0xffdfad)
-    a.box(0.78, 1.11, 0.09, 1.89, 2.04, 0.8, seam)
+    a.box(0.78, 1.11, 0.09, 1.89, 2.04, 0.8, seam, 0, true)
     a.box(0.78, 2.16, 0, 2.034, 0.11, 1.051, 0x53686f)
     for (let i = 0; i < 4; i++) {
       const x = 0.09 + 0.46 * i
@@ -97,7 +98,7 @@ function streetServices(a: Front, district: number, slot: number) {
   } else if (slot === 8) {
     for (const x of [-0.7, 0.7]) {
       for (const d of [-1, 1]) a.box(x + 0.436 * d, 0.216, 0.18, 0.15, 0.218, 0.225, seam)
-      a.box(x, 0.695, 0, 1.103, 0.865, 0.87, 0x354547, 12)
+      a.box(x, 0.695, 0, 1.103, 0.865, 0.87, 0x354547, 12, true)
       a.box(x, 1.134, 0, 1.148, 0.101, 0.926, x < 0 ? 0x287b76 : 0x3d6083)
       a.box(x, 1.058, -0.466, 0.415, 0.053, 0.11, seam)
       for (let j = -2; j <= 2; j++) a.panel(x + j * 0.183, 0.682, -0.44, 0.025, 0.65, 0x18262b)
@@ -112,7 +113,7 @@ function streetServices(a: Front, district: number, slot: number) {
     a.box(0, 0.212, 0, 2.43, 0.305, 0.921, 0x727277)
     for (const d of [-1, 1]) {
       const x = d * 0.532
-      a.box(x, 0.975, 0, 1.043, 1.26, 0.74, 0x576665, 88)
+      a.box(x, 0.975, 0, 1.043, 1.26, 0.74, 0x576665, 88, true)
       a.panel(x, 1, -0.382, 0.93, 1.087, 0x798582)
       a.box(x - d * 0.36, 1.044, -0.408, 0.037, 0.23, 0.061, seam, 88)
       for (let i = 0; i < 4; i++) a.panel(x, 0.588 + 0.048 * i, -0.394, 0.578, 0.021, 0x353d41)
@@ -124,7 +125,7 @@ function streetServices(a: Front, district: number, slot: number) {
 
 export function dressing(b: Batch, ri: number, s: number, side: number, light: GroundLight) {
   const r = roads[ri]
-  const p = r.at(s, side * (r.halfWidth + 1.65 + sidewalkOffset(ri, s, side)))
+  const p = r.at(s, side * (r.halfWidth + 1.65 + furnitureLine(ri, s, side)))
   if (
     crossing(p, 9) ||
     facilityAt(ri, s, side, 24) ||
@@ -171,15 +172,34 @@ export function parking(b: Batch, light: GroundLight) {
     return pt(q, ground(q.x, q.z) + h)
   }
   const colors = [0x872d3b, 0x4c7582, 0xbcbab1, 0x263750, 0x656679]
-  for (let i = 0; i < 11; i++) {
-    const s = 581 + i * 5.2
-    b.quad(p(s, 12), p(s + 5.2, 12), p(s + 5.2, 32), p(s, 32), 0x273647)
-    b.quad(p(s, 18, 0.14), p(s + 0.14, 18, 0.14), p(s + 0.14, 24, 0.14), p(s, 24, 0.14), 0xa6b8bf)
-    if (i % 4 === 1 || i === 9) continue
-    const q = road.at(s + 2.61, -21)
-    q.yaw -= Math.PI / 2
-    if (i % 3 === 2) q.yaw += Math.PI
-    parkedCar(b, q, [7, 0, 2, 8, 3, 1, 9, 0, 5, 6, 4][i], colors[i % colors.length])
+  const rail = (s: number, z: number, t: number, end: number, final = false) => {
+    for (const h of [0.39, 0.84]) b.beam(p(s, z, h), p(t, end, h), 0.107, 0x768692, 88)
+    for (const [u, v] of final
+      ? [
+          [s, z],
+          [t, end],
+        ]
+      : [[s, z]]) {
+      const yaw = road.at(u).yaw
+      b.box(p(u, v, 0.49), 0.16, 0.91, 0.16, 0x475767, 88, yaw)
+      b.box(p(u, v, 0.97), 0.17, 0.067, 0.17, 0xf1be62, 2, yaw)
+      b.box(p(u, v, 0.2), 0.28, 0.15, 0.28, 0x364357, 88, yaw)
+    }
+  }
+  for (const [i, { p: q, model, occupied, a, b: next }] of parkingBays.entries()) {
+    const s = a.station,
+      t = next.station
+    b.quad(p(s, 12), p(s, 32), p(t, 32), p(t, 12), 0x505761, 10.09375, 20, s - t, 0, -1 - s)
+    b.quad(p(s, 18, 0.14), p(s + 0.108, 18, 0.14), p(s + 0.108, 24, 0.14), p(s, 24, 0.14), 0xbec3c0)
+    b.quad(p(s, 24, 0.14), p(t, 24, 0.14), p(t, 24.13, 0.14), p(s, 24.13, 0.14), 0xbec3c0)
+    rail(s, 32, t, 32, i === parkingBays.length - 1)
+    if (!i || i === parkingBays.length - 1) {
+      const end = !i ? s : t
+      for (let n = 0; n < 4; n++) rail(end, 14.2 + 4.45 * n, end, 14.2 + 4.45 * (n + 1))
+      if (i) b.quad(p(t - 0.108, 18, 0.14), p(t, 18, 0.14), p(t, 24, 0.14), p(t - 0.108, 24, 0.14), 0xbec3c0)
+    }
+    if (!occupied) continue
+    parkedCar(b, q, model, colors[i % colors.length])
     light.spot(q, 2.76, 4.34, 0, 0, 1)
   }
   for (const s of [582, 608, 634]) {

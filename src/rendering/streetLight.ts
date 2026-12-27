@@ -7,6 +7,9 @@ import { terrainFinish } from './scenery/terrainFinish'
 export const streetLight = `
 ${photometricFixtures}
 uniform sampler2D atlas;
+#ifdef THIN_INSTANCES
+uniform sampler2D trafficInk;
+#endif
 varying float detailRadius;
 uniform vec4 spray;
 uniform vec4 cars[8];
@@ -417,7 +420,18 @@ void main(){
    #endif
  }else if(k>13.5&&k<14.5){
    c*=.43+.76*noise(P.xz*.21+P.y*.28)+.32*noise(P.xz*2.1+P.y*1.3);
- }else if(k>15.5&&k<16.5)c=texture2D(atlas,U).rgb*(light+vec3(k>16.06?.24:0.));
+ }
+#ifdef THIN_INSTANCES
+ else if(abs(k-16.375)<.025){
+   vec2 delta=local(driver,P);
+   float angleFade=smoothstep(.19,.89,abs(dot(n,(eye-P)/max(.001,d))));
+   float cone=smoothstep(2.,14.,delta.y)*(1.-smoothstep(.10,.46,abs(delta.x)/max(1.,delta.y)));
+   float returned=angleFade*cone*(1.-smoothstep(51.,128.,delta.y));
+   base=texture2D(trafficInk,U).rgb;
+   c=base*(.61+.43*light+returned*vec3(.69,.74,.81));
+ }
+#endif
+ else if(k>15.5&&k<16.5)c=texture2D(atlas,U).rgb*(light+vec3(k>16.06?.24:0.));
  else if(k>16.5&&k<17.5){
    vec3 info=floor(C.rgb*255.+.5);
    float word=mix(signalMask.y,signalMask.x,info.g);

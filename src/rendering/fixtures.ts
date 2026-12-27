@@ -1,5 +1,5 @@
 import { roadLuminaire } from './nightPhotometry'
-import { sidewalkOffset, walkLane } from '../../shared/sidewalks'
+import { furnitureLine, walkLane } from '../../shared/sidewalks'
 import { isLumenRoad } from '../../shared/lumen'
 import { areaOf, crossing, offset, roads, type Pose } from '../../shared/roads'
 import { facilityAt } from '../../shared/curbs'
@@ -59,7 +59,7 @@ function globe(a: Front, x: number, y: number, z: number, r: number, color: numb
 
 export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number, i: number, side: number) {
   const r = roads[ri],
-    p = r.at(i, side * (r.halfWidth + sidewalkOffset(ri,i,side) + 0.51))
+    p = r.at(i, side * (r.halfWidth + furnitureLine(ri,i,side) + 0.51))
   if (crossing(r.at(i), 4) || facilityAt(ri, i, side, 27) || clearance(p) < 0.28) return
   const a = new Front(b, p),
     district = areaOf(ri, i)

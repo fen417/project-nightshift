@@ -71,7 +71,7 @@ const escapeScale = 3
 export class Pursuit {
   readonly units: Unit[]
   readonly objects = streetItems()
-  private readonly streetIndex = new StreetPropIndex(this.objects, (c) => this.traffic.contacts.activate(c))
+  readonly streetIndex = new StreetPropIndex(this.objects, (c) => this.traffic.contacts.activate(c))
   readonly fallen = new Map<number, Collapse>()
   readonly cars: Car[] = []
   block?: Block
@@ -115,6 +115,8 @@ export class Pursuit {
   }
   until = 0
   lastBreak = -100
+  lastObject?: Breakable
+  private lastLightDamage = -100
   lastFlat = -100
   lastCrash = -100
   outcome?: Outcome
@@ -523,11 +525,25 @@ export class Pursuit {
     this.hitObjects(b.traps, true)
   }
   private hitObjects(items: Breakable[], heavy = false) {
-    const count = items === this.objects ? this.streetIndex.hit(this.player, this.now) : hitProps(this.player, items, this.now, heavy)
+    const count =
+      items === this.objects
+        ? this.streetIndex.hit(this.player, this.now)
+        : hitProps(this.player, items, this.now, heavy)
     if (!count) return
     this.lastBreak = this.now
+    const at = Math.fround(this.now)
+    const id = heavy ? undefined : this.streetIndex.indices.find((i) => items[i].broken === at)
+    this.lastObject = id === undefined ? undefined : items[id]
+    const kind = this.lastObject?.kind
+    // A taper of light cones or several flexible posts in a single slide
+    // counts as one minor incident, never a sequence of heavy crashes.
+    const light = kind === 'cone' || kind === 'bollard' || kind === 'board' || kind === 'tyres'
+    if (light) {
+      if (this.now - this.lastLightDamage < 1.25) return
+      this.lastLightDamage = this.now
+    }
     if (!heavy && this.active) this.emit('mess')
-    this.offence(heavy ? 24 : 23, heavy ? 'Прорыв заслона' : 'Повреждение имущества')
+    this.offence(heavy ? 24 : light ? 7 : 23, heavy ? 'Прорыв заслона' : 'Повреждение имущества')
   }
   private hitSupport(q: Structure, c: Car) {
     if (Math.abs(c.x - q.point.x) > 17 || Math.abs(c.z - q.point.z) > 17) return false
@@ -549,6 +565,7 @@ export class Pursuit {
       if (c === this.player) {
         this.cut = impact
         this.lastBreak = this.now
+        this.lastObject = undefined
         this.emit('collapse')
         this.offence(72, 'Обрушение конструкции')
       }

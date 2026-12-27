@@ -1,9 +1,11 @@
+import { pierContour } from './miragePier'
+import { forecourts } from './forecourts'
+import { parkingContour } from './gardenParking'
 import ClipperLib from 'clipper-lib'
-import { edge } from './curbs'
-import { lumenBendArcs, lumenBends, lumenWalk } from './lumen'
+import { lumenBendArcs, lumenBends } from './lumen'
 import { mix, roads } from './roads'
 import { alleyAt, serviceAlleys } from './serviceAlleys'
-import { sidewalkOffset, walkLane } from './sidewalks'
+import { sidewalkRim } from './sidewalks'
 
 type Point = { x: number; z: number }
 export type Wall = { a: Point; b: Point }
@@ -21,14 +23,7 @@ function contours() {
     clip.AddPath(path, ClipperLib.PolyType.ptSubject, true)
   }
   for (const [ri, r] of roads.entries()) {
-    const sides = [-1, 1].map((side) => {
-      const line: Point[] = []
-      for (let s = 0; ; s = Math.min(s + 4, r.length)) {
-        line.push(r.at(s, edge(ri, s, side) + side * sidewalkOffset(ri, s, side)))
-        if (s === r.length) break
-      }
-      return line
-    })
+    const sides = [-1, 1].map((side) => sidewalkRim(ri, side))
     if (r.loop) {
       const area = (line: Point[]) => Math.abs(ClipperLib.Clipper.Area(line.map(integer)))
       const outer = area(sides[0]) > area(sides[1]) ? 0 : 1
@@ -36,6 +31,9 @@ function contours() {
       add(sides[1 - outer], true)
     } else add(sides[0].concat(sides[1].reverse()))
   }
+  add(parkingContour)
+  add(pierContour)
+  for (const court of forecourts) add(court.contour)
   for (const a of serviceAlleys)
     add([
       alleyAt(a, 0, -a.width),
@@ -45,11 +43,7 @@ function contours() {
     ])
   for (const bend of lumenBends) {
     const arcs = lumenBendArcs.filter((c) => c.bend === bend)
-    const rim = (p: Point, q: Point) => ({
-      x: mix(p.x, q.x, walkLane / lumenWalk),
-      z: mix(p.z, q.z, walkLane / lumenWalk),
-    })
-    add([bend, rim(arcs[0].a, arcs[0].outerA), ...arcs.map((c) => rim(c.b, c.outerB))])
+    add([bend, arcs[0].outerA, ...arcs.map((c) => c.outerB)])
   }
   const rings: ClipperLib.Paths = []
   const fill = ClipperLib.PolyFillType.pftPositive
@@ -96,6 +90,7 @@ export function cityBoundary() {
 // Test only outward crossings, so a separating car can always drive back in.
 export function crossedWall(p: Point, q: Point) {
   if (!Number.isFinite(p.x + p.z + q.x + q.z)) return
+  if (!walls) cityBoundary()
   const dx = q.x - p.x,
     dz = q.z - p.z
   let first = Infinity,

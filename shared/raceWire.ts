@@ -2,7 +2,7 @@
 // authoritative, frozen start roster. No string dictionaries survive a race.
 // Physics floats stay binary64 (including RTT echo). Visual attitude uses
 // binary32, quantized at the authority; integer packing refuses overflow.
-import { maxRaceEntrants, maxCivilianCars, racePoliceSlots, modeFields, blankMode, validAttitude, validDamage, validDebris, type CivilianState, type Snapshot, type State, type DebrisState } from './network'
+import { maxStreetSlots, debrisSeconds, maxRaceEntrants, maxCivilianCars, racePoliceSlots, modeFields, blankMode, validAttitude, validDamage, validDebris, type CivilianState, type Snapshot, type State, type DebrisState } from './network'
 
 import { duelFields, validDuel, type DuelFrame } from './duel'
 
@@ -37,7 +37,7 @@ const uint = (n: number | undefined, max: number) => Number.isInteger(n) && n! >
 export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | undefined {
   const traffic = f.traffic ?? [], police = f.police ?? []
   const debris = f.debris ?? []
-  if (!Array.isArray(debris) || debris.length > 2 || !debris.every(validDebris)) return
+  if (!Array.isArray(debris) || debris.length > maxStreetSlots || !debris.every(validDebris)) return
   if (!Array.isArray(traffic) || traffic.length > maxCivilianCars ||
       !Array.isArray(police) || (police.length !== 0 && police.length !== racePoliceSlots)) return
   if (
@@ -56,10 +56,16 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
   if(duel && (ids.length!==2||!validDuel(duel)))return
   const stride=baseStride+(special?modeStride:0)
   const tail = header + ids.length * stride + (traffic.length + police.length) * civilStride
-  const view = new DataView(new ArrayBuffer(tail + debris.length * debrisStride + (duel?duelBytes:0)))
+  // A self-contained packet survives loss and late spectating. Once an
+  // object has settled, send just its slot. No per-frame cost for intact
+  // objects. No extra bytes in an uneventful race.
+  const expired = f.clock - debrisSeconds
+  let size = tail
+  for (const d of debris) size += d.broken <= expired ? 2 : debrisStride
+  const view = new DataView(new ArrayBuffer(size + (duel?duelBytes:0)))
   view.setUint16(0, duel?duelMagic:special?modeMagic:magic)
   view.setUint8(2, ids.length)
-  view.setUint8(3, traffic.length | police.length << 3 | debris.length << 6)
+  view.setUint8(3, traffic.length | police.length << 3 | (debris.length ? 64 : 0))
   view.setUint32(4, f.seq!, true)
   view.setFloat64(8, f.clock, true)
   view.setFloat64(16, f.countdown, true)
@@ -111,14 +117,21 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
     view.setUint8(p,c.model)
     view.setUint8(p+1,(c.brake?1:0)|(c.enabled?2:0))
   }
-  for (const [i, d] of debris.entries()) {
-    const p = tail + i * debrisStride
+  let pos = tail
+  for (const d of debris) {
+    const p = pos
+    if (d.broken <= expired) {
+      view.setUint16(p, d.id | 0x8000, true)
+      pos += 2
+      continue
+    }
+    pos += debrisStride
     view.setUint16(p, d.id, true)
     view.setFloat32(p + 2, d.broken, true)
     view.setFloat32(p + 6, d.vx, true)
     view.setFloat32(p + 10, d.vz, true)
   }
-  if(duel)for(const [i,k] of duelFields.entries())view.setFloat64(tail+debris.length*debrisStride+i*8,duel[k],true)
+  if (duel) for (const [i, k] of duelFields.entries()) view.setFloat64(size + i * 8, duel[k], true)
   return view.buffer as ArrayBuffer
 }
 export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | undefined {
@@ -132,11 +145,12 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
   const v = new DataView(data)
   const tag=v.getUint16(0),special=tag===modeMagic,isDuel=tag===duelMagic
   const stride=baseStride+(special?modeStride:0)
-  const count = v.getUint8(3) & 7, policeCount = (v.getUint8(3) >> 3) & 7, debrisCount = v.getUint8(3) >> 6
+  const count = v.getUint8(3) & 7, policeCount = (v.getUint8(3) >> 3) & 7, hasDebris = v.getUint8(3) >> 6
   const tail = header + ids.length * stride + (count + policeCount) * civilStride
+  const end = data.byteLength - (isDuel?duelBytes:0)
   if ((tag !== magic && !special && !isDuel) || (isDuel&&ids.length!==2) || v.getUint8(2) !== ids.length ||
       count > maxCivilianCars || (policeCount !== 0 && policeCount !== racePoliceSlots) ||
-      debrisCount > 2 || data.byteLength !== tail + debrisCount * debrisStride + (isDuel?duelBytes:0)) return
+      hasDebris > 1 || (hasDebris ? end <= tail || end-tail > maxStreetSlots * debrisStride : end !== tail)) return
   const states: State[] = []
   for (let i = 0; i < ids.length; i++) {
     let p = header + i * stride
@@ -181,14 +195,33 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     ;(i < count ? traffic : police).push(c)
   }
   const debris: DebrisState[] = []
-  for (let i=0; i<debrisCount; i++) {
-    const p = tail + i * debrisStride
-    const d = {id: v.getUint16(p,true), broken:v.getFloat32(p+2,true), vx:v.getFloat32(p+6,true), vz:v.getFloat32(p+10,true)}
-    if (!validDebris(d)) return
-    debris.push(d)
+  const clock = v.getFloat64(8, true)
+  for (let p = tail; p < end;) {
+    if (p + 2 > end || debris.length >= maxStreetSlots) return
+    const key = v.getUint16(p, true)
+    if (key & 0x8000) {
+      const id = key & 0x7fff
+      if (id >= maxStreetSlots || clock < debrisSeconds) return
+      debris.push({ id, broken: 0, vx: 0, vz: 0 })
+      p += 2
+    } else {
+      if (p + debrisStride > end) return
+      const d = {
+        id: key,
+        broken: v.getFloat32(p + 2, true),
+        vx: v.getFloat32(p + 6, true),
+        vz: v.getFloat32(p + 10, true),
+      }
+      if (!validDebris(d)) return
+      debris.push(d)
+      p += debrisStride
+    }
   }
-  let duel:DuelFrame|undefined
-  if(isDuel){duel=Object.fromEntries(duelFields.map((k,i)=>[k,v.getFloat64(tail+debrisCount*debrisStride+i*8,true)])) as DuelFrame;if(!validDuel(duel))return}
+  let duel: DuelFrame | undefined
+  if (isDuel) {
+    duel = Object.fromEntries(duelFields.map((k, i) => [k, v.getFloat64(end + i * 8, true)])) as DuelFrame
+    if (!validDuel(duel)) return
+  }
   return {
     ...(duel?{duel}:{}),
     ...(debris.length ? {debris}:{}),

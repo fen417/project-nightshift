@@ -1,43 +1,87 @@
 import type { DebrisState } from './network'
 import type { Car } from './physics'
-import { hitProps } from './police/contact'
+import { StreetPropIndex } from './police/contact'
 import { streetItems, type Breakable } from './police/sites'
+import type { RouteClosure } from './routeClosures'
 import type { Event } from './race'
-import { distance, ring } from './roads'
+import { distance, ring, type Pose } from './roads'
 
 // Cache placement only: every race, host and replica owns fresh mutable slots.
-const layouts = new WeakMap<Event, readonly Breakable[]>()
+const layouts = new WeakMap<readonly RouteClosure[], readonly Breakable[]>()
 let furniture: Breakable[] | undefined
+
+function blocked(obj: Breakable, closures: readonly RouteClosure[]) {
+  const turn = obj.site?.turn
+  for (const g of closures) {
+    if (turn && g.node === turn.node && g.ri === turn.exit) return true
+    const x = obj.point.x - g.x,
+      z = obj.point.z - g.z
+    if (Math.abs(x) + Math.abs(z) > 64) continue
+    const side = x * Math.cos(g.yaw) - z * Math.sin(g.yaw)
+    if (side > g.left - 1 && side < g.right + 1 && Math.abs(x * Math.sin(g.yaw) + z * Math.cos(g.yaw)) < 1.4)
+      return true
+  }
+  return false
+}
+
+// A hot run keeps the same street and all damage when the course opens.
+// Preserve each slot ID so the render batches never need rebuilding.
+export function closeStreetItems(objects: readonly Breakable[], closures: readonly RouteClosure[]) {
+  for (const o of objects) if (o.site) o.closed = blocked(o, closures)
+}
 
 export class RaceFurniture {
   now = 0
   private states?: DebrisState[]
-  private constructor(readonly objects: Breakable[]) {}
+  readonly streetIndex: StreetPropIndex
+  private constructor(readonly objects: Breakable[]) {
+    this.streetIndex = new StreetPropIndex(objects, undefined, true)
+  }
 
-  static for(event: Event, gates: readonly number[]) {
-    // Preserve authored drag lanes, narrow splits and score disciplines.
-    if (
-      event.crown ||
-      event.fork?.narrow ||
-      !['sprint', 'circuit', 'highway', 'duel', 'knockout'].includes(event.kind)
-    )
-      return
-    let template = layouts.get(event)
+  static for(event: Event, gates: readonly number[], closures: readonly RouteClosure[]) {
+    const looseLoads =
+      !event.crown &&
+      !event.fork?.narrow &&
+      ['sprint', 'circuit', 'highway', 'duel', 'knockout'].includes(event.kind)
+    let template = layouts.get(closures)
     if (!template) {
       const out: Breakable[] = [],
         route = event.route ?? ring
-      for (const obj of (furniture ??= streetItems())) {
-        const at = route.nearest(obj.point)
-        if (at.d < 6.8 || at.d > 11 || obj.kind === 'barrier') continue
-        const progress = route.loop ? (at.s - event.start + route.length) % route.length : at.s - event.start
-        if (progress < 180 || progress > Math.min(event.length, route.length) - 120) continue
-        if (gates.some((g) => Math.abs(progress - (route.loop ? g % route.length : g)) < 18)) continue
-        if (out.some((o) => distance(o.point, obj.point) < 150)) continue
+      const all = (furniture ??= streetItems())
+      // Keep the two legacy loads away from the starting grid, narrow
+      // splits and scoring disciplines. New objects are on the verge.
+      if (looseLoads)
+        for (const obj of all) {
+          if (obj.site) continue
+          const at = route.nearest(obj.point)
+          if (at.d < 6.8 || at.d > 11 || obj.kind === 'barrier') continue
+          const progress = route.loop
+            ? (at.s - event.start + route.length) % route.length
+            : at.s - event.start
+          if (progress < 180 || progress > Math.min(event.length, route.length) - 120) continue
+          if (gates.some((g) => Math.abs(progress - (route.loop ? g % route.length : g)) < 18)) continue
+          if (out.some((o) => distance(o.point, obj.point) < 150)) continue
+          out.push(obj)
+          if (out.length === 2) break
+        }
+      // Include the adjoining streets in view, both branches and the
+      // run-out. Do not add contacts through a temporary race barrier.
+      const tile = (p: Pose) => Math.floor(p.x / 96) * 65536 + Math.floor(p.z / 96)
+      const corridor = new Set<number>()
+      for (const path of event.fork ? [route, event.fork.bypass] : [route]) {
+        const extent = Math.min(event.length, path.length)
+        for (let d = -24; d <= extent + 48; d += 32) {
+          const k = tile(path.at(event.start + d))
+          for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) corridor.add(k + dx * 65536 + dz)
+        }
+      }
+      for (const obj of all) {
+        if (!obj.site || !corridor.has(tile(obj.point))) continue
+        if (blocked(obj, closures)) continue
         out.push(obj)
-        if (out.length === 2) break
       }
       template = out
-      layouts.set(event, template)
+      layouts.set(closures, template)
     }
     if (template.length) return new RaceFurniture(template.map((o) => ({ ...o, point: { ...o.point } })))
   }
@@ -49,7 +93,7 @@ export class RaceFurniture {
     if (this.states?.length === this.objects.length) return
     let changes = 0
     for (const c of cars)
-      if (c.body.isEnabled() && c.body.isDynamic()) changes += hitProps(c, this.objects, now, false, true)
+      if (c.body.isEnabled() && c.body.isDynamic()) changes += this.streetIndex.hit(c, now)
     if (changes)
       this.states = this.objects.flatMap((p, id) =>
         p.broken < 0 ? [] : [{ id, broken: p.broken, vx: p.vx ?? 0, vz: p.vz ?? 0 }],
@@ -59,16 +103,22 @@ export class RaceFurniture {
   // Immutable on the authority: a Tape or next snapshot may retain this
   // array after another slot breaks.
   reset(now: number) {
-    this.now=now;this.states=undefined
-    for(const p of this.objects){p.broken=-1;p.vx=p.vz=undefined;p.dir=1}
+    this.now = now
+    this.states = undefined
+    for (const p of this.objects) {
+      p.broken = -1
+      p.vx = p.vz = undefined
+      p.dir = 1
+    }
   }
   debris() {
     return this.states
   }
 
   sync(now: number, states?: readonly DebrisState[], replay = false) {
+    const rewinding = replay && now < this.now
     this.now = now
-    if (replay)
+    if (rewinding)
       for (const p of this.objects)
         if (p.broken > now) {
           p.broken = -1

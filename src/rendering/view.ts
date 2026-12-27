@@ -33,6 +33,7 @@ import { worldBudgets } from './detailStream'
 import '@babylonjs/core/Rendering/renderingManager'
 import { city, vehicle, vert, sky, asphalt } from './shaders'
 import { buildCity, addLights } from './city'
+import { signAtlas } from './scenery/trafficSigns'
 import { cityAtlas, sign } from './cityAtlas'
 import { setFoliageTier } from './scenery/foliageAtlas'
 import { Atmosphere } from './atmosphere'
@@ -243,7 +244,7 @@ export class View {
     this.glow = this.material(city, true)
     const atlas = (this.atlas = cityAtlas(scene))
     this.markings = liveryAtlas(scene)
-    this.city.setTexture('atlas', atlas)
+    this.city.setTexture('atlas', atlas).setTexture('trafficInk', signAtlas(scene))
     this.glow.setTexture('atlas', atlas)
     addLights(this.glow)
     this.gfx = effectiveGraphics(settings)
@@ -414,7 +415,7 @@ export class View {
         ],
         samplers:
           fragment === city
-            ? ['atlas', 'groundLight', 'probeTex', 'carShadow', 'horizonTex']
+            ? ['atlas', 'groundLight', 'probeTex', 'carShadow', 'horizonTex', 'trafficInk']
             : fragment === asphalt
               ? ['reflection', 'groundLight', 'overhangs', 'carShadow', 'aggregateTex', 'probeTex']
               : fragment === vehicle
@@ -1240,7 +1241,7 @@ export class View {
       this.beamShadow ??= new HeadlightShadow(this.scene, this.beamWidth, this.driverPose, this.beamMount, [this.city,this.road])
       this.beamShadow.update(this.vehicles,anchor)
     } else if (this.beamShadow) this.clearBeamShadow()
-    this.raceFurniture?.update(c)
+    this.raceFurniture?.update(cam.position)
     const lamps = this.response?.update(cam.position, this.gfx.particles)
     const off = this.unlit
     this.renderEye.copyFrom(cam.position)

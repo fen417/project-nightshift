@@ -309,7 +309,7 @@ export function lot(b: Batch, ri: number, i: number, side: number, onUrbanLot?: 
   }
   const { height, w } = record
   const works = ri === 2 && i === 336 && side === 1
-  onUrbanLot?.({
+  const plot = {
     p: offset(q, 0, -12.31),
     width: w,
     height,
@@ -318,10 +318,21 @@ export function lot(b: Batch, ri: number, i: number, side: number, onUrbanLot?: 
     station: i,
     side,
     parcel,
-  })
+  }
+  onUrbanLot?.(plot)
   if (works) siteFence(edgePlot())
   else if (use && use !== 'bazaar') feature(edgePlot(), w, height, use, ri, i, side)
   else frontage(b, q, w, height, 24, ri, area, seed + 51, index)
+  // The projecting shop counter is reachable from the full sidewalk.
+  // Keep the plinth and solid front even when the display is streamed out.
+  if (['frontage', 'studio', 'loft'].includes(plot.kind)) {
+    const x = w * side * 0.245
+    const color = [0x35534d, 0x624038, 0x3d4152][(i / 24 + ri + Number(side > 0)) % 3]
+    const front = edgePlot()
+    front.box(x, 0.4, -0.86, w * 0.36, 0.37, 1.6, 0x74503c)
+    front.box(x, 0.82, -1.48, w * 0.36, 0.88, 0.24, color, 0, true)
+    front.box(x, 1.27, -1.48, w * 0.36, 0.06, 0.33, 0x896e48, 88)
+  }
   parcel?.conform(b, first)
   return use ?? 'frontage'
 }

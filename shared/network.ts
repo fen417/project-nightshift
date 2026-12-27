@@ -15,7 +15,8 @@ export const courseVersion = 2
 // Protocol 21 freezes the extended online race geometry and the host lap selection.
 // Protocol 24 requires matching drivable sidewalks and city collision contours.
 // Protocol 25 adds host-enforced factory builds and updated contact prediction.
-export const networkVersion = 25
+// Protocol 26 shares full-width road edges and destructible street signs.
+export const networkVersion = 26
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
@@ -133,6 +134,8 @@ export interface CivilianState extends Pose {
   brake: boolean
   enabled: boolean
 }
+export const maxStreetSlots = 8192
+export const debrisSeconds = 4.4
 export interface DebrisState {
   id: number
   broken: number
@@ -140,9 +143,16 @@ export interface DebrisState {
   vz: number
 }
 export function validDebris(d: DebrisState) {
-  return !!d && Number.isInteger(d.id) && d.id >= 0 && d.id < 2 &&
-    Number.isFinite(d.broken) && d.broken >= 0 && d.broken < 1e6 &&
-    [d.vx, d.vz].every(n => Number.isFinite(n) && Math.abs(n) <= 125)
+  return (
+    !!d &&
+    Number.isInteger(d.id) &&
+    d.id >= 0 &&
+    d.id < maxStreetSlots &&
+    Number.isFinite(d.broken) &&
+    d.broken >= 0 &&
+    d.broken < 1e6 &&
+    [d.vx, d.vz].every((n) => Number.isFinite(n) && Math.abs(n) <= 125)
+  )
 }
 export const unitValue = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1
 export function validDamage(d: State) {

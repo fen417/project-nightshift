@@ -1,6 +1,7 @@
-import { edge, facilities } from '../../shared/curbs'
-import { ground, offset, random, roads, type Pose } from '../../shared/roads'
-import { Batch, pt } from './geometry'
+import { facilities } from '../../shared/curbs'
+import { forecourts } from '../../shared/forecourts'
+import { ground, offset, random, type Pose } from '../../shared/roads'
+import { Batch, pt, type Point } from './geometry'
 import { cornerPier, sideShop, terraceRail, roofPlant } from './scenery/cityElevations'
 import { marketCrown } from './scenery/streetLandmarks'
 import { Print } from './prints'
@@ -29,8 +30,8 @@ export class Front {
   at(x: number, h: number, z: number) {
     return pt(this.p, this.y + h, x, z)
   }
-  box(x: number, h: number, z: number, w: number, l: number, d: number, c: number, k = 0) {
-    this.b.box(this.at(x, h, z), w, l, d, c, k, this.p.yaw)
+  box(x: number, h: number, z: number, w: number, l: number, d: number, c: number, k = 0, solid = false) {
+    this.b.box(this.at(x, h, z), w, l, d, c, k, this.p.yaw, solid)
   }
   panel(x: number, h: number, z: number, w: number, l: number, c: number, k = 0) {
     this.b.quad(
@@ -274,7 +275,7 @@ export function frontage(
         a.box(centre + j * 3.12, 1.61, -0.88, 0.077, 3.16, 0.086, ink)
       }
       if (cooked) {
-        a.box(centre, 0.65, -2.1, 5.86, 1.13, 1.12, 0x762f26, 12)
+        a.box(centre, 0.65, -2.1, 5.86, 1.13, 1.12, 0x762f26, 12, true)
         a.box(centre, 1.27, -2.1, 6.19, 0.128, 1.27, 0xab7344)
         for (let j = -1; j <= 1; j++) {
           a.box(centre + j * 1.82, 0.74, -3.58, 0.115, 1.11, 0.115, 0x454354)
@@ -283,7 +284,7 @@ export function frontage(
         }
         a.label(centre, 2.41, -2.03, 3.44, 0.762, 32)
       } else {
-        a.box(centre, 0.668, -2.16, 5.63, 0.96, 1.58, 0x563227)
+        a.box(centre, 0.668, -2.16, 5.63, 0.96, 1.58, 0x563227, 0, true)
         a.label(centre, 0.865, -2.98, 5.61, 1.06, 51, 8)
         for (let j = 0; j < 6; j++) {
           const u = centre - 2.32 + j * 0.933
@@ -336,29 +337,28 @@ export function frontage(
 }
 
 export function service(b: Batch, p: Pose, id: number) {
-  const { ri, s: station, side, shop } = facilities[id]
-  const threshold = offset(p, 0, -12)
-  const a = new Front(b, p, ground(threshold.x, threshold.z))
+  const { shop } = facilities[id]
+  const { samples, y, edgeZ, end } = forecourts[id]
+  const a = new Front(b, p, y)
   const col = shop ? 0x668ce8 : 0xff8829
-  // The slab extends to the lip of the widened lay-by. The bases of the posts
-  // are on the property side of the collision curb.
   a.box(0, -1.84, 1.49, 23, 4, 21.62, 0x3d5160)
-  for (let j = -12; j < 12; j += 2) {
-    const lip = (x: number) => {
-      const at = station - x * side
-      const q = roads[ri].at(at, edge(ri, at, side) + side * 0.09)
-      return pt(q, ground(q.x, q.z) + 0.13)
+  const point = (t: Pose & { y: number }): Point => [t.x, t.y, t.z]
+  for (let j = 1; j < samples.length; j++) {
+    const u = samples[j - 1],
+      v = samples[j]
+    b.quad(point(u.lip), point(v.lip), point(v.deck), point(u.deck), 0x657384, 10, 2, 6)
+    if (j === 1 || j === samples.length - 1) {
+      const { lip, deck } = j === 1 ? u : v
+      b.quad(point(lip), point(deck), [deck.x, deck.y - 4, deck.z], [lip.x, lip.y - 4, lip.z], 0x394452)
     }
-    b.quad(
-      lip(j),
-      lip(j + 2),
-      a.at((j + 2) * 0.957, 0.167, -9.2),
-      a.at(j * 0.957, 0.167, -9.2),
-      0x657384,
-      10,
-      2,
-      6,
-    )
+  }
+  // Visible sides of the pad follow the same edges as the continuous
+  // barrier. Keep both sightlines into the driveway clear.
+  for (const d of [-1, 1]) {
+    const x = d * 11.48
+    a.box(x, 0.49, (edgeZ + end) / 2, 0.155, 0.68, end - edgeZ, 0x61707b)
+    a.box(x, 0.853, (edgeZ + end) / 2, 0.172, 0.05, end - edgeZ, 0xabb8c0, 88)
+    for (let j = 0; j < 4; j++) a.box(x, 0.895, edgeZ + 0.18 + j * 3.63, 0.18, 0.048, 0.38, 0xffb04a, 2)
   }
   a.box(0, 2.42, 7, 22, 4.66, 9, 0x435067, 12)
   a.box(0, 4.77, 7, 22.3, 0.55, 9.41, 0x21324a)
@@ -374,16 +374,17 @@ export function service(b: Batch, p: Pose, id: number) {
         a.box(x + s * 3.17, 2.22, 2.38, 0.22, 4.46, 0.59, ink)
         a.panel(x + s * 3.17, 1.25, 2.04, 0.125, 1.67, 0xffc664, 2)
         a.box(x + s * 2.93, 0.18, -3.5, 0.15, 0.024, 11.44, 0xe8bd65)
-        for (let i = 0; i < 4; i++) a.box(x + s * 1.99, 0.32 + i * 0.32, 1, 0.88, 0.28, 0.76, 0x131926)
+        for (let i = 0; i < 4; i++)
+          a.box(x + s * 1.99, 0.32 + i * 0.32, 1, 0.88, 0.28, 0.76, 0x131926, 0, i === 1)
       }
     } else {
       counter(new Front(b, offset(p, x, 2.19), a.y), 6.43, 1 + 4 * ((j + id + 1) % 4), col, false)
       a.box(x, 2.59, -6, 0.58, 5.24, 0.59, 0xb7c1cc)
       a.box(x, 2.76, -6, 0.614, 0.51, 0.62, col, 2)
-      a.box(x, 0.24, -6, 4.89, 0.25, 1.88, metal)
+      a.box(x, 0.24, -6, 4.89, 0.25, 1.88, metal, 0, true)
       for (const side of [-1, 1]) {
         const u = x + side * 1.29
-        a.box(u, 1.39, -6, 1.13, 2.1, 0.76, ink)
+        a.box(u, 1.39, -6, 1.13, 2.1, 0.76, ink, 0, true)
         a.panel(u, 0.841, -6.395, 0.99, 0.91, 0xd57837)
         a.panel(u, 1.91, -6.395, 0.91, 0.72, 0x9bcadb, 2)
         a.panel(u, 1.96, -6.43, 0.71, 0.11, ink)
@@ -406,7 +407,7 @@ export function service(b: Batch, p: Pose, id: number) {
     a.box(x, 3.76, -9, 0.34, 7.38, 0.53, 0x8795a8)
     a.box(x, 3.6, -9, 0.413, 4.6, 0.66, col, 2)
     a.blade(x, 7.58, -9, 6.23, 2.17, fascia(id))
-    a.box(x, 1.08, -9, 0.92, 2.4, 0.97, ink)
+    a.box(x, 1.08, -9, 0.92, 2.4, 0.97, ink, 0, true)
     a.box(x, 1.84, -9, 0.96, 0.26, 1, col, 2)
   }
 }

@@ -1,3 +1,5 @@
+import type { RaceFurniture } from '../../shared/raceFurniture'
+import type { Breakable } from '../../shared/police/sites'
 import type { Car } from '../../shared/physics'
 import type { Pursuit } from '../../shared/police/pursuit'
 import { clamp } from '../../shared/roads'
@@ -16,6 +18,8 @@ export class ImpactAudio {
   private nextFlat = 0
   private wasLoaded = false
   private lastBreak = -100
+  private lastRoadside = -100
+  private readonly slots: number[] = []
   private lastCrash = -100
   private lastFlat = -100
   private lastFall = -100
@@ -45,7 +49,7 @@ export class ImpactAudio {
     this.nearby = new WeakMap()
     this.nextDistant = 0
     this.nextAxle = this.nextFlat = this.nextHit = this.previous = 0
-    this.lastBreak = this.lastCrash = this.lastFlat = this.lastFall = -100
+    this.lastBreak = this.lastRoadside = this.lastCrash = this.lastFlat = this.lastFall = -100
     this.wasLoaded = false
     this.drag.set(0, 1, this.m.ctx.currentTime, 0.01)
   }
@@ -78,7 +82,35 @@ export class ImpactAudio {
       this.nextDistant = t + 0.21
     }
   }
-  update(c: Car, others: Car[], cabin: boolean, bridge: boolean, police?: Pursuit) {
+  private roadside(c: Car, o?: Breakable) {
+    const p = o ? relative(c, { ...o.point, y: o.site?.base ?? c.y }) : undefined
+    const side = p ? clamp(p.x / Math.max(3, p.distance), -0.84, 0.84) : 0
+    const gain = p ? clamp((16 - p.distance) / 12) : 1
+    const force = o ? clamp(Math.hypot(o.vx ?? 0, o.vz ?? 0) / 25) : 1
+    const level = gain * (0.56 + 0.44 * force)
+    switch (o?.kind) {
+      case 'cone':
+      case 'bollard':
+        this.play('jounce', 0.38 * level, o.kind === 'cone' ? 1.69 : 1.29, side)
+        break
+      case 'tyres':
+        this.play('jounce', 0.71 * level, 0.77, side)
+        this.play('jounce', 0.29 * level, 1.12, side, 0.17)
+        break
+      case 'sign':
+        this.play('latch', 0.82 * level, 1.27, side)
+        this.play('dent-b', 0.43 * level, 1.48, side, 0.68 - 0.34 * force)
+        break
+      case 'board':
+        this.play('latch', 0.52 * level, 0.91, side)
+        this.play('jounce', 0.4 * level, 1.38, side, 0.151)
+        break
+      default:
+        this.play('latch', 0.84 * level, 1.17, side)
+        this.play('dent-b', 0.48 * level, 1.29, side, 0.079)
+    }
+  }
+  update(c: Car, others: Car[], cabin: boolean, bridge: boolean, police?: Pursuit, scenery?: RaceFurniture) {
     const t = this.m.ctx.currentTime,
       speed = c.groundSpeed
     smooth(this.body.frequency, cabin ? 2300 : 13500, t)
@@ -129,11 +161,30 @@ export class ImpactAudio {
     else
       for (const unit of police.units)
         if (unit.duty === 'wreck') this.nearby.set(unit.car, unit.car.hitSerial)
+    if (scenery) {
+      // Rewinding a replay must not replay all earlier collisions.
+      if (this.lastRoadside > scenery.now + 0.001) this.lastRoadside = scenery.now
+      scenery.streetIndex.collect(c.x, c.z, 16, this.slots)
+      let nearest: Breakable | undefined,
+        dist = 16 ** 2
+      for (const i of this.slots) {
+        const o = scenery.objects[i]
+        if (o.broken < 0 || o.broken <= this.lastRoadside || scenery.now - o.broken > 0.29) continue
+        const d = (o.point.x - c.x) ** 2 + (o.point.z - c.z) ** 2
+        if (d < dist) {
+          nearest = o
+          dist = d
+        }
+      }
+      if (nearest) {
+        this.lastRoadside = Math.max(scenery.now, nearest.broken)
+        this.roadside(c, nearest)
+      }
+    }
     if (!police) return
     if (police.lastBreak > this.lastBreak) {
       this.lastBreak = police.lastBreak
-      this.play('latch', 0.84, 1.17)
-      this.play('dent-b', 0.48, 1.29, 0.23, 0.079)
+      this.roadside(c, police.lastObject)
     }
     if (police.lastFlat > this.lastFlat) {
       if (police.lastFlat - this.lastFlat > 0.44) this.play('dent-a', 0.94, 1.47)

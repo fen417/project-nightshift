@@ -1,6 +1,6 @@
-import { signalized } from '../../shared/roadGraph'
-import { connections, ground, offset, type Pose } from '../../shared/roads'
-import { sidewalkOffset } from '../../shared/sidewalks'
+import { signalApproaches } from '../../shared/roadGraph'
+import { ground, offset, type Pose } from '../../shared/roads'
+import { furnitureLine } from '../../shared/sidewalks'
 import { edge } from '../../shared/curbs'
 import { Batch, pt } from './geometry'
 import { clearance } from './streetscape'
@@ -29,25 +29,21 @@ export function junctionPaint(signals: Signal[], ri: number, station: number) {
 // only the post back along the real shoulder where another lane cuts across.
 export function planSignals(): Signal[] {
   const result: Signal[] = []
-  for (const { node, primary, road, ri, s } of connections.flat()) {
-    if (!signalized[node]) continue
-    for (const dir of [-1, 1]) {
-      if (!road.loop && (dir > 0 ? s < 1 : s > road.length - 1)) continue
-      const at = s - 14.6 * dir
-      const head = road.at(at, dir * road.halfWidth * 0.608)
-      if (dir < 0) head.yaw += Math.PI
-      let post: Pose | undefined
-      for (let setback = 0; setback <= 20; setback += 1) {
-        const pos = at - setback * dir
-        const q = road.at(pos, edge(ri, pos, dir) + dir * (0.78 + sidewalkOffset(ri,pos,dir)))
-        if (clearance(q) > 0.43) {
-          post = q
-          break
-        }
+  for (const { node, primary, road, ri, s, dir } of signalApproaches) {
+    const at = s - 14.6 * dir
+    const head = road.at(at, dir * road.halfWidth * 0.608)
+    if (dir < 0) head.yaw += Math.PI
+    let post: Pose | undefined
+    for (let setback = 0; setback <= 20; setback += 1) {
+      const pos = at - setback * dir
+      const q = road.at(pos, edge(ri, pos, dir) + dir * (0.78 + furnitureLine(ri, pos, dir)))
+      if (clearance(q) > 0.43) {
+        post = q
+        break
       }
-      if (!post) throw new Error('No safe pavement at junction ' + node + ' on street ' + ri)
-      result.push({ node, primary, road: ri, at: s, dir, post, head })
     }
+    if (!post) throw new Error('No safe pavement at junction ' + node + ' on street ' + ri)
+    result.push({ node, primary, road: ri, at: s, dir, post, head })
   }
   return result
 }

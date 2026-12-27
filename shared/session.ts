@@ -12,7 +12,7 @@ import { beginnerCompactSlot, Rival, skills } from './rivals'
 import { stock, plateText, type Build } from './catalog'
 import { eliminationSeconds, Run, districts, rivalCount, standings, type Event } from './race'
 import { colors, raceCapacity, type Driver } from './network'
-import { RaceFurniture } from './raceFurniture'
+import { closeStreetItems, RaceFurniture } from './raceFurniture'
 import { RaceTraffic, publicTrafficPattern } from './raceTraffic'
 import { Traffic } from './traffic'
 import { Weather } from './weather'
@@ -46,8 +46,9 @@ export class Session {
     return !!this.courseBarrier
   }
   private installCourse(event: Event, localForks: boolean) {
-    if (!this.hotRun) this.raceScenery = RaceFurniture.for(event, this.runs[0]?.gates ?? [])
     this.routeClosures = raceClosures(event, localForks)
+    if (this.pursuit) closeStreetItems(this.pursuit.objects, this.routeClosures)
+    else this.raceScenery = RaceFurniture.for(event, this.runs[0]?.gates ?? [], this.routeClosures)
     this.courseBarrier = attachRouteClosures(this.world, this.routeClosures)
     this.traffic?.setRouteClosures(this.routeClosures)
   }
@@ -56,6 +57,7 @@ export class Session {
     this.world.removeCollider(this.courseBarrier, false)
     this.courseBarrier = undefined
     this.traffic?.setRouteClosures([])
+    if (this.pursuit) closeStreetItems(this.pursuit.objects, [])
   }
   raceScenery?: RaceFurniture
   traffic?: Traffic

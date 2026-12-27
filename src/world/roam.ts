@@ -3,6 +3,7 @@ import { awardPoliceMilestones } from '../policeMilestones'
 import { fileChase } from '../fame'
 import { Phone } from './sms'
 import type { Pursuit } from '../../shared/police/pursuit'
+import { forecourts, insideForecourt } from '../../shared/forecourts'
 import { GPS, closest } from '../../shared/roadGraph'
 import { distance, roads, type Pose } from '../../shared/roads'
 import type { Car } from '../../shared/physics'
@@ -195,7 +196,17 @@ export class Roam {
     if (!interacting && time < this.sample) return
     this.sample = time + 0.1
     this.road = closest(c, this.road).ri
-    const near = (p: Place) => distance(p.point, c)
+    // Keep the existing GPS entrance and discovery radius on approach.
+    // Past the pumps the road waypoint can be over twenty metres behind.
+    const near = (p: Place) => {
+      const depot =
+        p.kind === 'job'
+          ? contracts[p.id].route[0]
+          : p.kind === 'shop' || p.kind === 'station'
+            ? p.id
+            : undefined
+      return depot !== undefined && insideForecourt(forecourts[depot], c.x, c.z) ? 0 : distance(p.point, c)
+    }
     const dest = this.destination
     if (
       dest &&

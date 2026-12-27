@@ -75,7 +75,9 @@ export class Batch {
     this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3)
     this.uv.push(u, v, u + w, v, u + w, v + h, u, v + h)
   }
-  box([x, y, z]: Point, w: number, h: number, d: number, color: number, k = 0, yaw = 0) {
+  // The offline fixture bake also accepts explicitly marked solids that
+  // are wider than a post. No physics work is done while drawing a block.
+  box([x, y, z]: Point, w: number, h: number, d: number, color: number, k = 0, yaw = 0, _solid = false) {
     if (this.closed && w > 0 && h > 0 && d > 0 && (k === 0 || k === 1 || k === 11 || k === 13))
       this.closed.push(this.pos.length / 3)
     const sin = Math.sin(yaw), cos = Math.cos(yaw)

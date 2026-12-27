@@ -5,14 +5,14 @@ import { ground, random, roads } from '../../../shared/roads'
 import { Front } from '../frontage'
 import { pt, Batch, type Point } from '../geometry'
 import { Print } from '../prints'
-import { base, brass, bulb, circle, duct, lathe, plaque, rail, steel, type Landscape } from './kit'
+import { base, brass, circle, duct, lathe, rail, steel, type Landscape } from './kit'
 import { registerLittoralStops } from './coastalConnectors'
 import { registerHarbour } from './coastalPort'
 import { balconies, resortLots, veranda } from './coastalResort'
 import { mirageHotel } from './mirage'
 import { addFacadeProfiles } from './facadeProfiles'
 import { galleryProfiles } from './facadeGallery'
-import { gatehouse, registerPromenade } from './coastalPromenade'
+import { bench, registerPromenade } from './coastalPromenade'
 import { lanternRoom, seawall } from './coastalHeadland'
 export { registerQuayLot } from './coastalPort'
 
@@ -64,16 +64,6 @@ function portal(a: Front, id: number) {
           k === 1 ? 2 : 0,
         )
   }
-}
-function bench(a: Front, x: number, z: number, yaw = 0) {
-  const p = a.at(x, 0, z),
-    f = base(a.b, p[0], p[2], a.p.yaw + yaw, p[1])
-  for (const k of [-1, 1]) {
-    f.box(k * 0.94, 0.28, 0, 0.12, 0.53, 0.58, 0x434a4b)
-    rib(f, [k * 0.94, 0.36, 0.13], [k * 0.94, 0.96, 0.26], 0.061, 0x434a4b)
-  }
-  for (let j = 0; j < 4; j++) f.box(0, 0.54, -0.23 + j * 0.15, 2.48, 0.09, 0.125, 0x966c50)
-  for (let j = 0; j < 2; j++) f.box(0, 0.76 + j * 0.18, 0.22 + j * 0.04, 2.47, 0.13, 0.085, 0x916949)
 }
 // Feathered, wind-bent leaves: the shaded central fold and cut leaflet
 // silhouettes stay readable at car height; no alpha quads or new atlas.
@@ -202,49 +192,6 @@ function launches(b: Batch) {
   }
 }
 
-function ticketRoom(a: Front, x: number, label: Print) {
-  a.box(x, 1.37, 0, 5.2, 2.72, 3.6, 0xc9ae92, 23)
-  a.box(x, 2.92, 0, 5.78, 0.38, 4.04, plum)
-  a.panel(x, 1.59, -1.834, 3.72, 1.55, jade, 20)
-  a.box(x, 1.01, -2.03, 4.38, 0.16, 0.63, brass)
-  plaque(a, x, 2.55, -1.844, 3.21, 0.58, label)
-  for (const d of [-1, 1]) a.box(x + d * 1.31, 1.62, -1.89, 0.111, 1.39, 0.12, brass)
-}
-function pierDressing(b: Batch, glow: Batch) {
-  const a = base(b, -1210, 137, 0, 2.16)
-  gatehouse(b)
-  for (const side of [-1, 1]) {
-    // Historic lanterns and slatted benches on the existing pier surface.
-    for (const x of [-51, -39, 39, 51]) {
-      bench(a, x, side * 24, side < 0 ? 0 : Math.PI)
-      a.box(x, 1.81, side * 28.86, 0.54, 3.64, 0.51, 0x52505a)
-      a.box(x, 3.77, side * 28.86, 0.73, 0.35, 0.74, brass)
-      a.box(x, 4.15, side * 28.86, 0.49, 0.68, 0.5, 0xffcf95, 2)
-      bulb(glow, a.at(x, 4.11, side * 28.86), 1.46, 0xffba75)
-    }
-    // Fixed struts stay aligned under the existing rotating wheel.
-    for (const x of [-1, 1])
-      for (let j = 0; j < 6; j++) {
-        const t = 0.16 + j * 0.11
-        a.box(
-          x * 25 * (1 - t),
-          0.6 + (63 - 0.6) * t,
-          side * (13 * (1 - t) + 3.9 * t) - 0.59,
-          0.37,
-          0.57,
-          0.37,
-          j % 2 ? 0xffd496 : 0xfb6382,
-          28,
-        )
-      }
-    for (const x of [-15, -5, 5, 15]) {
-      a.box(x, 1.37, side * 12.65, 0.12, 2.71, 0.12, steel)
-      a.box(x, 2.68, side * 12.65, 9.9, 0.15, 0.22, brass)
-    }
-  }
-  ticketRoom(a, 46, Print.Pier)
-  ticketRoom(a, -45, Print.Ferry)
-}
 function marina(b: Batch, k: number) {
   const z = -74 + k * 84,
     a = base(b, 0, 0, 0, -4.9)
@@ -354,15 +301,6 @@ export function registerCoast(ctx: Pick<Landscape, 'detail'>, remaster?:AddPalm)
       },
     })
   }
-  ctx.detail({
-    id: 'mirage-pier-promenade',
-    x: -1210,
-    z: 137,
-    radius: 70,
-    minTier: 1,
-    reach: 265,
-    build: pierDressing,
-  })
   for (let k = 0; k < 4; k++)
     ctx.detail({
       id: 'meridian-berths-' + k,

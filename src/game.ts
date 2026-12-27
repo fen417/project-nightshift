@@ -510,6 +510,7 @@ export class Game {
             run: watcher?.active ? undefined : s.run,
             pursuit: s.pursuit,
             racePolice: s.racePolice,
+            scenery: s.raceScenery,
             wiper: !watcher?.active && settings.windscreen ? this.view.vehicles[0]?.screen?.motor : undefined,
             clock: this.view.clock,
             streetAccent: this.view.cityStage.takeAccent(),

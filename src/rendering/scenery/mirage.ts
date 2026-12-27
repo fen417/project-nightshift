@@ -7,7 +7,8 @@ import { gondolaFinish } from './pierGondola'
 import { Front } from '../frontage'
 import { resortLots, resortShell } from './coastalResort'
 import { galleryReveal, galleryRoom } from './facadeGallery'
-import { landing, seaWall } from './coastalPromenade'
+import { pier as promenadePier } from '../../../shared/miragePier'
+import { landing, pierDressing, seaWall } from './coastalPromenade'
 import { base, brass, bulb, circle, duct, night, plaque, steel, visible, type Landscape } from './kit'
 
 const rose = 0xff476d,
@@ -127,7 +128,7 @@ export function mirageBoulevard({ far, light }: Pick<Landscape, 'far' | 'light'>
     seaWall(b, i)
     mirageHotel(a, lot)
     for (const side of [-1, 1]) {
-      a.box(side * w * 0.31, 0.198, -4.5, 7.72, 0.42, 1.42, 0xcdac94)
+      a.box(side * w * 0.31, 0.198, -4.5, 7.72, 0.42, 1.42, 0xcdac94, 0, true)
       a.box(side * w * 0.31, 0.49, -4.5, 7.43, 0.18, 1.24, 0x334530)
       for(let j=-2;j<=2;j++){
         const x=side*w*.31+j*1.38
@@ -163,10 +164,49 @@ export function mirageBoulevard({ far, light }: Pick<Landscape, 'far' | 'light'>
 function pier(ctx: Landscape) {
   const b = new Batch(),
     glow = new Batch()
-  const a = base(b, -1210, 137, 0, 2.1)
+  const { x, z, west, east, ramp, width, deckY } = promenadePier
+  const a = base(b, x, z, 0, deckY - 0.035)
   a.box(-5, -0.77, 0, 135, 1.45, 59, 0x76605e)
-  a.box(-5, -0.08, 0, 136, 0.23, 60, 0xab815c)
+  a.box(-5, -0.08, 0, 136, 0.23, 60, 0xab815c, 10.25)
   landing(b)
+  pierDressing(b, glow)
+  // The pier used to be a distant silhouette. Bake a pool below each
+  // visible lantern and booth, with a separate spill for the wheel canopy.
+  const pool = (dx: number, dz: number, w: number, d: number, color: number, power: number, h = 0) => {
+    const p = { x: x + dx, z: z + dz, yaw: 0 }
+    ctx.light.spot(p, w, d, color, power)
+    if (h) ctx.light.lamps.add(p, deckY + h, Math.max(w, d), power * 0.74, color)
+  }
+  pool(64, 0, 12, 14, 0x73e5eb, 0.56, 6.1)
+  for (const dx of [-45, 46]) {
+    pool(dx, 0, 15, 12, 0xffd390, 0.41)
+    for (const side of [-1, 1]) pool(dx + side * 2.9, 0, 7, 6, 0xffd694, 0.62, 2.41)
+  }
+  for (const side of [-1, 1]) {
+    for (const dx of [-51, -39, 39, 51]) pool(dx, side * 28.86, 13, 15, 0xffc584, 0.89, 4.15)
+    for (const dx of [-60, -20, 0, 20, 60]) pool(dx, side * 29, 17, 14, 0xffbf8d, 0.71)
+    for (const dx of [-13, 0, 13]) pool(dx, side * 11.9, 17, 19.2, 0xff8c97, 0.56, 6.56)
+    for (const dx of [-25, 25]) pool(dx, side * 12.9, 11, 12, 0xff9575, 0.48)
+    pool(64, side * 6.95, 7, 7.6, 0xffce88, 0.74, 5.98)
+  }
+  pool(-71, 0, 12, 41, 0xffb16c, 0.29)
+  // The original pier had rails only along its two long sides.
+  // Close the three exposed returns, leaving the ramp unobstructed.
+  for (const [px, start, end] of [
+    [west - x, -width, width],
+    [east - x, -width, -ramp],
+    [east - x, ramp, width],
+  ]) {
+    for (const y of [0.82, 1.36])
+      a.box(px, y, (start + end) / 2, 0.095, 0.091, end - start, y > 1 ? peach : steel, y > 1 ? 2 : 0)
+    const n = Math.ceil((end - start) / 5)
+    for (let i = 0; i <= n; i++) {
+      const pz = start + ((end - start) * i) / n
+      if (px === east - x && Math.abs(pz) === ramp) continue
+      a.box(px, 0.71, pz, 0.2, 1.52, 0.22, steel)
+      a.box(px, 1.5, pz, 0.235, 0.095, 0.239, brass, 88)
+    }
+  }
   for (const side of [-1, 1]) {
     for (let x = -70; x <= 60; x += 10) {
       for (const z of [12, 28]) duct(b, a.at(x, -9, side * z), a.at(x, -0.9, side * z), 0.69, 0x35303b, 7)
@@ -179,13 +219,27 @@ function pier(ctx: Landscape) {
       }
     }
     for (const y of [0.82, 1.36])
-      a.box(-5, y, side * 29, 134, 0.091, 0.095, y > 1 ? peach : steel, y > 1 ? 2 : 0)
+      a.box(
+        (west + east) / 2 - x,
+        y,
+        side * width,
+        east - west,
+        0.091,
+        0.095,
+        y > 1 ? peach : steel,
+        y > 1 ? 2 : 0,
+      )
     for (const x of [-1, 1]) {
       duct(b, a.at(x * 25, 0.6, 13 * side), a.at(0, 63, 3.9 * side), 1.35, 0xf2b4af)
       b.beam(a.at(x * 25, 0.6, 14.1 * side), a.at(0, 63, 5.1 * side), 0.124, rose, 2)
-      a.box(x * 25, 0.89, 13 * side, 7, 2.25, 6.95, steel)
+      a.box(x * 25, 0.89, 13 * side, 7, 2.25, 6.95, steel, 0, true)
+      // Mark both exposed faces of the wheel foundations at bumper height.
+      for (const end of [-1, 1]) {
+        a.box(x * 25 + end * 3.507, 0.68, 13 * side, 0.034, 0.116, 6.89, 0xffac52, 2)
+        a.box(x * 25, 0.68, 13 * side + end * 3.484, 6.997, 0.116, 0.034, 0xffac52, 2)
+      }
     }
-    a.box(0, 3.52, side * 18, 36, 6.9, 10, 0xcca890, 13)
+    a.box(0, 3.52, side * 18, 36, 6.9, 10, 0xcca890, 13, true)
     a.box(0, 7.12, side * 18, 37.3, 0.54, 11.6, rose, 2)
     a.box(0, 6.57, side * 18, 37, 0.21, 11.41, pale, 2)
   }

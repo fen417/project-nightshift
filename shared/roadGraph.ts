@@ -68,6 +68,19 @@ export function exits(node: number) {
 }
 // Two-arm outer bends have no competing movement and no artificial red light.
 export const signalized = connections.map((_, i) => exits(i).length > 2)
+// One directed approach per actual zebra. The asphalt shader, tactile
+// paving, lamps and breakaway signs must agree even at a road terminus.
+export const zebraCentre = 14.37
+export const zebraHalf = 1.65
+export const signalApproaches = connections.flatMap((arms, node) =>
+  !signalized[node]
+    ? []
+    : arms.flatMap((arm) =>
+        [-1, 1].flatMap((dir) =>
+          !arm.road.loop && (dir > 0 ? arm.s < 1 : arm.s > arm.road.length - 1) ? [] : [{ ...arm, dir }],
+        ),
+      ),
+)
 export function lanePose(p: Address & { dir: number }, lane = 0) {
   const q = roads[p.ri].at(p.s, lane * p.dir)
   if (p.dir < 0) q.yaw = angle(q.yaw + Math.PI)

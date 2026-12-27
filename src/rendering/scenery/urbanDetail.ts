@@ -81,7 +81,6 @@ function gallery(a: Front, cx: number, w: number, variant: number, fine: boolean
       )
       a.panel(inside, 1.98, -1.647, 0.065, 3.5, bronze, 88)
     }
-    a.box(cx, 0.4, -0.86, w, 0.37, 1.6, wood)
     a.box(cx, 3.68, -0.82, w, 0.21, 1.42, ink)
     a.b.quad(
       a.at(cx - w / 2, 3.57, -1.48),
@@ -92,7 +91,6 @@ function gallery(a: Front, cx: number, w: number, variant: number, fine: boolean
     )
     a.panel(cx, 3.53, -1.49, w - 0.36, 0.075, bronze, 88)
     a.box(cx, 3.447, -0.97, w * 0.69, 0.035, 0.22, ivory, 2)
-    a.box(cx, 0.82, -1.48, w, 0.88, 0.24, ink)
     for (const end of [-1, 1]) a.box(cx + end * w * 0.23, 2.02, -1.57, 0.07, 3.04, 0.085, bronze)
     a.box(cx, 2.91, -1.57, w, 0.08, 0.082, bronze)
     if (isCafe) {
@@ -438,6 +436,12 @@ function station(b: Batch, s: number, side: number, fine: boolean) {
     }
   }
 }
+const platforms = [[64, 1], [352, -1], [544, 1]] as const
+// Keep the ground-level stairs in the permanent street batch on every
+// preset. A streamed upper platform must never leave an invisible obstacle.
+export function stationStairs(b: Batch, chunk: number) {
+  for (const [s, side] of platforms) if (s >= chunk && s < chunk + 128) stationStair(b,s,side)
+}
 function stationStair(b: Batch, s: number, side: number) {
   // Check the complete footprint against all road edges before reserving a sidewalk stair.
   const x = side * (track.halfWidth + 3.45),
@@ -461,7 +465,9 @@ function stationStair(b: Batch, s: number, side: number) {
   for (let j = 0; j < steps; j++) {
     const t = (j + 1) / steps
     const q = track.at(begin + (run * (j + 0.5)) / steps, x)
-    b.box(pt(q, lo + (hi - lo) * t - 0.075), 2 * half, 0.15, run / steps + 0.026, 0x747c7d, 0, q.yaw)
+    const top = lo + (hi - lo) * t, base = ground(q.x, q.z)
+    const thick = top - base < 2.25 ? top - base : 0.15
+    b.box(pt(q, top - thick/2), 2 * half, thick, run / steps + 0.026, 0x747c7d, 0, q.yaw, thick > 0.15)
   }
   for (const f of gaps) {
     for (let j = 0; j < steps; j += 4) {
@@ -532,11 +538,7 @@ export function registerCityDetail(l: District) {
         },
       })
   }
-  for (const [s, dir] of [
-    [64, 1],
-    [352, -1],
-    [544, 1],
-  ]) {
+  for (const [s, dir] of platforms) {
     const p = track.at(s)
     for (const tier of [1, 2] as const)
       l.detail({
@@ -549,7 +551,6 @@ export function registerCityDetail(l: District) {
         build(b) {
           station(b, s, dir, tier === 2)
           stationWorks(b, s, dir, tier === 2)
-          if (tier === 1) stationStair(b, s, dir)
         },
       })
   }

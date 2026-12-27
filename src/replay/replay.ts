@@ -189,6 +189,7 @@ export class Replay {
       this.audio?.update(c, s.cars, s.weather, input.gas, shot === 4, 0, {
         run: r,
         racePolice: s.racePolice,
+        scenery: s.raceScenery,
         wiper: settings.windscreen ? v.vehicles[0]?.screen?.motor : undefined,
         clock: timestamp,
         reverse: input.brake,

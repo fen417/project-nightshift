@@ -1,5 +1,6 @@
+import { pier, promenade } from '../../../shared/miragePier'
 import { alleyMouth } from '../../../shared/serviceAlleys'
-import { sidewalkOffset } from '../../../shared/sidewalks'
+import { furnitureLine } from '../../../shared/sidewalks'
 import { Batch, pt, type Point } from '../geometry'
 import { Front } from '../frontage'
 import type { GroundLight } from '../groundLight'
@@ -148,14 +149,15 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
   if (alleyMouth(ri,s,side,3)) return
   const road = roads[ri]
   if (s < 34 || s > road.length - 34 || yardAt(ri, s, side, 37) || facilityAt(ri, s, side, 37)) return
-  const coast = ri === 14 && s >= 856 && s <= 1808,
+  const coast = ri === 14 && s >= pier.first && s <= pier.last,
     runway = ri === 16 && s >= 1600 && s < 3288
-  const p = road.at(s, side * (road.halfWidth + 1.16))
+  const setback = road.halfWidth + (ri === 14 ? 1.16 : runway ? 2.34 : 3.4)
+  const p = road.at(s, side * setback)
   // The diverging approach on an oblique T can meet a guardrail even
   // past the centre-line exclusion radius. Check both ends of each panel.
   if (
     crossing(p, 26) &&
-    (clearance(p) < 0.84 || clearance(road.at(s + 4, side * (road.halfWidth + 1.16))) < 0.84)
+    (clearance(p) < 0.84 || clearance(road.at(s + 4, side * setback)) < 0.84)
   )
     return
   const a = new Front(b, p)
@@ -170,31 +172,56 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
     return
   }
   if (ri === 14) {
-    if (coast && side < 0) {
-      if (s > 1336 && s < 1376) return
+    if (promenade(ri, s, side)) {
+      if (s > pier.opening && s < pier.resume) return
       const railPost = offset(p, side * 5.13)
       const f = new Front(b, railPost)
       f.box(0, 0.72, 0, 0.7, 1.46, 0.7, 0xc8a88e)
-      f.box(0,.212,0,.814,.218,.814,0x967c62)
-      f.box(0,1.344,0,.776,.076,.776,0x756454)
-      f.box(0, 1.48, 0, 0.84, 0.12, 0.84, brass,88)
-      f.box(.356,.72,0,.04,.832,.349,0x4e443c,88)
+      f.box(0, 0.212, 0, 0.814, 0.218, 0.814, 0x967c62)
+      f.box(0, 1.344, 0, 0.776, 0.076, 0.776, 0x756454)
+      f.box(0, 1.48, 0, 0.84, 0.12, 0.84, brass, 88)
+      f.box(0.356, 0.72, 0, 0.04, 0.832, 0.349, 0x4e443c, 88)
       f.box(0.358, 0.72, 0, 0.045, 0.64, 0.23, 0xffb34c, 2)
+      if (s === pier.first || s === pier.last) {
+        // The stone posts sit 91 cm inboard of the outer brass rail.
+        // Return the cap to the pillar instead of leaving a slot between them.
+        f.box(-0.65, 0.132, 0, 0.721, 0.34, 0.152, 0x957866)
+        f.box(-0.65, 0.47, 0, 0.721, 0.036, 0.036, 0x625856, 88)
+        f.box(-0.65, 0.69, 0, 0.721, 0.07, 0.084, 0xb99357, 88)
+      }
       const next = road.at(s + 4, side * (road.halfWidth + 6.29))
       const y1 = ground(next.x, next.z)
-      if (s !== 1336 && s < 1808) {
-        const baluster=(u:number,y:number):Point=>[railPost.x+(next.x-railPost.x)*u,f.y+(y1-f.y)*u+y,railPost.z+(next.z-railPost.z)*u]
-        for(const y of [.414,1.12,1.24]) b.beam(f.at(0,y,0),pt(next,y1+y),y===1.12?.026:.073,y===1.24?brass:steel,88)
-        for(let j=2;j<15;j++){
-          const t=j/16
-          b.beam(baluster(t,.418),baluster(t,1.24),j%4?.026:.046,steel,88)
+      if (s !== pier.opening && s < pier.last) {
+        const dx = next.x - railPost.x,
+          dz = next.z - railPost.z
+        // Continuous stone plinth under the open promenade railing.
+        b.box(
+          [(railPost.x + next.x) / 2, (y1 + f.y) / 2 + 0.26, (railPost.z + next.z) / 2],
+          0.29,
+          0.46,
+          Math.hypot(dx, dz),
+          0x967c62,
+          0,
+          Math.atan2(dx, dz),
+          true,
+        )
+        const baluster = (u: number, y: number): Point => [
+          railPost.x + (next.x - railPost.x) * u,
+          f.y + (y1 - f.y) * u + y,
+          railPost.z + (next.z - railPost.z) * u,
+        ]
+        for (const y of [0.414, 1.12, 1.24])
+          b.beam(f.at(0, y, 0), pt(next, y1 + y), y === 1.12 ? 0.026 : 0.073, y === 1.24 ? brass : steel, 88)
+        for (let j = 2; j < 15; j++) {
+          const t = j / 16
+          b.beam(baluster(t, 0.418), baluster(t, 1.24), j % 4 ? 0.026 : 0.046, steel, 88)
         }
       }
     } else if (s % 20 === 0) {
       const tree = offset(p, side * (coast ? 3.86 : 6.14))
       if ((tree.x > -1140 || tree.z > 730) && clearance(tree) > 3.3) {
         const f = new Front(b, tree)
-        f.box(0, 0.443, 0, 2.51, 0.8, 3.5, 0xc8aba2)
+        f.box(0, 0.443, 0, 2.51, 0.8, 3.5, 0xc8aba2, 0, true)
         f.box(0, 0.87, 0, 2.22, 0.21, 3.27, 0x364c2a)
         const seed=s+side
         remaster?.({foot:f.at(0,0,0),height:9.6+Math.sin(seed*1.76)*1.95,crown:.96+Math.sin(seed*.183)*.10,seed,yaw:f.p.yaw})
@@ -205,7 +232,7 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
         light.spot(tree, 6.6, 7.4, 0xffb734, 0.55)
       }
     }
-    if ((s % 24 === 0 && side < 0) || (s % 48 === 12 && side > 0)) lamp(new Front(b,offset(p,side*sidewalkOffset(ri,s,side))), halo, light, side, ri)
+    if ((s % 24 === 0 && side < 0) || (s % 48 === 12 && side > 0)) lamp(new Front(b,offset(p,side*furnitureLine(ri,s,side))), halo, light, side, ri)
     return
   }
   const works = ri === 17 || ri === 20 || ri === 21

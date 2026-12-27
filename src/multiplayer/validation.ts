@@ -15,6 +15,7 @@ import {
   racePoliceSlots,
   racePoliceTiers,
   networkVersion,
+  maxStreetSlots,
   venues,
   raceCapacity,
   modeFields,
@@ -75,7 +76,7 @@ const validMode = (m: ModeState) => m && modeFields.every(k=>ok(m[k])) &&
   m.failure>=0&&m.failure<=3&&m.launch>=0&&m.launch<=1&&m.staged>=0&&m.staged<=1&&
   m.perfect>=0&&m.shifts>=m.perfect&&m.message>=0&&m.message<=1&&m.penalty>=0&&m.penalty<=1&&
   Math.abs(m.lastShift)<=1&&Math.abs(m.lastTurn)<=1
-export function validFrame(f: Snapshot, order: string[], gates: number, trafficModels?: readonly number[], policeModels?: readonly number[], debrisSlots = 2) {
+export function validFrame(f: Snapshot, order: string[], gates: number, trafficModels?: readonly number[], policeModels?: readonly number[], debrisSlots = maxStreetSlots) {
   // For Link the expected model roster is supplied and mandatory. The generic
   // public decoder can also validate independently of a loaded game world.
   const traffic = f?.traffic

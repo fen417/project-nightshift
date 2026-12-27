@@ -2,8 +2,13 @@ import assert from 'node:assert/strict'
 import R from '#rapier'
 import { RaceHost } from '../shared/host'
 import { stock } from '../shared/catalog'
+import { packFrame, unpackFrame } from '../shared/raceWire'
+import { debrisSeconds, maxStreetSlots, type Snapshot } from '../shared/network'
 import type { State } from '../shared/network'
-import { validLobby } from '../src/multiplayer/validation'
+import { RaceFurniture } from '../shared/raceFurniture'
+import { offset } from '../shared/roads'
+import { hullSize } from '../shared/vehicle/hull'
+import { validFrame, validLobby } from '../src/multiplayer/validation'
 import { RaceTimeline } from '../src/multiplayer/timeline'
 import { mergeDirectSamples, packAxes } from '../shared/inputsWire'
 import { idle } from '../shared/physics'
@@ -19,7 +24,8 @@ mergeDirectSamples(queue, held)
 assert.equal(queue.length, 0)
 
 await R.init()
-const host = new RaceHost(0, () => {}, 12)
+let last: Snapshot | undefined
+const host = new RaceHost(0, notice => {if(notice.type==='frame')last=notice.body}, 12)
 const tuned = (id: number) => {
   const b = stock(id)
   b.mods.engine = 2
@@ -63,6 +69,72 @@ host.toggle('third')
 assert(host.game)
 assert(!host.setStockOnly('guest', false))
 grid.racers.forEach((d, i) => assert.deepEqual(host.game!.cars[i].build, stock(d.model)))
+host.loaded('guest')
+host.loaded('third')
+host.advance(.04)
+assert.ok(last && !last.loading)
+const roster = grid.racers.map((d) => d.id)
+const slots = host.game.raceScenery!.objects
+const fresh = packFrame(last, roster)!
+assert.ok(fresh && slots.length > 12)
+const debris = [0, 1, 3, 7, slots.length - 1].map((id, i) => ({
+  id,
+  broken: Math.fround(i * 0.25),
+  vx: i + 1,
+  vz: -i - 1,
+}))
+const shot = { ...last, clock: 1, debris }
+const bytes = packFrame(shot, roster)!
+assert.equal(bytes.byteLength - fresh.byteLength, debris.length * 14)
+assert.deepEqual(unpackFrame(bytes, roster)?.debris, debris)
+// A late arrival needs just the IDs for old impacts, and full state for
+// moving debris. Truncating an active record must invalidate the frame.
+const joined = packFrame({ ...shot, clock: debrisSeconds + 0.51 }, roster)!
+assert.equal(joined.byteLength - fresh.byteLength, 3 * 2 + 2 * 14)
+const mixed = unpackFrame(joined, roster)!.debris!
+assert.deepEqual(
+  mixed.map((d) => d.id),
+  debris.map((d) => d.id),
+)
+assert.deepEqual(mixed.slice(3), debris.slice(3))
+assert.equal(unpackFrame(joined.slice(0, -1), roster), undefined)
+assert.equal(packFrame({ ...shot, debris: [{ ...debris[0], id: maxStreetSlots }] }, roster), undefined)
+host.game.raceScenery!.sync(1, debris)
+assert.ok(debris.every((d) => slots[d.id].broken === d.broken))
+host.game.raceScenery!.sync(0.52, debris, true)
+assert.ok(debris.every((d) => slots[d.id].broken === (d.broken <= 0.52 ? d.broken : -1)))
+host.game.raceScenery!.reset(0)
+assert.ok(slots.every((o) => o.broken === -1))
+// Drive a real host through a sign. Check the snapshot emitted by the host,
+// including ordering and the independent copy built for a remote player.
+const game = host.game
+const driver = game.cars[0]
+const gates = game.runs[0].gates
+const replica = RaceFurniture.for(game.event!, gates, game.routeClosures)!
+const signIndex = slots.findIndex((o) => o.kind === 'sign' && !o.site?.overhead)
+assert.ok(signIndex >= 0)
+const post = slots[signIndex].point
+driver.reset(offset(post, 0, -hullSize(driver.spec.shape).front - 0.12))
+driver.body.setLinvel({ x: Math.sin(post.yaw) * 26, y: 0, z: Math.cos(post.yaw) * 26 }, true)
+driver.speed = 26
+game.countdown = 0
+host.advance(0.04)
+const frame = unpackFrame(packFrame(last, roster)!, roster)!
+const valid = (f: Snapshot) =>
+  validFrame(f, roster, gates.length, undefined, undefined, replica.objects.length)
+assert.ok(valid(frame))
+const impact = frame.debris?.find((d) => d.id === signIndex)
+assert.ok(impact && Math.hypot(impact.vx, impact.vz) > 1)
+assert.ok(!valid({ ...frame, debris: [impact, impact] }))
+assert.ok(!valid({ ...frame, debris: [{ ...impact, id: replica.objects.length }] }))
+assert.equal(replica.objects[signIndex].broken, -1)
+replica.sync(frame.clock, frame.debris)
+assert.deepEqual(replica.objects[signIndex], slots[signIndex])
+replica.sync(0, frame.debris, true)
+assert.equal(replica.objects[signIndex].broken, -1)
+replica.sync(frame.clock, frame.debris, true)
+assert.deepEqual(replica.objects[signIndex], slots[signIndex])
+console.log(slots.length, 'network street slots. Impact, settled, late join, replica and rewind passed')
 host.dispose()
 // Colyseus can deliver pending onLeave notifications after disposal.
 host.leave('guest')

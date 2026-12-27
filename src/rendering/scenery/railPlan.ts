@@ -1,8 +1,9 @@
 import { cityBoundary, type Wall } from '../../../shared/cityBoundary'
-import { edge, facilityAt, yardAt } from '../../../shared/curbs'
+import { pier } from '../../../shared/miragePier'
+import { facilityAt, yardAt } from '../../../shared/curbs'
 import { ground, roads, type Pose, crossing } from '../../../shared/roads'
 import { alleyMouth } from '../../../shared/serviceAlleys'
-import { sidewalkOffset } from '../../../shared/sidewalks'
+import { sidewalkRim } from '../../../shared/sidewalks'
 
 type XY = Wall['a']
 type Source = { a: XY; b: XY; ri: number; station: number; side: number }
@@ -29,15 +30,18 @@ const cache = new Map<number, Rail[]>()
 // sidewalk. At T and X junctions its endpoints cannot locate a guardrail.
 function plan() {
   const bins = new Map<number, Source[]>()
-  for (const ri of [0, 1, 2, 3, 4, 15, 16, 17, 18, 19, 20, 21]) {
+  for (const ri of [0, 1, 2, 3, 4, 14, 15, 16, 17, 18, 19, 20, 21]) {
     const road = roads[ri]
     for (const side of [-1, 1]) {
-      const at = (s: number) => road.at(s, edge(ri, s, side) + side * sidewalkOffset(ri, s, side))
-      let a = at(0)
-      for (let s = 0; s < road.length; s += 4) {
-        const b = at(Math.min(road.length, s + 4))
+      const line = sidewalkRim(ri, side)
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1],
+          b = line[i],
+          s = a.s
+        // Keep Mirage's hotel entrances and the existing stone promenade
+        // open. Cover only the exposed seaward ends of the boulevard.
+        if (ri === 14 && (side > 0 || (s >= pier.first && s < pier.last))) continue
         const span = { a, b, ri, station: s, side }
-        a = b
         if (facilityAt(ri, s, side, ri < 5 ? 24 : 37) || yardAt(ri, s, side, ri < 5 ? 30 : 37)) continue
         if (
           ri >= 15 &&
@@ -129,13 +133,14 @@ function plan() {
   // Clipping a four-metre span at a junction sometimes leaves a few
   // centimetres. Absorb that sliver before cutting the corner profile.
   for (const r of bars) {
-    if (r.length >= 0.25) continue
+    if (!r.length) continue
     const prev = ends.get(id(r.a))
-    if (!prev || prev.ri !== r.ri || prev.bridge !== r.bridge || prev.length < 1) continue
+    if (!prev || prev.ri !== r.ri || prev.bridge !== r.bridge || Math.min(prev.length, r.length) >= 0.64)
+      continue
     const dx = r.b.x - prev.a.x,
       dz = r.b.z - prev.a.z,
       len = Math.hypot(dx, dz)
-    if (Math.abs((r.a.x - prev.a.x) * dz - (r.a.z - prev.a.z) * dx) > 0.001 * len) continue
+    if (Math.abs((r.a.x - prev.a.x) * dz - (r.a.z - prev.a.z) * dx) > 0.066 * len) continue
     ends.delete(id(r.a))
     ends.set(id(r.b), prev)
     prev.b = r.b
@@ -150,7 +155,7 @@ function plan() {
     if (!r.length || !prev || prev.concrete !== r.concrete) continue
     const angle = r.a.yaw - prev.b.yaw
     const half = Math.atan2(Math.sin(angle), Math.cos(angle)) * 0.5
-    const reach = r.concrete ? 1.09 : 0.159
+    const reach = r.concrete ? 1.09 : 0.159 // Includes the Mirage coping.
     if (Math.abs(Math.tan(half)) * reach > 0.6 * Math.min(r.length, prev.length)) continue
     const join = { ...r.a, yaw: prev.b.yaw + half, scale: 1 / Math.cos(half) }
     r.a = prev.b = join

@@ -1,4 +1,5 @@
 import { facilityAt, hideouts, yardAt } from '../curbs'
+import { planRoadside, type StreetSite } from '../roadside'
 import { dimensions, wheelSites } from '../catalog'
 import type { Car } from '../physics'
 import { boxContact } from './contact'
@@ -44,10 +45,13 @@ export const structures = plans.map(([ri, s, kind], id) => {
   return { id, ri, s, kind, point, span, feet: [offset(point, -span), offset(point, span)] }
 })
 export type Structure = (typeof structures)[number]
-export type Rubble = 'drums' | 'crate' | 'barrier'
+export type Rubble = 'drums' | 'crate' | 'barrier' | 'sign' | 'bollard' | 'cone' | 'tyres' | 'board' | 'bin'
 export interface Breakable {
   point: Pose
   kind: Rubble
+  site?: StreetSite
+  // Temporarily hidden by a course gate during the race phase of a hot run.
+  closed?: boolean
   vx?: number
   vz?: number
   broken: number
@@ -89,7 +93,11 @@ export function reserved(ri: number, s: number, margin = 22) {
     structures.some((q) => q.ri === ri && Math.abs(q.s - s) < margin)
   )
 }
+let template: readonly Breakable[] | undefined
 export function streetItems() {
+  return (template ??= buildStreet()).map((o) => ({ ...o, point: { ...o.point } }))
+}
+function buildStreet() {
   const out: Breakable[] = []
   for (const [ri, r] of roads.entries()) {
     for (let s = 39 + (ri % 3) * 17; s < r.length - 32; s += 79) {
@@ -104,6 +112,7 @@ export function streetItems() {
       out.push({ point: r.at(s, side * (r.halfWidth - 0.96)), kind, broken: -1, dir: 1 })
     }
   }
+  planRoadside(out, structures)
   return out
 }
 

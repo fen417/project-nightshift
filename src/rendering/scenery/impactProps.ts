@@ -164,10 +164,163 @@ function barricade(b: Batch) {
   }
 }
 
+function cone(b: Batch) {
+  b.box([0, 0.033, 0], 0.476, 0.066, 0.476, rubber)
+  b.box([0, 0.069, 0], 0.392, 0.028, 0.392, 0x393837)
+  lathe(b, 0, 0, 14, [
+    [0.07, 0.194],
+    [0.098, 0.194, 0xba3914],
+    [0.116, 0.166, orange],
+    [0.255, 0.135, 0xff5515],
+    [0.358, 0.112, 0xfaffef, 2],
+    [0.461, 0.089, orange],
+    [0.552, 0.069, 0xfaffef, 2],
+    [0.686, 0.039, orange],
+    [0.71, 0.042, 0xff7b24],
+    [0.715, 0.026, orange],
+    [0.59, 0.026, 0x62280e],
+    [0.59, 0, rubber],
+  ])
+}
+function bollard(b: Batch) {
+  // Segmented flexible base with a recessed cap and twin reflective collars.
+  lathe(b, 0, 0, 10, [
+    [0, 0.145],
+    [0.06, 0.145, rubber],
+    [0.09, 0.115, 0x525f64],
+    [0.124, 0.099, 0x343c43],
+    [0.153, 0.08, 0x394450],
+    [0.171, 0.095, rubber],
+    [0.2, 0.08, 0x505a67],
+    [0.573, 0.076, 0x47626a, 88],
+    [0.621, 0.079, 0xe7f2e9, 2],
+    [0.686, 0.079, 0x283944],
+    [0.766, 0.079, 0xffab32, 2],
+    [0.816, 0.084, 0x243241],
+    [0.858, 0.085, zinc, 88],
+    [0.882, 0.062, 0xb9c5c9, 88],
+    [0.882, 0, 0x74858e, 88],
+  ])
+}
+function tyres(b: Batch) {
+  for (let i = 0; i < 3; i++) {
+    const h = i * 0.244
+    const x = [0, 0.026, -0.017][i],
+      z = [0, -0.016, 0.013][i]
+    const dark = 0x15191e
+    lathe(b, x, z, 20, [
+      [h, 0.196],
+      [h, 0.314, rubber],
+      [h + 0.02, 0.348, 0x313338],
+      [h + 0.04, 0.361, 0x222528],
+      [h + 0.076, 0.363, 0x28292e],
+      [h + 0.083, 0.361, dark],
+      [h + 0.117, 0.362, 0x28292e],
+      [h + 0.127, 0.361, dark],
+      [h + 0.164, 0.362, 0x25292d],
+      [h + 0.175, 0.36, dark],
+      [h + 0.206, 0.357, 0x292b30],
+      [h + 0.227, 0.35, rubber],
+      [h + 0.241, 0.307, 0x343536],
+      [h + 0.243, 0.285, rubber],
+      [h + 0.246, 0.273, 0x424446],
+      [h + 0.244, 0.201, rubber],
+      [h + 0.223, 0.182, 0x343638],
+      [h + 0.024, 0.183, 0x101417],
+      [h, 0.196, rubber],
+    ])
+    for (let j = 0; j < 18; j++) {
+      const f = (j * Math.PI) / 9 + 0.27 * i
+      const at = (k: number, t: number): Point => [
+        x + 0.363 * Math.sin(f + k),
+        h + t,
+        z + 0.363 * Math.cos(f + k),
+      ]
+      b.quad(at(-0.044, 0.047), at(-0.011, 0.047), at(0.117, 0.202), at(0.082, 0.202), dark)
+    }
+  }
+}
+function bin(b: Batch) {
+  const paint = 0x23625f
+  lathe(b, 0, 0, 16, [
+    [0, 0.28],
+    [0.065, 0.29, rubber],
+    [0.115, 0.272, 0x4e676c, 88],
+    [0.742, 0.29, paint, 88],
+    [0.77, 0.318, zinc, 88],
+    [0.818, 0.318, 0x29454d, 88],
+    [0.822, 0.264, 0x405961],
+    [0.822, 0, 0x0d1416],
+  ])
+  for (let i = 0; i < 16; i++) {
+    const a = (Math.PI * i) / 8
+    b.box(
+      [Math.sin(a) * 0.285, 0.433, Math.cos(a) * 0.285],
+      0.067,
+      0.572,
+      0.024,
+      i % 2 ? 0x397777 : 0x35716c,
+      88,
+      a,
+    )
+  }
+  for (const x of [-0.269, 0.269]) b.box([x, 0.903, 0], 0.05, 0.246, 0.151, 0x294850, 88)
+  lathe(b, 0, 0, 16, [
+    [0.992, 0],
+    [0.992, 0.313, 0x1d3035],
+    [1.014, 0.328, zinc, 88],
+    [1.054, 0.304, paint],
+    [1.087, 0.15, 0x3c7977, 88],
+    [1.088, 0, 0x436866],
+  ])
+  for (const dir of [-1, 1]) {
+    b.box([0, 0.586, 0.309 * dir], 0.219, 0.213, 0.014, 0xd7dfd1)
+    b.box([0, 0.576, 0.32 * dir], 0.082, 0.084, 0.016, 0x1b454b)
+    b.box([0, 0.634, 0.32 * dir], 0.111, 0.017, 0.016, 0x1b454b)
+  }
+}
+function board(b: Batch) {
+  const wood = 0xb68351
+  for (const d of [-1, 1]) {
+    const point = (x: number, t: number, dz = 0): Point => [x, t, d * (0.309 - 0.24 * t + dz)]
+    for (const x of [-0.34, 0.34]) {
+      b.beam(point(x, 0.023), point(x, 1.12), 0.062, wood)
+      b.box(point(x, 0.026), 0.082, 0.052, 0.098, rubber)
+    }
+    for (const y of [0.207, 1.06]) b.box(point(0, y), 0.715, 0.078, 0.06, wood)
+    const p = (x: number, t: number, dz = 0.014) => point(-x * d, t, dz)
+    b.quad(p(-0.31, 0.229), p(0.31, 0.229), p(0.31, 1.036), p(-0.31, 1.036), 0x14332e)
+    // Double-sided chalkboard with a cup, steam and menu lines.
+    const line = (x: number, y: number, w: number, h: number, c: number) => {
+      b.quad(p(x, y, 0.021), p(x + w, y, 0.021), p(x + w, y + h, 0.021), p(x, y + h, 0.021), c)
+    }
+    line(-0.2, 0.941, 0.4, 0.018, 0xffb969)
+    line(-0.13, 0.686, 0.192, 0.124, 0xf9e5bc)
+    line(0.065, 0.711, 0.076, 0.019, 0xf9e5bc)
+    line(0.065, 0.773, 0.076, 0.019, 0xf9e5bc)
+    line(0.119, 0.732, 0.022, 0.04, 0xf9e5bc)
+    line(-0.173, 0.659, 0.31, 0.014, 0xeabf85)
+    for (let i = 0; i < 3; i++) {
+      line(-0.094 + 0.058 * i, 0.837, 0.012, 0.047, 0xf4dcc7)
+      line(-0.21, 0.527 - i * 0.077, 0.214 + 0.048 * i, 0.018, 0xe6dfc1)
+      line(0.138, 0.527 - i * 0.077, 0.064, 0.019, 0xffbc66)
+    }
+    line(-0.2, 0.292, 0.4, 0.009, 0xd3bd85)
+  }
+  for (const x of [-0.338, 0.338]) b.box([x, 0.361, 0], 0.033, 0.028, 0.478, zinc, 88)
+  b.box([0, 1.112, 0], 0.765, 0.047, 0.108, 0x836142, 88)
+}
+
 export function item(kind: Rubble) {
   const b = new Batch()
   if (kind === 'crate') freight(b)
   else if (kind === 'barrier') barricade(b)
-  else drum(b)
+  else if (kind === 'drums') drum(b)
+  else if (kind === 'cone') cone(b)
+  else if (kind === 'bollard') bollard(b)
+  else if (kind === 'tyres') tyres(b)
+  else if (kind === 'bin') bin(b)
+  else if (kind === 'board') board(b)
+  else throw Error('A road sign requires its own face')
   return b
 }

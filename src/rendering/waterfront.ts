@@ -1,5 +1,5 @@
 import { terraceRail, roofPlant } from './scenery/cityElevations'
-import { sidewalkOffset } from '../../shared/sidewalks'
+import { furnitureLine } from '../../shared/sidewalks'
 import { alleyMouth } from '../../shared/serviceAlleys'
 import { crossing, ground, offset, random, roads } from '../../shared/roads'
 import { facilityAt, yardAt } from '../../shared/curbs'
@@ -170,7 +170,7 @@ function garden(a: Front, j: number) {
     a.tree(x + 1, 14 + pick() * 5, 10 + pick() * 4, 1, pick() * 3)
   }
   for (const s of [-1, 1]) {
-    a.box(6 * s, 0.33, 0.87, 8.1, 1.19, 2.36, 0x6f5c4a, 23)
+    a.box(6 * s, 0.33, 0.87, 8.1, 1.19, 2.36, 0x6f5c4a, 23, true)
     a.box(6 * s, 0.95, 0.87, 8.25, 0.14, 2.47, ivory)
     a.box(6 * s, 1.27, 0.87, 7.78, 0.57, 2.03, 0x4f7f42, 14)
     for (let n = 0; n < 5; n++) {
@@ -279,7 +279,7 @@ export function streetDetail(b: Batch, light: GroundLight, ri: number, i: number
   const road = roads[ri]
   const p = road.at(i)
   if (crossing(p, 15) || [-1, 1].some((s) => yardAt(ri, i, s) || facilityAt(ri, i, s, 28))) return
-  const w = road.halfWidth + 1.41 + Math.max(sidewalkOffset(ri,i,1), sidewalkOffset(ri,i,-1))
+  const w = road.halfWidth + 1.41 + Math.max(furnitureLine(ri,i,1), furnitureLine(ri,i,-1))
   const a = new Front(b, p)
   // Paired braced gates cast a warm pool on to the narrow market street.
   if ((ri === 11 && i % 56 === 0) || (ri === 10 && (i === 176 || i === 624 || i === 1344))) {

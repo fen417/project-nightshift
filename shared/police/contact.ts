@@ -114,7 +114,15 @@ export function resolveContact(c: Car, hit: Contact, mass: number, key: string) 
 
 // Half-extents track the body of the mesh. Light drums are filled with
 // ballast, the crate and the steel police base resist a stronger blow.
-const materials = {
+export const materials = {
+  // A sign is struck at its narrow tube, never across a one-metre panel
+  // suspended above the roof. Light objects yield even at low speed.
+  sign: { w: 0.062, d: 0.062, h: 2.91, mass: 19, fracture: 36 },
+  cone: { w: 0.2, d: 0.2, h: 0.715, mass: 3.2, fracture: 0.35 },
+  bollard: { w: 0.089, d: 0.089, h: 0.882, mass: 8, fracture: 5 },
+  bin: { w: 0.317, d: 0.32, h: 1.07, mass: 26, fracture: 16 },
+  board: { w: 0.371, d: 0.311, h: 1.12, mass: 11, fracture: 3 },
+  tyres: { w: 0.363, d: 0.363, h: 0.745, mass: 29, fracture: 11 },
   drums: { w: 0.405, d: 0.405, h: 1.035, mass: 42, fracture: 65 },
   crate: { w: 0.57, d: 0.61, h: 1.073, mass: 88, fracture: 380 },
   barrier: { w: 1.06, d: 0.106, h: 1.04, mass: 62, fracture: 180 },
@@ -141,21 +149,31 @@ export function hitProps(
     const i = query ? query.indices[j] : j
     const obj = items[i],
       p = obj.point
-    if (obj.broken >= 0 || Math.abs(p.x - c.x) > 5 || Math.abs(p.z - c.z) > 5) continue
+    if (
+      obj.closed ||
+      obj.broken >= 0 ||
+      obj.site?.overhead ||
+      Math.abs(p.x - c.x) > 5 ||
+      Math.abs(p.z - c.z) > 5
+    )
+      continue
     const m = materials[heavy ? 'shield' : obj.kind]
-    const hit = boxContact(c, p, m.w, m.d, m.h, undefined, 0.01)
+    const hit = boxContact(c, p, m.w, m.d, m.h, obj.site?.base, 0.01)
     if (!hit || hit.closing <= 0) continue
     // Lane traffic only switches to a dynamic body after a real hit,
     // never just because one of the roadside cells is occupied.
     if (!c.body.isDynamic()) query?.wake?.(c)
     if (!c.body.isDynamic()) continue
     const reducedMass = 1 / (1 / m.mass + 1 / c.spec.kg)
-    const fracture = 0.5 * reducedMass * hit.closing ** 2 >= m.fracture
+    // Loose pavement items must never pin a slowly reversing vehicle.
+    // Posts, loaded crates and the police base still need a shear impulse.
+    const loose = obj.site && obj.kind !== 'sign' && obj.kind !== 'crate'
+    const fracture = loose || 0.5 * reducedMass * hit.closing ** 2 >= m.fracture
     const key = (heavy ? 'shield:' : 'street:') + i
     // The police base is anchored. Loose roadside props can be nudged
     // without destruction, and the rendered object follows its live pose.
     if (!fracture) {
-      if (heavy || anchored) resolveContact(c, hit, Infinity, key)
+      if (heavy || anchored || obj.site) resolveContact(c, hit, Infinity, key)
       else if (hit.depth > 0) {
         resolveContact(c, hit, m.mass, key)
         p.x -= hit.nx * hit.depth
@@ -167,8 +185,11 @@ export function hitProps(
     // Adjacent sections of a single checkpoint share a base.
     const speed = heavy && broke > 0 ? hit.closing : resolveContact(c, hit, m.mass, key)
     obj.broken = Math.fround(time)
-    obj.vx = Math.fround(-hit.nx * speed)
-    obj.vz = Math.fround(-hit.nz * speed)
+    // Limit the visual velocity to the wire envelope. Angular contact
+    // velocity at the bumper can exceed the car's linear speed.
+    const release = Math.min(125, speed)
+    obj.vx = Math.fround(-hit.nx * release)
+    obj.vz = Math.fround(-hit.nz * release)
     obj.dir = Math.sign(obj.vx * Math.sin(p.yaw) + obj.vz * Math.cos(p.yaw)) || 1
     broke++
   }
@@ -189,6 +210,7 @@ export class StreetPropIndex implements PropQuery {
   constructor(
     private readonly items: Breakable[],
     readonly wake?: (c: Car) => void,
+    private readonly anchored = false,
   ) {}
 
   private insert(i: number, key: number) {
@@ -208,7 +230,9 @@ export class StreetPropIndex implements PropQuery {
     this.insert(i, next)
   }
 
-  hit(c: Car, now: number) {
+  // The renderer reads the same buckets with a larger radius. Its list
+  // is separate from the transient candidate list used by the simulation.
+  collect(x0: number, z0: number, radius: number, out: number[]) {
     if (
       this.keys.length !== this.items.length ||
       this.first !== this.items[0] ||
@@ -220,14 +244,17 @@ export class StreetPropIndex implements PropQuery {
       this.last = this.items.at(-1)
       for (let i = 0; i < this.items.length; i++) this.insert(i, cellFor(this.items[i].point))
     }
-    this.indices.length = 0
-    const endX = Math.floor((c.x + 5) / 32),
-      endZ = Math.floor((c.z + 5) / 32)
-    for (let x = Math.floor((c.x - 5) / 32); x <= endX; x++)
-      for (let z = Math.floor((c.z - 5) / 32); z <= endZ; z++) {
+    out.length = 0
+    const endX = Math.floor((x0 + radius) / 32),
+      endZ = Math.floor((z0 + radius) / 32)
+    for (let x = Math.floor((x0 - radius) / 32); x <= endX; x++)
+      for (let z = Math.floor((z0 - radius) / 32); z <= endZ; z++) {
         const ids = this.buckets.get(cell(x, z))
-        if (ids) for (const id of ids) this.indices.push(id)
+        if (ids) for (const id of ids) out.push(id)
       }
-    return this.indices.length ? hitProps(c, this.items, now, false, false, this) : 0
+  }
+  hit(c: Car, now: number) {
+    this.collect(c.x, c.z, 5, this.indices)
+    return this.indices.length ? hitProps(c, this.items, now, false, this.anchored, this) : 0
   }
 }

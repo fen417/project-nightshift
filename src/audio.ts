@@ -1,6 +1,7 @@
 import type { StreetAccent } from './rendering/cityStage'
 import { settings } from './settings'
 import { shiftWindow, remaining, convoy, type Closure } from '../shared/drag'
+import type { RaceFurniture } from '../shared/raceFurniture'
 import type { Pursuit } from '../shared/police/pursuit'
 import type { RacePolice } from '../shared/police/racePolice'
 import { PoliceAudio } from './audio/police'
@@ -18,6 +19,7 @@ import { Playlist } from './audio/playlist'
 export interface SoundFrame {
   run?: Run
   pursuit?: Pursuit
+  scenery?: RaceFurniture
   racePolice?: RacePolice
   streetAccent?: StreetAccent
   wiper?: WiperMotor
@@ -164,7 +166,7 @@ export class Sound extends Mixer {
       frame.clock,
       !!frame.pursuit || !!frame.racePolice,
     )
-    this.impacts.update(c, others, cabin, bridge, frame.pursuit)
+    this.impacts.update(c, others, cabin, bridge, frame.pursuit,frame.scenery)
     this.motor.update(
       c,
       gas,

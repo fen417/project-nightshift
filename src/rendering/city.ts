@@ -10,6 +10,7 @@ import { observatory } from './scenery/observatory'
 import { airfield } from './scenery/airfield'
 import { foundry } from './scenery/foundry'
 import { connections } from './scenery/links'
+import { promenade } from '../../shared/miragePier'
 import { coast, streetDetail } from './waterfront'
 import { sign } from './cityAtlas'
 import { frontageLight } from './blocks'
@@ -22,7 +23,7 @@ import { overpass, spanStreet, streetLamp } from './fixtures'
 import { dressing, parking } from './pavement'
 import { axis, landmarks, trainBody, trainPose, viaduct } from './landmarks'
 import { Batch, pt, type Point } from './geometry'
-import { sidewalkOffset } from '../../shared/sidewalks'
+import { furnitureLine } from '../../shared/sidewalks'
 import { curbs, edge, facilityAt, yardAt } from '../../shared/curbs'
 import { alleyMouth } from '../../shared/serviceAlleys'
 import { cityLink, crossing, areaOf, ground, offset, roads, type Pose } from '../../shared/roads'
@@ -30,7 +31,7 @@ import { cityLink, crossing, areaOf, ground, offset, roads, type Pose } from '..
 import { walkRoadRibbon } from './roadRibbon'
 import { roadSurfaceTag } from './roadSurface'
 import { registerCoast, registerQuayLot } from './scenery/coastalRemaster'
-import { registerCityDetail, trainTrimBody } from './scenery/urbanDetail'
+import { registerCityDetail, stationStairs, trainTrimBody } from './scenery/urbanDetail'
 import { DetailStream, worldBudgets } from './detailStream'
 import { DistrictTileCache, districtLoader } from './detailPack'
 import { preciseMesh } from './preciseMesh'
@@ -254,7 +255,10 @@ export function buildCity(
       const geo = new Batch(true),
         bloom = new Batch()
       const vegetation = ri === 14 || ri === 15 ? { low: new Batch(), high: new Batch() } : undefined
-      if (ri === 2) viaduct(geo, chunk, light)
+      if (ri === 2) {
+        viaduct(geo, chunk, light)
+        stationStairs(geo, chunk)
+      }
       if (ri === 5 && chunk === 512) parking(geo, light)
       for (const signal of paint)
         if (Math.floor(Math.min(road.length - 0.01, signal.at) / 128) * 128 === chunk)
@@ -274,7 +278,10 @@ export function buildCity(
         if (ri < 14 && !alleyMouth(ri, i, undefined, 3)) streetDetail(geo, light, ri, i)
         for (const side of [-1, 1]) {
           const safe = !alleyMouth(ri, i, side, 3) && !atJunction && !yardAt(ri, i, side) && !facilityAt(ri, i, side, 27)
-          if (safe && ri >= 14 && !isLumenRoad(ri)) shoulder(geo, bloom, light, ri, i, side, vegetation, addPalm)
+          // At the T junction the side street ends at the opposite kerb.
+          // The seaward balustrade runs continuously past it.
+          if ((safe && ri >= 14 && !isLumenRoad(ri)) || promenade(ri, i, side))
+            shoulder(geo, bloom, light, ri, i, side, vegetation, addPalm)
           if (safe && ri < 14 && i % 16 === 0) dressing(geo, ri, i, side, light)
           const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
           if (((ri < 14 && i % 32 === 0) || ((isLumenRoad(ri) || cityLink(ri)) && (i + (side > 0 ? 24 : 0)) % 64 === 0)) && !tunnel && !yardAt(ri, i, side))
@@ -327,7 +334,7 @@ export function buildCity(
           }
           const curve = angleDifference(road.at(i + 14).yaw, p.yaw)
           if (safe && !tunnel && i % 16 === 0 && Math.abs(curve) > 0.112 && side * curve < 0) {
-            const q = offset(p, side * (width + 1.34 + sidewalkOffset(ri,i,side)))
+            const q = offset(p, side * (width + 1.34 + furnitureLine(ri,i,side)))
             if (clearance(q) < 1) continue
             q.yaw += side * 0.46
             const h=base(q)

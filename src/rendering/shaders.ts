@@ -1,6 +1,7 @@
 import { cloudBank } from './photographicAir'
 import { bounceLighting } from './bounceLight'
 import { directLighting } from './directLighting'
+import { zebraCentre, zebraHalf } from '../../shared/roadGraph'
 import { stopLine } from '../../shared/traffic/paths'
 import { roofLibrary } from './roofMap'
 import { carShadowSample } from './localCarShadow'
@@ -691,7 +692,7 @@ void main(){
   white*=openRoad;
   yellow*=openRoad;
   if(ahead<32.){
-    float zebra=repeatStroke(U.x,1.23,.278,footprint.x)*stripe(ahead-14.37,1.65,footprint.y);
+    float zebra=repeatStroke(U.x,1.23,.278,footprint.x)*stripe(ahead-${zebraCentre},${zebraHalf},footprint.y);
     float incoming=step(0.,U.x*along);
     // The AI stops its centre at stopLine. Leave room for the front bumper.
     float stop=stripe(ahead-${(stopLine - 2.49).toFixed(2)},.188,footprint.y);

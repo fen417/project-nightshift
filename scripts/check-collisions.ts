@@ -1,5 +1,6 @@
 // Exercise the shipping Rapier mesh as well as the independent horizontal sweep.
 import assert from 'node:assert/strict'
+import { checkRims, checkRoadside, checkRaceFurniture } from './check-roadside'
 import R from '#rapier'
 import { stock, models } from '../shared/catalog'
 import { cityBoundary, crossedWall } from '../shared/cityBoundary'
@@ -51,6 +52,7 @@ for (const { a, b } of walls) {
 }
 for (const [key, n] of ends) assert.equal(n, 2, 'Open or branching seam at ' + key)
 console.log(walls.length, 'wall segments, closed at float32 precision')
+checkRims(ray)
 const starts = new Map<string, Rail>(),
   finishes = new Map<string, Rail>()
 const key = (p: Point) => p.x + ',' + p.z
@@ -62,7 +64,7 @@ for (const [ri, road] of roads.entries()) {
       starts.set(key(a), rail)
       finishes.set(key(b), rail)
       // The front and rear folds must both run forwards through a miter.
-      for (const offset of concrete ? [0, 1.08] : [-0.101, 0.056]) {
+      for (const offset of concrete ? [0, 1.08] : ri === 14 ? [0, 0.148] : [-0.101, 0.056]) {
         const x = b.x - a.x + offset * (b.scale * Math.cos(b.yaw) - a.scale * Math.cos(a.yaw))
         const z = b.z - a.z - offset * (b.scale * Math.sin(b.yaw) - a.scale * Math.sin(a.yaw))
         assert.ok(x * (b.x - a.x) + z * (b.z - a.z) > 0 && length > 0, 'Folded rail ' + [ri, s])
@@ -87,7 +89,7 @@ function outline(r: Rail) {
     x: j.x + Math.cos(j.yaw) * j.scale * d,
     z: j.z - Math.sin(j.yaw) * j.scale * d,
   })
-  const [l, h] = r.concrete ? [0, 1.08] : [-0.101, 0.056]
+  const [l, h] = r.concrete ? [0, 1.08] : r.ri === 14 ? [0, 0.148] : [-0.101, 0.056]
   const p = [at(r.a, l), at(r.b, l), at(r.b, h), at(r.a, h)]
   return p.map((a, i) => [a, p[(i + 1) % 4]])
 }
@@ -126,7 +128,8 @@ for (const [i, [x, y, z, w, h, d, angle]] of sidewalkPosts.entries()) {
   ]) {
     const dir = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }
     for (const height of [-0.4, 0.4]) {
-      const from = { x: p.x - dir.x, y: (y + height * h) / 1000, z: p.z - dir.z }
+      const reach = 1 + size / 2000
+      const from = { x: p.x - reach * dir.x, y: (y + height * h) / 1000, z: p.z - reach * dir.z }
       const hit = world.castRay(
         new R.Ray(from, dir),
         2,
@@ -137,7 +140,7 @@ for (const [i, [x, y, z, w, h, d, angle]] of sidewalkPosts.entries()) {
         undefined,
         (q) => q.handle === fixtures[i],
       )
-      assert.ok(hit && Math.abs(hit.timeOfImpact - 1 + size / 2000) < 0.001, 'Wrong post shape ' + [x, z])
+      assert.ok(hit && Math.abs(hit.timeOfImpact - 1) < 0.001, 'Wrong post shape ' + [x, z])
     }
   }
 }
@@ -240,8 +243,8 @@ for (const [x, z] of [
 // Both of these T joints in Lumen used to have a 2 m opening.
 for (const speed of [10, 60, 95, 120])
   for (const [x, z, yaw, limit] of [
-    [-1436, -1460, -Math.PI / 2, 11.1],
-    [-540, -1372, 0, 11.7],
+    [-1436, -1460, -Math.PI / 2, 7.5 + 6],
+    [-540, -1372, 0, 8 + 6],
   ]) {
     launch({ x, z, yaw }, speed)
     let peak = 0
@@ -249,7 +252,7 @@ for (const speed of [10, 60, 95, 120])
       tick()
       peak = Math.max(peak, (car.x - x) * Math.sin(yaw) + (car.z - z) * Math.cos(yaw))
     }
-    assert.ok(peak > 8.5 && peak < limit, 'Bad junction contact ' + [x, speed, peak])
+    assert.ok(Math.abs(peak + hullSize(car.spec.shape).front - limit) < 0.16 && car.lastHit, 'Bad junction contact ' + [x, speed, peak])
   }
 // Approach diagonally, first from the road, then from the sidewalk.
 for (const dir of [1, -1]) {
@@ -267,6 +270,9 @@ assert.ok(car.x > start.x + 28 && !car.lastHit)
 // An artificially high jump bypasses the vertical trimesh entirely.
 launch({ x: -1240, z: -1278, yaw: 0 }, 95, 18)
 for (let i = 0; i < 35; i++) tick()
-assert.ok(car.z < -1264 && car.z > -1266)
+// Centre cannot cross the north edge (10.4 m asphalt plus 6 m pavement).
+assert.ok(car.z < -1261.6 && car.z > -1262.6)
+checkRoadside(car)
+checkRaceFurniture()
 world.free()
 console.log('Sidewalk, high-speed seam and airborne escape regression checks passed')

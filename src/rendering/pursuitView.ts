@@ -1,9 +1,11 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import type { Scene } from '@babylonjs/core/scene'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import { StreetBatches, loadMatrix } from './scenery/streetBatches'
+import { debrisSeconds } from '../../shared/network'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
-import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
+import { Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import { clamp, distance, ground, offset, random, type Pose } from '../../shared/roads'
 import type { Pursuit } from '../../shared/police/pursuit'
 import type { RacePolice } from '../../shared/police/racePolice'
@@ -22,59 +24,15 @@ function place(m: TransformNode, p: Pose, h = 0) {
 }
 const zero = new Vector4(0, 0, 0, 0)
 const flash = (u: Unit, t: number) => Math.sin(t * 11 + u.id * 1.74) > 0
-function breakableMesh(scene: Scene, city: ShaderMaterial, parent: TransformNode, kind: Breakable['kind'],
-  kits?: Map<Breakable['kind'], Mesh>) {
-  // Instanced transforms must remain independently breakable. Share immutable
-  // vertex and index buffers for each of the three rigid bodies.
-  const source=kits?.get(kind)
-  const mesh = source ? source.clone('breakable',parent,true) : item(kind).mesh('breakable', scene, city, 'static')
-  if(!source) kits?.set(kind,mesh)
-  mesh.parent = parent
-  return (o: Breakable, now: number, eye: Pose) => {
-    const d = distance(o.point, eye)
-    const age = o.broken < 0 ? 0 : Math.max(0, now - o.broken)
-    mesh.setEnabled(d < 124 && age < 4.4)
-    if (!mesh.isEnabled()) return
-    const speed = Math.hypot(o.vx ?? 0, o.vz ?? 0)
-    const scale = Math.min(1, speed / 18)
-    const k = clamp(age / 1.4),
-      delta = 1 - (1 - k) ** 2,
-      t = age - 0.8
-    const up =
-      age < 0.8
-        ? Math.max(0, 4.7 * age - 6.2 * age ** 2)
-        : Math.abs(Math.sin(t * 12)) * Math.exp(-t * 4) * 0.33
-    const travel = delta * Math.min(0.7, 8 / Math.max(0.1, speed))
-    const p = { x: o.point.x + travel * (o.vx ?? 0), z: o.point.z + travel * (o.vz ?? 0) }
-    // Use the rotated support radius at contact, including the narrow
-    // edge of a fallen barricade. Rest on a face instead of burying a corner.
-    const pitch=delta*o.dir*Math.PI*(kind==='crate'?1:kind==='barrier'?.5:1.5)
-    const roll=Math.sin(Math.PI*delta)*.31
-    const a=Math.abs(Math.cos(pitch)), z=Math.abs(Math.sin(pitch))
-    const x=a*Math.abs(Math.sin(roll)), y=a*Math.abs(Math.cos(roll))
-    const contact=kind==='drums' ? .538*y+.46*Math.hypot(x,z) :
-      kind==='crate' ? .55*x+.538*y+.606*z : 1.06*x+.5*y+.105*z
-    const h=ground(p.x,p.z)+contact
-    mesh.position.set(p.x,h+up*scale-clamp(age-3.34)*1.33,p.z)
-    mesh.rotation.set(pitch,o.point.yaw+delta*2.69,roll)
-  }
-}
-
-// Two independent shoulder slots do not instantiate any police meshes,
-// flash lights, particle emitters, physics bodies or police AI when cops are off.
 export class RaceFurnitureView {
   private readonly root: TransformNode
-  private readonly draws: ReturnType<typeof breakableMesh>[]
-  constructor(
-    scene: Scene,
-    city: ShaderMaterial,
-    public source: RaceFurniture,
-  ) {
+  private readonly batches: StreetBatches
+  constructor(scene: Scene, city: ShaderMaterial, public source: RaceFurniture) {
     this.root = new TransformNode('race shoulder objects', scene)
-    this.draws = source.objects.map((o) => breakableMesh(scene, city, this.root, o.kind))
+    this.batches = new StreetBatches(this.root, city, source)
   }
-  update(eye: Pose) {
-    this.draws.forEach((fn, i) => fn(this.source.objects[i], this.source.now, eye))
+  update(eye: Vector3) {
+    this.batches.update(eye,this.source)
   }
   dispose() {
     this.root.dispose()
@@ -89,7 +47,7 @@ export class ResponseView {
   private smoke?: WreckSmoke
   private bursts
   // Clones share GPU geometry per division; siren visibility is independent.
-  private readonly rubbleKits = new Map<Breakable['kind'], Mesh>()
+  private readonly roadside?: StreetBatches
   private readonly fleetKits = new Map<number, { shell: Mesh; lenses: Mesh[] }>()
   constructor(
     private scene: Scene,
@@ -105,7 +63,7 @@ export class ResponseView {
       if (u) this.cruiser(u, views[i])
     }
     if ('traffic' in pursuit) for (const q of structures) this.structure(q)
-    for (const o of pursuit.objects) this.props.push(this.obstacle(o, this.root))
+    if ('traffic' in pursuit) this.roadside = new StreetBatches(this.root,city,pursuit)
     this.bursts = 'traffic' in pursuit ? this.fragments() : () => {}
   }
   private cruiser(u: Unit, view: CarView) {
@@ -180,8 +138,14 @@ export class ResponseView {
     })
   }
   private obstacle(o: Breakable, parent: TransformNode) {
-    const draw=breakableMesh(this.scene,this.city,parent,o.kind,parent===this.root ? this.rubbleKits : undefined)
-    return () => draw(o,this.pursuit.now,this.pursuit.player)
+    const mesh=item(o.kind).mesh('police barricade',this.scene,this.city,'static')
+    mesh.parent=parent
+    const rotation=mesh.rotationQuaternion=Quaternion.Identity()
+    return () => {
+      const age=o.broken < 0 ? 0 : Math.max(0,this.pursuit.now-o.broken)
+      mesh.setEnabled(distance(o.point,this.pursuit.player)<124 && age<debrisSeconds)
+      if(mesh.isEnabled())loadMatrix(o,age).decompose(undefined,rotation,mesh.position)
+    }
   }
   private checkpoint(b?: Block) {
     if (b === this.barricade) return
@@ -269,6 +233,7 @@ export class ResponseView {
       this.smoke = new WreckSmoke(this.scene)
     this.smoke?.update(sim.units, sim.now, eye, particles)
     this.checkpoint(sim.block)
+    if ("traffic" in sim) this.roadside?.update(eye,sim)
     for (const fn of this.props) fn()
     for (const fn of this.traps) fn()
     this.bursts()

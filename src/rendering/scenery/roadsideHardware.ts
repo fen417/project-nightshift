@@ -43,9 +43,35 @@ const profile =
   (x: number, y: number, z = 0) =>
     pt(p, p.y + y, x * p.scale, z)
 
+// Low limestone plinth and satin brass rail along the open part of Mirage.
+// Its inner face sits on the collision line. Keeping the entire profile
+// below the palm boxes lets the stonework meet their sides at each tree.
+function mirageRail(b: Batch, r: Rail, A: Edge, B: Edge) {
+  const strip = (x: number, y: number, z: number, h: number, rgb: number, metal = 0) =>
+    b.quad(A(x, y), B(x, y), B(z, h), A(z, h), rgb, metal, r.length, Math.hypot(z - x, h - y))
+  strip(0, -0.05, 0, 0.275, 0x957866)
+  strip(0, 0.275, 0.018, 0.304, 0xe0bda1)
+  strip(0.018, 0.304, 0.148, 0.304, 0xc4a494)
+  strip(0.148, 0.304, 0.148, -0.05, 0x70574e)
+  strip(0.035, 0.654, 0.035, 0.725, 0xb99357, steel)
+  strip(0.035, 0.725, 0.119, 0.725, 0xffda8c, steel)
+  strip(0.119, 0.725, 0.119, 0.654, 0x7f5e3d, steel)
+  strip(0.119, 0.654, 0.035, 0.654, 0x544034, steel)
+  b.beam(A(0.077, 0.47), B(0.077, 0.47), 0.036, 0x625856, steel)
+  function post(j: Joint, cap: boolean, light: boolean) {
+    const f = profile(j)
+    b.box(f(0.077, 0.514), 0.119, 0.439, 0.123, 0x493d39, steel, j.yaw)
+    if (light) b.box(f(0.012, 0.588), 0.018, 0.104, 0.077, 0xffb453, 2, j.yaw)
+    if (cap) b.quad(f(0, -0.05), f(0, 0.304), f(0.148, 0.304), f(0.148, -0.05), 0x957866)
+  }
+  if (r.post) post(r.a, r.start, r.start || r.reflector)
+  if (r.end) post(r.b, true, true)
+}
+
 export function cityRail(b: Batch, r: Rail) {
   const A = profile(r.a),
     B = profile(r.b)
+  if (r.ri === 14) return mirageRail(b, r, A, B)
   if (r.concrete) {
     const toe = (f: Edge) => (x: number, h: number) => f(x + 0.62, h)
     const works = r.ri !== 15

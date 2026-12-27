@@ -7,7 +7,12 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { cityBoundary, type Wall } from '../shared/cityBoundary'
-import { ground } from '../shared/roads'
+import { pierLift } from '../shared/miragePier'
+import { forecourtLift } from '../shared/forecourts'
+import { parkingBays } from '../shared/gardenParking'
+import { models } from '../shared/catalog'
+import { hullSize } from '../shared/vehicle/coachworkEnvelope'
+import { offset, ground } from '../shared/roads'
 import { buildCity } from '../src/rendering/city'
 import { GroundLight } from '../src/rendering/groundLight'
 import { Batch } from '../src/rendering/geometry'
@@ -34,7 +39,27 @@ function inside(x: number, z: number) {
 
 // Retain the exact orientation and both the head and foot dimensions.
 // Do not promote an entire signal pole to the width of its concrete plinth.
-const shapes = new WeakMap<Batch, number[][]>()
+// Parcel.conform can scale a whole shop after the individual boxes are
+// emitted. Take the footprint from the final bottom quad of each box.
+const shapes = new WeakMap<Batch, number[]>()
+function bake(b: Batch, n: number) {
+  const v = b.pos
+  const x = (v[n] + v[n + 6]) / 2,
+    z = (v[n + 2] + v[n + 8]) / 2
+  const h = v[n + 13] - v[n + 1],
+    y = v[n + 1] + h / 2
+  const dx = v[n + 3] - v[n],
+    dz = v[n + 5] - v[n + 2]
+  const yaw = Math.atan2(-dz, dx)
+  const w = Math.hypot(dx, dz),
+    d = Math.hypot(v[n + 9] - v[n], v[n + 11] - v[n + 2])
+  const pad = pierLift(x, z) ?? forecourtLift(x, z)
+  const floor = ground(x, z) + (pad ?? 0)
+  if (v[n + 1] > floor + 0.78 || v[n + 13] < floor + (pad === undefined ? 0.32 : 0.18)) return
+  // Wide counters can overlap the drivable envelope at just one end.
+  if (!inside(x, z) && ![0, 3, 6, 9].some((i) => inside(v[n + i], v[n + i + 2]))) return
+  output.push([x, y, z, w, h, d, yaw].map((a, i) => Math.round(a * (i === 6 ? 100000 : 1000))))
+}
 const output: number[][] = []
 const { box, mesh } = Batch.prototype
 const engine = new NullEngine(),
@@ -46,31 +71,33 @@ const mats = Array.from(
 try {
   Batch.prototype.box = function (...args: Parameters<typeof box>) {
     box.apply(this, args)
-    const [[x, y, z], w, h, d, , , yaw = 0] = args
-    if (w < 0.045 || d < 0.045 || w > 0.85 || d > 0.85 || h < 0.49 || h < Math.min(w, d) * 1.06) return
-    const floor = ground(x, z)
-    if (y - h / 2 > floor + 0.78 || y + h / 2 < floor + 0.58) return
-    // Rail uprights abut the continuous wall and already have full-height
-    // contacts. Don't add tiny catch points on a sliding collision.
-    if (args[5] === 88 && ((w === 0.138 && d === 0.139) || (w === 0.218 && d === 0.234))) return
-    const cs = Math.cos(yaw),
-      sn = Math.sin(yaw)
+    const [, w, h, d, , k, , solid] = args
     if (
-      !inside(x, z) &&
-      ![-1, 1].some((a) =>
-        [-1, 1].some((b) => inside(x + (a * w * cs + b * d * sn) / 2, z + (-a * w * sn + b * d * cs) / 2)),
-      )
+      !solid &&
+      (Math.min(w, d) < 0.045 ||
+        Math.min(w, d) > 0.85 ||
+        Math.max(w, d) > 2.5 ||
+        h < 0.49 ||
+        h < Math.min(w, d) * 1.06)
     )
       return
+    // Rail uprights abut the continuous wall. Avoid tiny catch points.
+    if (k === 88 && ((w === 0.138 && d === 0.139) || (w === 0.218 && d === 0.234))) return
     const list = shapes.get(this) ?? []
-    list.push([x, y, z, w, h, d, yaw].map((v, i) => Math.round(v * (i === 6 ? 100000 : 1000))))
+    list.push(this.pos.length - 24)
     shapes.set(this, list)
   }
   Batch.prototype.mesh = function (...args: Parameters<typeof mesh>) {
     const [name, , material] = args
     if (material === mats[0]) {
-      if (name === 'block' || name.startsWith('service/') || name === 'Мираж · пирс')
-        output.push(...(shapes.get(this) ?? []))
+      if (
+        name === 'block' ||
+        name.startsWith('service/') ||
+        name === 'Мираж · пирс' ||
+        name === 'Мираж · отели' ||
+        name.startsWith('Люмен · ')
+      )
+        for (const n of shapes.get(this) ?? []) bake(this, n)
     }
     return mesh.apply(this, args)
   }
@@ -81,6 +108,17 @@ try {
   scene.dispose()
   engine.dispose()
 }
+// The parked body is a traffic mesh, not a box emitted by a street batch.
+for (const { p, model, occupied } of parkingBays)
+  if (occupied) {
+    const { front, rear, width } = hullSize(models[model].shape)
+    const q = offset(p, 0, (front - rear) * 0.5)
+    output.push(
+      [q.x, ground(p.x, p.z) + 0.814, q.z, width * 2, 1.12, front + rear, p.yaw].map((v, i) =>
+        Math.round(v * (i === 6 ? 100000 : 1000)),
+      ),
+    )
+  }
 const unique = [...new Set(output.map((q) => JSON.stringify(q)))].sort()
 if (!unique.length) throw Error('Empty sidewalk support bake')
 const code =
