@@ -4,7 +4,8 @@ import { vertoLamps } from './vertoLamps'
 import { soraTrim } from './soraTrim'
 import { velisTrim } from './velisTrim'
 import { ionTrim } from './ionTrim'
-import { ionRibbon, velisRibbon } from '../../shared/vinylShapes'
+import { oriaTrim } from './oriaTrim'
+import { ionRibbon, oriaRibbon, velisRibbon } from '../../shared/vinylShapes'
 import { yarixLamp } from './yarixLamps'
 import bow from '../../shared/glazing.json'
 import bodyProfiles from '../../shared/bodyProfiles.json'
@@ -40,10 +41,12 @@ export function trafficShell(b: Build, far = false) {
   const sora = shape === 'coupe'
   const velis = shape === 'gt'
   const ion = shape === 'sport'
+  const oria = shape === 'sedan'
   const coupe = sora || velis || ion
+  const fittedLights = coupe || oria
   const frontPower = 'roof_front_power' in p ? p.roof_front_power : 3
   const tall = highRoof(shape),
-    doors = tall || shape === 'sedan'
+    doors = tall || oria
   const radius = wheelRadius(shape),
     scale = dimensions[shape][1]
   const paint = RGB(b.paint),
@@ -123,7 +126,7 @@ export function trafficShell(b: Build, far = false) {
   const headY = van ? 0.601 : p.nose - (tall ? 0.107 : 0.092)
   // Preserve the roof roll and tapered side windows at traffic distance.
   const roofSteps = shape === 'yarix' ? (far ? 6 : 12) : far ? (volf || van ? 4 : 2) : 6,
-    windowSteps = shape === 'yarix' ? (far ? 4 : 8) : volf ? (far ? 4 : 5) : van || coupe ? (far ? 2 : 5) : far ? 1 : 3
+    windowSteps = shape === 'yarix' ? (far ? 4 : 8) : volf ? (far ? 4 : 5) : van || fittedLights ? (far ? 2 : 5) : far ? 1 : 3
   for (const s of [-1, 1]) {
     let prev = rib(rear, s)
     for (let i = 1; i < rows.length; i++) {
@@ -259,15 +262,16 @@ export function trafficShell(b: Build, far = false) {
         glass.quad(window(s, 0, v), corner(v), corner(t), window(s, 0, t), tint, 2)
       } else body.quad(window(s, 0, v), base(v), base(t), window(s, 0, t), paint, 1)
       const aPost = (f: number) =>
+        oria ? post(mix(p.screen, p.crown, f) - 0.085 - 0.063 * (1 - f), f) :
         coupe ? post(mix(p.screen, p.crown, f) - 0.113 - 0.163 * (1 - f) ** 2, f) : fit
           ? post(mix(p.screen, p.crown, f) - fit.post - 0.082 * (1 - f) ** 6 - 0.085 * f ** 8, f)
           : window(s, 1, f)
-      if (mpv) {
+      if (mpv || oria) {
         // Leave the rear quarter and both black posts in the silhouette.
         // A single broad pane would cut a visible gap under the curved roof.
         const c = (h: number, side: number) =>
-          post(kaddy ? p.jamb + 0.024 * side : -1.147 + 0.008 * h + 0.046 * side, h)
-        const b = (h: number, side: number) => post(p.post - 0.006 * h + 0.063 * side, h)
+          post(oria ? -0.967 + 0.157 * h + 0.017 * side : kaddy ? p.jamb + 0.024 * side : -1.147 + 0.008 * h + 0.046 * side, h)
+        const b = (h: number, side: number) => post(oria ? -0.13 - 0.047 * h + 0.047 * side : p.post - 0.006 * h + 0.063 * side, h)
         glass.quad(base(v), c(v, -1), c(t, -1), base(t), tint, 2)
         body.quad(c(v, -1), c(v, 1), c(t, 1), c(t, -1), black)
         glass.quad(c(v, 1), b(v, -1), b(t, -1), c(t, 1), tint, 2)
@@ -286,7 +290,7 @@ export function trafficShell(b: Build, far = false) {
         body.quad(edgeB(v, -1), edgeB(v, 1), edgeB(t, 1), edgeB(t, -1), black)
         glass.quad(edgeB(v, 1), aPost(v), aPost(t), edgeB(t, 1), tint, 2)
       } else glass.quad(base(v), aPost(v), aPost(t), base(t), tint, 2)
-      if (fit || coupe) body.quad(aPost(v), window(s, 1, v), window(s, 1, t), aPost(t), paint, 1)
+      if (fit || fittedLights) body.quad(aPost(v), window(s, 1, v), window(s, 1, t), aPost(t), paint, 1)
       for (const end of [0, 1]) {
         if (end && fit) continue
         const mid = (f: number): Point => {
@@ -310,7 +314,7 @@ export function trafficShell(b: Build, far = false) {
       }
       if (!far) {
         body.beam(base(v), base(t), 0.021, black)
-        if (doors && !volf && !van)
+        if (doors && !volf && !van && !oria)
           body.beam(
             post(p.post, v),
             post(p.post, t),
@@ -377,11 +381,12 @@ export function trafficShell(b: Build, far = false) {
         if (!far) body.quad(guard(a, -0.023), guard(b, -0.023), guard(b, -0.019), guard(a, -0.019), black)
       }
     }
+    if (oria) oriaTrim(body, s, nose, rear, paint, far)
     if (sora) soraTrim(body, s, nose, rear, b.wing, far)
     if (ion) ionTrim(body, s, nose, rear, paint, far)
     if (velis) velisTrim(body, s, nose, rear, far)
     if (far) {
-      if (van || coupe) continue
+      if (van || fittedLights) continue
       const lamp = (z: number, x: number, y: number, w: number, h: number, color: number, k: number) =>
         body.quad([s * x, y, z], [s * (x + w), y, z], [s * (x + w), y + h, z], [s * x, y + h, z], color, k)
       if (kaddy) {
@@ -447,7 +452,7 @@ export function trafficShell(b: Build, far = false) {
       body.beam([s * 0.839, 0.876, 0.484], [s * 1.02, 0.981, 0.379], 0.038, black)
       body.box([s * 1.025, 0.984, 0.392], 0.227, 0.12, 0.114, black)
       body.box([s * 1.026, 0.984, 0.333], 0.205, 0.092, 0.012, metal, 8)
-    } else if (!ion) {
+    } else if (!ion && !oria) {
       const y = p.belt + 0.068,
         z = p.screen - 0.296
       body.beam([s * 0.815, y - 0.05, z], [s * 1.025, y, z - 0.053], 0.034, black)
@@ -461,7 +466,7 @@ export function trafficShell(b: Build, far = false) {
       2 * (1.34 - run),
       b.skirts > 0 && b.skirts < 3 ? accent : black,
     )
-    for (const door of doors ? [p.jamb, p.post] : [p.jamb]) {
+    for (const door of oria ? [-1.008, -0.132] : doors ? [p.jamb, p.post] : [p.jamb]) {
       body.box([s * width(door + 0.186), deck(door) - 0.128, door + 0.186], 0.045, 0.031, 0.172, metal, 8)
       // Near proxy: a flush, sub-centimetre shaded groove following the
       // actual rib instead of a round raised wire crossing the body.
@@ -490,10 +495,10 @@ export function trafficShell(b: Build, far = false) {
         metal,
         8,
       )
-    if ((velis || ion) && (b.vinyl === 1 || b.vinyl === 2)) {
+    if ((velis || ion || oria) && (b.vinyl === 1 || b.vinyl === 2)) {
       for (const j of [0, 1]) {
         const pt = (i: number, edge: number): Point => {
-          const [z, y] = (ion ? ionRibbon : velisRibbon)(j, i / 6, edge)
+          const [z, y] = (ion ? ionRibbon : oria ? oriaRibbon : velisRibbon)(j, i / 6, edge)
           return [s * (width(z) + 0.006), y, z]
         }
         for (let i = 0; i < 6; i++)
@@ -573,10 +578,7 @@ export function trafficShell(b: Build, far = false) {
         0xa8b9be,
         8,
       )
-    } else if (shape === 'sedan') {
-      unit(0.644, lampY, lz, 0.445, 0.035, red, 4)
-      unit(0.695, lampY - 0.068, lz, 0.336, 0.036, red, 4)
-    } else if (!van && !coupe) {
+    } else if (!van && !fittedLights) {
       unit(0.656, lampY, rear - 0.009, 0.423, 0.191, 0x540716)
       for (let i = 0; i < 3; i++) {
         const x = s * (0.46 + i * 0.111),
@@ -599,13 +601,13 @@ export function trafficShell(b: Build, far = false) {
     } else if (shape === 'volf') {
       unit(0.524, 0.93, lz - 0.012, 0.045, 0.045, 0xeaffff, 5)
       unit(0.751, 0.944, lz - 0.012, 0.05, 0.049, 0xff7711, signal)
-    } else if (!van && !coupe) {
+    } else if (!van && !fittedLights) {
       unit(stack ? 0.733 : 0.582, lampY + (stack ? -0.122 : 0.09), lz - 0.012, 0.103, 0.034, 0xeaffff, 5)
       unit(0.79, lampY + (stack ? 0.125 : 0.089), lz - 0.012, 0.106, 0.044, 0xff7711, signal)
     }
     const inner = kaddy ? 0.456 : shape === 'volf' ? 0.493 : shape === 'yarix' ? 0.486 : 0.436
     const lens = (x: number, y: number, d: number): Point => [s * x, headY + y, nose + d]
-    if (shape !== 'yarix' && !van && !coupe) body.quad(
+    if (shape !== 'yarix' && !van && !fittedLights) body.quad(
       lens(inner, -0.082, 0.016),
       lens(0.873, -0.081, 0.016),
       lens(0.836, tall ? 0.112 : 0.093, 0.022),
@@ -635,12 +637,9 @@ export function trafficShell(b: Build, far = false) {
       ring(.723, headY, nose + .030, .124, metal, 8)
       ring(.723, headY, nose + .035, .124 * .71, 0xb3c6d9, 24)
       ring(.723, headY, nose + .042, .124 * .42, ice, 3)
-    } else if (!van && !coupe) {
+    } else if (!van && !fittedLights) {
       const z=nose+.043
-      const lamps =
-        shape==='sedan'
-          ? [[.50,.032],[.64,.037],[.77,.029]]
-          : shape==='suv' ? [[.59,.05],[.74,.05]] : [[.66,.066]]
+      const lamps = shape==='suv' ? [[.59,.05],[.74,.05]] : [[.66,.066]]
       for (const [x,r] of lamps) {
         ring(x,headY+.012,z,r*1.19,0x788598,8)
         ring(x,headY+.012,z+.004,r*.83,0xadc2d2,24)
@@ -651,13 +650,13 @@ export function trafficShell(b: Build, far = false) {
       body.quad(lens(inner+.026,-.049,.044),lens(.824,-.046,.044),
         lens(.824,-.027,.045),lens(inner+.026,-.031,.045),ice,3)
     }
-    if (shape !== 'yarix' && !van && !velis && !ion) {
+    if (shape !== 'yarix' && !van && !velis && !ion && !oria) {
       if (volf) unit(0.553, headY + (kaddy ? 0.047 : 0.006), nose + 0.049, 0.059, 0.04, 0xff7711, signal)
       else if (!sora) unit(0.79, headY - 0.067, nose + 0.052, 0.115, 0.038, 0xff7711, signal)
       unit(0.683, p.clearance + 0.156, nose + 0.035, 0.283, 0.139, black)
       if (tall) ring(0.689, p.clearance + 0.155, nose + 0.065, 0.045, ice, 3)
     }
-    if (s === 1 && !coupe) {
+    if (s === 1 && !fittedLights) {
       const y = headY + 0.016
       const slim = shape === 'yarix' || shape === 'verto'
       const h = slim ? 0.061 : 0.102
@@ -675,8 +674,8 @@ export function trafficShell(b: Build, far = false) {
       ring(0, p.plate + 0.154, rear - 0.037, 0.05, metal, 8)
     }
     if (!tall || s < 0) {
-      const outlet = van ? 0.414 : sora ? 0.585 : velis ? 0.611 : ion ? 0.612 : tall ? 0.561 : 0.662
-      const y = van ? 0.139 : sora ? 0.214 : velis ? 0.215 : ion ? 0.285 : p.clearance + 0.081
+      const outlet = van ? 0.414 : sora ? 0.585 : velis ? 0.611 : ion ? 0.612 : oria ? 0.644 : tall ? 0.561 : 0.662
+      const y = van ? 0.139 : sora ? 0.214 : velis ? 0.215 : ion ? 0.285 : oria ? 0.224 : p.clearance + 0.081
       if (ion) {
         for (const u of [0.535, 0.687]) {
           ring(u, y, rear - 0.067, 0.058, metal, 8)
@@ -685,11 +684,11 @@ export function trafficShell(b: Build, far = false) {
       } else if (velis) {
         ring(0.536, y, rear - 0.06, 0.059, metal, 8)
         ring(0.685, y, rear - 0.058, 0.059, metal, 8)
-      } else ring(outlet, y, rear - 0.06, van ? 0.026 : tall ? 0.052 : 0.081, metal, 8)
+      } else if (!oria) ring(outlet, y, rear - 0.06, van ? 0.026 : tall ? 0.052 : 0.081, metal, 8)
       // Two crossed ribbons meet the actual outlet. Their additive shader
       // stays dark until this car (not the whole scene) uses the reservoir.
       const x = s * outlet,
-        z = van ? -2.028 : sora ? -2.254 : velis ? -2.132 : ion ? -2.161 : rear - 0.07
+        z = van ? -2.028 : sora ? -2.254 : velis ? -2.132 : ion ? -2.161 : oria ? -2.215 : rear - 0.07
       effects.quad(
         [x - 0.09, y, z],
         [x + 0.09, y, z],
@@ -731,11 +730,11 @@ export function trafficShell(b: Build, far = false) {
       )
     }
     const shoulder = Math.min(0.991, p.height - 0.301)
-    inside.box([s * 0.403, (shoulder + 0.436) / 2, -0.423], 0.475, shoulder - 0.436, 0.128, velis ? 0x8c472a : 0x202535)
-    inside.box([s * 0.403, shoulder + 0.068, -0.473], 0.239, 0.159, 0.127, velis ? 0x8c472a : 0x161c27)
+    inside.box([s * 0.403, (shoulder + 0.436) / 2, -0.423], 0.475, shoulder - 0.436, 0.128, velis ? 0x8c472a : oria ? 0x543427 : 0x202535)
+    inside.box([s * 0.403, shoulder + 0.068, -0.473], 0.239, 0.159, 0.127, velis ? 0x8c472a : oria ? 0x543427 : 0x161c27)
     inside.box([s * (ion ? 0.658 : 0.753), 0.565, 0], 0.073, 0.49, 1.6, 0x111825)
     if (b.wing > 0 && b.wing < 3 && !tall && !sora) {
-      const y = ion ? (b.wing === 1 ? 1.116 : 1.035) : velis ? (b.wing === 1 ? 1.205 : 1.095) : b.wing === 1 ? 1.115 : 1.228
+      const y = oria ? (b.wing === 1 ? 1.219 : 1.113) : ion ? (b.wing === 1 ? 1.116 : 1.035) : velis ? (b.wing === 1 ? 1.205 : 1.095) : b.wing === 1 ? 1.115 : 1.228
       body.beam([s * 0.52, p.boot, rear + 0.3], [s * 0.52, y, rear + 0.154], 0.048, black)
       body.box([s * 0.497, y, rear + 0.125], 1.012, 0.038, 0.24, b.wing === 1 ? black : accent, 1)
       body.box([s * 0.987, y, rear + 0.13], 0.031, 0.139, 0.325, accent, 1)
@@ -755,11 +754,12 @@ export function trafficShell(b: Build, far = false) {
     body.box([0, p.height + 0.035, -0.36], 1.21, 0.056, 0.251, black)
   }
   if (!far) {
-    body.box([0, p.plate, rear - 0.026], sora ? 0.459 : van ? 0.536 : 0.612, van ? 0.145 : 0.193, 0.045, black)
-    sign(labels, { x: 0, z: rear - 0.056, yaw: 0 }, p.plate, sora ? 0.414 : 0.514, 0, sora ? 0.17 : 0.141)
+    const plateY = oria ? 0.45 : p.plate
+    body.box([0, plateY, rear - 0.026], sora ? 0.459 : van ? 0.536 : 0.612, van ? 0.145 : 0.193, 0.045, black)
+    sign(labels, { x: 0, z: rear - 0.056, yaw: 0 }, plateY, sora ? 0.414 : 0.514, 0, sora ? 0.17 : 0.141)
     if (!van) {
       body.box([0, p.clearance + 0.116, rear + 0.058], 1.752, 0.139, 0.202, b.rear > 0 && b.rear < 3 ? accent : black)
-      if (!velis && !ion) body.box([0, p.clearance + 0.198, nose + 0.016], 0.931, 0.227, 0.056, black)
+      if (!velis && !ion && !oria) body.box([0, p.clearance + 0.198, nose + 0.016], 0.931, 0.227, 0.056, black)
       body.box(
         [0, p.clearance + 0.033, nose - 0.061],
         1.78,

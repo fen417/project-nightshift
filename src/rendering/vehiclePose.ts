@@ -16,15 +16,15 @@ function pose(): VehiclePose {
   }
 }
 
-// A kerb can push a wheel up by 145 mm. Stop the short-travel Z10
-// against the steel lip before the compressed tyre breaks through it.
+// A kerb can push a wheel up by 145 mm. Limit the compressed tyre
+// against the fitted wheel arch on the Z10 and LX.
 // Work on a private render pose so the camera and body move together.
 // Axle and side maxima define a support plane: the extra height at each
 // corner is the mean of two bounds, both at least that corner's excess.
-function ionBumpStops(p: VehiclePose, lowered: number) {
+function bumpStops(p: VehiclePose, lowered: number, gap: number) {
   const x = wheelSites[1][0], z = wheelSites[0][1]
   // Allow for the tilted shoulder, the rolled hem and steering sweep.
-  const travel = profiles.sport.gap - lowered * 0.027 - 0.005
+  const travel = gap - lowered * 0.027 - 0.005
     - 0.15 * Math.abs(p.pitch) - 0.12 * Math.abs(p.roll)
   const pitch = z * p.pitch, roll = x * p.roll
   const fl = p.wheels[0] + pitch + roll - travel + 0.008 * Math.abs(p.tires[0].steer)
@@ -64,8 +64,9 @@ export class VehicleMotion {
     const prior = this.prior, out = this.output
     const reset = alpha === undefined || this.serial !== c.resetSerial ||
       (prior.x - c.x) ** 2 + (prior.z - c.z) ** 2 > 16
-    const ion = c.spec.shape === 'sport'
-    if (reset && !ion) return c
+    const shape = c.spec.shape
+    const fitted = shape === 'sport' || shape === 'sedan'
+    if (reset && !fitted) return c
     // Even on a teleport or a paused frame, never adjust the source Car.
     const p = reset ? c : prior
     const t = reset ? 1 : clamp(alpha)
@@ -77,7 +78,7 @@ export class VehicleMotion {
       // Tyre rotation accumulates full revolutions, unlike body yaw.
       out.tires[i].rotation = mix(p.tires[i].rotation, c.tires[i].rotation, t)
     }
-    if (ion) ionBumpStops(out, c.build.height)
+    if (fitted) bumpStops(out, c.build.height, profiles[shape].gap)
     return out
   }
 }

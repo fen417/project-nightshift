@@ -736,7 +736,7 @@ export class View {
       ? new RaceFurnitureView(this.scene, this.city, course.raceScenery) : undefined
     this.registration(cars)
     if (!garage || cars[0]?.spec.shape !== 'kaddy') this.doorsOpen = false
-    if (cars[0]?.spec.shape !== 'kaddy' && cars[0]?.spec.shape !== 'sport' &&
+    if (cars[0]?.spec.shape !== 'kaddy' && cars[0]?.spec.shape !== 'sport' && cars[0]?.spec.shape !== 'sedan' &&
         this.inspection && !['cabin', 'seats'].includes(this.inspection.key))
       this.inspection = new CabinInspection('cabin')
     if (this.garage !== garage) {

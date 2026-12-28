@@ -111,7 +111,7 @@ function pack(shape) {
   gltf.accessors = []
   const views = []
   const bonnets = new Map()
-  const fitted = ['yarix', 'volf', 'verto', 'kaddy', 'coupe', 'gt', 'sport'].includes(shape)
+  const fitted = ['yarix', 'volf', 'verto', 'kaddy', 'coupe', 'gt', 'sport', 'sedan'].includes(shape)
   const faceCount = gltf.meshes.reduce((sum, m) => sum + source[m.primitives[0].indices].count / 3, 0)
   const retention = Math.max(.72, Math.min(.8, 74000 / faceCount))
   for (const mesh of gltf.meshes) {
@@ -137,7 +137,8 @@ function pack(shape) {
     const points = new Int16Array(3 * pos.count)
     // Test unscaled metres before quantization. A die extrapolated past a
     // folded corner can otherwise wrap in Int16 and leave a long spike.
-    const limits = ['gt', 'coupe', 'sport'].includes(shape) ? [1.2, 1.5, 2.5] : [3, 3, 3]
+    const limits = shape === 'sedan' ? [1.2, 1.58, 2.5] :
+      ['gt', 'coupe', 'sport'].includes(shape) ? [1.2, 1.5, 2.5] : [3, 3, 3]
     for (let i = 0; i < points.length; i++) {
       const value = bin.readFloatLE(offset(pos) + 4 * i)
       if (!(Math.abs(value) <= limits[i % 3]))

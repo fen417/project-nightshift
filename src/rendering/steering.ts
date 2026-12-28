@@ -1,6 +1,7 @@
 import { Batch, type Point } from './geometry'
 import { padded, panel, surface, sweep, type Joint } from './trimGeometry'
 import { family, type Shape } from './cabinLayout'
+import { oriaHub } from './oriaHub'
 import { ionHub } from './ionHub'
 import { crimson } from './ionCabin'
 import { black, button, ring, satin } from './dashControls'
@@ -280,7 +281,7 @@ export function steering(shape: Shape, trim: number) {
   }
   if (luxe || retro) {
     const from = retro ? 0.74 : 0.526
-    for (const phase of [0, Math.PI]) {
+    for (const phase of shape === 'sedan' ? [0] : [0, Math.PI]) {
       surface(
         m,
         48,
@@ -305,6 +306,10 @@ export function steering(shape: Shape, trim: number) {
       23,
       true,
     )
+  if (shape === 'sedan') {
+    oriaHub(m)
+    return m
+  }
   if (shape === 'sport') {
     for (const phase of [0, Math.PI]) {
       surface(m, 29, 12, (u, v) => at(phase + 1.375 * (u - 0.5), tau * v, 0.00061),

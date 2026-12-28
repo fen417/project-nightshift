@@ -1,6 +1,7 @@
 import { displays, family, type Face, type Shape } from './cabinLayout'
 import { atlasHeight, keycaps, type Legend } from './keycaps'
 import { gauges, illumination } from './gauges'
+import { oriaNavigation } from './oriaDisplays'
 import { IonMonitor } from './ionDisplays'
 import { kaddyDisplays } from './kaddyDisplays'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
@@ -110,7 +111,15 @@ export class Instruments {
     g.fillStyle = velis ? '#130f21' : '#0a1928'
     g.fillRect(571, 0, 453, 256)
     const map = this.map.getContext('2d')!
-    drawMap(map, car, run, roam, undefined, undefined, undefined, this.radarZoom.update(car.groundSpeed, t))
+    // The wide LX screen displays half the height of the square map.
+    const range = this.radarZoom.update(car.groundSpeed, t)
+    const diameter = car.spec.shape === 'sedan' ? (parked ? 1830 : range * 1.48) : range
+    drawMap(map, car, run, roam, undefined, undefined, undefined, diameter)
+    if (car.spec.shape === 'sedan') {
+      oriaNavigation(g, this.map, track, parked)
+      this.texture.update()
+      return
+    }
     if (velis) {
       // Keep the car at 65% of the screen height and the guide in front
       // of the driver, clear of the right glove. Reuse the radar canvas.

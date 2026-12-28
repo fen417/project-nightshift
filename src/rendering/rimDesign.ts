@@ -349,7 +349,7 @@ export function rimSpokes(shape: (typeof models)[number]['shape'], id: number) {
     verto: 5,
     kaddy: 5,
     coupe: 5,
-    sedan: 8,
+    sedan: 5,
     hatch: 5,
     fastback: 5,
     gt: 10,

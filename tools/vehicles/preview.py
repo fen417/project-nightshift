@@ -109,6 +109,11 @@ for src in sorted(source.glob('*.json')):
                     keys[key]=len(obj.data.materials)
                     obj.data.materials.append(material('wheel-'+str(key),rgb,'metal' if mode in (13,16,17,18) else 'rubber'))
                 face.material_index=keys[key]
+    if shape == 'sedan':
+        # The game camera looks along +Z in a left-handed frame. Preserve the
+        # LX lettering, fuel flap and offset wheel details in the studio.
+        for obj in bpy.context.scene.objects:
+            obj.scale.x = -1
     bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-.018))
     floor=bpy.context.object
     floor.name='Studio floor'
@@ -141,10 +146,13 @@ for src in sorted(source.glob('*.json')):
     audit=bool(os.environ.get('NS_BODY_VIEWS'))
     angles={'three-quarter':(5.5,-7.4,3.4),'front':(0,-9,.78),'side':(9,0,.78)} if audit else {'':(5.5,-7.4,3.4)}
     if audit:
-        if shape in ('coupe', 'gt', 'sport', 'kaddy'):
+        if shape in ('coupe', 'gt', 'sport', 'kaddy', 'sedan'):
             angles.update({'rear':(0,9,.78), 'cover':(5.5,7.4,1.1)})
         scene.cycles.samples=6
         scene.render.resolution_x=720;scene.render.resolution_y=480
+        if shape == 'sedan':
+            scene.render.resolution_x=1200;scene.render.resolution_y=800
+            scene.cycles.samples=10
     for label,eye in angles.items():
         cam.location=eye;aim(cam,(0,0,.78 if label in ('front','side') else .72))
         name=shape+('-'+label if audit else '')+'.png'

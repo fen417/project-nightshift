@@ -1581,7 +1581,16 @@ void main(){
  else if(C.a>28.5){
     float satin=.48+.28*nl+.07*sin(localPoint.y*1650.)*(1.-smoothstep(.24,.78,d));
     if(C.a>29.15){
-       float grain=noise(vec2(localPoint.x*6.,localPoint.y*214.+3.75*sin(localPoint.x*7.1)));
+       // Turn the grain along the console and door rails of the LX.
+       vec2 veneer=localPoint.xy;
+       if(C.a>29.36)veneer=vec2(localPoint.z,localPoint.x+localPoint.y);
+       float grain=noise(vec2(veneer.x*6.,veneer.y*214.+3.75*sin(veneer.x*7.1)));
+       if(C.a>29.36){
+          float curl=noise(veneer*vec2(18.,25.))+.33*noise(veneer*vec2(57.,111.));
+          vec2 grainAt=vec2(veneer.x*31.,veneer.y*393.+curl*12.);
+          float fade=1.-smoothstep(.21,1.7,length(fwidth(grainAt)));
+          grain=mix(grain,.36*curl+.92*noise(grainAt)-.16,.23+.77*fade);
+       }
        c=C.rgb*(.593+.418*nl+.32*grain)+min(env,vec3(.88))*(.065+.16*fres)+spec*.09;
     }else c=C.rgb*satin+env*(.075+.13*fres)+spec*.126;
  }

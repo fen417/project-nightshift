@@ -1,5 +1,6 @@
 import { vertoSide } from './vertoCabin'
 import { soraDoor } from './soraCabin'
+import { oriaDoor } from './oriaCabin'
 import { ionDoor } from './ionCabin'
 import { velisDoor } from './velisCabin'
 import { volfDoor } from './volfCabin'
@@ -25,6 +26,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     sora = shape === 'coupe',
     velis = shape === 'gt',
     ion = shape === 'sport',
+    oria = shape === 'sedan',
     coupe = sora || velis || ion,
     kaddy = shape === 'kaddy',
     volf = shape === 'volf' || kaddy,
@@ -32,7 +34,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     city = yarix || volf || verto
   const sporty = shape === 'sport' || shape === 'coupe' || shape === 'fastback' || shape === 'gt'
   const trim = volf ? 0x333639 : shape === 'suv' ? 0x493632 : shape === 'sedan' ? 0x4c392d : 0x262a33
-  const lining = kaddy ? 0x999995 : city ? 0x74767b : sporty ? 0x25262c : 0x4a494c
+  const lining = kaddy ? 0x999995 : city ? 0x74767b : oria ? 0x493936 : sporty ? 0x25262c : 0x4a494c
   // Body.form in tools/vehicles/surfaces.py draws the back corners in
   // after lofting the glass. Fit the headliner and the two jambs to the
   // same curved seam, above the arch and the lower bumper recesses.
@@ -45,7 +47,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   }
   const station = 2.235
   const formed = (x: number, y: number, z: number) => {
-    if (city || coupe || z >= -limit + 0.27) return z
+    if (city || coupe || oria || z >= -limit + 0.27) return z
     const lock = limit - 0.27 * ramp(2 * radius + 0.018, 2 * radius + 0.184, y)
     if (z >= -lock) return z
     const u = Math.min(1, Math.abs(x) / 0.906)
@@ -90,7 +92,9 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   const floor = 0.264 + lift * 0.52
   const shelf = tall ? p.belt - 0.061 : p.belt + p.kick - 0.072
   const fireWall = ['gt', 'sport'].includes(shape) ? -0.68 : rear
-  m.box([0, floor - 0.046, (rear + 0.877) * 0.5], city ? 1.078 : ion ? 1.318 : 1.588, 0.103, 0.877 - rear, rubber, 28)
+  const floorEnd = oria ? -0.943 : rear
+  m.box([0, floor - 0.046, (floorEnd + 0.877) * 0.5], city ? 1.078 : ion ? 1.318 : 1.588, 0.103, 0.877 - floorEnd, rubber, 28)
+  if (oria) m.box([0, floor - 0.046, (rear + floorEnd) * 0.5], 1.055, 0.103, floorEnd - rear, rubber, 28)
   if (!tall) {
     const z = Math.max(rear + 0.25, shape === 'sedan' ? -1.117 : sporty ? -1.04 : -1.19)
     const front = Math.max(z, fireWall)
@@ -102,7 +106,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       28,
       0.45,
     )
-    m.box([0, (shelf + floor) * 0.5, front - 0.015], ion ? 1.314 : 1.448, shelf - floor, 0.051, plastic, 28)
+    m.box([0, (shelf + floor) * 0.5, front - 0.015], ion ? 1.314 : oria ? 1.078 : 1.448, shelf - floor, 0.051, plastic, 28)
     for (const s of [-1, 1])
       padded(m, [s * 0.471, shelf - 0.007, (rear + front) * 0.5], [0.115, 0.009, 0.064], rubber, 15)
   } else {
@@ -191,6 +195,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     // Inner pressings meet the same side glass section as the exported body.
     const belt = (z: number) => {
       const t = clamp((p.screen - z) / (p.screen - p.back))
+      if (oria) return mix(p.belt, p.boot, t)
       return p.belt + p.kick * (0.48 * t + 0.52 * t * t * (3 - 2 * t))
     }
     // On the two formed hatches the glass ends further aft in the
@@ -205,7 +210,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
             0.016 * Math.exp(-((z + 0.55) ** 2)) -
             0.025 * ramp(1.55, station, Math.abs(z)) -
             (yarix ? 0.04 * (1 - ramp(0, 0.19, u)) : volf ? 0.029 * (1 - ramp(0, 0.17, u)) :
-              coupe ? 0.013 * (1 - ramp(0, 0.35, u)) : 0),
+              oria ? 0.018 * (1 - ramp(0, 0.51, u)) : coupe ? 0.013 * (1 - ramp(0, 0.35, u)) : 0),
           p.roof_width,
           v,
         ) +
@@ -237,12 +242,12 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
           const edge = end
             ? fit
               ? z - fit.post - 0.082 * (1 - v) ** 6 - 0.085 * v ** 8 - (kaddy ? 0.044 : 0)
-              : ion ? ionPillar(v) : coupe ? z - 0.123 - 0.163 * (1 - v) ** 3
+              : oria ? z - 0.063 - 0.069 * (1 - v) ** 2 : ion ? ionPillar(v) : coupe ? z - 0.123 - 0.163 * (1 - v) ** 3
               : z - 0.103 - 0.064 * (1 - v) ** 5 - 0.045 * v ** 5
             : mix(p.quarter_base, p.quarter_head, v) +
-              (ion ? 0.061 * (1 - v) ** 4 - 0.09 * Math.sin(Math.PI * v) : coupe ? 0.218 * (1 - v) ** 5 - 0.182 * Math.sin(Math.PI * v) :
+              (oria ? -0.055 * Math.sin(Math.PI * v) - 0.015 : ion ? 0.061 * (1 - v) ** 4 - 0.09 * Math.sin(Math.PI * v) : coupe ? 0.218 * (1 - v) ** 5 - 0.182 * Math.sin(Math.PI * v) :
                 p.fillet * ((1 - v) ** 8 + v ** 9) - 0.042 * Math.sin(Math.PI * v))
-          const inset = velis && end ? 0.023 : 0.017
+          const inset = oria ? 0.034 : velis && end ? 0.023 : 0.017
           const pt = inner(mix(z, edge, u), v, inset + 0.021 * Math.sin(Math.PI * u))
           pt[1] -= 0.014 * (1 - u)
           return pt
@@ -252,7 +257,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       sweep(
         m,
         Array.from({ length: 19 }, (_, i): Joint => {
-          const [x, y, z] = side(end, i / 18, velis && end ? 0.027 : 0.022)
+          const [x, y, z] = side(end, i / 18, oria ? 0.041 : velis && end ? 0.027 : 0.022)
           return [x, y - 0.01, z, 0.013]
         }),
         plastic,
@@ -287,10 +292,10 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       0,
       6,
     )
-    const base = four || velis ? p.post : sora ? -0.631 : ion ? -0.345 : -0.687
+    const base = oria ? -0.13 : four || velis ? p.post : sora ? -0.631 : ion ? -0.345 : -0.687
     const post = (v: number) =>
-      base + (ion ? -0.007 : velis ? -0.04 : yarix || volf || sora ? -0.012 : four ? -0.076 : 0.106) * v
-    const bHalf = yarix ? 0.041 : volf ? 0.043 : four ? 0.054 : coupe ? 0.014 : 0.026
+      base + (oria ? -0.047 : ion ? -0.007 : velis ? -0.04 : yarix || volf || sora ? -0.012 : four ? -0.076 : 0.106) * v
+    const bHalf = oria ? 0.04 : yarix ? 0.041 : volf ? 0.043 : four ? 0.054 : coupe ? 0.014 : 0.026
     // Both coupe flanks roll inward before meeting the roof. Follow
     // that return with both the lining and the lips of the door seal.
     const postInset = (v: number) => (coupe ? 0.016 * ramp(0.41, 0.84, v) : 0)
@@ -372,6 +377,10 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     }
     if (volf) {
       volfDoor(m, s, floor, belt)
+      continue
+    }
+    if (oria) {
+      oriaDoor(m, s, floor)
       continue
     }
     if (coupe) {

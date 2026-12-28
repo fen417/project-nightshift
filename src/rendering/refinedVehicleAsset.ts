@@ -11,7 +11,7 @@ const recent: Entry[] = []
 // These models supply fitted panels and optics in the GLB.
 export const hasFittedPanels = (shape: Model['shape']) =>
   shape === 'yarix' || shape === 'volf' || shape === 'verto' || shape === 'kaddy' ||
-  shape === 'coupe' || shape === 'gt' || shape === 'sport'
+  shape === 'coupe' || shape === 'gt' || shape === 'sport' || shape === 'sedan'
 
 export function refinedVehicleAsset(original: VehicleAsset, shape: Model['shape']) {
   if (hasFittedPanels(shape)) return original

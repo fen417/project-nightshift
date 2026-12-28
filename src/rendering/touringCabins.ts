@@ -175,84 +175,36 @@ function spine(m: Batch, x: number, y: number, half: number, skin: number, kind 
 
 function touringLuxury(m: Batch, shape: Shape, trim: number, skin: number) {
   const { x } = displays(shape).radio
-  const suv = shape === 'suv'
-  const wood = suv ? 0x64442e : 0x744928
-  spine(m, x, suv ? 0.878 : 0.854, suv ? 0.187 : 0.172, skin)
-  faceRail(m, 0.219, 0.683, 0.712, suv ? 0.094 : 0.068, 0.408, wood, trim, 29.29)
-  if (suv) {
-    // Boxed vents with a grab rail and a separate low range switch bank.
-    for (const s of [-1, 1]) {
-      slotVent(m, s * 0.669, 0.769, 0.401, 0.081, 0.114, true, steel)
-      slotVent(m, x + s * 0.176, 0.778, 0.378, 0.053, 0.142, true, pewter)
-      m.box([x + s * 0.143, 0.76, 0.375], 0.004, 0.157, 0.006, 0xd2b087, 29)
-      button(m, x + s * 0.176, 0.686, 0.372, 0.045, 0.014, 0x9a9287, ebony)
-    }
-    sweep(
-      m,
-      [
-        [0.266, 0.739, 0.44, 0.017],
-        [0.285, 0.744, 0.377, 0.018],
-        [0.329, 0.747, 0.359, 0.02],
-        [0.55, 0.752, 0.361, 0.02],
-        [0.603, 0.758, 0.393, 0.017],
-        [0.615, 0.766, 0.455, 0.014],
-      ],
-      skin,
-      23,
-      12,
-    )
-    for (const a of [0.29, 0.568])
-      padded(m, [a, 0.749, 0.371], [0.013, 0.021, 0.025], 0xb69b7c, 29, 0.455, undefined, 12)
-    switchbank(m, x, 0.654, 0.352, 0.293, trim, ['MODE', 'AUTO', '4WD', 'A/C', 'OFF'])
-    for (let k = -1; k <= 1; k++) climate(m, x + k * 0.099, 0.594, 0.352, 0.03, trim, false, k === 1)
-    hazard(m, x, 0.87, 0.368)
-    for (const s of [-1, 1])
-      button(m, x + s * 0.076, 0.871, 0.369, 0.086, 0.017, [s < 0 ? 'REAR' : 'LOCK', 0xcdbcae])
-  } else {
-    // Thin panoramic display standing above a continuous horizontal blade.
-    panel(m, [x, 0.827, 0.418], 0.35, 0.182, 0.046, 0.024, ebony)
-    for (const s of [-1, 1]) {
-      slotVent(m, s * 0.66, 0.767, 0.404, 0.117, 0.067, false, skin)
-      slotVent(m, x + s * 0.096, 0.716, 0.36, 0.126, 0.045, false, pewter)
-      climate(m, x + s * 0.116, 0.643, 0.364, 0.028, trim)
-      rotary(m, x + s * 0.062, 0.575, 0.359, 0.014, graphite, satin, trim)
-    }
-    hazard(m, x, 0.715, 0.357)
-    switchbank(m, x, 0.643, 0.354, 0.153, trim, ['A/C', 'AUTO', 'REAR'])
-    // Chromed instrument clock set into the wood inlay.
-    ring(
-      m,
-      0.44,
-      0.755,
-      0.393,
-      0.031,
-      [
-        [1.08, 0.048],
-        [1.08, 0],
-        [0.919, -0.003],
-        [0.89, 0.001],
-        [0.01, 0.002],
-      ],
-      ebony,
-      23,
-    )
-    ring(
-      m,
-      0.44,
-      0.755,
-      0.393,
-      0.031,
-      [
-        [1.06, -0.001],
-        [1.042, -0.004],
-        [0.936, -0.004],
-        [0.918, -0.002],
-      ],
-      satin,
-      13,
-    )
-    button(m, x, 0.574, 0.35, 0.072, 0.028, ['DRIVE', 0xc7cace])
+  spine(m, x, 0.878, 0.187, skin)
+  faceRail(m, 0.219, 0.683, 0.712, 0.094, 0.408, 0x64442e, trim, 29.29)
+  // Boxed vents with a grab rail and a separate low range switch bank.
+  for (const s of [-1, 1]) {
+    slotVent(m, s * 0.669, 0.769, 0.401, 0.081, 0.114, true, steel)
+    slotVent(m, x + s * 0.176, 0.778, 0.378, 0.053, 0.142, true, pewter)
+    m.box([x + s * 0.143, 0.76, 0.375], 0.004, 0.157, 0.006, 0xd2b087, 29)
+    button(m, x + s * 0.176, 0.686, 0.372, 0.045, 0.014, 0x9a9287, ebony)
   }
+  sweep(
+    m,
+    [
+      [0.266, 0.739, 0.44, 0.017],
+      [0.285, 0.744, 0.377, 0.018],
+      [0.329, 0.747, 0.359, 0.02],
+      [0.55, 0.752, 0.361, 0.02],
+      [0.603, 0.758, 0.393, 0.017],
+      [0.615, 0.766, 0.455, 0.014],
+    ],
+    skin,
+    23,
+    12,
+  )
+  for (const a of [0.29, 0.568])
+    padded(m, [a, 0.749, 0.371], [0.013, 0.021, 0.025], 0xb69b7c, 29, 0.455, undefined, 12)
+  switchbank(m, x, 0.654, 0.352, 0.293, trim, ['MODE', 'AUTO', '4WD', 'A/C', 'OFF'])
+  for (let k = -1; k <= 1; k++) climate(m, x + k * 0.099, 0.594, 0.352, 0.03, trim, false, k === 1)
+  hazard(m, x, 0.87, 0.368)
+  for (const s of [-1, 1])
+    button(m, x + s * 0.076, 0.871, 0.369, 0.086, 0.017, [s < 0 ? 'REAR' : 'LOCK', 0xcdbcae])
   display(m, shape, black)
 }
 
@@ -401,7 +353,7 @@ export function touring(m: Batch, shape: Shape, trim: number, skin: number) {
   panel(m, [0.433, 0.664, 0.425], 0.115, 0.032, 0.018, 0.011, black)
   button(m, 0.433, 0.657, 0.418, 0.097, 0.015, 0, satin)
   for (let j = 0; j < 3; j++) button(m, -0.655 + j * 0.037, 0.627, 0.426, 0.031, 0.026, trim)
-  if (shape === 'sedan' || shape === 'suv') touringLuxury(m, shape, trim, skin)
+  if (shape === 'suv') touringLuxury(m, shape, trim, skin)
   else if (shape === 'gt') velisDash(m, trim)
   else if (shape === 'fastback' || shape === 'hatch') retro(m, shape, trim, skin)
   else performance(m, shape, trim, skin)

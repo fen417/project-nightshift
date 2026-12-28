@@ -1,6 +1,7 @@
 import { Batch, type Point } from './geometry'
 import { vertoTunnel } from './vertoTunnel'
 import { soraTunnel } from './soraCabin'
+import { oriaTunnel } from './oriaCabin'
 import { ionTunnel } from './ionCabin'
 import { velisTunnel } from './velisCabin'
 import { volfTunnel } from './volfTunnel'
@@ -19,6 +20,7 @@ export function tunnel(m: Batch, shape: Shape, trim: number) {
   if (shape === 'coupe') return soraTunnel(m, trim)
   if (shape === 'gt') return velisTunnel(m, trim)
   if (shape === 'sport') return ionTunnel(m)
+  if (shape === 'sedan') return oriaTunnel(m)
   const top = small ? 0.325 : 0.469
   const x = 0,
     z = small ? 0.067 : 0.142
@@ -186,7 +188,7 @@ export function tunnel(m: Batch, shape: Shape, trim: number) {
 // The toe board is the lower portion of the dash. Suspend both the pedal
 // arms and their pivots from it, above the carpet in every seat position.
 function pedals(m: Batch, shape: Shape, trim: number) {
-  const sport = ['sport', 'gt', 'coupe', 'fastback'].includes(shape)
+  const sport = ['sport', 'gt', 'coupe', 'fastback', 'sedan'].includes(shape)
   const base = 0.264 - baseHeight[shape] * 0.48
   const pedal = (x: number, w: number, h: number, offset: number, rest = false) => {
     const z = 0.514 + offset
@@ -217,7 +219,7 @@ function pedals(m: Batch, shape: Shape, trim: number) {
         panel(m, [x + j * 0.013, 0, -0.005], 0.007, h - 0.024, 0.004, 0.003, black)
     } else for (let i = 0; i < n; i++) {
       const py = (i - (n - 1) * 0.5) * 0.014
-      if (shape === 'sport') m.box([x, py, -0.005], w * 0.75, 0.007, 0.004, black)
+      if (shape === 'sport' || shape === 'sedan') m.box([x, py, -0.005], w * 0.75, 0.007, 0.004, black)
       else if (sport) {
         for (let k = -1; k <= 1; k++) m.box([x + w * k * 0.251, py, -0.005], w * 0.145, 0.006, 0.004, black)
       } else m.box([x, py, -0.005], w * 0.75, 0.006, 0.004, 0x11151a)

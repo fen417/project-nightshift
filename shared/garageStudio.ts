@@ -141,14 +141,15 @@ export function editablePreset(b: Build): VinylLayer[] {
     placement: { u, v, scale, angle },
   })
   const a = b.accent
-  if ((b.id === 0 || b.id === 5 || b.id === 6) && (b.vinyl === 1 || b.vinyl === 2)) {
-    // Preserve each coupe's own pair of ribbons and handedness when the
+  if ((b.id === 0 || b.id === 3 || b.id === 5 || b.id === 6) && (b.vinyl === 1 || b.vinyl === 2)) {
+    // Preserve each car's own pair of ribbons and handedness when the
     // two door skins become individually editable.
     const ink = b.vinyl === 2 ? '#e8f6ff' : a
     const right =
-      b.id === 6 ? l(46, ink, 'right', 0.135, -0.026, 1.8)
-        : b.id === 5 ? l(45, ink, 'right', -0.005, 0.217, 1.96)
-          : l(44, ink, 'right', -0.368, 0.059, 2.3)
+      b.id === 3 ? l(47, ink, 'right', 0, 0.049, 1.88)
+        : b.id === 6 ? l(46, ink, 'right', 0.135, -0.026, 1.8)
+          : b.id === 5 ? l(45, ink, 'right', -0.005, 0.217, 1.96)
+            : l(44, ink, 'right', -0.368, 0.059, 2.3)
     return [right, { ...right, surface: 'left', mirror: true }]
   }
   switch (b.vinyl) {

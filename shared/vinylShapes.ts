@@ -44,6 +44,11 @@ export function ionRibbon(j: number, t: number, edge: number): MarkPoint {
   return [0.826 - 1.179 * t, 0.234 + 0.303 * t ** 1.45 + 0.066 * j + (0.052 - 0.021 * j) * edge * Math.min(1, 5 * t)]
 }
 
+// The two sweeps rise across both doors, stopping before the LX rear arch.
+export function oriaRibbon(j: number, t: number, edge: number): MarkPoint {
+  return [0.916 - 1.831 * t, 0.342 + 0.299 * t ** 2.35 + 0.071 * j + (0.054 - 0.031 * j) * edge * Math.min(1, 6 * t)]
+}
+
 // Split each taper and curve into convex pieces for the editor.
 function ribbons(line: typeof velisRibbon, z0: number, y0: number, scale: number): Polygon[] {
   const result: Polygon[] = []
@@ -668,4 +673,5 @@ export const vinylMotifs: { name: string; polygons: Polygon[] }[] = [
   },
   { name: 'Ленты Velis GT', polygons: ribbons(velisRibbon, -0.005 * 1.75, 0.131 + 0.48 * (0.894 - 0.131) + 0.217 * 0.325, 1.96) },
   { name: 'Ленты Ion Z10', polygons: ribbons(ionRibbon, 0.135 * 1.75, 0.117 + 0.48 * (0.796 - 0.117) - 0.026 * 0.325, 1.8) },
+  { name: 'Ленты Oria LX', polygons: ribbons(oriaRibbon, 0, 0.163 + 0.48 * (0.913 - 0.163) + 0.049 * 0.325, 1.88) },
 ]

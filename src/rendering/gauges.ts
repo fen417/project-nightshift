@@ -1,3 +1,4 @@
+import { oriaDials } from './oriaDisplays'
 import { ionDials } from './ionDisplays'
 import type { Car } from '../../shared/physics'
 import type { Model } from '../../shared/catalog'
@@ -357,6 +358,8 @@ export function gauges(g: Screen, c: Car, parked = false) {
     g.fillStyle = !parked && tach > 6.5 ? '#ff5037' : color
     g.font = 'bold 40px monospace'
     g.fillText(gear, 284, 188)
+  } else if (shape === 'sedan') {
+    oriaDials(g, c, gear, speed, parked)
   } else if (shape === 'sport') {
     ionDials(g, c, gear, speed, parked)
   } else if (shape === 'hatch') {

@@ -75,7 +75,10 @@ export function displays(shape: Shape): { cluster: Face; radio: Face; climate?: 
         radio: { x: 0, y: 0.752, z: 0.343, w: 0.307, h: 0.146 },
       }
     case 'sedan':
-      return { cluster: driver, radio: { x: 0.042, y: 0.83, z: 0.358, w: 0.285, h: 0.112 } }
+      return {
+        cluster: { ...driver, y: 0.818, z: 0.409, w: 0.3 / w, h: 0.129 },
+        radio: { x: 0, y: 0.832, z: 0.354, w: 0.306, h: 0.152 },
+      }
     case 'suv':
       return { cluster: driver, radio: { x: 0.032, y: 0.77, z: 0.376, w: 0.222, h: 0.154 } }
     case 'hatch':
