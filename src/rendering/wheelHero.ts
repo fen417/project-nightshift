@@ -17,7 +17,6 @@ const stock: Record<string, FaceStyle> = {
   sedan: [8, 0.1, 0.019, 0.021, 3],
   fastback: [5, 0.2, 0.03, 0.039, 1],
   suv: [6, 0.015, 0.031, 0.041, 4],
-  gt: [10, 0.08, 0.015, 0.015, 3],
   sport: [5, 0.3, 0.029, 0.019, 2],
 }
 function section(m: Batch, path: number[][], n: number, color: number, mode: number) {
@@ -304,14 +303,45 @@ export function soraCasting(m: Batch, lip: number, edge: number, hub: number, pa
   }
 }
 
+// A rolled flange behind the spoke tips. Keep the same taper and dish
+// on the road, where only the two intermediate chamfers are omitted.
+export function velisCasting(m: Batch, lip: number, edge: number, hub: number, paint: number, close: boolean, id: number) {
+  const n = rimSpokes('gt', id), seat = edge - 0.014
+  const machined = id === 1 ? 0xffdda2 : id === 2 ? 0x8d98a1 : 0xc8cfd9
+  section(m, [[lip + 0.006, edge], [lip + 0.005, edge - 0.005], [lip - 0.006, seat]], close ? 72 : 44, machined, 16)
+  section(m, [[lip - 0.006, seat], [lip - 0.021, seat - 0.006]], close ? 72 : 44, paint, 16)
+  for (let j = 0; j < n; j++) {
+    const a = Math.PI / 2 + circle * j / n
+    if (id === 2) {
+      for (const s of [-1, 1])
+        forged(m, a, [
+          [0.049, hub + 0.005, s * 0.29, 0.016],
+          [seat * 0.632, lip - 0.015, s * 0.134 - 0.042, 0.017],
+          [seat + 0.005, lip - 0.008, s * 0.202 - 0.057, 0.012],
+        ], paint, machined)
+      continue
+    }
+    const rake = id === 1 ? 0.128 : j % 2 ? 0.147 : -0.147
+    const path: Knot[] = [
+      [0.049, hub + 0.004, 0, 0.015],
+      [0.071, hub + 0.011, -rake * 0.21, 0.013],
+      [seat * 0.56, lip - 0.014, rake * 0.14, 0.009],
+      [seat * 0.88, lip - 0.007, rake * 0.78, 0.0095],
+      [seat + 0.005, lip - 0.008, rake, 0.014],
+    ]
+    forged(m, a, close ? path : [path[0], path[2], path[4]], paint, machined)
+  }
+}
+
 export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub: number, paint: number) {
   if (aftermarketRim(b.rims)) {
     aftermarketFace(m, b, lip, edge, 'high')
     return
   }
   const shape = models[b.id].shape
-  if (shape === 'coupe') {
-    soraCasting(m, lip, edge, hub, paint, true, b.rims)
+  if (shape === 'coupe' || shape === 'gt') {
+    const cast = shape === 'gt' ? velisCasting : soraCasting
+    cast(m, lip, edge, hub, paint, true, b.rims)
     boltSeats(m, 5, hub)
     return
   }
@@ -444,7 +474,7 @@ export function fixedHeroBrake(b: Build) {
   const m = new Batch(),
     radius = brakeRadius(b)
   const city = ['yarix', 'volf', 'verto'].includes(models[b.id].shape)
-  const color = b.mods.brakes === 3 ? 0xe58e32 : b.mods.brakes ? 0xba3029 : city ? 0x718089 : 0xad423a
+  const color = b.mods.brakes === 3 ? 0xe58e32 : b.mods.brakes ? 0xba3029 : city ? 0x718089 : models[b.id].shape === 'gt' ? 0xb6171e : 0xad423a
   // Single casting with an opposed-piston bridge, discernible pad slot and
   // a separate retaining spring. It is parented to the steering knuckle.
   const rings = [

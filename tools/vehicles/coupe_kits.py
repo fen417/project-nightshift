@@ -1,12 +1,13 @@
-"""Sora R body options. Work on the same two dies as the stock bumpers.
+"""Fitted options for Sora R and Velis GT, using each car’s own bumper dies.
 
 The apron, the wing and the bolt-on kit can all change independently.
-Leave the headlights, parking sensors, number recess and twin pipes clear.
+Leave the headlights, parking sensors, number recess and tailpipes clear.
 """
 
 from math import pi, sin
 
-from die import Die
+from die import Die, oval
+from fastback import bell
 from mesh import mix, ramp, steps
 
 SIDES = (-1, 1)
@@ -60,7 +61,7 @@ def tie(m, key, a, b):
         m.pod(key + 'carbon', end, (0.036, 0.026, 0.031), 0.47, 8, 4)
 
 
-def apron_detail(m, d, edge, side, k, name):
+def apron_detail(m, d, edge, side, k, name, rear_shift):
     front = side > 0
     carbon = name + 'carbon'
     for s in SIDES:
@@ -141,7 +142,10 @@ def apron_detail(m, d, edge, side, k, name):
                         carbon,
                         s * u,
                         0.006,
-                        [(-2.253, 0.104), (-2.206, 0.276), (-2.128, 0.251), (-1.983, 0.122)],
+                        [
+                            (z + rear_shift, y)
+                            for z, y in [(-2.253, 0.104), (-2.206, 0.276), (-2.128, 0.251), (-1.983, 0.122)]
+                        ],
                     )
             if k == 7:
                 for j in (0, 1):
@@ -192,7 +196,7 @@ def apron_detail(m, d, edge, side, k, name):
                 m.tube(carbon, [(x, y, z), top], 0.018, 8, 0.56)
 
 
-def splitter(m, d, s, kit):
+def splitter(m, d, s, kit, rear_shift=0):
     """Each half seats under the sill. A gap separates the Club blades."""
     key = 'aero' + str(kit) + '__'
     side = -1 if kit == 5 else 1
@@ -234,7 +238,16 @@ def splitter(m, d, s, kit):
                 key + 'carbon',
                 s * x,
                 0.011,
-                [(-2.287, 0.096), (-2.28, 0.154), (-2.231, 0.244), (-2.198, 0.252), (-2.062, 0.097)],
+                [
+                    (z + rear_shift, y)
+                    for z, y in [
+                        (-2.287, 0.096),
+                        (-2.28, 0.154),
+                        (-2.231, 0.244),
+                        (-2.198, 0.252),
+                        (-2.062, 0.097),
+                    ]
+                ],
             )
         m.tube(key + 'accent', [point(u, 0.124, 0.011) for u in steps(0, 0.494, 16)], 0.006, 6)
 
@@ -286,10 +299,180 @@ def mudguards(m, s, outline):
             m.pod('aero4__metal', p, (0.023, 0.023, 0.016), 0.82, 8, 4)
 
 
-def aero(m, front, rear, outline):
+def aero(m, front, rear, outline, rear_shift=0):
     for s in SIDES:
         splitter(m, front, s, 1)
         splitter(m, front, s, 2)
         side_rail(m, s)
         mudguards(m, s, outline)
-        splitter(m, rear, s, 5)
+        splitter(m, rear, s, 5, rear_shift)
+
+
+def build_wing(m, b, k, span, chord, y, sweep, pitch, material, base=-2.048, foot_z=-1.98):
+    name = 'wing' + str(k) + '__'
+    key = name + material
+    if k == 3:
+        # Ducktail grows out of the metal from rail to rail.
+        def lip(q, a):
+            t, depth = a
+            return b(q * 0.811, t, depth * (1 - 0.93 * q**6))
+
+        profile = [
+            (0.946, -0.007),
+            (0.956, 0.045),
+            (0.971, 0.061),
+            (0.98, 0.064),
+            (0.992, 0.061),
+            (1.028, 0.034),
+            (1.085, 0.006),
+            (1.104, -0.007),
+        ]
+        m.patch(key, steps(-1, 1, 30), profile, lip)
+        for s in SIDES:
+            m.strip(key, [lip(s, a) for a in profile], [lip(s, (0.998, -0.003))] * len(profile))
+        return
+
+    def foil(q, a):
+        t, thickness = a
+        return (
+            q * span,
+            y + 0.026 * (1 - q**2) - pitch * chord * t + thickness,
+            base + chord * t + sweep * q**2,
+        )
+
+    cross = [
+        (-0.5, 0),
+        (-0.49, 0.007),
+        (-0.24, 0.01),
+        (0.19, 0.016),
+        (0.4, 0.011),
+        (0.492, 0.002),
+        (0.5, -0.005),
+        (0.46, -0.014),
+        (0.247, -0.022),
+        (-0.119, -0.019),
+        (-0.469, -0.009),
+        (-0.5, 0),
+    ]
+    m.patch(key, steps(-1, 1, 28), cross, foil)
+    if k == 8:
+        m.patch(key, steps(-1, 1, 28), [(t * 0.62 + 0.075, -0.075 + h * 0.82) for t, h in cross], foil)
+    for s in SIDES:
+        m.strip(key, [foil(s, a) for a in cross], [foil(s, (0, 0))] * len(cross))
+        if k in (1, 2, 5, 6, 8):
+            height = 0.087 if k == 1 else 0.115 if k == 8 else 0.059
+            plate_z = base + sweep
+            end = [
+                (plate_z + (u + 0.16 * v) * chord * 0.598, y + height * v - 0.024 * u)
+                for u, v in oval(0, 0, 1, 1, 0.317, 20)
+            ]
+            plate_side(m, key, span * s, 0.008, end)
+            if k == 1:
+                for t in (-0.28, 0.314):
+                    x, h, z = foil(s, (t, 0))
+                    m.pod(name + 'metal', (x + s * 0.008, h, z), (0.006, 0.012, 0.012), 0.83, 8, 4)
+
+        x, top, z = foil(0.50 * s, (0, -0.013))
+        # Place the lower shoe on the actual deck height at this span.
+        foot_y = b(x / 0.854, 1.058)[1]
+        m.pod(key, (x, foot_y + 0.003, foot_z), (0.091, 0.036, 0.213), 0.37, 14, 4)
+        if k in (1, 5, 6, 8):
+
+            def lug(u, t, foot_y=foot_y, z=z, top=top):
+                return mix(foot_z, z, t) + u * 0.101, mix(foot_y, top, t)
+
+            support = [
+                lug(u, t)
+                for u, t in [
+                    (-0.955, 0),
+                    (0.957, 0),
+                    (0.94, 0.104),
+                    (0.645, 0.967),
+                    (0.539, 1),
+                    (-0.852, 1),
+                    (-0.943, 0.848),
+                ]
+            ]
+            windows = [
+                [lug(u, t) for u, t in path]
+                for path in [
+                    [(-0.667, 0.859), (0.291, 0.859), (-0.342, 0.343)],
+                    [(-0.191, 0.167), (0.579, 0.167), (0.445, 0.738)],
+                ]
+            ]
+            plate_side(m, key, x, 0.014, support, windows)
+            m.pod(key, (x, top - 0.008, z), (0.078, 0.036, 0.198), 0.423, 12, 4)
+            if k == 1:
+                for u, t in [(-0.683, 0.098), (0.702, 0.098), (0.416, 0.936), (-0.684, 0.936)]:
+                    a, h = lug(u, t)
+                    m.pod(name + 'metal', (x, h, a), (0.049, 0.015, 0.015), 0.52, 6, 3)
+        else:
+            rail = oval(0, 0, 1, 1, 0.535, 14)
+            m.patch(
+                key,
+                rail,
+                [0, 0.12, 0.67, 1.008],
+                lambda a, t, x=x, foot_y=foot_y, z=z, top=top: (
+                    x + 0.034 * a[0],
+                    mix(foot_y, top, t),
+                    mix(foot_z, z, t) + 0.077 * a[1],
+                ),
+                loop=True,
+            )
+
+
+def aprons(m, d, side, floor=0.138, rear_shift=0, exhaust=(0.647, 0.079, 0.135)):
+    # The base splitter and optional lips bolt to the same channel. Sweep
+    # the rear rail below both exhausts even on the deepest bolt-on kit.
+    for k, (reach, drop, corner, mat) in enumerate(
+        [
+            (0.042, 0.013, 0.047, 'carbon'),
+            (0.067, 0.02, 0.057, 'accent'),
+            (0.085, 0.03, 0.094, 'paint'),
+            (0.055, 0.022, 0.033, 'paint'),
+            (0.073, 0.026, 0.073, 'paint'),
+            (0.109, 0.034, 0.06, 'carbon'),
+            (0.084, 0.025, 0.119, 'paint'),
+            (0.113, 0.043, 0.086, 'carbon'),
+            (0.108, 0.041, 0.106, 'paint'),
+        ]
+    ):
+        build_apron(m, d, side, k, reach, drop, corner, mat, floor, rear_shift, exhaust)
+
+
+def build_apron(m, d, side, k, reach, drop, corner, mat, floor, rear_shift, exhaust):
+    name = ('front' if side > 0 else 'rear') + str(k) + '__'
+    key = name + mat
+
+    def edge(q, a):
+        w, h = a
+        u = abs(q)
+        x, _, z = d(q, 0.164)
+        rise = 0.024 + corner * ramp(0.748, 0.937, u) * (1 - 0.394 * u**10)
+        if side < 0:
+            rise -= 0.033 * (1 - ramp(exhaust[1], exhaust[2], abs(u - exhaust[0])))
+        y = floor - drop + (rise + drop) * h
+        if side > 0:
+            y += 0.022 * bell((u - 0.547) / 0.078)
+        return x + 0.028 * q * w, y, z + side * (reach * (1 - 0.74 * u**6) * w)
+
+    profile = [
+        (-1.09, 0.98),
+        (0.14, 1),
+        (0.29, 0.91),
+        (0.619, 0.45),
+        (0.956, 0.31),
+        (1, 0.188),
+        (0.96, 0.013),
+        (-1.46, 0),
+        (-1.09, 0.98),
+    ]
+    qs = steps(-1, 1, 48)
+    m.patch(key, qs, profile, edge)
+    for s in SIDES:
+        m.strip(key, [edge(s, a) for a in profile], [edge(s, (0, 0.43))] * len(profile))
+    if k in (2, 4, 5, 6, 7, 8):
+        trim = name + ('accent' if k in (5, 7) else 'carbon')
+        m.tube(trim, [edge(q, (1, 0.12)) for q in qs], 0.008, 6)
+    if k:
+        apron_detail(m, d, edge, side, k, name, rear_shift)

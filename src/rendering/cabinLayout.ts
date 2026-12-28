@@ -61,7 +61,7 @@ export function displays(shape: Shape): { cluster: Face; radio: Face; climate?: 
     case 'fastback':
       return { cluster: driver, radio: { x: 0.009, y: 0.747, z: 0.36, w: 0.225, h: 0.121 } }
     case 'gt':
-      return { cluster: driver, radio: { x: 0.046, y: 0.786, z: 0.356, w: 0.299, h: 0.135, yaw: 0.072 } }
+      return { cluster: { ...driver, y: 0.847 }, radio: { x: 0, y: 0.707, z: 0.346, w: 0.256, h: 0.12 } }
     case 'sport':
       return { cluster: driver, radio: { x: 0.016, y: 0.739, z: 0.336, w: 0.222, h: 0.131, yaw: 0.198 } }
     case 'sedan':

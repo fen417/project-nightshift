@@ -82,11 +82,11 @@ export function editablePreset(b: Build): VinylLayer[] {
   const l = (motif: number, color: string, surface: VinylSurface, u: number, v: number, scale: number, angle = 0): VinylLayer =>
     ({ motif, color, slide:0, rise:0, size:1, angle:0, surface, placement:{u,v,scale,angle} })
   const a = b.accent
-  if (b.id === 0 && (b.vinyl === 1 || b.vinyl === 2)) {
-    // Two editable sheets follow the original low apex behind the front
-    // wheels. Mirror the left sheet in the editor's side-on coordinates.
+  if ((b.id === 0 || b.id === 5) && (b.vinyl === 1 || b.vinyl === 2)) {
+    // Preserve each coupe's own pair of ribbons and handedness when the
+    // two door skins become individually editable.
     const ink = b.vinyl === 2 ? '#e8f6ff' : a
-    const right = l(44, ink, 'right', -0.368, 0.059, 2.3)
+    const right = b.id === 5 ? l(45, ink, 'right', -0.005, 0.217, 1.96) : l(44, ink, 'right', -0.368, 0.059, 2.3)
     return [right, { ...right, surface: 'left', mirror: true }]
   }
   switch (b.vinyl) {

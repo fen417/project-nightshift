@@ -225,7 +225,7 @@ export function steering(shape: Shape, trim: number) {
           : luxe
             ? 0x332821
             : gt
-              ? 0x302129
+              ? 0x1f1b20
               : hatch
                 ? 0x282f38
                 : 0x181e26
@@ -239,7 +239,7 @@ export function steering(shape: Shape, trim: number) {
   }
   surface(m, 96, 16, (u, v) => at(tau * u, tau * v), hide, 23, true, true)
   if (!compact) {
-    const color = flat ? trim : luxe ? 0xb78a64 : 0x71747a
+    const color = gt ? 0xc28557 : flat ? trim : luxe ? 0xb78a64 : 0x71747a
     for (let j = 0; j < 124; j++) {
       const a = (tau * j) / 124
       m.beam(at(a, -2.346, 0.0007), at(a + 0.031, -2.346, 0.0007), 0.00078, color, 23)
@@ -262,12 +262,12 @@ export function steering(shape: Shape, trim: number) {
         surface(m, 16, 2, (u, v) => at(end + phase + 0.041 * (v - 0.5), tau * u, 0.00144), satin, 29, true)
     }
   }
-  if (flat && !gt && !retro)
+  if (flat && !retro)
     surface(
       m,
       14,
       5,
-      (u, v) => at(Math.PI * 0.5 + (v - 0.5) * 0.115, tau * u, 0.00083),
+      (u, v) => at(Math.PI * 0.5 + (v - 0.5) * (gt ? 0.062 : 0.115), tau * u, 0.00083),
       shape === 'sport' ? 0xd74125 : trim,
       23,
       true,
@@ -314,7 +314,21 @@ export function steering(shape: Shape, trim: number) {
               )
         }
     }
-    if (!city && !retro) {
+    if (gt) {
+      const x = s * 0.108
+      padded(m, [x, -0.006, -0.028], [0.046, 0.026, 0.009], 0xcbb398, 29, 0.479, undefined, 16)
+      padded(m, [x, -0.006, -0.031], [0.043, 0.023, 0.009], black, 23, 0.457, undefined, 16)
+      ring(m, x, -0.006, -0.044, 0.012, [[1, 0.006], [1, 0], [0.897, -0.002], [0, 0]], 0x39333a, 29, 16)
+      for (const side of [-1, 1]) {
+        const a = x + 0.028 * side
+        m.box([a, -0.006, -0.04], 0.017, 0.001, 0.001, 0x857564)
+        for (const j of [-1, 1]) {
+          const y = -0.006 + j * 0.009
+          m.box([a, y, -0.041], 0.008, 0.001, 0.001, 0xe8dbc7, 23)
+          if (j > 0) m.box([a, y, -0.041], 0.001, 0.008, 0.001, 0xe8dbc7, 23)
+        }
+      }
+    } else if (!city && !retro) {
       const x = s * 0.111
       padded(m, [x, -0.008, -0.03], [0.05, 0.029, 0.009], 0x262d34, 14, 0.44, undefined, 12)
       for (let i = 0; i < 3; i++) {
@@ -359,7 +373,7 @@ export function steering(shape: Shape, trim: number) {
         m,
         [s * 0.121, 0.002, 0.044],
         [0.014, 0.051, 0.01],
-        gt ? 0x8a7261 : 0x646c71,
+        gt ? 0xcbb398 : 0x646c71,
         29,
         0.496,
         ([x, y, z], _, t) => [x - s * 0.006 * t * t, y, z - 0.008 * t * t],
@@ -434,7 +448,7 @@ export function steering(shape: Shape, trim: number) {
           [s * 0.018, -0.138, -0.008, 0.012, 0.01],
           [s * 0.022, -0.163, -0.002, 0.014, 0.012],
         ],
-        0x727984,
+        gt ? 0xcbb398 : 0x727984,
         13,
         12,
         [1, 0, 0],
@@ -442,7 +456,7 @@ export function steering(shape: Shape, trim: number) {
       )
   }
   if (!compact) {
-    const width = plus ? 0.102 : luxe ? 0.09 : retro ? 0.066 : 0.079
+    const width = plus ? 0.102 : luxe ? 0.09 : gt || retro ? 0.066 : 0.079
     const height = plus ? 0.09 : luxe ? 0.063 : retro ? 0.066 : 0.069
     const deform = (p: Point, u: number, v: number): Point => [
       p[0] * (city ? 0.93 + 0.249 * v - 0.043 * v * v : 1),
@@ -455,7 +469,7 @@ export function steering(shape: Shape, trim: number) {
       [width + 0.004, height + 0.003, 0.031],
       black,
       23,
-      luxe ? 0.46 : retro ? 0.935 : 0.763,
+      luxe ? 0.46 : retro || gt ? 0.935 : 0.763,
       deform,
       28,
     )
@@ -465,10 +479,20 @@ export function steering(shape: Shape, trim: number) {
       [width, height, 0.026],
       hide,
       23,
-      luxe ? 0.44 : retro ? 0.926 : 0.744,
+      luxe ? 0.44 : retro || gt ? 0.926 : 0.744,
       deform,
       28,
     )
+  }
+  if (gt) {
+    sweep(m, [[-0.021, -0.148, -0.006, 0.009], [0, -0.152, -0.006, 0.009],
+      [0.021, -0.148, -0.006, 0.009]], 0xcbb398, 29, 10)
+    for (const s of [-1, 1])
+      sweep(m, [
+        [0, -0.019, -0.055, 0.0031], [s * 0.012, -0.009, -0.055, 0.0038],
+        [s * 0.027, -0.007, -0.054, 0.0029], [s * 0.039, -0.005, -0.052, 0.0008],
+      ], 0xe8d7bd, 29, 7)
+    return m
   }
   const radius = plus ? 0.03 : retro ? 0.031 : luxe ? 0.024 : 0.022
   ring(

@@ -6,7 +6,7 @@ import { Batch, type Point } from './geometry'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { settings } from '../settings'
 import { vehicleGrade } from '../graphicsProfile'
-import { heroWheelFace, fixedHeroBrake, plusCasting, soraCasting, vertoCasting } from './wheelHero'
+import { heroWheelFace, fixedHeroBrake, plusCasting, soraCasting, velisCasting, vertoCasting } from './wheelHero'
 import { rimSpokes, aftermarketFace, aftermarketRim, rimEdge, brakeRadius } from './rimDesign'
 import { models, wheelRadius, type Build } from '../../shared/catalog'
 import { wheelSites } from '../../shared/physics'
@@ -316,7 +316,7 @@ function rolling(b: Build, close = false) {
   const custom = aftermarketRim(b.rims)
   const m = new Batch(),
     factory = city ? 0xb1b9c4 : shape === 'coupe' ? 0x171b20 : shape === 'sedan' ? 0x677283 : 0x4a5463,
-    paint = custom?.paint ?? [factory, 0xe29d39, 0x252a33][b.rims] ?? 0xb1b9c4
+    paint = custom?.paint ?? [factory, shape === 'gt' ? 0xdba65f : 0xe29d39, 0x252a33][b.rims] ?? 0xb1b9c4
   const ring = (path: Section[], color: number, mode: number, n = 56, smooth = true) =>
     profile(m, path, color, mode, n, smooth, close)
   const t = tireWidth(b)
@@ -428,13 +428,13 @@ function rolling(b: Build, close = false) {
     m.beam(v(0.08, 0.078, a), v(0.08, 0.084, a), 0.0028, 0xa8adb8, 16)
   }
   const cast = b.rims === 0 && (shape === 'volf' ? plusCasting : shape === 'verto' ? vertoCasting : null)
-  const sora = shape === 'coupe' && !custom
+  const sportCast = shape === 'coupe' ? soraCasting : shape === 'gt' ? velisCasting : null
   if (close) heroWheelFace(m, b, lip, edge, hub, paint)
-  else if (sora) soraCasting(m, lip, edge, hub, paint, false, b.rims)
+  else if (!custom && sportCast) sportCast(m, lip, edge, hub, paint, false, b.rims)
   else if (cast) cast(m, lip, edge, hub, paint, false)
   else if (cover) wheelCover(m, count, lip, edge, paint)
   else if (custom) aftermarketFace(m,b,lip,edge,'road')
-  for (let j = 0; !close && !cover && !custom && !cast && !sora && j < count; j++) {
+  for (let j = 0; !close && !cover && !custom && !cast && !sportCast && j < count; j++) {
     const a = (tau * j) / count
     if (b.rims === 0) {
       spoke(m, a, a + 0.039, 0.036, 0.123, hub, lip - 0.014, 0.018, 0.022, paint)
@@ -523,7 +523,12 @@ function rolling(b: Build, close = false) {
   const valve = Math.PI / count
   m.beam(v(lip - 0.025, edge - 0.005, valve), v(lip + 0.002, edge - 0.019, valve), 0.005, bore)
   m.beam(v(lip, edge - 0.018, valve), v(lip + 0.006, edge - 0.021, valve), 0.005, 0xafbac8, 16)
-  if (shape === 'coupe') {
+  if (shape === 'gt') {
+    const x = hub + 0.016
+    for (const s of [-1, 1]) {
+      m.quad([x, -0.012, 0], [x, -0.005, 0], [x, 0.011, s * 0.014], [x, 0.011, s * 0.02], 0xffebcb, 16)
+    }
+  } else if (shape === 'coupe') {
     // Keep the three-bar centre cap on all thirteen wheel designs.
     for (const s of [-1, 0, 1]) {
       const x = hub + 0.016, z = s * 0.011

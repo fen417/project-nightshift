@@ -14,6 +14,7 @@ import {
   slotVent,
 } from './dashControls'
 import { printKey } from './keycaps'
+import { champagne, turbine, velisPad } from './velisCabin'
 
 const steel = 0x939ba2
 const pewter = 0x505865
@@ -315,25 +316,12 @@ function retro(m: Batch, shape: Shape, trim: number, skin: number) {
 }
 
 function performance(m: Batch, shape: Shape, trim: number, skin: number) {
-  const gt = shape === 'gt',
-    ion = shape === 'sport'
+  const ion = shape === 'sport'
   const { x } = displays(shape).radio
-  const accent = gt ? 0xc4a289 : ion ? 0x8e9095 : 0x6c9696
-  spine(m, x, 0.858, gt ? 0.183 : ion ? 0.155 : 0.165, gt ? 0x372831 : 0x41444c, gt ? 23 : 14)
-  for (const s of [-1, 1]) roundOutlet(m, s * 0.661, 0.768, gt ? 0.052 : 0.056, accent, !gt)
-  faceRail(
-    m,
-    gt ? 0.221 : 0.196,
-    0.606,
-    0.722,
-    gt ? 0.096 : 0.082,
-    0.414,
-    gt ? 0x433236 : 0x464e58,
-    trim,
-    gt ? 23 : 14,
-  )
-  // Two intake pods above the Ion's inset display, a continuous sports
-  // vent below the GT's wide screen, and a vertical pair on the Sora.
+  const accent = ion ? 0x8e9095 : 0x6c9696
+  spine(m, x, 0.858, ion ? 0.155 : 0.165, 0x41444c, 14)
+  for (const s of [-1, 1]) roundOutlet(m, s * 0.661, 0.768, 0.056, accent, true)
+  faceRail(m, 0.196, 0.606, 0.722, 0.082, 0.414, 0x464e58, trim, 14)
   if (ion) {
     for (const s of [-1, 1]) {
       slotVent(m, x + s * 0.088, 0.859, 0.368, 0.116, 0.046, false, ebony)
@@ -372,16 +360,6 @@ function performance(m: Batch, shape: Shape, trim: number, skin: number) {
     )
     for (let i = 0; i < 3; i++)
       m.beam([0.446 + i * 0.02, 0.77, 0.376], [0.446 + i * 0.02, 0.79, 0.376], 0.0035, trim, 3)
-  } else if (gt) {
-    for (const s of [-1, 1]) {
-      slotVent(m, x + s * 0.096, 0.666, 0.352, 0.132, 0.047, false, accent)
-      climate(m, x + s * 0.107, 0.596, 0.35, 0.029, trim)
-    }
-    hazard(m, x, 0.666, 0.346)
-    switchbank(m, x, 0.604, 0.342, 0.112, trim, ['A/C', 'AUTO'])
-    switchbank(m, x, 0.56, 0.337, 0.165, trim, ['ECO', 'GT', 'RACE'])
-    panel(m, [0.42, 0.773, 0.398], 0.12, 0.035, 0.03, 0.012, graphite)
-    printKey(m, 'VELIS   GT', 0.42, 0.773, 0.397, 0.099, 0.025, 0xdcb28e, graphite)
   } else {
     for (const s of [-1, 1]) {
       slotVent(m, x + s * 0.18, 0.748, 0.385, 0.041, 0.133, true, steel)
@@ -399,7 +377,20 @@ function performance(m: Batch, shape: Shape, trim: number, skin: number) {
         i ? 3 : 29,
       )
   }
-  display(m, shape, gt ? skin : ebony)
+  display(m, shape, ebony)
+}
+
+function velisDash(m: Batch, trim: number) {
+  velisPad(m, trim)
+  spine(m, 0, 0.854, 0.168, 0x211e23)
+  for (const s of [-1, 1]) {
+    turbine(m, s * 0.671, 0.802, 0.426, 0.052)
+    turbine(m, s * 0.073, 0.842, 0.377, 0.048)
+  }
+  display(m, 'gt', black)
+  panel(m, [0, 0.587, 0.359], 0.294, 0.089, 0.064, 0.024, graphite)
+  for (let i = -1; i <= 1; i++) climate(m, i * 0.095, 0.586, 0.349, 0.029, trim, false, i !== 0)
+  printKey(m, 'VELIS   GT', 0.462, 0.784, 0.424, 0.119, 0.02, champagne, 0x211e23)
 }
 
 export function touring(m: Batch, shape: Shape, trim: number, skin: number) {
@@ -411,6 +402,7 @@ export function touring(m: Batch, shape: Shape, trim: number, skin: number) {
   button(m, 0.433, 0.657, 0.418, 0.097, 0.015, 0, satin)
   for (let j = 0; j < 3; j++) button(m, -0.655 + j * 0.037, 0.627, 0.426, 0.031, 0.026, trim)
   if (shape === 'sedan' || shape === 'suv') touringLuxury(m, shape, trim, skin)
+  else if (shape === 'gt') velisDash(m, trim)
   else if (shape === 'fastback' || shape === 'hatch') retro(m, shape, trim, skin)
   else performance(m, shape, trim, skin)
 }

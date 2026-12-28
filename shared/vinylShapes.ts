@@ -34,6 +34,30 @@ const stripe = (a: MarkPoint, b: MarkPoint, t: number): Polygon => {
   ]
 }
 
+// Coordinates in metres, matching the two rising lines in velis.py.
+export function velisRibbon(j: number, t: number, edge: number): MarkPoint {
+  return [0.886 - 1.79 * t, 0.347 + 0.337 * t ** 1.76 + 0.071 * j + (0.054 - 0.02 * j) * edge * Math.min(1, 6 * t)]
+}
+
+// Split the taper and the curve into convex pieces for the editor.
+function velisRibbons(): Polygon[] {
+  const result: Polygon[] = []
+  for (const j of [0, 1]) {
+    const at = (t: number, edge: number): MarkPoint => {
+      const [z, y] = velisRibbon(j, t, edge)
+      const center = 0.131 + 0.48 * (0.894 - 0.131) + 0.217 * 0.325
+      return [(z + 0.005 * 1.75) / (0.59 * 1.96), (y - center) / (0.115 * 1.96)]
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12, b = (i + 1) / 12
+      const poly = [at(a, 0), at(b, 0), at(b, 1)]
+      if (i) poly.push(at(a, 1))
+      result.push(poly)
+    }
+  }
+  return result
+}
+
 export const vinylMotifs: { name: string; polygons: Polygon[] }[] = [
   // Do not reorder or modify IDs 0–3; they are saved in 0.29 and older careers.
   {
@@ -638,4 +662,5 @@ export const vinylMotifs: { name: string; polygons: Polygon[] }[] = [
       [[-0.997, 0.59], [-0.879, 0.295], [-0.879, 0.503]],
     ],
   },
+  { name: 'Ленты Velis GT', polygons: velisRibbons() },
 ]

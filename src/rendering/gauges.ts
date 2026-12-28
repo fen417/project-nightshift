@@ -25,11 +25,11 @@ function dial(
   color: string,
   tach = false,
   unit = 'km/h',
-  style: 'standard' | 'ice' | 'blue' = 'standard',
+  style: 'standard' | 'ice' | 'blue' | 'velis' = 'standard',
 ) {
   const mint = style === 'ice',
     blue = style === 'blue'
-  const ink = mint ? '#173339' : blue ? '#a2bfff' : '#eff9ff'
+  const ink = mint ? '#173339' : blue ? '#a2bfff' : style === 'velis' ? '#fff2d9' : '#eff9ff'
   if (mint || blue) {
     const disc = g.createRadialGradient(x, y, r * 0.47, x, y, r)
     disc.addColorStop(0, mint ? '#122128' : '#10111a')
@@ -53,7 +53,7 @@ function dial(
   // Keep the highlight concentric with the instrument, including the offset
   // three-dial cluster. The whole surround moves with the gauge texture.
   ring(r + 4, 6, '#161e2c')
-  ring(r + 3, 3, '#9ba8b7', Math.PI * 1.07, Math.PI * 1.73)
+  ring(r + 3, 3, style === 'velis' ? '#ddbd91' : '#9ba8b7', Math.PI * 1.07, Math.PI * 1.73)
   ring(r + 3, 2, '#62738a', Math.PI * 0.05, Math.PI * 0.65)
   ring(r, 6, '#414e66')
   ring(r - 7, 2, color)
@@ -333,7 +333,29 @@ export function gauges(g: Screen, c: Car, parked = false) {
     g.fillText(gear, 284, 186)
   } else if (shape === 'verto') {
     vertoDials(g, c, gear, speed, parked)
-  } else if (shape === 'sport' || shape === 'hatch' || shape === 'gt') {
+  } else if (shape === 'gt') {
+    g.fillStyle = '#0e0c15'
+    g.fillRect(0, 0, 568, 256)
+    dial(g, 122, 128, 101, parked ? 0 : tach, 8, 1, color, true, '', 'velis')
+    dial(g, 446, 128, 101, speed, 320, 40, color, false, 'km/h', 'velis')
+    for (const y of [52, 209]) {
+      g.beginPath()
+      g.moveTo(225, y)
+      g.quadraticCurveTo(284, y + (y < 100 ? -13 : 13), 343, y)
+      g.strokeStyle = color
+      g.lineWidth = 3
+      g.stroke()
+    }
+    g.fillStyle = '#fff2dc'
+    g.font = 'bold 57px monospace'
+    g.fillText(String(speed), 284, 115, 107)
+    g.fillStyle = '#e1cfb6'
+    g.font = 'bold 18px Arial'
+    g.fillText('KM/H', 284, 141)
+    g.fillStyle = !parked && tach > 6.5 ? '#ff5037' : color
+    g.font = 'bold 40px monospace'
+    g.fillText(gear, 284, 188)
+  } else if (shape === 'sport' || shape === 'hatch') {
     const cx = 284
     dial(g, cx, 126, 117, tach, 8, 1, color, true)
     g.font = 'italic 900 68px Arial'

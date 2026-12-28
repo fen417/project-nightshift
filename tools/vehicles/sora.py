@@ -6,8 +6,9 @@ The coordinates below are in metres, +Z forward. The rest of the garage fits
 the same dies as the stock panels, including the replaceable bonnet.
 """
 
-from math import cos, exp, hypot, pi, sin
+from math import cos, hypot, pi, sin
 
+from coupe_kits import aero, aprons, build_wing, plate_side
 from die import (
     Die,
     bezier,
@@ -17,13 +18,12 @@ from die import (
     oval,
     pane,
     parting,
-    rolled_sheet,
     scale,
 )
+from fastback import bell, intake, jig
 from hatch_kits import arch, bonnet_kit, skirt
 from hatch_parts import arch_liner, axial, panel_edges, plate, pull, wiper_well
 from mesh import mix, ramp, steps
-from sora_kits import aero, apron_detail, plate_side
 
 SZ = 1
 AX, TYRE, ARCH = 1.34, 0.34, 0.402
@@ -113,10 +113,6 @@ tail_rows = [
 nose, tail = curve(nose_rows), curve(tail_rows)
 
 
-def bell(x):
-    return exp(-x * x)
-
-
 def outline(a, extra=0):
     r = ARCH + extra
     return (
@@ -126,84 +122,46 @@ def outline(a, extra=0):
     )
 
 
-def jig(m, p):
-    def screen(q, v):
-        # Identical to the moving wiper surface in windscreen.ts.
-        z = mix(p.screen, p.crown, v)
-        w = mix(0.81 + 0.016 * bell(z + 0.55), p.roof_width, v) + 0.014 * sin(pi * v)
-        y = mix(p.belt, p.height - 0.036 - p.front_drop, v) + p.lift * sin(pi * v)
-        return w * q, y + (1 - q * q) * mix(0.03, 0.045, v), z + 0.012 * (1 - q * q) * sin(pi * v)
+def breadth(z, y):
+    # The shoulder rises over the rear axle. The lower crease and the
+    # fender lip run through the same section, including under the vinyl.
+    rise = 0.076 * ramp(0.775, -1.49, z)
+    d = y - rise * ramp(0.435, 0.866, y)
+    x = section(d)[0]
+    radius = hypot(abs(z) - AX, max(0, y - TYRE))
+    x += (0.033 if z < 0 else 0.023) * bell((abs(z) - AX) / 0.5) * ramp(0.17, 0.698, y)
+    x += 0.041 * bell((radius - 0.409) / 0.112) - 0.015 * bell((radius - 0.387) / 0.028)
+    x += 0.006 * bell((d - 0.807) / 0.016) * (1 - ramp(0.91, 1.57, abs(z)))
+    x += 0.011 * bell((y - 0.314 - 0.038 * bell((z + 0.2) / 0.6)) / 0.032) * bell(z / 0.895)
+    x -= 0.028 * ramp(1.71, 1.934, abs(z))
+    return x
 
-    def roof(q, v):
-        y = p.height - 0.036 - p.front_drop * v**3 - p.rear_drop * (1 - v) ** 3
-        return q * p.roof_width, y + 0.045 * (1 - q * q), mix(p.sail, p.crown, v)
 
-    def fastback(q, v):
-        z = mix(p.back, p.sail, v)
-        w = mix(0.802, p.roof_width, v) + 0.014 * sin(pi * v)
-        y = mix(p.boot, roof(1, 0)[1], v) + 0.022 * sin(pi * v)
-        return q * w, y + (1 - q * q) * mix(0.03, 0.045, v), z - 0.016 * (1 - q * q) * sin(pi * v)
+def front(q, t, flank):
+    yc, zc, ye, ze = nose(t)
+    u = abs(q)
+    x = flank(ze, ye)[0] * q * (1 + (1 - ramp(0.799, 1.35, t)) * u**3 * (1 - u))
+    z = mix(zc, ze, 0.21 * u**2 + 0.36 * u**5 + 0.43 * u**11)
+    y = mix(yc, ye, 0.31 * u**2 + 0.69 * u**6)
+    # Double bonnet fold and the high outside fenders.
+    line = 0.357 + 0.238 * ramp(0.65, 1.422, t)
+    lift = ramp(0.69, 0.966, t) * ramp(TOP, 1.238, t) * ramp(1, 0.87, u)
+    y += lift * (0.023 * bell((u - line) / 0.11) - 0.008 * bell((u - line - 0.095) / 0.055))
+    y += 0.034 * lift * bell((u - 0.829) / 0.113)
+    z += 0.022 * bell((u - 0.705) / 0.091) * ramp(0.175, 0.241, t) * (1 - ramp(0.45, 0.516, t))
+    return x, y, z
 
-    def breadth(z, y):
-        # The shoulder rises over the rear axle. The lower crease and the
-        # fender lip run through the same section, including under the vinyl.
-        rise = 0.076 * ramp(0.775, -1.49, z)
-        d = y - rise * ramp(0.435, 0.866, y)
-        x = section(d)[0]
-        radius = hypot(abs(z) - AX, max(0, y - TYRE))
-        x += (0.033 if z < 0 else 0.023) * bell((abs(z) - AX) / 0.5) * ramp(0.17, 0.698, y)
-        x += 0.041 * bell((radius - 0.409) / 0.112) - 0.015 * bell((radius - 0.387) / 0.028)
-        x += 0.006 * bell((d - 0.807) / 0.016) * (1 - ramp(0.91, 1.57, abs(z)))
-        x += 0.011 * bell((y - 0.314 - 0.038 * bell((z + 0.2) / 0.6)) / 0.032) * bell(z / 0.895)
-        x -= 0.028 * ramp(1.71, 1.934, abs(z))
-        return x
 
-    def flank(z, y):
-        v = (z - p.sail) / (p.crown - p.sail)
-        if v >= 1:
-            target, h, end = screen(1, max(0, (p.screen - z) / (p.screen - p.crown)))
-        elif v < 0:
-            target, h, end = fastback(1, max(0, (z - p.back) / (p.sail - p.back)))
-        else:
-            target, h, end = roof(1, v)
-        x = breadth(z, y)
-        x += (target - breadth(end, h)) * ramp(h - 0.22, h, y) * (1 - ramp(0, 0.485, abs(end - z)))
-        return x, y, z
-
-    def front(q, t):
-        yc, zc, ye, ze = nose(t)
-        u = abs(q)
-        x = flank(ze, ye)[0] * q * (1 + (1 - ramp(0.799, 1.35, t)) * u**3 * (1 - u))
-        z = mix(zc, ze, 0.21 * u**2 + 0.36 * u**5 + 0.43 * u**11)
-        y = mix(yc, ye, 0.31 * u**2 + 0.69 * u**6)
-        # Double bonnet fold and the high outside fenders.
-        line = 0.357 + 0.238 * ramp(0.65, 1.422, t)
-        lift = ramp(0.69, 0.966, t) * ramp(TOP, 1.238, t) * ramp(1, 0.87, u)
-        y += lift * (0.023 * bell((u - line) / 0.11) - 0.008 * bell((u - line - 0.095) / 0.055))
-        y += 0.034 * lift * bell((u - 0.829) / 0.113)
-        z += 0.022 * bell((u - 0.705) / 0.091) * ramp(0.175, 0.241, t) * (1 - ramp(0.45, 0.516, t))
-        return x, y, z
-
-    def rear(q, t):
-        yc, zc, ye, ze = tail(t)
-        u = abs(q)
-        x = flank(-ze, ye)[0] * q * (1 + (1 - ramp(0.897, DECK, t)) * u**3 * (1 - u))
-        z = mix(zc, ze, 0.16 * u**2 + 0.35 * u**6 + 0.49 * u**13)
-        y = mix(yc, ye, u**2)
-        # The registration pocket returns into the diffuser lip.
-        edge = 0.448 - 0.57 * (t - 0.422)
-        z -= 0.087 * (1 - ramp(edge - 0.056, edge, u)) * ramp(0.299, 0.379, t) * (1 - ramp(0.554, 0.612, t))
-        return x, y, -z
-
-    smooth = rolled_sheet(flank)
-    return (
-        Die(m, smooth(front)),
-        Die(m, smooth(rear), -1),
-        Die(m, smooth(screen)),
-        Die(m, smooth(roof), -1),
-        Die(m, smooth(fastback), -1),
-        [Die(m, lambda z, y, s=s: (s * flank(z, y)[0], y, z), -s) for s in SIDES],
-    )
+def rear(q, t, flank):
+    yc, zc, ye, ze = tail(t)
+    u = abs(q)
+    x = flank(-ze, ye)[0] * q * (1 + (1 - ramp(0.897, DECK, t)) * u**3 * (1 - u))
+    z = mix(zc, ze, 0.16 * u**2 + 0.35 * u**6 + 0.49 * u**13)
+    y = mix(yc, ye, u**2)
+    # The registration pocket returns into the diffuser lip.
+    edge = 0.448 - 0.57 * (t - 0.422)
+    z -= 0.087 * (1 - ramp(edge - 0.056, edge, u)) * ramp(0.299, 0.379, t) * (1 - ramp(0.554, 0.612, t))
+    return x, y, -z
 
 
 # Single moving door glass and the sharply tapered fixed quarter light.
@@ -535,27 +493,6 @@ DUCT = chain(
 )
 
 
-def intake(d, ring, c, depth):
-    # Pull the aperture along the direction of flow. A normal offset at
-    # the splitter would fold the grille through the lower painted lip.
-    def throat(u, t, h):
-        x, y, z = d(u, t)
-        return x, y, z - h
-
-    def rim(key, rows):
-        d.m.parts[key].grid([[throat(u, t, h) for u, t in scale(ring, k, c)] for k, h in rows], loop=True)
-
-    rim('paint', [(1, 0), (0.978, 0.003), (0.947, 0.014), (0.933, depth * 0.67)])
-    rim('black', [(0.958, 0.015), (0.946, 0.009), (0.912, 0.012), (0.869, depth)])
-    back = Die(d.m, lambda u, t: throat(u, t, depth))
-    back.sheet(
-        'vent',
-        scale(ring, 0.869, c),
-        us=steps(c[0] - 0.61, c[0] + 0.61, 36),
-        vs=steps(c[1] - 0.168, c[1] + 0.168, 12),
-    )
-
-
 def bonnet(m, f, fedge):
     half = chain(
         bezier((0, 0.692), (0.172, 0.692), (0.292, 0.692), (0.364, 0.695), 12),
@@ -695,177 +632,6 @@ def wings(m, b):
         build_wing(m, b, k, span, chord, y, sweep, pitch, material)
 
 
-def build_wing(m, b, k, span, chord, y, sweep, pitch, material):
-    name = 'wing' + str(k) + '__'
-    key = name + material
-    base, foot_z = -2.048, -1.98
-    if k == 3:
-        # Ducktail grows out of the metal from rail to rail.
-        def lip(q, a):
-            t, depth = a
-            return b(q * 0.811, t, depth * (1 - 0.93 * q**6))
-
-        profile = [
-            (0.946, -0.007),
-            (0.956, 0.045),
-            (0.971, 0.061),
-            (0.98, 0.064),
-            (0.992, 0.061),
-            (1.028, 0.034),
-            (1.085, 0.006),
-            (1.104, -0.007),
-        ]
-        m.patch(key, steps(-1, 1, 30), profile, lip)
-        for s in SIDES:
-            m.strip(key, [lip(s, a) for a in profile], [lip(s, (0.998, -0.003))] * len(profile))
-        return
-
-    def foil(q, a):
-        t, thickness = a
-        return (
-            q * span,
-            y + 0.026 * (1 - q**2) - pitch * chord * t + thickness,
-            base + chord * t + sweep * q**2,
-        )
-
-    cross = [
-        (-0.5, 0),
-        (-0.49, 0.007),
-        (-0.24, 0.01),
-        (0.19, 0.016),
-        (0.4, 0.011),
-        (0.492, 0.002),
-        (0.5, -0.005),
-        (0.46, -0.014),
-        (0.247, -0.022),
-        (-0.119, -0.019),
-        (-0.469, -0.009),
-        (-0.5, 0),
-    ]
-    m.patch(key, steps(-1, 1, 28), cross, foil)
-    if k == 8:
-        m.patch(key, steps(-1, 1, 28), [(t * 0.62 + 0.075, -0.075 + h * 0.82) for t, h in cross], foil)
-    for s in SIDES:
-        m.strip(key, [foil(s, a) for a in cross], [foil(s, (0, 0))] * len(cross))
-        if k in (1, 2, 5, 6, 8):
-            height = 0.087 if k == 1 else 0.115 if k == 8 else 0.059
-            plate_z = base + sweep
-            end = [
-                (plate_z + (u + 0.16 * v) * chord * 0.598, y + height * v - 0.024 * u)
-                for u, v in oval(0, 0, 1, 1, 0.317, 20)
-            ]
-            plate_side(m, key, span * s, 0.008, end)
-            if k == 1:
-                for t in (-0.28, 0.314):
-                    x, h, z = foil(s, (t, 0))
-                    m.pod(name + 'metal', (x + s * 0.008, h, z), (0.006, 0.012, 0.012), 0.83, 8, 4)
-
-        x, top, z = foil(0.50 * s, (0, -0.013))
-        # Place the lower shoe on the actual deck height at this span.
-        foot_y = b(x / 0.854, 1.058)[1]
-        m.pod(key, (x, foot_y + 0.003, foot_z), (0.091, 0.036, 0.213), 0.37, 14, 4)
-        if k in (1, 5, 6, 8):
-
-            def lug(u, t, foot_y=foot_y, z=z, top=top):
-                return mix(foot_z, z, t) + u * 0.101, mix(foot_y, top, t)
-
-            support = [
-                lug(u, t)
-                for u, t in [
-                    (-0.955, 0),
-                    (0.957, 0),
-                    (0.94, 0.104),
-                    (0.645, 0.967),
-                    (0.539, 1),
-                    (-0.852, 1),
-                    (-0.943, 0.848),
-                ]
-            ]
-            windows = [
-                [lug(u, t) for u, t in path]
-                for path in [
-                    [(-0.667, 0.859), (0.291, 0.859), (-0.342, 0.343)],
-                    [(-0.191, 0.167), (0.579, 0.167), (0.445, 0.738)],
-                ]
-            ]
-            plate_side(m, key, x, 0.014, support, windows)
-            m.pod(key, (x, top - 0.008, z), (0.078, 0.036, 0.198), 0.423, 12, 4)
-            if k == 1:
-                for u, t in [(-0.683, 0.098), (0.702, 0.098), (0.416, 0.936), (-0.684, 0.936)]:
-                    a, h = lug(u, t)
-                    m.pod(name + 'metal', (x, h, a), (0.049, 0.015, 0.015), 0.52, 6, 3)
-        else:
-            rail = oval(0, 0, 1, 1, 0.535, 14)
-            m.patch(
-                key,
-                rail,
-                [0, 0.12, 0.67, 1.008],
-                lambda a, t, x=x, foot_y=foot_y, z=z, top=top: (
-                    x + 0.034 * a[0],
-                    mix(foot_y, top, t),
-                    mix(foot_z, z, t) + 0.077 * a[1],
-                ),
-                loop=True,
-            )
-
-
-def aprons(m, d, side):
-    # The base splitter and optional lips bolt to the same channel. Sweep
-    # the rear rail below both exhausts even on the deepest bolt-on kit.
-    for k, (reach, drop, corner, mat) in enumerate(
-        [
-            (0.042, 0.013, 0.047, 'carbon'),
-            (0.067, 0.02, 0.057, 'accent'),
-            (0.085, 0.03, 0.094, 'paint'),
-            (0.055, 0.022, 0.033, 'paint'),
-            (0.073, 0.026, 0.073, 'paint'),
-            (0.109, 0.034, 0.06, 'carbon'),
-            (0.084, 0.025, 0.119, 'paint'),
-            (0.113, 0.043, 0.086, 'carbon'),
-            (0.108, 0.041, 0.106, 'paint'),
-        ]
-    ):
-        build_apron(m, d, side, k, reach, drop, corner, mat)
-
-
-def build_apron(m, d, side, k, reach, drop, corner, mat):
-    name = ('front' if side > 0 else 'rear') + str(k) + '__'
-    key = name + mat
-
-    def edge(q, a):
-        w, h = a
-        u = abs(q)
-        x, _, z = d(q, 0.164)
-        rise = 0.024 + corner * ramp(0.748, 0.937, u) * (1 - 0.394 * u**10)
-        if side < 0:
-            rise -= 0.033 * (1 - ramp(0.079, 0.135, abs(u - 0.647)))
-        y = FLOOR - drop + (rise + drop) * h
-        if side > 0:
-            y += 0.022 * bell((u - 0.547) / 0.078)
-        return x + 0.028 * q * w, y, z + side * (reach * (1 - 0.74 * u**6) * w)
-
-    profile = [
-        (-1.09, 0.98),
-        (0.14, 1),
-        (0.29, 0.91),
-        (0.619, 0.45),
-        (0.956, 0.31),
-        (1, 0.188),
-        (0.96, 0.013),
-        (-1.46, 0),
-        (-1.09, 0.98),
-    ]
-    qs = steps(-1, 1, 48)
-    m.patch(key, qs, profile, edge)
-    for s in SIDES:
-        m.strip(key, [edge(s, a) for a in profile], [edge(s, (0, 0.43))] * len(profile))
-    if k in (2, 4, 5, 6, 7, 8):
-        trim = name + ('accent' if k in (5, 7) else 'carbon')
-        m.tube(trim, [edge(q, (1, 0.12)) for q in qs], 0.008, 6)
-    if k:
-        apron_detail(m, d, edge, side, k, name)
-
-
 def underbody(m, f, b, flanks, xs):
     m.box('rubber', (0, 0.175, 0), (0.87, 0.073, 3.772))
     m.box('black', (0, 0.177, 0), (1.746, 0.078, 1.872))
@@ -918,7 +684,7 @@ def underbody(m, f, b, flanks, xs):
 
 
 def build(p, m):
-    f, b, w, r, g, flanks = jig(m, p)
+    f, b, w, r, g, flanks = jig(m, p, breadth, front, rear)
     fedge, bedge, xs = greenhouse(m, f, b, w, r, g, flanks)
     cut = bonnet(m, f, fedge)
     stern(m, b, bedge)

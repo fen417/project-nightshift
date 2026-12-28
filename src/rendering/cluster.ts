@@ -88,10 +88,28 @@ export class Instruments {
       this.texture.update()
       return
     }
-    g.fillStyle = '#0a1928'
+    const velis = car.spec.shape === 'gt'
+    g.fillStyle = velis ? '#130f21' : '#0a1928'
     g.fillRect(571, 0, 453, 256)
     const map = this.map.getContext('2d')!
     drawMap(map, car, run, roam, undefined, undefined, undefined, this.radarZoom.update(car.groundSpeed, t))
+    if (velis) {
+      // Keep the car at 65% of the screen height and the guide in front
+      // of the driver, clear of the right glove. Reuse the radar canvas.
+      g.drawImage(this.map, 0, 67, 256, 153, 568, 0, 456, 256)
+      g.fillStyle = '#ac73ff17'
+      g.fillRect(568, 0, 456, 256)
+      g.fillStyle = '#110e21e0'
+      g.fillRect(568, 0, 456, 41)
+      g.font = 'bold 22px Arial'
+      g.fillStyle = '#dfc9ff'
+      g.fillText((track || 'LIORA').toUpperCase(), 733, 28, 295)
+      g.fillStyle = '#fff2dc'
+      g.font = 'bold 22px monospace'
+      g.fillText(clock(run?.time ?? t), 950, 28, 136)
+      this.texture.update()
+      return
+    }
     g.drawImage(this.map, 568, 0)
     g.fillStyle = illumination[car.spec.shape]
     g.font = 'italic 900 29px Arial'

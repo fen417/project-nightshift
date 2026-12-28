@@ -20,7 +20,7 @@ const skins: Record<StandardDash, number> = {
   coupe: 0x232832,
   sport: 0x1f222b,
   fastback: 0x2a2a2c,
-  gt: 0x292329,
+  gt: 0x211e23,
 }
 
 function pad(m: Batch, shape: StandardDash) {

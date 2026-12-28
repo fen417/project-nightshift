@@ -111,7 +111,7 @@ function pack(shape) {
   gltf.accessors = []
   const views = []
   const bonnets = new Map()
-  const fitted = shape === 'yarix' || shape === 'volf' || shape === 'verto' || shape === 'coupe'
+  const fitted = shape === 'yarix' || shape === 'volf' || shape === 'verto' || shape === 'coupe' || shape === 'gt'
   const faceCount = gltf.meshes.reduce((sum, m) => sum + source[m.primitives[0].indices].count / 3, 0)
   const retention = Math.max(.72, Math.min(.8, 74000 / faceCount))
   for (const mesh of gltf.meshes) {
@@ -135,8 +135,15 @@ function pack(shape) {
     const data = (a) => gltf.bufferViews[a.bufferView]
     const offset = (a) => (data(a).byteOffset ?? 0) + (a.byteOffset ?? 0)
     const points = new Int16Array(3 * pos.count)
-    for (let i = 0; i < points.length; i++)
-      points[i] = Math.round((bin.readFloatLE(offset(pos) + 4 * i) * 32767) / 3)
+    // Test unscaled metres before quantization. A die extrapolated past a
+    // folded corner can otherwise wrap in Int16 and leave a long spike.
+    const limits = shape === 'gt' || shape === 'coupe' ? [1.2, 1.5, 2.5] : [3, 3, 3]
+    for (let i = 0; i < points.length; i++) {
+      const value = bin.readFloatLE(offset(pos) + 4 * i)
+      if (!(Math.abs(value) <= limits[i % 3]))
+        throw new Error(`${shape}/${mesh.name}: vertex ${Math.floor(i / 3)} outside body envelope (${value} m)`)
+      points[i] = Math.round((value * 32767) / 3)
+    }
     const input = new Uint32Array(ix.count)
     for (let i = 0; i < ix.count; i++) input[i] = bin.readUInt16LE(offset(ix) + 2 * i)
     let indices = surfaceIndices(input, points)

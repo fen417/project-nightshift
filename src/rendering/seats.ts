@@ -1,6 +1,7 @@
 import { highRoof, type Model } from '../../shared/catalog'
 import { Batch, type Point } from './geometry'
 import { padded, sweep, surface, type Joint } from './trimGeometry'
+import { saddle, velisHeadrest } from './velisCabin'
 
 type Shape = Exclude<Model['shape'], 'yarix' | 'volf' | 'verto'>
 const vinyl = 0x1a2028,
@@ -12,7 +13,7 @@ const layout: Record<Shape, [number, number, number]> = {
   coupe: [1.162, -1.093, 1.028],
   fastback: [1.2, -1.163, 1.088],
   sedan: [1.257, -1.136, 1.102],
-  gt: [1.136, 0, 0],
+  gt: [1.154, 0, 0],
   sport: [1.044, 0, 0],
   hatch: [1.282, -1.304, 1.187],
   suv: [1.442, -1.318, 1.348],
@@ -21,7 +22,7 @@ const layout: Record<Shape, [number, number, number]> = {
 const fabrics: Record<Shape, [number, number, number]> = {
   coupe: [0x191f28, 0x2d363d, 0x659e95],
   fastback: [0x1f2025, 0x363439, 0xae5538],
-  gt: [0x3e2126, 0x261e26, 0xb47862],
+  gt: [saddle, 0x914a2b, 0xe6a479],
   sport: [0x1a1d24, 0x403036, 0xd4473f],
   sedan: [0x352b29, 0x664e3d, 0x97836d],
   hatch: [0x202736, 0x323c50, 0x518bb1],
@@ -37,6 +38,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
   const pattern = shape === 'hatch' ? 27.82 : bucket ? 28.26 : 28.38
   const row = (z: number, count: number, high: number, hip: number, front = false) => {
     const sora = front && shape === 'coupe'
+    const velis = front && shape === 'gt'
     const pitch = front ? 0.808 : count === 3 ? 0.45 : 0.574
     const width = front ? 0.252 : count === 3 ? 0.218 : 0.26
     const depth = front ? 0.234 : 0.192
@@ -77,7 +79,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
       const taper = (t: number) => sora
         ? 0.936 - 0.062 * t - 0.101 * t * t + 0.124 * Math.exp(-(((t - 0.58) / 0.28) ** 2))
         : 1 - 0.084 * t - (racing ? 0.135 : 0.061) * t * t
-      const centre = width * (sora ? 0.633 : racing ? 0.673 : 0.696)
+      const centre = width * (sora ? 0.633 : velis ? 0.64 : racing ? 0.673 : 0.696)
       // Reclined shell and lumbar insert, independent of the thigh support.
       padded(
         m,
@@ -93,13 +95,13 @@ export function seats(m: Batch, shape: Shape, raised: number) {
       // outer edges roll under the bolsters. Stitches use the same section,
       // so they stay flush when the thickness or recline changes.
       const rows = front ? 28 : 14
-      const panels = sora ? 5 : racing ? 4 : 3
+      const panels = sora ? 5 : velis ? 7 : racing ? 4 : 3
       const cover = (back: boolean) => {
         const atCover = (u: number, v: number, extra = 0): Point => {
           const a = u * 2 - 1
           // Continuous chevrons across the cushion and back, rolling to
           // zero at their ends. Use the same coordinates for the stitching.
-          const chevron = sora ? 0.132 * (Math.abs(a) - 0.48) * Math.sin(Math.PI * v) : 0
+          const chevron = (sora ? 0.132 * (Math.abs(a) - 0.48) : velis ? 0.041 * a * a : 0) * Math.sin(Math.PI * v)
           const t = v * 2 - 1 + chevron
           const edge = Math.abs(a),
             end = Math.abs(t)
@@ -129,7 +131,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
             ...atCover(0.039 + (i * 0.922) / 14, v, 0.002),
             0.0013,
           ])
-          sweep(m, path, vinyl, hide, 5, [0, 1, 0])
+          sweep(m, path, velis ? 0x6e361e : vinyl, hide, 5, [0, 1, 0])
         }
         for (const side of [0, 1]) {
           const u = side ? 0.923 : 0.077
@@ -153,7 +155,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
       )
       cover(false)
       for (const s of [-1, 1]) {
-        const bolster = sora ? 0.094 : racing ? 0.076 : front ? 0.05 : 0.032
+        const bolster = sora ? 0.094 : velis ? 0.087 : racing ? 0.076 : front ? 0.05 : 0.032
         padded(
           m,
           at(s * width * 0.786, middle, spine(middle) + 0.054),
@@ -201,7 +203,8 @@ export function seats(m: Batch, shape: Shape, raised: number) {
           padded(m, at(xx, shoulder - 0.003, z + 0.005), [0.017, 0.008, 0.02], vinyl, 23, 0.66, undefined, 12)
         }
       }
-      padded(
+      if (velis) velisHeadrest(m, x, headH, z)
+      else padded(
         m,
         at(0, headH - rest * 0.5, headZ),
         [wide, rest * 0.5, 0.066],
@@ -211,7 +214,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
         ([a, b, c], u, t) => [x + (a - x) * (1 - 0.061 * t), b, c + 0.009 * t + 0.013 * u * u],
         n,
       )
-      if (racing) {
+      if (racing && !velis) {
         if (sora) {
           // A one-piece carbon back around the harness openings.
           surface(m, 14, 14, (u, v) => {
