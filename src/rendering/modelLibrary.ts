@@ -64,7 +64,7 @@ function materials(b: Build): Record<string, [number, number]> {
     black: [0x060912, 0],
     carbon: [0x151c26, 14],
     rubber: [0x111721, 0],
-    vent: [0x151b2b, 15],
+    vent: [0x151b2b, models[b.id].shape === 'sport' ? 15.25 : 15],
   }
 }
 

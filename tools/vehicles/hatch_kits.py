@@ -205,7 +205,7 @@ def apron(m, d, side, tall=False, van=False):
                     m.pod(accent, (x, y + 0.013, z - side * 0.052), (0.015, 0.078, 0.139), 0.38, 10, 4)
 
 
-def bonnet_kit(m, base, cut, tall=False, van=False):
+def bonnet_kit(m, base, cut, tall=False, van=False, ion=False):
     # Only one pressed sheet is fitted. Every replacement is trimmed to
     # the original hem at the grille, lamp brows, wings and scuttle.
     hem, xs, ys = cut
@@ -215,7 +215,7 @@ def bonnet_kit(m, base, cut, tall=False, van=False):
             m.patch(
                 name + '__accent',
                 steps(0.101, 0.164, 5),
-                steps(0.704 if van else 0.804 if tall else 0.693, 1.391, 44),
+                steps(0.617 if ion else 0.704 if van else 0.804 if tall else 0.693, 1.391, 44),
                 lambda x, t: d(s * x / base(1, t)[0], t, 0.0035),
             )
 
@@ -254,7 +254,7 @@ def bonnet_kit(m, base, cut, tall=False, van=False):
             4: (0.346, 0.121, 0.026, 4, 0.042, 0.017),
             5: (0.427, 0.09, 0.034, 3, 0.064, 0.016),
             6: (0.515, 0.085, 0.026, 4, 0.095, 0.019),
-            7: (0.418, 0.102, 0.023, 5, 0.042, 0.013),
+            7: (0.398, 0.125, 0.029, 4, 0.126, 0.02) if ion else (0.418, 0.102, 0.023, 5, 0.042, 0.013),
         }
         if k != 3:
             x0, half, depth, count, sweep, rise = layout[k]

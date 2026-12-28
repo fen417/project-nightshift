@@ -21,6 +21,17 @@ export interface Orbit {
   garageHeight: number
 }
 
+// Mount X, eye height, station Z, heading, downward pitch and half field of view.
+const ionInspection = {
+  cabin: [0, 0.993, -0.407, 0, -0.305, 0.611],
+  driver: [-0.405, 0.964, -0.229, 0.142, -0.411, 0.522],
+  passenger: [0.32, 0.98, -0.223, -0.448, -0.363, 0.512],
+  panel: [0.046, 0.813, -0.101, -0.09, -0.248, 0.41],
+  console: [0.086, 0.909, -0.234, -0.249, -0.829, 0.495],
+  door: [-0.283, 0.858, -0.186, -1.095, -0.538, 0.548],
+  seats: [0, 1.042, 0.324, Math.PI, -0.416, 0.632],
+}
+
 // Garage look-around is independent of the player's seat settings, road
 // camera and the orbit outside the car. Both viewpoints stay inside the glass.
 export class CabinInspection {
@@ -52,6 +63,18 @@ export class CabinInspection {
     const tight = clamp((1.24 - viewport) / 0.75)
     const narrow = clamp((1.65 - viewport) / 0.93)
     const vertical = clamp((0.85 - viewport) / 0.4)
+    if (shape === 'sport') {
+      // The Z10 sits low, with fixed shoulder wings either side of the
+      // centreline. Move the eye past the bolsters for the door close-up.
+      const [a, b, c, heading, tilt, field] = ionInspection[this.key]
+      const x = a * width, eye = b - car.build.height * 0.027, z = c * length
+      const yaw = heading + this.yaw, pitch = clamp(tilt + this.pitch, -1.53, 1.45)
+      cam.position.set(x, eye, z)
+      cam.setTarget(this.aim.set(x + Math.sin(yaw) * Math.cos(pitch), eye + Math.sin(pitch), z + Math.cos(yaw) * Math.cos(pitch)))
+      cam.rotation.z = 0
+      cam.fov = 2 * Math.atan(Math.tan(field + 0.167 * narrow + 0.087 * vertical) * this.zoom / height)
+      return
+    }
     if (this.key === 'driver' || this.key === 'passenger' || this.key === 'panel') {
       // Passenger-side photograph, driver sightline, and close-up of the
       // grille, climate unit and slot-loading radio in one camera model.

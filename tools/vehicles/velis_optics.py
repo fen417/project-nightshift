@@ -7,8 +7,8 @@ are separate from the light guides controlled by the game.
 
 from math import cos, pi, sin
 
-from die import Die, bezier, chain, oval, scale
-from hatch_parts import axial
+from die import bezier, chain, oval
+from hatch_parts import pocket
 from mesh import steps
 
 HEAD = chain(
@@ -28,16 +28,6 @@ TAIL = chain(
     bezier((0.775, 0.612), (0.709, 0.608), (0.613, 0.607), (0.536, 0.614), 10),
     bezier((0.536, 0.614), (0.449, 0.623), (0.396, 0.661), (0.396, 0.728), 9),
 )
-
-
-def pocket(d, s, ring, c, xs, ys):
-    at, rim = axial(d, s)
-    rim('paint', ring, [(1.013, -0.005), (1, 0), (0.976, -0.014)], c)
-    rim('black', ring, [(1, -0.014), (0.99, 0.002), (0.95, 0.003), (0.923, -0.047)], c)
-    inner = scale(ring, 0.962, c)
-    for key, h in [('black', -0.041), ('opticglass', 0.004)]:
-        Die(d.m, lambda u, t, at=at, h=h: at(u, t, h), s * d.side).sheet(key, inner, us=xs, vs=ys)
-    return at, rim
 
 
 def headlamp(f, s):

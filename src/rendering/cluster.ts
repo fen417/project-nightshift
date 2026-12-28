@@ -1,6 +1,7 @@
 import { displays, family, type Face, type Shape } from './cabinLayout'
 import { atlasHeight, keycaps, type Legend } from './keycaps'
 import { gauges, illumination } from './gauges'
+import { IonMonitor } from './ionDisplays'
 import { kaddyDisplays } from './kaddyDisplays'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
@@ -18,6 +19,7 @@ export class Instruments {
   private mat
   private keys
   private next = -Infinity
+  private ion?: IonMonitor
   private radarZoom = new RadarZoom(dashRadarRange)
   constructor(frame: TransformNode, mat: ShaderMaterial, raised: number, shape: Shape, legends: Legend[]) {
     const scene = frame.getScene()
@@ -50,12 +52,14 @@ export class Instruments {
     const plus = shape === 'volf'
     glass(radio, 571, 2, 451, plus ? 186 : family(shape) && shape !== 'kaddy' ? 142 : 252)
     if (climate) glass(climate, 571, plus ? 194 : 154, 451, plus ? 60 : 100)
-    this.keys = keycaps(panels, legends, shape === 'sedan')
+    if (shape === 'sport') this.ion = new IonMonitor()
+    this.keys = keycaps(panels, legends, shape === 'sedan', !!this.ion)
     const mesh = panels.mesh('dash', scene, mat)
     mesh.parent = frame
     mesh.position.y = raised
   }
   refresh() {
+    this.ion?.reset()
     this.next = -Infinity
     this.radarZoom = new RadarZoom(dashRadarRange)
   }
@@ -91,6 +95,14 @@ export class Instruments {
     }
     if (family(car.spec.shape)) {
       radioDisplay(g, car.spec.shape, track)
+      this.texture.update()
+      return
+    }
+    if (this.ion) {
+      if (!parked)
+        drawMap(this.map.getContext('2d')!, car, run, roam, undefined, undefined, undefined,
+          this.radarZoom.update(car.groundSpeed, t))
+      this.ion.draw(g, car, t, track, parked ? undefined : this.map)
       this.texture.update()
       return
     }

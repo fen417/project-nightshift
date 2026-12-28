@@ -6,7 +6,7 @@ import { Batch, type Point } from './geometry'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { settings } from '../settings'
 import { vehicleGrade } from '../graphicsProfile'
-import { heroWheelFace, fixedHeroBrake, plusCasting, soraCasting, kaddyCasting, velisCasting, vertoCasting } from './wheelHero'
+import { heroWheelFace, fixedHeroBrake, plusCasting, ionCasting, soraCasting, kaddyCasting, velisCasting, vertoCasting } from './wheelHero'
 import { rimSpokes, aftermarketFace, aftermarketRim, rimEdge, brakeRadius } from './rimDesign'
 import { models, wheelRadius, type Build } from '../../shared/catalog'
 import { wheelSites } from '../../shared/physics'
@@ -171,7 +171,7 @@ export function tireWidth(b: Build) {
     coupe: 0.122,
     suv: 0.128,
     gt: 0.128,
-    sport: 0.135,
+    sport: 0.121,
   }[shape]
   return stockWidth + b.mods.tires * 0.003 + (b.body ? 0.011 : 0)
 }
@@ -316,7 +316,7 @@ function rolling(b: Build, close = false) {
   const city = wheelRadius(shape) < 0.34
   const custom = aftermarketRim(b.rims)
   const m = new Batch(),
-    factory = city ? 0xb1b9c4 : shape === 'coupe' ? 0x171b20 : shape === 'sedan' ? 0x677283 : 0x4a5463,
+    factory = city ? 0xb1b9c4 : shape === 'sport' ? 0x252a2e : shape === 'coupe' ? 0x171b20 : shape === 'sedan' ? 0x677283 : 0x4a5463,
     paint = custom?.paint ?? [factory, shape === 'gt' ? 0xdba65f : 0xe29d39, 0x252a33][b.rims] ?? 0xb1b9c4
   const ring = (path: Section[], color: number, mode: number, n = 56, smooth = true) =>
     profile(m, path, color, mode, n, smooth, close)
@@ -429,7 +429,7 @@ function rolling(b: Build, close = false) {
     m.beam(v(0.08, 0.078, a), v(0.08, 0.084, a), 0.0028, 0xa8adb8, 16)
   }
   const cast = b.rims === 0 && (shape === 'volf' ? plusCasting : shape === 'verto' ? vertoCasting : shape === 'kaddy' ? kaddyCasting : null)
-  const sportCast = shape === 'coupe' ? soraCasting : shape === 'gt' ? velisCasting : null
+  const sportCast = shape === 'coupe' ? soraCasting : shape === 'gt' ? velisCasting : shape === 'sport' ? ionCasting : null
   if (close) heroWheelFace(m, b, lip, edge, hub, paint)
   else if (!custom && sportCast) sportCast(m, lip, edge, hub, paint, false, b.rims)
   else if (cast) cast(m, lip, edge, hub, paint, false)
@@ -524,7 +524,13 @@ function rolling(b: Build, close = false) {
   const valve = Math.PI / count
   m.beam(v(lip - 0.025, edge - 0.005, valve), v(lip + 0.002, edge - 0.019, valve), 0.005, bore)
   m.beam(v(lip, edge - 0.018, valve), v(lip + 0.006, edge - 0.021, valve), 0.005, 0xafbac8, 16)
-  if (shape === 'gt') {
+  if (shape === 'sport') {
+    const x = hub + 0.016
+    for (let i = 0; i < 4; i++) {
+      const a = i * tau / 4, u = a + tau / 4
+      m.quad(v(x, 0.021, a), v(x + 0.001, 0.021, u), v(x, 0.013, u), v(x, 0.013, a), 0xe3e4e0, 16)
+    }
+  } else if (shape === 'gt') {
     const x = hub + 0.016
     for (const s of [-1, 1]) {
       m.quad([x, -0.012, 0], [x, -0.005, 0], [x, 0.011, s * 0.014], [x, 0.011, s * 0.02], 0xffebcb, 16)

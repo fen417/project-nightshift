@@ -1,7 +1,7 @@
-"""Shared screen, rail and glass edges for the two front-engine coupes.
+"""Shared screen, rail and glass edges for the fitted coupes.
 
 Keep the moving wiper equation in windscreen.ts and the A-pillar on the
-same surface. Both body builders use their own section and bumper dies.
+same surface. Each body builder supplies its own section and bumper dies.
 """
 
 from math import exp, pi, sin
@@ -16,7 +16,7 @@ def bell(x):
     return exp(-x * x)
 
 
-def jig(m, p, breadth, front, rear):
+def jig(m, p, breadth, front, rear, front_roll=0.22):
     def screen(q, v):
         # Identical to the moving wiper surface in windscreen.ts.
         z = mix(p.screen, p.crown, v)
@@ -43,7 +43,10 @@ def jig(m, p, breadth, front, rear):
         else:
             target, h, end = roof(1, v)
         x = breadth(z, y)
-        x += (target - breadth(end, h)) * ramp(h - 0.22, h, y) * (1 - ramp(0, 0.485, abs(end - z)))
+        # Keep the low cowl of the mid-engine car from pulling the outer
+        # wheel lip inboard. Blend the shoulder just below the screen.
+        depth = mix(0.22, front_roll, ramp(p.crown, p.screen - 0.18, z))
+        x += (target - breadth(end, h)) * ramp(h - depth, h, y) * (1 - ramp(0, 0.485, abs(end - z)))
         return x, y, z
 
     smooth = rolled_sheet(flank)

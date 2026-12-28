@@ -189,11 +189,12 @@ export function rimEdge(b: Build) {
           ? 0.222
           : shape === 'suv'
             ? 0.232
-            : 0.253
+            : shape === 'sport' ? 0.261 : 0.253
 }
 /** Physical envelope of the visual rotor, with room for caliper bridge. */
 export function brakeRadius(b: Build) {
-  return Math.min(0.178 + 0.006 * b.mods.brakes, rimEdge(b) - 0.034)
+  const stockRadius = models[b.id].shape === 'sport' ? 0.192 : 0.178
+  return Math.min(stockRadius + 0.006 * b.mods.brakes, rimEdge(b) - 0.034)
 }
 const tau = Math.PI * 2
 const v = (side: number, x: number, r: number, theta: number): Point => [

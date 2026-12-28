@@ -141,7 +141,7 @@ for src in sorted(source.glob('*.json')):
     audit=bool(os.environ.get('NS_BODY_VIEWS'))
     angles={'three-quarter':(5.5,-7.4,3.4),'front':(0,-9,.78),'side':(9,0,.78)} if audit else {'':(5.5,-7.4,3.4)}
     if audit:
-        if shape in ('coupe', 'gt', 'kaddy'):
+        if shape in ('coupe', 'gt', 'sport', 'kaddy'):
             angles.update({'rear':(0,9,.78), 'cover':(5.5,7.4,1.1)})
         scene.cycles.samples=6
         scene.render.resolution_x=720;scene.render.resolution_y=480

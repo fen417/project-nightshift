@@ -53,10 +53,10 @@ def blade(m, d, key, side, s, a, b, low, rise, reach, thick=0.012):
     )
 
 
-def tie(m, key, a, b):
+def tie(m, key, a, b, sleeve='bright'):
     """Splitter stay with two pressed sockets and a turnbuckle."""
     m.tube(key + 'metal', [a, b], 0.006, 8)
-    m.tube(key + 'bright', [tuple(mix(x, y, k) for x, y in zip(a, b)) for k in (0.37, 0.58)], 0.008, 6)
+    m.tube(key + sleeve, [tuple(mix(x, y, k) for x, y in zip(a, b)) for k in (0.37, 0.58)], 0.008, 6)
     for end in (a, b):
         m.pod(key + 'carbon', end, (0.036, 0.026, 0.031), 0.47, 8, 4)
 

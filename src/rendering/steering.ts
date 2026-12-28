@@ -1,6 +1,8 @@
 import { Batch, type Point } from './geometry'
 import { padded, panel, surface, sweep, type Joint } from './trimGeometry'
 import { family, type Shape } from './cabinLayout'
+import { ionHub } from './ionHub'
+import { crimson } from './ionCabin'
 import { black, button, ring, satin } from './dashControls'
 
 const tau = 2 * Math.PI
@@ -299,10 +301,18 @@ export function steering(shape: Shape, trim: number) {
       14,
       5,
       (u, v) => at(Math.PI * 0.5 + (v - 0.5) * (gt ? 0.062 : 0.115), tau * u, 0.00083),
-      shape === 'sport' ? 0xd74125 : trim,
+      shape === 'sport' ? crimson : trim,
       23,
       true,
     )
+  if (shape === 'sport') {
+    for (const phase of [0, Math.PI]) {
+      surface(m, 29, 12, (u, v) => at(phase + 1.375 * (u - 0.5), tau * v, 0.00061),
+        0x212126, 28.25, false, true)
+    }
+    ionHub(m, hide)
+    return m
+  }
   for (const s of [-1, 1]) {
     if (compact || van) continue
     const end = plus ? 0.034 : 0.037

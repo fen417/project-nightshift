@@ -1,6 +1,7 @@
 import { Batch, type Point } from './geometry'
 import { vertoTunnel } from './vertoTunnel'
 import { soraTunnel } from './soraCabin'
+import { ionTunnel } from './ionCabin'
 import { velisTunnel } from './velisCabin'
 import { volfTunnel } from './volfTunnel'
 import { kaddyTunnel } from './kaddyTunnel'
@@ -17,6 +18,7 @@ export function tunnel(m: Batch, shape: Shape, trim: number) {
   if (shape === 'verto') return vertoTunnel(m)
   if (shape === 'coupe') return soraTunnel(m, trim)
   if (shape === 'gt') return velisTunnel(m, trim)
+  if (shape === 'sport') return ionTunnel(m)
   const top = small ? 0.325 : 0.469
   const x = 0,
     z = small ? 0.067 : 0.142
@@ -208,10 +210,15 @@ function pedals(m: Batch, shape: Shape, trim: number) {
       start = m.norm.length
     panel(m, [x, 0, 0], w, h, 0.019, 0.011, black)
     panel(m, [x, 0, -0.003], w - 0.006, h - 0.007, 0.007, 0.009, sport ? satin : 0x272b30, sport ? 29 : 23)
+    const longitudinal = shape === 'sport' && x > -0.3
     const n = Math.floor(h / 0.015)
-    for (let i = 0; i < n; i++) {
+    if (longitudinal) {
+      for (const j of [-1, 0, 1])
+        panel(m, [x + j * 0.013, 0, -0.005], 0.007, h - 0.024, 0.004, 0.003, black)
+    } else for (let i = 0; i < n; i++) {
       const py = (i - (n - 1) * 0.5) * 0.014
-      if (sport) {
+      if (shape === 'sport') m.box([x, py, -0.005], w * 0.75, 0.007, 0.004, black)
+      else if (sport) {
         for (let k = -1; k <= 1; k++) m.box([x + w * k * 0.251, py, -0.005], w * 0.145, 0.006, 0.004, black)
       } else m.box([x, py, -0.005], w * 0.75, 0.006, 0.004, 0x11151a)
     }

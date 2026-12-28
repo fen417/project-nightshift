@@ -16,7 +16,7 @@ export class TrimBatch extends Batch {
 // Reuse two strips below the live dials. All dashboard labels, radio,
 // climate and gauges share a single mesh, texture upload and draw call.
 export const atlasHeight = 320
-export function keycaps(m: Batch, keys: Legend[], clock: boolean) {
+export function keycaps(m: Batch, keys: Legend[], clock: boolean, ion = false) {
   const canvas = document.createElement('canvas')
   canvas.width = 1024
   canvas.height = atlasHeight - 256
@@ -96,9 +96,9 @@ export function keycaps(m: Batch, keys: Legend[], clock: boolean) {
     const x = (index % 16) * cell,
       y = 256 + Math.floor(index / 16) * 32
     ctx.save()
-    ctx.fillStyle = selector === 'R' ? '#ff683d' : '#9eecc7'
+    ctx.fillStyle = ion ? '#e6293d' : selector === 'R' ? '#ff683d' : '#9eecc7'
     ctx.fillRect(x, y, cell, 32)
-    ctx.fillStyle = '#101f26'
+    ctx.fillStyle = ion ? '#ffffff' : '#101f26'
     ctx.font = 'bold 23px Arial'
     ctx.textBaseline = 'middle'
     ctx.translate(x + 32, y + 17)

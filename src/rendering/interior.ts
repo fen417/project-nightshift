@@ -5,6 +5,7 @@ import { RGB } from './geometry'
 import { vertoSeats } from './vertoCabin'
 import { volfSeats } from './volfCabin'
 import { yarixSeats } from './yarixCabin'
+import { ionSeats } from './ionCabin'
 import { seats } from './seats'
 import { enclosure } from './cabinShell'
 import { baseHeight } from './cabinLayout'
@@ -21,6 +22,7 @@ function trim(b: Build, roadLod: boolean, doorRanges?: number[]) {
   if (shape === 'yarix') yarixSeats(inside)
   else if (shape === 'volf' || shape === 'kaddy') volfSeats(inside, shape === 'kaddy')
   else if (shape === 'verto') vertoSeats(inside)
+  else if (shape === 'sport') ionSeats(inside)
   else seats(inside, shape, raised)
   enclosure(inside, shape, raised, trim, doorRanges)
   // Construct the dashboard in its own frame. Keep static parts in a single

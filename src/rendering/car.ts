@@ -41,6 +41,7 @@ function wheel(b: Build, side: number, policeTier?: number) {
   const spec = policeTier === undefined ? undefined : equipment(policeTier)
   const custom = spec ? undefined : aftermarketRim(b.rims)
   const sora = !spec && models[b.id].shape === 'coupe'
+  const ion = !spec && models[b.id].shape === 'sport'
   const velis = !spec && models[b.id].shape === 'gt'
   const m = new Batch(),
     rim = spec?.rim ?? custom?.paint ?? [sora ? 0x21272f : 0xb2b6c7, 0xffb465, 0x3b4053][b.rims] ?? 0xb2b6c7
@@ -57,13 +58,13 @@ function wheel(b: Build, side: number, policeTier?: number) {
   ring(0.34, tire, 0.317, tire + 0.02, 0x171a23, 0)
   const cap = !spec && b.rims === 0 && models[b.id].shape === 'yarix'
   const van = !spec && b.rims === 0 && (models[b.id].shape === 'verto' || models[b.id].shape === 'kaddy')
-  const edge = custom || cap || van || sora || velis ? rimEdge(b) : .25
+  const edge = custom || cap || van || sora || velis || ion ? rimEdge(b) : .25
   const lip = tire + .021
   ring(0.317, tire + 0.02, edge + .015, tire + 0.02, 0x10121b, 0)
   ring(edge + .015, tire + 0.02, edge, tire + 0.024, rim, 8)
   ring(edge, tire + 0.024, edge, 0.078, black, 0)
   ring(edge, 0.079, 0, 0.079, 0x2a3038, 0)
-  ring(custom || sora || velis ? brakeRadius(b) : .19, 0.09, 0, 0.09, 0x4d535a, 0.25)
+  ring(custom || sora || velis || ion ? brakeRadius(b) : .19, 0.09, 0, 0.09, 0x4d535a, 0.25)
   ring(0.067, tire + 0.024, 0, tire + 0.024, metal, 8)
   if (custom) {
     aftermarketFace(m,b,lip,edge,'proxy',side)
@@ -85,7 +86,7 @@ function wheel(b: Build, side: number, policeTier?: number) {
     }
     return m
   }
-  if (sora || velis) {
+  if (sora || velis || ion) {
     // A matching spoke silhouette on opponents as the GLB streams in.
     const count = b.rims === 1 ? 10 : 5
     ring(edge, lip + 0.003, edge - 0.008, lip + 0.005, b.rims === 2 ? 0x697787 : 0xbfc2c7, 16)
@@ -97,7 +98,7 @@ function wheel(b: Build, side: number, policeTier?: number) {
         continue
       }
       for (const s of [-1, 1]) {
-        const spread = b.rims === 2 ? 0.15 : 0.085
+        const spread = b.rims === 2 ? (ion ? 0.218 : 0.15) : ion ? 0.162 : 0.085
         m.quad(v(0.1, 0.05, a), v(0.1, 0.05, a + s * 0.36),
           v(lip, edge, a + s * spread * 1.5), v(lip, edge, a + s * spread * 0.5), rim, 16)
       }

@@ -17,7 +17,6 @@ const stock: Record<string, FaceStyle> = {
   sedan: [8, 0.1, 0.019, 0.021, 3],
   fastback: [5, 0.2, 0.03, 0.039, 1],
   suv: [6, 0.015, 0.031, 0.041, 4],
-  sport: [5, 0.3, 0.029, 0.019, 2],
 }
 function section(m: Batch, path: number[][], n: number, color: number, mode: number) {
   for (let i = 1; i < path.length; i++)
@@ -367,14 +366,51 @@ export function velisCasting(m: Batch, lip: number, edge: number, hub: number, p
   }
 }
 
+// Z10. The two cut faces meet at the bolt circle and open out towards
+// the bead. All tyre profiles retain the same root, dish and hub spacing.
+export function ionCasting(m: Batch, lip: number, edge: number, hub: number, paint: number, close: boolean, id: number) {
+  const seat = edge - 0.012, n = rimSpokes('sport', id)
+  const cut = id === 1 ? 0xffdc8c : id === 2 ? 0x7c8996 : 0xe0e2e5
+  section(m, [[lip + 0.008, edge], [lip + 0.007, edge - 0.006], [lip - 0.001, edge - 0.009]], close ? 72 : 48, cut, 16)
+  section(m, [[lip - 0.001, edge - 0.009], [lip - 0.004, seat], [lip - 0.013, seat - 0.005]], close ? 72 : 48, paint, 16)
+  for (let j = 0; j < n; j++) {
+    const a = Math.PI / 2 + circle * j / n
+    if (id === 1) {
+      forged(m, a, [
+        [0.05, hub + 0.006, 0, 0.012],
+        [seat * 0.502, lip - 0.016, 0.046, 0.009],
+        [seat * 0.832, lip - 0.004, 0.154, 0.008],
+        [seat + 0.005, lip - 0.003, 0.205, 0.012],
+      ], paint, cut)
+      continue
+    }
+    for (const s of [-1, 1]) {
+      const path: Knot[] = id === 2 ? [
+        [0.048, hub + 0.004, s * 0.318, 0.016],
+        [0.081, hub + 0.017, s * 0.207, 0.015],
+        [seat * 0.663, lip - 0.012, s * 0.111 - 0.032, 0.013],
+        [seat + 0.006, lip - 0.004, s * 0.226 - 0.082, 0.016],
+      ] : [
+        [0.048, hub + 0.005, s * 0.241, 0.012],
+        [0.078, hub + 0.016, s * 0.158, 0.012],
+        [seat * 0.569, lip - 0.006, s * 0.105, 0.011],
+        [seat * 0.843, lip + 0.003, s * 0.121, 0.01],
+        [seat + 0.005, lip + 0.001, s * 0.162, 0.013],
+      ]
+      if (!close) path.splice(1, 1)
+      forged(m, a, path, cut, paint)
+    }
+  }
+}
+
 export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub: number, paint: number) {
   if (aftermarketRim(b.rims)) {
     aftermarketFace(m, b, lip, edge, 'high')
     return
   }
   const shape = models[b.id].shape
-  if (shape === 'coupe' || shape === 'gt') {
-    const cast = shape === 'gt' ? velisCasting : soraCasting
+  if (shape === 'coupe' || shape === 'gt' || shape === 'sport') {
+    const cast = shape === 'gt' ? velisCasting : shape === 'sport' ? ionCasting : soraCasting
     cast(m, lip, edge, hub, paint, true, b.rims)
     boltSeats(m, 5, hub)
     return
@@ -508,7 +544,7 @@ export function fixedHeroBrake(b: Build) {
   const m = new Batch(),
     radius = brakeRadius(b)
   const city = ['yarix', 'volf', 'verto', 'kaddy'].includes(models[b.id].shape)
-  const color = b.mods.brakes === 3 ? 0xe58e32 : b.mods.brakes ? 0xba3029 : city ? 0x718089 : models[b.id].shape === 'gt' ? 0xb6171e : 0xad423a
+  const color = b.mods.brakes === 3 ? 0xe58e32 : b.mods.brakes ? 0xba3029 : city ? 0x718089 : ['gt', 'sport'].includes(models[b.id].shape) ? 0xb6171e : 0xad423a
   // Single casting with an opposed-piston bridge, discernible pad slot and
   // a separate retaining spring. It is parented to the steering knuckle.
   const rings = [

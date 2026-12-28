@@ -502,11 +502,11 @@ export class Garage {
               ['side', 'Профиль'],
               ['rear', 'Сзади'],
               ['cabin', 'Салон'],
-              ...(m.shape === 'kaddy' ? [
+              ...(m.shape === 'kaddy' || m.shape === 'sport' ? [
                 ['driver', 'За рулём'], ['passenger', 'Пассажир'], ['panel', 'Панель'],
-                ['console', 'Консоль'], ['door', 'Клавиши'],
-                ['seats', '7 мест'], ['slide', 'Открыть двери'],
-              ] : [['seats', 'Кресла']]),
+                ['console', 'Консоль'], ['door', m.shape === 'sport' ? 'Дверь' : 'Клавиши'],
+              ] : []),
+              ...(m.shape === 'kaddy' ? [['seats', '7 мест'], ['slide', 'Открыть двери']] : [['seats', 'Кресла']]),
             ]
               .map(([key, label]) => `<button data-act="angle.${key}">${label}</button>`)
               .join('')}</div>`

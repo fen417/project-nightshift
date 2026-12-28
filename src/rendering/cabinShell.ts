@@ -1,5 +1,6 @@
 import { vertoSide } from './vertoCabin'
 import { soraDoor } from './soraCabin'
+import { ionDoor } from './ionCabin'
 import { velisDoor } from './velisCabin'
 import { volfDoor } from './volfCabin'
 import { kaddySide } from './kaddyDoor'
@@ -23,7 +24,8 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   const yarix = shape === 'yarix',
     sora = shape === 'coupe',
     velis = shape === 'gt',
-    coupe = sora || velis,
+    ion = shape === 'sport',
+    coupe = sora || velis || ion,
     kaddy = shape === 'kaddy',
     volf = shape === 'volf' || kaddy,
     verto = shape === 'verto',
@@ -77,7 +79,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     fastback: -1.739,
     sedan: -1.469,
     gt: -1.746,
-    sport: -1.29,
+    sport: -0.874,
     yarix: -1.709,
     volf: -1.856,
     verto: -1.827,
@@ -88,19 +90,19 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   const floor = 0.264 + lift * 0.52
   const shelf = tall ? p.belt - 0.061 : p.belt + p.kick - 0.072
   const fireWall = ['gt', 'sport'].includes(shape) ? -0.68 : rear
-  m.box([0, floor - 0.046, (rear + 0.877) * 0.5], city ? 1.078 : 1.588, 0.103, 0.877 - rear, rubber, 28)
+  m.box([0, floor - 0.046, (rear + 0.877) * 0.5], city ? 1.078 : ion ? 1.318 : 1.588, 0.103, 0.877 - rear, rubber, 28)
   if (!tall) {
     const z = Math.max(rear + 0.25, shape === 'sedan' ? -1.117 : sporty ? -1.04 : -1.19)
     const front = Math.max(z, fireWall)
     padded(
       m,
       [0, shelf - 0.044, (front + rear) * 0.5],
-      [0.71, 0.042, (front - rear) * 0.5 + 0.021],
+      [ion ? 0.661 : 0.71, 0.042, (front - rear) * 0.5 + 0.021],
       plastic,
       28,
       0.45,
     )
-    m.box([0, (shelf + floor) * 0.5, front - 0.015], 1.448, shelf - floor, 0.051, plastic, 28)
+    m.box([0, (shelf + floor) * 0.5, front - 0.015], ion ? 1.314 : 1.448, shelf - floor, 0.051, plastic, 28)
     for (const s of [-1, 1])
       padded(m, [s * 0.471, shelf - 0.007, (rear + front) * 0.5], [0.115, 0.009, 0.064], rubber, 15)
   } else {
@@ -218,6 +220,13 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
         b = mix(p.screen, p.crown, v)
       return side((z - a) / (b - a), v, inset)
     }
+    const ionPillar = (v: number) => mix(p.screen, p.crown, v) - 0.176 - 0.147 * (1 - v) ** 3
+    if (ion) {
+      sweep(m,Array.from({length: 19},(_,i): Joint => {
+        const v=i/18
+        return [...inner(ionPillar(v),v,0.026),0.014,0.009]
+      }),rubber,23,7,[1,0,0])
+    }
     for (const end of [0, 1]) {
       surface(
         m,
@@ -228,10 +237,10 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
           const edge = end
             ? fit
               ? z - fit.post - 0.082 * (1 - v) ** 6 - 0.085 * v ** 8 - (kaddy ? 0.044 : 0)
-              : coupe ? z - 0.123 - 0.163 * (1 - v) ** 3
+              : ion ? ionPillar(v) : coupe ? z - 0.123 - 0.163 * (1 - v) ** 3
               : z - 0.103 - 0.064 * (1 - v) ** 5 - 0.045 * v ** 5
             : mix(p.quarter_base, p.quarter_head, v) +
-              (coupe ? 0.218 * (1 - v) ** 5 - 0.182 * Math.sin(Math.PI * v) :
+              (ion ? 0.061 * (1 - v) ** 4 - 0.09 * Math.sin(Math.PI * v) : coupe ? 0.218 * (1 - v) ** 5 - 0.182 * Math.sin(Math.PI * v) :
                 p.fillet * ((1 - v) ** 8 + v ** 9) - 0.042 * Math.sin(Math.PI * v))
           const inset = velis && end ? 0.023 : 0.017
           const pt = inner(mix(z, edge, u), v, inset + 0.021 * Math.sin(Math.PI * u))
@@ -278,11 +287,9 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       0,
       6,
     )
-    const base = four || velis ? p.post : sora ? -0.631 : shape === 'sport' ? -0.743 : -0.687
+    const base = four || velis ? p.post : sora ? -0.631 : ion ? -0.345 : -0.687
     const post = (v: number) =>
-      shape === 'sport'
-        ? base + 0.414 * v - 0.077 * Math.sin(Math.PI * v)
-        : base + (velis ? -0.04 : yarix || volf || sora ? -0.012 : four ? -0.076 : 0.106) * v
+      base + (ion ? -0.007 : velis ? -0.04 : yarix || volf || sora ? -0.012 : four ? -0.076 : 0.106) * v
     const bHalf = yarix ? 0.041 : volf ? 0.043 : four ? 0.054 : coupe ? 0.014 : 0.026
     // Both coupe flanks roll inward before meeting the roof. Follow
     // that return with both the lining and the lips of the door seal.
@@ -368,7 +375,8 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       continue
     }
     if (coupe) {
-      if (velis) velisDoor(m, s, floor, accent)
+      if (ion) ionDoor(m, s, floor)
+      else if (velis) velisDoor(m, s, floor, accent)
       else soraDoor(m, s, floor, accent)
       continue
     }
@@ -409,7 +417,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     const height = fit?.doorFoot ? 0.039 : my + 0.083 - bottom
     // Balance the return of the mirror mount against the much lower
     // side glass of the mid-engine car and the two sports coupes.
-    const rake = shape === 'sport' ? 0.075 : sporty ? 0.037 : 0.019
+    const rake = sporty ? 0.037 : 0.019
     const face = (u: number, t: number): Point => {
       const a = mz - 0.12 + 0.028 * t + 0.052 * t ** 5
       const b = mz + 0.143 - 0.053 * t - 0.095 * t ** 7

@@ -1690,9 +1690,22 @@ void main(){
  }else if(C.a>16.5)c=c*(.75+.29*nl)+.13*env;
  else if(C.a>15.5)c=finishHQ?vfAlloy(C.rgb,env,facing,nl,nh,C.a,localPoint,wet,vfTier):c*(.23+.53*nl)+env*(.26+fres*.4)*(.36+c*.77)+spec*.4;
  else if(C.a>14.5){
-    vec2 q=vec2(localPoint.x+localPoint.z,localPoint.y)*72.;
-    q.x+=.5*mod(floor(q.y),2.);
-    c=vec3(.008,.011,.016)+.047*smoothstep(.33,.42,length(fract(q)-.5));
+    if(C.a>15.125 && finishHQ){
+      // Hexagonal mesh in the Z10 cooling ducts. At subpixel sizes
+      // fade the wire edges to their mean instead of aliasing in motion.
+      vec2 st=vec2(abs(localPoint.z)<1.?localPoint.z:localPoint.x,localPoint.y)*43.;
+      vec2 grid=vec2(1.,1.73205);
+      vec2 a=mod(st,grid)-.5*grid, b=mod(st+.5*grid,grid)-.5*grid;
+      vec2 p=abs(dot(a,a)<dot(b,b)?a:b);
+      float edge=max(p.x,dot(p,vec2(.5,.866025)));
+      float aa=max(.018,.46*max(length(dFdx(st)),length(dFdy(st))));
+      float wire=mix(smoothstep(.437-aa,.437+aa,edge),.24,smoothstep(.11,.48,aa));
+      c=vec3(.005,.007,.011)+wire*(vec3(.055,.062,.072)*(.65+.64*nl)+min(env,vec3(.8))*.059);
+    }else{
+      vec2 q=vec2(localPoint.x+localPoint.z,localPoint.y)*72.;
+      q.x+=.5*mod(floor(q.y),2.);
+      c=vec3(.008,.011,.016)+.047*smoothstep(.33,.42,length(fract(q)-.5));
+    }
  }else if(C.a>13.5){
     if(finishHQ)c=vfCarbon(C.rgb,env,facing,nl,nh,localPoint,sheetNormal,wet,vfTier);
     else{

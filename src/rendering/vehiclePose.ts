@@ -1,3 +1,5 @@
+import { wheelSites } from '../../shared/catalog'
+import profiles from '../../shared/bodyProfiles.json'
 import type { Car } from '../../shared/physics'
 import { angle, clamp, mix } from '../../shared/roads'
 
@@ -12,6 +14,32 @@ function pose(): VehiclePose {
     wheels: [0, 0, 0, 0],
     tires: Array.from({ length: 4 }, () => ({ rotation: 0, steer: 0 })),
   }
+}
+
+// A kerb can push a wheel up by 145 mm. Stop the short-travel Z10
+// against the steel lip before the compressed tyre breaks through it.
+// Work on a private render pose so the camera and body move together.
+// Axle and side maxima define a support plane: the extra height at each
+// corner is the mean of two bounds, both at least that corner's excess.
+function ionBumpStops(p: VehiclePose, lowered: number) {
+  const x = wheelSites[1][0], z = wheelSites[0][1]
+  // Allow for the tilted shoulder, the rolled hem and steering sweep.
+  const travel = profiles.sport.gap - lowered * 0.027 - 0.005
+    - 0.15 * Math.abs(p.pitch) - 0.12 * Math.abs(p.roll)
+  const pitch = z * p.pitch, roll = x * p.roll
+  const fl = p.wheels[0] + pitch + roll - travel + 0.008 * Math.abs(p.tires[0].steer)
+  const fr = p.wheels[1] + pitch - roll - travel + 0.008 * Math.abs(p.tires[1].steer)
+  const rl = p.wheels[2] - pitch + roll - travel
+  const rr = p.wheels[3] - pitch - roll - travel
+  if (Math.max(fl, fr, rl, rr) <= 0) return
+  const front = Math.max(0, fl, fr), rear = Math.max(0, rl, rr)
+  const left = Math.max(0, fl, rl), right = Math.max(0, fr, rr)
+  const lift = (front + rear + left + right) * 0.25
+  p.pitch += (rear - front) / (4 * z)
+  p.roll += (right - left) / (4 * x)
+  // Keep the hubs at their true world height, including on a flat tyre.
+  p.y += lift
+  for (let i = 0; i < 4; i++) p.wheels[i] -= lift
 }
 
 // Only the local renderer uses these two buffers. Physics, remote snapshots,
@@ -33,9 +61,14 @@ export class VehicleMotion {
     }
   }
   sample(c: Car, alpha?: number): VehiclePose {
-    const p = this.prior, out = this.output
-    if (alpha === undefined || this.serial !== c.resetSerial || (p.x-c.x)**2 + (p.z-c.z)**2 > 16) return c
-    const t = clamp(alpha)
+    const prior = this.prior, out = this.output
+    const reset = alpha === undefined || this.serial !== c.resetSerial ||
+      (prior.x - c.x) ** 2 + (prior.z - c.z) ** 2 > 16
+    const ion = c.spec.shape === 'sport'
+    if (reset && !ion) return c
+    // Even on a teleport or a paused frame, never adjust the source Car.
+    const p = reset ? c : prior
+    const t = reset ? 1 : clamp(alpha)
     for (const field of fields) out[field] = mix(p[field], c[field], t)
     out.yaw = p.yaw + angle(c.yaw - p.yaw) * t
     for (let i = 0; i < 4; i++) {
@@ -44,6 +77,7 @@ export class VehicleMotion {
       // Tyre rotation accumulates full revolutions, unlike body yaw.
       out.tires[i].rotation = mix(p.tires[i].rotation, c.tires[i].rotation, t)
     }
+    if (ion) ionBumpStops(out, c.build.height)
     return out
   }
 }

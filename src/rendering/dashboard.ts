@@ -8,6 +8,7 @@ import { black, graphite } from './dashControls'
 import { touring } from './touringCabins'
 import { yarixDash } from './yarixCabin'
 import { cityCabin } from './cityCabins'
+import { ionDash } from './ionDash'
 import { kaddyDash, kaddyPad } from './kaddyDash'
 
 const tau = Math.PI * 2
@@ -188,6 +189,7 @@ function hood(m: Batch, shape: StandardDash) {
 }
 export function dashboard(m: Batch, shape: Shape, trim: number) {
   if (shape === 'yarix') yarixDash(m)
+  else if (shape === 'sport') ionDash(m)
   else {
     pad(m, shape)
     hood(m, shape)

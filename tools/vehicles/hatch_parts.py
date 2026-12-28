@@ -3,14 +3,14 @@
 from functools import lru_cache
 from math import cos, pi, sin
 
-from die import chain, oval, parting, scale
+from die import Die, chain, oval, parting, scale
 from mesh import steps
 
 
-def arch_liner(d, s, a, outline, radius, length_scale, relief=0.0):
+def arch_liner(d, s, a, outline, radius, length_scale, relief=0.0, hem=0.018):
     m = d.m
     lip = [d(z, y) for z, y in outline(a)]
-    inset = [(x - s * 0.018, y, z) for x, y, z in lip]
+    inset = [(x - s * hem, y, z) for x, y, z in lip]
     m.parts['paint'].grid(
         [
             [d(z, y, -0.002) for z, y in outline(a, 0.024)],
@@ -102,6 +102,16 @@ def axial(d, sign=1):
     def rim(key, ring, rows, c=None):
         d.m.parts[key].grid([[at(x, v, h) for x, v in scale(ring, k, c)] for k, h in rows], loop=True)
 
+    return at, rim
+
+
+def pocket(d, s, ring, c, xs, ys):
+    at, rim = axial(d, s)
+    rim('paint', ring, [(1.013, -0.005), (1, 0), (0.976, -0.014)], c)
+    rim('black', ring, [(1, -0.014), (0.99, 0.002), (0.95, 0.003), (0.923, -0.047)], c)
+    inner = scale(ring, 0.962, c)
+    for key, h in [('black', -0.041), ('opticglass', 0.004)]:
+        Die(d.m, lambda u, t, at=at, h=h: at(u, t, h), s * d.side).sheet(key, inner, us=xs, vs=ys)
     return at, rim
 
 

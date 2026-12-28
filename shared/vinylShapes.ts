@@ -39,14 +39,18 @@ export function velisRibbon(j: number, t: number, edge: number): MarkPoint {
   return [0.886 - 1.79 * t, 0.347 + 0.337 * t ** 1.76 + 0.071 * j + (0.054 - 0.02 * j) * edge * Math.min(1, 6 * t)]
 }
 
-// Split the taper and the curve into convex pieces for the editor.
-function velisRibbons(): Polygon[] {
+// Door scallop in ion.py, stopping just short of the side intake.
+export function ionRibbon(j: number, t: number, edge: number): MarkPoint {
+  return [0.826 - 1.179 * t, 0.234 + 0.303 * t ** 1.45 + 0.066 * j + (0.052 - 0.021 * j) * edge * Math.min(1, 5 * t)]
+}
+
+// Split each taper and curve into convex pieces for the editor.
+function ribbons(line: typeof velisRibbon, z0: number, y0: number, scale: number): Polygon[] {
   const result: Polygon[] = []
   for (const j of [0, 1]) {
     const at = (t: number, edge: number): MarkPoint => {
-      const [z, y] = velisRibbon(j, t, edge)
-      const center = 0.131 + 0.48 * (0.894 - 0.131) + 0.217 * 0.325
-      return [(z + 0.005 * 1.75) / (0.59 * 1.96), (y - center) / (0.115 * 1.96)]
+      const [z, y] = line(j, t, edge)
+      return [(z - z0) / (0.59 * scale), (y - y0) / (0.115 * scale)]
     }
     for (let i = 0; i < 12; i++) {
       const a = i / 12, b = (i + 1) / 12
@@ -662,5 +666,6 @@ export const vinylMotifs: { name: string; polygons: Polygon[] }[] = [
       [[-0.997, 0.59], [-0.879, 0.295], [-0.879, 0.503]],
     ],
   },
-  { name: 'Ленты Velis GT', polygons: velisRibbons() },
+  { name: 'Ленты Velis GT', polygons: ribbons(velisRibbon, -0.005 * 1.75, 0.131 + 0.48 * (0.894 - 0.131) + 0.217 * 0.325, 1.96) },
+  { name: 'Ленты Ion Z10', polygons: ribbons(ionRibbon, 0.135 * 1.75, 0.117 + 0.48 * (0.796 - 0.117) - 0.026 * 0.325, 1.8) },
 ]

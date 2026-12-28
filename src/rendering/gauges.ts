@@ -1,3 +1,4 @@
+import { ionDials } from './ionDisplays'
 import type { Car } from '../../shared/physics'
 import type { Model } from '../../shared/catalog'
 
@@ -356,7 +357,9 @@ export function gauges(g: Screen, c: Car, parked = false) {
     g.fillStyle = !parked && tach > 6.5 ? '#ff5037' : color
     g.font = 'bold 40px monospace'
     g.fillText(gear, 284, 188)
-  } else if (shape === 'sport' || shape === 'hatch') {
+  } else if (shape === 'sport') {
+    ionDials(g, c, gear, speed, parked)
+  } else if (shape === 'hatch') {
     const cx = 284
     dial(g, cx, 126, 117, tach, 8, 1, color, true)
     g.font = 'italic 900 68px Arial'

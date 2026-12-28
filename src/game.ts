@@ -235,6 +235,11 @@ export class Game {
       { difficulty: settings.difficulty, hotRun,
         ...(event && !hotRun ? { racePoliceSeed: Math.floor(Math.random() * 0x100000000) } : {}) },
     ))
+    if (garage) {
+      // Car.reset samples the slope at the course start. The workshop
+      // floor is level and its four wheel carriers are at rest.
+      s.player.pitch = s.player.roll = 0
+    }
     if (arrival) {
       s.weather = arrival.weather
       s.weatherStart = arrival.time
