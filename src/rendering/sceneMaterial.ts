@@ -10,6 +10,13 @@ export class SceneMaterial extends ShaderMaterial {
   override isReady(mesh?: AbstractMesh, instances?: boolean, subMesh?: SubMesh) {
     const ready = super.isReady(mesh, instances, subMesh)
     if (ready) this.checkReadyOnlyOnce = true
+    else {
+      // A switch to instancing can replace an already compiled effect.
+      // Babylon 9.40 retains the old ready bit while the replacement links.
+      // Clear only this pass so a second mesh cannot freeze it prematurely.
+      const wrapper = this._storeEffectOnSubMeshes && subMesh ? subMesh._drawWrapper : this._drawWrapper
+      wrapper._wasPreviouslyReady = false
+    }
     return ready
   }
 
