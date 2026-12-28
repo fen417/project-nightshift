@@ -55,7 +55,7 @@ def arch(m, d, s, a, outline, radius):
                 m.pod(key + ('metal' if k == 5 else 'rubber'), (x, y, z), (0.007, 0.013, 0.014), 0.68, 6, 4)
 
 
-def skirt(m, d, s, floor, tall=False):
+def skirt(m, d, s, floor, tall=False, sliding=False):
     for k, (drop, width, lift, material) in enumerate(
         [
             (0.018, 0.042, 0.011, 'paint'),
@@ -72,7 +72,7 @@ def skirt(m, d, s, floor, tall=False):
         key = 'skirts' + str(k) + '__'
 
         def station(q, t, h):
-            z = (0.916 if tall else 0.925) * q
+            z = (0.981 if sliding else 0.916 if tall else 0.925) * q
             shape = abs(q) ** 4
             pinch = 1 - 0.16 * shape - 0.26 * ramp(0.86, 1, abs(q))
             if k == 6:
@@ -80,6 +80,11 @@ def skirt(m, d, s, floor, tall=False):
             flare = lift * shape * (1 - 0.37 * q)
             x = (0.899 if tall else 0.873) + (0.05 + width) * t * pinch
             y = floor - drop + h * (drop + 0.073 + flare) + shape * 0.022
+            if sliding:
+                # The sliding leaf sweeps the entire rear of the sill from
+                # y=0.259 up. Keep the sill profile and its end fins below.
+                top = 0.24 + shape * (0.005 + 0.079 * lift)
+                y = mix(floor - drop + shape * 0.012, top, h)
             return (s * x, y, z)
 
         rail = [
@@ -375,24 +380,30 @@ def wings(m, roof, p):
             m.parts[key + ('paint' if k in [1, 3, 7] else 'carbon')].grid(rows, loop=True)
 
 
-def graphics(m, d, s, roof, width, tall):
+def graphics(m, d, s, roof, width, tall, sliding=False):
+    # Split the film on the shut line so the sliding door can travel with
+    # its own markings. The fixed front door carries the small emblem.
     m.patch(
         'decal__sticker',
-        steps(-0.39, 0.39, 20),
-        steps(0.532, 0.827, 12) if tall else steps(0.369, 0.66, 12),
+        steps(0.017, 0.797, 20) if sliding else steps(-0.39, 0.39, 20),
+        steps(0.391, 0.594, 12) if sliding else steps(0.532, 0.827, 12) if tall else steps(0.369, 0.66, 12),
         lambda z, y: d(z, y, 0.004),
     )
     for j in range(3):
         m.patch(
-            'vinyl__accent',
+            'slideVinyl__accent' if sliding and j < 2 else 'vinyl__accent',
             steps(0, 1, 4),
             steps(0.525, 0.813, 22) if tall else steps(0.30, 0.691, 22),
-            lambda t, h: d(-0.79 + 0.254 * j + 0.895 * (h - (0.5 if tall else 0.28)) + 0.159 * t, h, 0.004),
+            lambda t, h: d(([-0.84,-0.55,0.045][j] if sliding else -0.79 + 0.254 * j)
+                + 0.895 * (h - (0.5 if tall else 0.28)) + 0.159 * t, h, 0.004),
         )
     for j in range(2):
+        if sliding:
+            m.patch('slideStripe__accent', steps(-0.862, -0.039, 21), steps(0, 1, 4),
+                lambda z, t: d(z, 0.294 + 0.071 * j + 0.039 * t, 0.004))
         m.patch(
             'stripe__accent',
-            steps(-0.862, 0.849, 40),
+            steps(-0.023, 0.849, 21) if sliding else steps(-0.862, 0.849, 40),
             steps(0, 1, 4),
             lambda z, t: d(
                 z,
@@ -410,20 +421,20 @@ def graphics(m, d, s, roof, width, tall):
 
 
 def install(m, p, f, b, r, flanks, outline, bonnet_cut, radius=0.348):
-    tall = p.name in ('volf', 'verto')
+    tall = p.name in ('volf', 'verto', 'kaddy')
     for d, s in zip(flanks, [-1, 1]):
         for a in [-1.34, 1.34]:
             arch(m, d, s, a, outline, radius)
-        skirt(m, d, s, p.clearance, tall)
-        graphics(m, d, s, r, p.roof_width, tall)
+        skirt(m, d, s, p.clearance, tall, p.name == 'kaddy')
+        graphics(m, d, s, r, p.roof_width, tall, p.name == 'kaddy')
     van = p.name == 'verto'
-    apron(m, f, 1, tall, van)
-    apron(m, b, -1, tall, van)
+    apron(m, f, 1, tall, van or p.name == 'kaddy')
+    apron(m, b, -1, tall, van or p.name == 'kaddy')
     bonnet_kit(m, f, bonnet_cut, tall, van)
     wings(m, r, p)
 
 
-def aero(m, f, b, flanks, outline, van=False):
+def aero(m, f, b, flanks, outline, van=False, kaddy=False):
     # Club splitter and Neon splitter share the base channel. Bolt-on aero
     # sits one level below the maximum-drop valance and uses its own mounts.
     for k in [1, 2, 5]:
@@ -434,7 +445,7 @@ def aero(m, f, b, flanks, outline, van=False):
         def plate(q, section):
             u, h = section
             x, _, z = d(q, 0.207)
-            if van and k == 5:
+            if (van or kaddy) and k == 5:
                 h -= 0.024 * (1 - ramp(0.05, 0.101, abs(q + 0.445)))
             return (x * 1.041, 0.108 + h + 0.016 * q**6, z + side * (u * (1 - 0.75 * q**6)))
 
@@ -454,8 +465,9 @@ def aero(m, f, b, flanks, outline, van=False):
                 x, y, z = plate(s * q, (-0.047, 0.017))
                 m.box(key + 'carbon', (x, 0.155, z), (0.037, 0.086, 0.087))
             if k == 2:
-                # Verto has a high clear fog pod just below the bumper strip.
-                for t in [0.382, 0.411] if van else [0.317, 0.405]:
+                # Fit above each van's fog recess and below the parking sensors.
+                levels = [0.459, 0.493] if kaddy else [0.382, 0.411] if van else [0.317, 0.405]
+                for t in levels:
 
                     def wing(q, h):
                         x, y, z = d(s * q, t + 0.091 * (q - 0.73))
@@ -472,7 +484,7 @@ def aero(m, f, b, flanks, outline, van=False):
                         [d(s * q, t + 0.091 * (q - 0.73), -0.012) for q in steps(0.686, 1, 16)],
                     )
             if k == 5:
-                for q in [0.176, 0.349, 0.751]:
+                for q in [0.176, 0.314 if kaddy else 0.349, 0.751]:
                     x, y, z = plate(s * q, (0.023, 0.02))
                     m.pod(key + 'carbon', (x, 0.14, z), (0.018, 0.092, 0.166), 0.42, 10, 4)
     for d, s in zip(flanks, [-1, 1]):

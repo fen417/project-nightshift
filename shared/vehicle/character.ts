@@ -1,5 +1,9 @@
 import type { Model } from '../catalog'
 
+// Ratio to the original rev range used by drag launch/shift cues. Keep
+// physical RPM on the wire, in replays, on the cluster and in engine audio.
+export const revScale = (shape: Model['shape']) => shape === 'kaddy' ? 4800 / 7510 : 1
+
 // Fictional factory calibrations, not extra horsepower, assists or per-driver modifiers.
 // Spring rate, wheel/axle dimensions, mass, base grip, ratios and drive are still catalog/garage data.
 interface Character {
@@ -40,5 +44,6 @@ export const character: Record<Model['shape'], Character> = {
   yarix: setup(0.53, 0.7, 0.035, 1.02, 1.02, 0.155, 0.91, 4300, 3900, 6810, 3250, 0.19), // small light narrow-tyre starter
   volf: setup(0.55, 0.8, 0.058, 0.98, 1.03, 0.165, 0.94, 4100, 4000, 6660, 3050, 0.183), // Volf: easy torque and predictable front push
   verto: setup(0.49, 0.75, 0.04, 0.94, 1.06, 0.15, 0.9, 4230, 3850, 6670, 2910, 0.216), // Verto: family carrier, slower compliant response
+  kaddy: setup(0.535, 0.793, 0.052, 0.966, 1.045, 0.16, 0.95, 2100, 3840, 4430, 1970, 0.103), // diesel torque and quick twin-clutch shifts
 }
 export type Ride = Character['ride']

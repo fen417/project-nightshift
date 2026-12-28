@@ -12,7 +12,7 @@ const graphite = 0x282c32,
 
 // Coordinates in the cabin frame. The fixed row is narrower below the
 // hip line to make room for the high wheel tubs either side of the boot.
-export function volfSeats(m: Batch) {
+export function volfSeats(m: Batch, kaddy = false) {
   const full = !(m instanceof TrimBatch && m.roadLod)
   // One continuous woven insert per face. A shallow draw-down at each
   // transverse stitch keeps the sections joined even at grazing angles.
@@ -25,7 +25,7 @@ export function volfSeats(m: Batch) {
       const loft = 0.009 * (1 - seam) - 0.031 * (a ** 12 + b ** 14)
       return at(a, b, loft)
     }
-    surface(m, full ? 18 : 10, rows, pt, insert, twill)
+    surface(m, full ? 18 : 10, rows, pt, kaddy ? 0x515356 : insert, kaddy ? 27.56 : twill)
     if (full)
       for (const t of [1 / 3, 2 / 3]) {
         sweep(
@@ -101,8 +101,8 @@ export function volfSeats(m: Batch) {
     padded(m, [x, 0.515, -0.16], [0.23, 0.058, 0.247], cloth, 28, 0.39)
     cover((u, v, l) => [
       x + u * (0.171 - 0.011 * v ** 6),
-      0.593 + v * 0.015 + 0.019 * u * u + l,
-      -0.147 + v * 0.237 - 0.009 * u * u,
+      0.593 + v * 0.015 + 0.019 * u * u + l - (kaddy ? 0.036 * v ** 12 + 0.031 * u ** 12 : 0),
+      -0.147 + v * (kaddy ? 0.222 : 0.237) - 0.009 * u * u,
     ])
     const rest = ([a, b, c]: Point, u: number, v: number): Point => [
       a - 0.021 * u * v,
@@ -160,6 +160,7 @@ export function volfSeats(m: Batch) {
     head(x, 1.266, -0.489, true)
     buckle(side * 0.133, 0.592, -0.274)
 
+    if (kaddy) continue
     const seatX = side * 0.424
     const hip = ([a, b, c]: Point): Point => [
       a,
@@ -184,6 +185,62 @@ export function volfSeats(m: Batch) {
     ]
     surface(m, 1, 5, (u, v) => pt((u - 0.5) * 0.043, v), rubber, 28)
     m.beam(pt(-0.026, 0.33), pt(0.026, 0.33), 0.006, bright, 13)
+  }
+  if (kaddy) {
+    // A three-place split bench in front of the wheel tubs. The shorter
+    // two-place rear bench sits between them, with room for a footwell.
+    for (const last of [false, true]) {
+      const z = last ? -1.479 : -0.812
+      const pad = last ? 0.67 : 0.643
+      const depth = last ? 0.187 : 0.205
+      const back = z - depth - 0.065
+      const halfSpan = last ? 0.487 : 0.651
+      for (const s of [-1, 1]) {
+        const x = (halfSpan - 0.103) * s
+        m.box([x, 0.446, z], 0.063, 0.19, depth * 1.33, rubber, 23)
+        m.box([x, 0.366, z], 0.089, 0.032, depth * 1.96, graphite, 23)
+      }
+      padded(m, [0, pad - 0.122, z], [halfSpan - 0.01, 0.055, depth], graphite, 23, 0.35)
+      for (const side of last ? [-1, 1] : [-1, 0, 1]) {
+        const x = side * (last ? 0.244 : 0.426)
+        const w = last ? 0.239 : side ? 0.224 : 0.197
+        const fabric = side ? cloth : 0x44454b
+        padded(m, [x, pad - 0.065, z], [w, 0.077, depth], fabric, 28, 0.45, undefined, 16)
+        const lean = ([a, b, c]: Point): Point => [a, b, c - 0.22 * (b - pad - 0.238)]
+        padded(m, [x, pad + 0.236, back], [w - 0.003, 0.286, 0.07], fabric, 28, 0.41, lean, 16)
+        if (full) {
+          cover((u, v, h) => [x + u * (w - 0.048), pad + 0.016 + h + 0.011 * u * u, z + v * (depth - 0.017)])
+          cover((u, v, h) => lean([x + u * (w - 0.052), pad + 0.238 + 0.251 * v, back + 0.072 + h]))
+          // Release catch, reclining hinge, and a stitched frame on the rear face.
+          padded(
+            m,
+            [x + side * w * 0.74, pad + 0.516, back - 0.049],
+            [0.023, 0.009, 0.031],
+            graphite,
+            23,
+            0.43,
+            undefined,
+            10,
+          )
+          padded(m, [x, pad + 0.23, back - 0.061], [w - 0.023, 0.251, 0.016], 0x333638, 28, 0.38, lean, 12)
+          m.box([x + side * w * 0.78, pad - 0.067, back + 0.012], 0.061, 0.062, 0.095, rubber, 23)
+        }
+        head(x, pad + (side ? 0.619 : 0.573), back - 0.071, false)
+        buckle(side ? x - side * (w - 0.033) : -0.151, pad + 0.027, back + 0.142)
+        if (side) {
+          const dx = side * (halfSpan + 0.017)
+          const strap = (u: number, t: number): Point => [
+            dx + (u - 0.5) * 0.043 + side * t * (last ? 0.236 : 0.078),
+            pad + 0.019 + 0.701 * t,
+            mix(back + 0.115, last ? -1.884 : -0.95, t),
+          ]
+          surface(m, 1, 3, strap, rubber, 28)
+          padded(m, strap(0.5, 1), [0.027, 0.039, 0.021], graphite, 23, 0.45, undefined, 12)
+          m.beam(strap(-0.08, 0.413), strap(1.08, 0.413), 0.005, bright, 13)
+        }
+      }
+    }
+    return
   }
   padded(m, [0, 0.458, -1.042], [0.522, 0.147, 0.227], graphite, 23, 0.37)
   padded(m, [0, 0.592, -1.026], [0.188, 0.083, 0.249], cloth, 28, 0.36)

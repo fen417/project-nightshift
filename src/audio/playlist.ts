@@ -1,6 +1,7 @@
 import type { Pursuit } from '../../shared/police/pursuit'
 import { PursuitMusic, pursuitTitle } from './pursuitMusic'
-import { settings } from '../settings'
+import { read, settings, write } from '../settings'
+import { trackOrder, type TrackCycle } from './trackOrder'
 import { gain, smooth, type Mixer } from './mixer'
 
 // Stereo streams. Match integrated loudness in the player and assign a URL
@@ -70,13 +71,17 @@ export const tracks = [
 
 export const trackLevel = (lufs: number) => 10 ** ((-12.7 - lufs) / 20)
 
+// A menu, a muted session or a district theme must not use up a track.
+// The same queue survives a rebuilt game/audio context and page reloads.
+const queue = trackOrder(tracks.length, read<TrackCycle>('trackCycle', { count: 0, last: -1, remaining: [] }))
+
 // Reuse one media element and one graph connection across races and replays.
 // Decoding a five-minute stereo track into an AudioBuffer costs >100 MiB.
 export class Playlist {
   private readonly media = new Audio()
   private readonly node: MediaElementAudioSourceNode
   private readonly level: GainNode
-  private current = Math.floor(Math.random() * tracks.length)
+  private current = -1
   private loaded = -1
   private generation = 0
   private failures = 0
@@ -107,7 +112,7 @@ export class Playlist {
       }
     }
     m.onended = () => {
-      if (this.requested && m.ended) this.next()
+      if (this.requested && m.ended) this.advance()
     }
     m.onerror = () => {
       if (this.requested && m.error) this.skip()
@@ -141,10 +146,15 @@ export class Playlist {
   private skip() {
     // A broken file must not create an infinite sequence of requests.
     this.failures++
-    this.next()
+    this.advance()
   }
   private play() {
     if (this.requested || this.blocked || !this.enabled) return
+    if (this.current < 0) {
+      const cycle = queue(settings.shuffleTracks)
+      this.current = cycle.last
+      write('trackCycle', cycle)
+    }
     const m = this.media,
       track = tracks[this.current]
     if (this.loaded !== this.current) {
@@ -173,10 +183,14 @@ export class Playlist {
     smooth(this.level.gain, target, time, 0.16)
   }
   next() {
-    if (this.disposed || this.interrupted) return
+    if (this.enabled) this.advance()
+  }
+  private advance() {
     const advance = this.requested || this.blocked
     this.pause()
-    this.current = (this.current + 1) % tracks.length
+    this.current = -1
+    this.loaded = -1
+    this.announced = false
     if (advance) this.play()
   }
   pause() {
@@ -208,7 +222,7 @@ export class Playlist {
       this.interrupted = false
       this.pause()
       this.announced = false
-      if (this.media.ended) this.next()
+      if (this.media.ended || this.media.error) this.advance()
     }
     if (!this.enabled) {
       this.pause()

@@ -10,7 +10,7 @@ type Entry = { original: VehicleAsset; shape: Model['shape']; refined: VehicleAs
 const recent: Entry[] = []
 // The starters, Sora and Velis supply fitted panels and optics in the GLB.
 export const hasFittedPanels = (shape: Model['shape']) =>
-  shape === 'yarix' || shape === 'volf' || shape === 'verto' || shape === 'coupe' || shape === 'gt'
+  shape === 'yarix' || shape === 'volf' || shape === 'verto' || shape === 'kaddy' || shape === 'coupe' || shape === 'gt'
 
 export function refinedVehicleAsset(original: VehicleAsset, shape: Model['shape']) {
   if (hasFittedPanels(shape)) return original

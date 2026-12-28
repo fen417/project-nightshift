@@ -1,5 +1,6 @@
 import glazing from '../../shared/glazing.json'
 import profiles from '../../shared/bodyProfiles.json'
+import { wheelRadius } from '../../shared/catalog'
 import type { VehicleAsset } from './glb'
 
 type Shape = keyof typeof profiles
@@ -20,9 +21,9 @@ export function refineCoachwork(asset:VehicleAsset, shape:Shape):VehicleAsset {
     coupe:[.041,.032,.023,.024], gt:[.053,.043,.028,.028], sport:[.063,.052,.03,.024],
     fastback:[.053,.042,.025,.041], sedan:[.033,.028,.016,.018], hatch:[.031,.024,.014,.013],
     suv:[.052,.038,.022,.022], yarix:[.026,.025,.013,.014], volf:[.034,.03,.018,.017],
-    verto:[.039,.031,.02,.019],
+    verto:[.039,.031,.02,.019], kaddy:[.032,.021,.018,.013],
   }[shape]
-  const wheel=shape==='yarix'?.292:shape==='volf'?.316:shape==='verto'?.32:.34
+  const wheel=wheelRadius(shape)
   const [hip, scallop, sill, bow]=family
   const width=(y:number,z:number)=>{
     const a=Math.abs(z), shoulder=p.belt-.04+(.065+.25*p.kick)*ramp(1,-1.18,z)

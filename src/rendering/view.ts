@@ -125,6 +125,7 @@ export class View {
   }
   night = true
   inspection?: CabinInspection
+  doorsOpen = false
   private focus?: number[]
   private exterior
   private workshop?: Workshop
@@ -478,12 +479,18 @@ export class View {
     this.zoom = clamp(this.zoom * factor, 3.6, 8.3)
   }
   inspectAngle(key?: string) {
-    this.inspection = key === 'cabin' || key === 'seats' ? new CabinInspection(key) : undefined
+    this.doorsOpen = key === 'slide' && !this.doorsOpen
+    this.inspection =
+      key === 'cabin' || key === 'seats' || key === 'console' || key === 'door' ||
+        key === 'driver' || key === 'passenger' || key === 'panel'
+        ? new CabinInspection(key)
+        : undefined
     if (!key || this.inspection) {
       this.focus = undefined
       return
     }
     if (key === 'overview' || key === 'finish') this.focus = [-2.32, 1.62, 7.04]
+    else if (key === 'slide') this.focus = [-1.776, 1.53, 7.05]
     else if (key === 'art-windshield') this.focus = [Math.PI, 3.52, 5.65]
     else if (key === 'art-backglass') this.focus = [0, 3.32, 5.62]
     else if (key === 'art-front') this.focus = [Math.PI, 1.06, 5.76]
@@ -728,6 +735,9 @@ export class View {
     this.raceFurniture = !garage && course?.raceScenery
       ? new RaceFurnitureView(this.scene, this.city, course.raceScenery) : undefined
     this.registration(cars)
+    if (!garage || cars[0]?.spec.shape !== 'kaddy') this.doorsOpen = false
+    if (cars[0]?.spec.shape !== 'kaddy' && this.inspection && !['cabin', 'seats'].includes(this.inspection.key))
+      this.inspection = new CabinInspection('cabin')
     if (this.garage !== garage) {
       this.inspection = undefined
       if (!garage) this.garageOverlay = undefined
@@ -1249,13 +1259,14 @@ export class View {
       if (history && !photo) this.trails.wheel(other, t, w.wet, this.gfx.particles, this.gfx.tyreSpray)
       if (!i) {
         const inCabin = idx === 1 && !this.look
+        v.slidingDoors?.update(this.doorsOpen, dt)
         v.setRoadCabin(
           idx === 0 && !garage && !photo && !replay && !staging && !cut && spectator === undefined && !this.look,
           Math.hypot(cam.position.x - pose.x, cam.position.y - pose.y, cam.position.z - pose.z),
           this.engine.getRenderHeight(), cam.fov,
         )
         v.driver?.update(inCabin && !garage, v.steer.rotation.z, c.gear, t)
-        v.cabinMirror?.setEnabled(!inCabin || this.inspection?.key === 'cabin')
+        v.cabinMirror?.setEnabled(!inCabin || this.inspection?.key === 'cabin' || this.inspection?.key === 'driver')
       }
       if (!i && idx === 1 && !this.look) v.instruments?.update(c, t, run, this.radio, garage, roam)
       if (d < 75 && shadows.length < 32)

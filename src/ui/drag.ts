@@ -1,4 +1,4 @@
-import { launchWindow, shiftWindow, inWindow, strip, remaining, convoy } from '../../shared/drag'
+import { launchWindow, shiftWindow, inWindow, strip, remaining, convoy, dragRpm } from '../../shared/drag'
 import type { Session } from '../../shared/session'
 import { keyText } from '../input'
 import './drag.css'
@@ -16,7 +16,7 @@ export function shiftPanel(s: Session) {
     p = document.getElementById('shift-panel')!
   const staged = s.countdown > 0
   const c = s.player
-  const { rpm, gear } = c
+  const gear = c.gear, rpm = dragRpm(c)
   const top = gear >= c.spec.gears.length
   const w = staged ? launchWindow : shiftWindow
   const sweet = inWindow(rpm, w)
@@ -48,7 +48,7 @@ export function shiftPanel(s: Session) {
     'ПЕРЕДАЧА ' + gear + '　·　' + Math.round(c.groundSpeed * 3.6) + ' КМ/Ч'
   p.querySelector('b')!.textContent = (top ? '' : action + ' · ') + hint
   p.querySelector('span')!.textContent =
-    d.heat > 0.4 ? 'НАГРЕВ ' + Math.floor(100 * d.heat) + '%' : Math.floor(rpm) + ' RPM'
+    d.heat > 0.4 ? 'НАГРЕВ ' + Math.floor(100 * d.heat) + '%' : Math.floor(c.rpm) + ' RPM'
   const q = d.closure
   const left = q ? Math.max(0, Math.ceil(remaining(q, r.progress, r.time))) : 0
   const warn = !!q && left <= Math.max(210, (c.speed + (q.vehicle ? convoy[q.vehicle].speed : 0)) * 4.2)

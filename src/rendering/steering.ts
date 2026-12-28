@@ -205,6 +205,37 @@ function vertoHub(m: Batch, hide: number) {
   for (let j = -4; j <= 4; j++) m.box([j * 0.0033, -0.033, -0.051], 0.002, 0.004, 0.001, 0x191c20, 23)
 }
 
+function kaddyHub(m: Batch, hide: number) {
+  // Plain three-spoke wheel with the silver fork below the airbag.
+  for (const s of [-1, 1]) {
+    sweep(m, [
+      [s * 0.049, -0.052, -0.019, 0.023, 0.02],
+      [s * 0.038, -0.088, -0.014, 0.019, 0.017],
+      [s * 0.026, -0.13, -0.005, 0.014, 0.014],
+      [s * 0.025, -0.167, -0.002, 0.015, 0.012],
+    ], hide, 23, 12, [1, 0, 0], 0.65)
+    sweep(m, [
+      [s * 0.044, -0.075, -0.039, 0.01, 0.004],
+      [s * 0.033, -0.096, -0.032, 0.011, 0.004],
+      [s * 0.024, -0.132, -0.019, 0.009, 0.003],
+      [s * 0.02, -0.15, -0.016, 0.008, 0.003],
+      [0, -0.151, -0.016, 0.007, 0.003],
+    ], 0xb3b9bf, 13, 10, [1, 0, 0], 0.48)
+  }
+  padded(m, [0, -0.011, -0.019], [0.102, 0.085, 0.031], hide, 23, 0.72,
+    ([x,y,z], u, v) => [x * (1 + v * 0.19), y, z + u * u * 0.018], 32)
+  ring(m, 0, -0.004, -0.052, 0.066,
+    [[1.08,0.024],[1.032,0.004],[1,0],[0.967,-0.001],[0.85,-0.004],[0.01,-0.007]], 0x2b2e32, 23, 48)
+  ring(m, 0, -0.004, -0.06, 0.034,
+    [[1.12,0.013],[1.075,0.002],[1,0],[0.021,0]], black, 23, 36)
+  ring(m, 0, -0.004, -0.061, 0.034,
+    [[1,0.002],[0.982,0],[0.913,-0.001],[0.88,0.001]], satin, 13, 36)
+  for (const s of [-1, 1]) {
+    m.beam([s * 0.02, 0.01, -0.063], [0, -0.022, -0.063], 0.003, 0xe2e4e6, 13)
+    m.beam([s * 0.008, 0.016, -0.063], [0, -0.006, -0.063], 0.0023, 0xbec6d0, 13)
+  }
+}
+
 export function steering(shape: Shape, trim: number) {
   const m = new Batch()
   const compact = shape === 'yarix',
@@ -218,7 +249,7 @@ export function steering(shape: Shape, trim: number) {
   const flat = flatWheel(shape),
     hide = compact
       ? 0x888e91
-      : plus
+      : plus || shape === 'kaddy'
         ? 0x272a2e
         : van
           ? 0x202429
@@ -388,6 +419,10 @@ export function steering(shape: Shape, trim: number) {
         surface(m, 12, 1, (u, t) => at(q + 0.016 * t, tau * u, 0.00051), black, 0, true)
       }
     }
+  }
+  if (shape === 'kaddy') {
+    kaddyHub(m, hide)
+    return m
   }
   if (van) {
     vertoHub(m, hide)

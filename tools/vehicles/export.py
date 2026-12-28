@@ -20,7 +20,7 @@ for profile in profiles:
         continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     shell=Shell()
-    fitted = profile.name in {'yarix', 'volf', 'verto', 'coupe', 'gt'}
+    fitted = profile.name in {'yarix', 'volf', 'verto', 'kaddy', 'coupe', 'gt'}
     if fitted:
         if profile.name == 'coupe':
             from sora import build, SZ
@@ -34,6 +34,9 @@ for profile in profiles:
         elif profile.name == 'volf':
             from volf import build, SZ
             width = 0.909
+        elif profile.name == 'kaddy':
+            from kaddy import build, SZ
+            width = 0.935
         else:
             from scp10 import build, SZ
             width = 0.86

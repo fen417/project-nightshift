@@ -43,11 +43,11 @@ class Profile:
 
     @property
     def compact(self):
-        return self.name in ('yarix','volf','verto')
+        return self.name in ('yarix','volf','verto','kaddy')
 
     @property
     def wheel(self):
-        return {'yarix':.292, 'volf':.316, 'verto':.32}.get(self.name,.34)
+        return {'yarix':.292, 'volf':.316, 'verto':.32, 'kaddy':.316}.get(self.name,.34)
 
     @property
     def tall(self):
@@ -81,5 +81,6 @@ colors = {
     'yarix': (.79,.084,.054),
     'volf': (.067,.235,.62),
     'verto': (.486,.559,.49),
+    'kaddy': (.169,.188,.191),
 }
 profiles = [Profile(name, color=colors[name], **params) for name, params in sections.items()]

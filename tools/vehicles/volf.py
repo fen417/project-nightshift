@@ -606,13 +606,13 @@ def tails(b, s):
     m.tube('seam', [at(0.659 + 0.034 * (t - 0.993), t, 0.032) for t in steps(0.891, 1.097, 12)], 0.0038, 6)
 
 
-def medallion(m, d, u, v):
+def medallion(m, d, u, v, width=0.909):
     # Circular badge on its own mounting plane. The grille falls away
     # more steeply than the badge, so the collar varies in depth.
     _, y, z = d(u, v)
     front = d.side > 0
     ry = 0.067 if front else 0.059
-    rx = ry / 0.909
+    rx = ry / width
 
     def at(q, t, h):
         return q, y + t - v, z + d.side * (h + (0.022 if front else 0) - (0.43 if front else 0.041) * (t - v))
@@ -645,7 +645,7 @@ def medallion(m, d, u, v):
         )
 
 
-def cooling(f, edge, c, rows):
+def cooling(f, edge, c, rows, blade='paint'):
     at, rim = axial(f)
     rim('paint', edge, [(1.02, -0.005), (1, 0), (0.974, -0.016)], c)
     rim('rubber', edge, [(1, -0.011), (0.983, -0.002), (0.955, -0.006), (0.912, -0.074)], c)
@@ -654,7 +654,7 @@ def cooling(f, edge, c, rows):
         upper = c[1] > 0.5
         h = 0.013 if upper else 0.0058
         f.m.patch(
-            'paint' if upper else 'lattice',
+            blade if upper else 'lattice',
             steps(-1, 1, 35),
             [(-1, -0.022), (-0.91, -0.006), (-0.62, -0.001), (0.616, -0.001), (0.927, -0.006), (1, -0.035)],
             lambda t, a: at(t * width, y + h * a[0], a[1]),

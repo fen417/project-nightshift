@@ -1,4 +1,5 @@
 import { fitBumperTips } from './bumperFit'
+import { stickerUvRect } from '../../shared/stickerAtlas'
 import type { VehicleAsset } from './glb'
 import type { Build, Model } from '../../shared/catalog'
 
@@ -29,7 +30,20 @@ export function exteriorPanels(
     // Civilian LODs share an opaque material with the body.
     if (name === 'opticglass' && !translucent) return []
     const [color, mode] = palette[name]
-    const kind = option === 'vinyl' && b.vinyl === 2 ? 3 : mode
+    if (layout.shape === 'kaddy' && name === 'sticker') {
+      // This legacy emblem fits entirely on the fixed front door.
+      const rect = stickerUvRect(b.sticker)
+      if (!rect) return []
+      const uvs = new Float32Array((g.positions.length / 3) * 2)
+      for (let i = 0, j = 0; i < g.positions.length; i += 3) {
+        const u = 0.5 + Math.sign(g.positions[i]) * (g.positions[i + 2] - 0.407) / 0.78
+        const v = (g.positions[i + 1] - 0.391) / 0.203
+        uvs[j++] = rect[0] + rect[2] * u
+        uvs[j++] = rect[1] + rect[3] * v
+      }
+      return [{ ...g, uvs, kind: 22.25, color }]
+    }
+    const kind = (option === 'vinyl' || option === 'slideVinyl') && b.vinyl === 2 ? 3 : mode
     return [{ ...g, kind, color }]
   })
 }
@@ -58,8 +72,8 @@ export function packExterior(parts: Part[], shape: Model['shape']) {
       const dy = y1 - y0
       for (let i = 0; i < p.positions.length; i += 3) {
         const x = p.positions[i]
-        const offset = x - Math.sign(x) * 1.028
-        uvs[2 * (start + i / 3)] = 0.5 - Math.sign(x) * 0.333 - offset * 1.53
+        const offset = x - Math.sign(x) * (shape === 'kaddy' ? 1.047 : 1.028)
+        uvs[2 * (start + i / 3)] = 0.5 - Math.sign(x) * 0.333 - offset * (shape === 'kaddy' ? 1.4 : 1.53)
         uvs[2 * (start + i / 3) + 1] = 0.06 + (0.88 * (p.positions[i + 1] - y0)) / dy
       }
     }

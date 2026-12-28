@@ -13,16 +13,16 @@ import { tunnel } from './cockpitTrim'
 import { steering } from './steering'
 import { illumination } from './gauges'
 
-function trim(b: Build, roadLod: boolean) {
+function trim(b: Build, roadLod: boolean, doorRanges?: number[]) {
   const shape = models[b.id].shape,
     trim = RGB(illumination[shape]),
     raised = baseHeight[shape]
   const inside = new TrimBatch(roadLod)
   if (shape === 'yarix') yarixSeats(inside)
-  else if (shape === 'volf') volfSeats(inside)
+  else if (shape === 'volf' || shape === 'kaddy') volfSeats(inside, shape === 'kaddy')
   else if (shape === 'verto') vertoSeats(inside)
   else seats(inside, shape, raised)
-  enclosure(inside, shape, raised, trim)
+  enclosure(inside, shape, raised, trim, doorRanges)
   // Construct the dashboard in its own frame. Keep static parts in a single
   // batch and only move the wheel and hands during steering.
   const start = inside.pos.length
@@ -34,8 +34,8 @@ function trim(b: Build, roadLod: boolean) {
 }
 
 // Full authored surfaces for cockpit, showroom and any close-up/cinematic shot.
-export function cabin(b: Build) {
-  const { inside, raised, shape, trim: color } = trim(b, false)
+export function cabin(b: Build, doorRanges?: number[]) {
+  const { inside, raised, shape, trim: color } = trim(b, false, doorRanges)
   return { inside, wheelIn: steering(shape, color), raised }
 }
 

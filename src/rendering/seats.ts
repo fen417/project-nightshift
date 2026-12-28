@@ -3,7 +3,7 @@ import { Batch, type Point } from './geometry'
 import { padded, sweep, surface, type Joint } from './trimGeometry'
 import { saddle, velisHeadrest } from './velisCabin'
 
-type Shape = Exclude<Model['shape'], 'yarix' | 'volf' | 'verto'>
+type Shape = Exclude<Model['shape'], 'yarix' | 'volf' | 'verto' | 'kaddy'>
 const vinyl = 0x1a2028,
   black = 0x0b0f14,
   satin = 0x9aa2ae

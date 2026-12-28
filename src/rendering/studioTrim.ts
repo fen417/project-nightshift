@@ -78,7 +78,7 @@ function legacyFilm(asset: VehicleAsset, b: Build, l: VinylLayer, index: number)
     rZ = Math.abs(cs * w) + Math.abs(sn * h),
     rY = Math.abs(sn * w) + Math.abs(cs * h)
   for (const part of asset) {
-    if (part.name !== 'paint') continue
+    if (part.name !== 'paint' && part.name !== 'slide__paint') continue
     const p = part.positions,
       n = part.normals
     for (let i = 0; i < part.indices.length; i += 3) {

@@ -16,7 +16,8 @@ export const courseVersion = 3
 // Protocol 26 shares full-width road edges and destructible street signs.
 // Protocol 27 changes route geometry and the moving drag traffic timeline.
 // Protocol 28 carries editable, bounded body and window graphics in each build.
-export const networkVersion = 28
+// Protocol 29 adds Volf Kaddy Maxi at catalogue index 10.
+export const networkVersion = 29
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6

@@ -6,7 +6,7 @@ import { Batch, type Point } from './geometry'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { settings } from '../settings'
 import { vehicleGrade } from '../graphicsProfile'
-import { heroWheelFace, fixedHeroBrake, plusCasting, soraCasting, velisCasting, vertoCasting } from './wheelHero'
+import { heroWheelFace, fixedHeroBrake, plusCasting, soraCasting, kaddyCasting, velisCasting, vertoCasting } from './wheelHero'
 import { rimSpokes, aftermarketFace, aftermarketRim, rimEdge, brakeRadius } from './rimDesign'
 import { models, wheelRadius, type Build } from '../../shared/catalog'
 import { wheelSites } from '../../shared/physics'
@@ -164,6 +164,7 @@ export function tireWidth(b: Build) {
     yarix: 0.093,
     volf: 0.104,
     verto: 0.107,
+    kaddy: 0.109,
     hatch: 0.111,
     sedan: 0.119,
     fastback: 0.129,
@@ -285,7 +286,7 @@ function sidewall(m: Batch, t: number, edge: number, b: Build) {
   }
   const shape = models[b.id].shape
   const rim =
-    shape === 'yarix' ? '15' : shape === 'volf' || shape === 'verto' ? '16' : edge < 0.242 ? '17' : '18'
+    shape === 'yarix' ? '15' : shape === 'volf' || shape === 'verto' || shape === 'kaddy' ? '16' : edge < 0.242 ? '17' : '18'
   letters('LIORA', 0, 0.0027)
   letters('ST ' + rim, Math.PI, 0.0023)
 }
@@ -427,7 +428,7 @@ function rolling(b: Build, close = false) {
     const a = (tau * j) / 24
     m.beam(v(0.08, 0.078, a), v(0.08, 0.084, a), 0.0028, 0xa8adb8, 16)
   }
-  const cast = b.rims === 0 && (shape === 'volf' ? plusCasting : shape === 'verto' ? vertoCasting : null)
+  const cast = b.rims === 0 && (shape === 'volf' ? plusCasting : shape === 'verto' ? vertoCasting : shape === 'kaddy' ? kaddyCasting : null)
   const sportCast = shape === 'coupe' ? soraCasting : shape === 'gt' ? velisCasting : null
   if (close) heroWheelFace(m, b, lip, edge, hub, paint)
   else if (!custom && sportCast) sportCast(m, lip, edge, hub, paint, false, b.rims)

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
 import { MeshoptEncoder } from 'meshoptimizer/encoder'
 import assert from 'node:assert/strict'
-const shapes = ['coupe', 'hatch', 'fastback', 'sedan', 'suv', 'gt', 'sport', 'yarix', 'volf', 'verto']
+const shapes = ['coupe', 'hatch', 'fastback', 'sedan', 'suv', 'gt', 'sport', 'yarix', 'volf', 'verto', 'kaddy']
 const requested = process.argv.slice(2)
 const pick = requested.length ? requested : shapes
 assert.ok(
@@ -111,7 +111,7 @@ function pack(shape) {
   gltf.accessors = []
   const views = []
   const bonnets = new Map()
-  const fitted = shape === 'yarix' || shape === 'volf' || shape === 'verto' || shape === 'coupe' || shape === 'gt'
+  const fitted = shape === 'yarix' || shape === 'volf' || shape === 'verto' || shape === 'kaddy' || shape === 'coupe' || shape === 'gt'
   const faceCount = gltf.meshes.reduce((sum, m) => sum + source[m.primitives[0].indices].count / 3, 0)
   const retention = Math.max(.72, Math.min(.8, 74000 / faceCount))
   for (const mesh of gltf.meshes) {

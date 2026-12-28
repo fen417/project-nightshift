@@ -222,7 +222,7 @@ export function bodyTuningParts(b:Build,asset?:VehicleAsset,detail=true):Part[]{
     }
     // Shape the complete lip, corner ducts and fins around the lower
     // projectors before computing normals. Keep the bottom edge unchanged.
-    const fogFloor = s < 0 ? 0 : shape === 'volf' ? .274 : shape === 'verto' ? .286 :
+    const fogFloor = s < 0 ? 0 : shape === 'volf' ? .274 : shape === 'kaddy' ? .275 : shape === 'verto' ? .286 :
       shape === 'suv' ? .329 : shape === 'hatch' ? .261 : 0
     const fit = (point:Point):Point => {
       if (!fogFloor) return point

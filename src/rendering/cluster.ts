@@ -1,6 +1,7 @@
 import { displays, family, type Face, type Shape } from './cabinLayout'
 import { atlasHeight, keycaps, type Legend } from './keycaps'
 import { gauges, illumination } from './gauges'
+import { kaddyDisplays } from './kaddyDisplays'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode'
@@ -47,7 +48,7 @@ export class Instruments {
     const { cluster, radio, climate } = displays(shape)
     glass(cluster, 1, 1, 566, 254)
     const plus = shape === 'volf'
-    glass(radio, 571, 2, 451, plus ? 186 : family(shape) ? 142 : 252)
+    glass(radio, 571, 2, 451, plus ? 186 : family(shape) && shape !== 'kaddy' ? 142 : 252)
     if (climate) glass(climate, 571, plus ? 194 : 154, 451, plus ? 60 : 100)
     this.keys = keycaps(panels, legends, shape === 'sedan')
     const mesh = panels.mesh('dash', scene, mat)
@@ -66,6 +67,11 @@ export class Instruments {
     g.fillRect(0, 0, 1024, 256)
     g.textAlign = 'center'
     this.keys(g, parked ? 'P' : car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : 'D', t)
+    if (car.spec.shape === 'kaddy') {
+      kaddyDisplays(g, car, parked, t, track)
+      this.texture.update()
+      return
+    }
     gauges(g, car, parked)
     if (car.spec.shape === 'volf') {
       if (!parked)

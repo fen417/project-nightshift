@@ -9,6 +9,7 @@ export const baseHeight: Record<Shape, number> = {
   hatch: 0.033,
   volf: 0.11,
   verto: 0.132,
+  kaddy: 0.15,
   yarix: 0.055,
   gt: -0.017,
   coupe: 0,
@@ -23,6 +24,7 @@ export const cameraHeights: Record<Shape, [number, number, number]> = {
   yarix: [1.132, -0.279, 1.095],
   volf: [1.207, -0.271, 1.178],
   verto: [1.209, -0.264, 1.10],
+  kaddy: [1.237, -0.263, 1.214],
   hatch: [1.09, -0.272, 1.24],
   sedan: [1.09, -0.263, 1.236],
   gt: [1.032, -0.214, 1.179],
@@ -31,7 +33,7 @@ export const cameraHeights: Record<Shape, [number, number, number]> = {
 }
 export const inspectionEye = { x: -0.035, y: 1.036, z: -0.54 }
 
-export const family = (shape: Shape) => shape === 'volf' || shape === 'verto' || shape === 'yarix'
+export const family = (shape: Shape) => shape === 'volf' || shape === 'verto' || shape === 'yarix' || shape === 'kaddy'
 
 // Screen faces and the lips of their mouldings share a single mounting plane.
 // Heights are relative to the dashboard, before the per-model seat adjustment.
@@ -49,6 +51,11 @@ export function displays(shape: Shape): { cluster: Face; radio: Face; climate?: 
         cluster: driver,
         radio: { x: 0.015, y: 0.78, z: 0.365, w: 0.144, h: 0.083 },
         climate: { x: 0.015, y: 0.654, z: 0.381, w: 0.191, h: 0.02 },
+      }
+    case 'kaddy':
+      return {
+        cluster: { ...driver, y: 0.838, w: 0.316 / w, h: 0.142 },
+        radio: { x: 0.006, y: 0.579, z: 0.339, w: 0.152, h: 0.093 },
       }
     case 'verto':
       return {

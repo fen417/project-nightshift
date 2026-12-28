@@ -28,7 +28,7 @@ export class CabinInspection {
   private pitch = 0
   private zoom = 1
   private aim = new Vector3()
-  constructor(readonly key: 'cabin' | 'seats') {}
+  constructor(readonly key: 'cabin' | 'seats' | 'console' | 'door' | 'driver' | 'passenger' | 'panel') {}
   drag(dx: number, dy: number) {
     const speed = (1.3 * this.zoom) / Math.max(320, Math.min(innerWidth, innerHeight))
     this.yaw = clamp(this.yaw - speed * dx, -1.23, 1.23)
@@ -44,7 +44,7 @@ export class CabinInspection {
       lift = baseHeight[shape],
       seats = this.key === 'seats'
     const y =
-      (seats ? p.height - (p.crown < 0.13 ? 0.231 : 0.142) : inspectionEye.y + lift) -
+      (seats ? p.height - (p.crown < 0.13 ? 0.231 : 0.142) : inspectionEye.y + lift + (shape === 'kaddy' ? 0.09 : 0)) -
       car.build.height * 0.027
     const aspect = innerWidth / innerHeight
     const height = full ? 1 : Math.max(.48,garageHeight)
@@ -52,18 +52,48 @@ export class CabinInspection {
     const tight = clamp((1.24 - viewport) / 0.75)
     const narrow = clamp((1.65 - viewport) / 0.93)
     const vertical = clamp((0.85 - viewport) / 0.4)
+    if (this.key === 'driver' || this.key === 'passenger' || this.key === 'panel') {
+      // Passenger-side photograph, driver sightline, and close-up of the
+      // grille, climate unit and slot-loading radio in one camera model.
+      const [a, b, c, heading, tilt, field] = this.key === 'driver'
+        ? [-0.405, -0.041, -0.243, 0.152, -0.341, 0.566]
+        : this.key === 'passenger'
+          ? [0.276, 0.025, -0.338, -0.339, -0.39, 0.496]
+          : [0.063, -0.232, -0.072, -0.117, -0.47, 0.502]
+      const x = a * width, z = c * length, eye = y + b
+      const yaw = heading + this.yaw, pitch = tilt + this.pitch
+      cam.position.set(x, eye, z)
+      cam.setTarget(this.aim.set(x + Math.sin(yaw) * Math.cos(pitch), eye + Math.sin(pitch), z + Math.cos(yaw) * Math.cos(pitch)))
+      cam.rotation.z = 0
+      cam.fov = 2 * Math.atan((Math.tan(field + 0.148 * narrow) * this.zoom) / height)
+      return
+    }
+    if (this.key === 'console' || this.key === 'door') {
+      // Look down from between the seats. Keep the selector and the entire
+      // hanging lead in frame when the workshop dock occupies the lower half.
+      const door = this.key === 'door'
+      const x = (door ? -0.63 : -0.064) * width, eye = y - (door ? 0.161 : 0.167), z = (door ? 0.052 : -0.303) * length
+      const yaw = (door ? -0.355 : 0.101) + this.yaw
+      const pitch = Math.max(-1.535, (door ? -0.742 : -0.866) + this.pitch)
+      cam.position.set(x, eye, z)
+      cam.setTarget(this.aim.set(x + Math.sin(yaw) * Math.cos(pitch), eye + Math.sin(pitch), z + Math.cos(yaw) * Math.cos(pitch)))
+      cam.rotation.z = 0
+      const wide = door ? 0.471 + 0.154 * narrow : 0.581 + vertical * 0.049
+      cam.fov = 2 * Math.atan((Math.tan(wide) * this.zoom) / height)
+      return
+    }
     // Verto's tall front seatbacks sit on either side of the inspection
     // point. Ease forward between them when turning to a door or framing
     // the dashboard in portrait, keeping the central wide shot unchanged.
-    const slide = shape === 'verto' && !seats
+    const slide = (shape === 'verto' || shape === 'kaddy') && !seats
       ? clamp(Math.max(narrow * 1.32, (Math.abs(this.yaw) - 0.075) / 0.66))
       : 0
-    const z = seats ? Math.min(0.419, p.crown + 0.342) * length
+    const z = seats ? Math.min(shape === 'kaddy' ? 0.228 : 0.419, p.crown + 0.342) * length
       : (inspectionEye.z + 0.298 * slide * slide * (3 - 2 * slide)) * length
     const x = seats ? 0 : (inspectionEye.x - 0.15 * narrow - 0.105 * vertical) * width
     cam.position.set(x, y, z)
     const yaw = (seats ? Math.PI + 0.355 * vertical : 0.044 + 0.1 * narrow - 0.165 * vertical) + this.yaw
-    const pitch = (seats ? (p.crown < 0.13 ? -0.307 : -0.452) : -0.312) + this.pitch
+    const pitch = (seats ? (p.crown < 0.13 ? -0.307 : -0.452) : shape === 'kaddy' ? -0.207 : -0.312) + this.pitch
     cam.setTarget(
       this.aim.set(
         x + Math.sin(yaw) * Math.cos(pitch),
@@ -72,7 +102,7 @@ export class CabinInspection {
       ),
     )
     cam.rotation.z = 0
-    const fov = (seats ? (p.crown < 0.13 ? 1.265 : 1.108) : 1.092) + tight * 0.35 + narrow * 0.153
+    const fov = (seats ? (p.crown < 0.13 ? 1.265 : 1.108) : shape === 'kaddy' ? 1.246 : 1.092) + tight * 0.35 + narrow * 0.153
     cam.fov = 2 * Math.atan((Math.tan(fov * 0.5) * this.zoom) / height)
   }
 }
@@ -220,7 +250,7 @@ export class CameraRig {
           : index === 2
             // On tall MPVs mount the camera in front of
             // the wiper pivots, also at minimum height and the widest FOV.
-            ? (shape === 'volf' ? profiles.volf.screen + 0.068 : shape === 'verto' ? profiles.verto.screen + 0.112 : 1.08) * length
+            ? (shape === 'volf' || shape === 'kaddy' ? profiles[shape].screen + 0.068 : shape === 'verto' ? profiles.verto.screen + 0.112 : 1.08) * length
             : 2.465 * length
     const recoil = this.recoil.sample(c, dt, vibration && live, back, chase)
     const pos = offset(anchor, x + (recoil?.lateral ?? 0), z + (recoil?.forward ?? 0))

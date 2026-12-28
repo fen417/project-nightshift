@@ -1,6 +1,6 @@
 export interface Model {
   name: string
-  shape: 'coupe' | 'fastback' | 'hatch' | 'gt' | 'sedan' | 'sport' | 'suv' | 'yarix' | 'volf' | 'verto'
+  shape: 'coupe' | 'fastback' | 'hatch' | 'gt' | 'sedan' | 'sport' | 'suv' | 'yarix' | 'volf' | 'verto' | 'kaddy'
   paint: string
   price: number
   rep: number
@@ -197,6 +197,24 @@ export const models: Model[] = [
     gears: [3.93, 2.43, 1.66, 1.22, 0.972],
     cylinders: 4,
   },
+  {
+    name: 'Volf Kaddy Maxi',
+    shape: 'kaddy',
+    paint: '#727879',
+    price: 4850,
+    rep: 0,
+    kg: 1650,
+    hp: 102,
+    nm: 250,
+    max: 168,
+    drive: 'FWD',
+    grip: 1.06,
+    brake: 11.3,
+    spring: 34,
+    drag: 0.516,
+    gears: [4.19, 2.53, 1.72, 1.29, 1.042, 0.848, 0.697],
+    cylinders: 4,
+  },
 ]
 export const dimensions: Record<Model['shape'], [number, number]> = {
   coupe: [1, 1],
@@ -209,13 +227,14 @@ export const dimensions: Record<Model['shape'], [number, number]> = {
   yarix: [0.86, 2.37 / 2.68],
   volf: [0.909, 2.578 / 2.68],
   verto: [0.915, 2.75 / 2.68],
+  kaddy: [0.935, 3.006 / 2.68],
 }
 
 export function wheelRadius(shape: Model['shape']) {
-  return shape === 'yarix' ? 0.292 : shape === 'volf' ? 0.316 : shape === 'verto' ? 0.32 : 0.34
+  return shape === 'yarix' ? 0.292 : shape === 'volf' || shape === 'kaddy' ? 0.316 : shape === 'verto' ? 0.32 : 0.34
 }
 export function highRoof(shape: Model['shape']) {
-  return shape === 'suv' || shape === 'hatch' || shape === 'yarix' || shape === 'volf' || shape === 'verto'
+  return shape === 'suv' || shape === 'hatch' || shape === 'yarix' || shape === 'volf' || shape === 'verto' || shape === 'kaddy'
 }
 export const parts = {
   engine: 'Мотор',
@@ -299,7 +318,7 @@ export function stock(id = 0): Build {
     sticker: 0,
     compound: 0,
     wing: id === 0 ? 1 : 0,
-    rims: [0, 2, 2, 0, 2, 1, 2, 0, 0, 0][id],
+    rims: [0, 2, 2, 0, 2, 1, 2, 0, 0, 0, 0][id],
     hood: 0,
     body: 0,
     roof: id === 0 ? 1 : 0,

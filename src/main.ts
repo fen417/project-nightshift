@@ -174,9 +174,12 @@ function config() {
   syncGraphics(ui, !!game)
 }
 function highlightInterior() {
-  for (const b of ui.querySelectorAll<HTMLButtonElement>(
-    '[data-act="angle.cabin"],[data-act="angle.seats"]',
-  )) {
+  const slide = ui.querySelector<HTMLButtonElement>('[data-act="angle.slide"]')
+  if (slide) {
+    slide.textContent = game!.view.doorsOpen ? 'Закрыть двери' : 'Открыть двери'
+    slide.setAttribute('aria-pressed', String(game!.view.doorsOpen))
+  }
+  for (const b of ui.querySelectorAll<HTMLButtonElement>('[data-act^="angle."]:not([data-act="angle.slide"])')) {
     b.setAttribute('aria-pressed', String(b.dataset.act === 'angle.' + game!.view.inspection?.key))
   }
 }

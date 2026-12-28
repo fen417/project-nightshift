@@ -13,6 +13,7 @@ export const illumination: Record<Model['shape'], string> = {
   yarix: '#96ffb0',
   volf: '#829aff',
   verto: '#ffe9c6',
+  kaddy: '#f4f1e8',
 }
 function dial(
   g: Screen,

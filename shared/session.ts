@@ -5,7 +5,7 @@ import { DuelMatch, duelLeadStart, duelLeg } from './duel'
 import { raceClosures, type RouteClosure } from './routeClosures'
 import { attachRouteClosures } from './routeClosurePhysics'
 import { HumanTurnSignal } from './vehicle/turnSignal'
-import { gridLane, strip } from './drag'
+import { gridLane, strip, dragRpm } from './drag'
 import { Car, idle, step, worldForCity, type Assist, type Input } from './physics'
 import { ring, locate, random, type Pose } from './roads'
 import { beginnerCompactSlot, Rival, skills } from './rivals'
@@ -317,8 +317,8 @@ export class Session {
           r.drag!.lights = (network ? 4 : 3) - Math.ceil(this.countdown)
           if (r.done) continue
           const gas = network
-            ? this.networkDragBots.has(i) ? +(car.rpm < 4300 + i * 250) : (network[i]?.gas ?? 0)
-            : i === 0 ? input.gas : +(car.rpm < 3550 + i * 605)
+            ? this.networkDragBots.has(i) ? +(dragRpm(car) < 4300 + i * 250) : (network[i]?.gas ?? 0)
+            : i === 0 ? input.gas : +(dragRpm(car) < 3550 + i * 605)
           r.drag!.stage(car, gas, step)
         }
       this.countdown = Math.max(0, Math.round(this.countdown / step) - 1) * step

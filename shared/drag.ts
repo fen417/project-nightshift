@@ -1,4 +1,5 @@
 import type { Car, Input } from './physics'
+import { revScale } from './vehicle/character'
 import type { Event } from './race'
 import type { ModeState } from './network'
 import { angle, clamp } from './roads'
@@ -42,6 +43,7 @@ export const remaining = (q: Closure, progress: number, time: number) =>
 export const strip = [-6, -2, 2, 6]
 export const launchWindow = [3850, 5520] as const
 export const shiftWindow = [6240, 7130] as const
+export const dragRpm = (car: Car) => car.rpm / revScale(car.spec.shape)
 export const inWindow = (rpm: number, w: readonly number[]) => rpm >= w[0] && rpm <= w[1]
 export const gridLane = [2, 0, 3, 1]
 const feedbacks = ['Идеальный старт','Пробуксовка','Слабый старт','Идеально','Рано','Поздно','Понижение','Перекрут'] as const
@@ -111,8 +113,9 @@ export class Drag {
   }
   stage(car: Car, gas: number, dt: number) {
     // Free revs with the clutch open. No movement before the lights.
-    car.rpm = clamp(car.rpm + dt * (gas * 5550 - (1 - gas) * 3400), 900, 7510)
-    car.gearbox.limiter = car.rpm >= 7500
+    const scale = revScale(car.spec.shape)
+    car.rpm = clamp(car.rpm + dt * scale * (gas * 5550 - (1 - gas) * 3400), 900, 7510 * scale)
+    car.gearbox.limiter = dragRpm(car) >= 7500
   }
   recover(progress: number, time = 0) {
     this.index = 0
@@ -126,25 +129,26 @@ export class Drag {
     const box = car.gearbox,
       ratios = car.spec.gears
     box.manual = true
+    const rpm = dragRpm(car)
     if (!this.staged) {
       this.staged = true
-      this.launch = inWindow(car.rpm, launchWindow)
-      this.penalty = this.launch ? 0 : car.rpm > launchWindow[1] ? 0.93 : 0.58
-      this.tell(this.launch ? 'Идеальный старт' : car.rpm > launchWindow[1] ? 'Пробуксовка' : 'Слабый старт')
+      this.launch = inWindow(rpm, launchWindow)
+      this.penalty = this.launch ? 0 : rpm > launchWindow[1] ? 0.93 : 0.58
+      this.tell(this.launch ? 'Идеальный старт' : rpm > launchWindow[1] ? 'Пробуксовка' : 'Слабый старт')
     }
     this.messageTime = Math.max(0, this.messageTime - dt)
     const shift = input.shift ?? 0
     if (shift && shift !== this.lastShift && box.shifting <= 0) {
       if (shift > 0 && car.gear < ratios.length) {
-        const perfect = inWindow(car.rpm, shiftWindow)
+        const perfect = inWindow(rpm, shiftWindow)
         this.shifts++
         if (perfect) this.perfect++
-        this.tell(perfect ? 'Идеально' : car.rpm < shiftWindow[0] ? 'Рано' : 'Поздно')
+        this.tell(perfect ? 'Идеально' : rpm < shiftWindow[0] ? 'Рано' : 'Поздно')
         this.penalty = perfect ? 0 : 0.41
         box.change(1, perfect ? 0.082 : 0.24, car.build.mods.gearbox)
       } else if (shift < 0 && car.gear > 1) {
         const nextRpm = Math.abs(car.speed) * 112 * ratios[car.gear - 2]
-        if (nextRpm > 7470) {
+        if (nextRpm > 7470 * revScale(car.spec.shape)) {
           this.heat = clamp(this.heat + 0.36)
           this.tell('Перекрут')
         } else {
@@ -181,7 +185,7 @@ export class Drag {
       car.gear < ratios.length &&
       box.shifting <= 0 &&
       gas > 0.5 &&
-      Math.max(car.rpm, speed * 112 * ratios[car.gear - 1]) >= 7380
+      Math.max(car.rpm, speed * 112 * ratios[car.gear - 1]) >= 7380 * revScale(car.spec.shape)
     if (this.heat < 1) this.heat = clamp(this.heat + dt * (limiter ? 0.72 : -0.19))
     if (this.heat >= 1) this.failure = 'engine'
     this.penalty = Math.max(0, this.penalty - dt)
@@ -245,7 +249,7 @@ export class Drag {
       else if (!this.lastTurn) steer = Math.sign(escape - this.lane)
     }
     const rpm = shiftWindow[0] + (shiftWindow[1] - shiftWindow[0]) * ([0.56, 0.22, 0.8][index] ?? 0.46)
-    const shift = car.rpm >= rpm && car.gear < car.spec.gears.length ? 1 : 0
+    const shift = dragRpm(car) >= rpm && car.gear < car.spec.gears.length ? 1 : 0
     return {
       gas: !yieldLane && time >= 0.09 * (index === 3 ? 0 : index + 1) ? clamp(pace) : 0,
       brake: yieldLane && car.speed > 5 ? 0.66 : 0,

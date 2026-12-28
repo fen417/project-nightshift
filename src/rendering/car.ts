@@ -16,6 +16,7 @@ import { WheelSet, tireWidth } from './wheels'
 import { aftermarketFace, aftermarketRim, rimEdge, brakeRadius } from './rimDesign'
 import { steeringPose } from './cabinLayout'
 import { allowRoadCabin, cabin, roadCabin } from './interior'
+import { KaddyDoors } from './kaddyDoors'
 import { Instruments } from './cluster'
 import { Batch, type Point } from './geometry'
 import type { Car } from '../../shared/physics'
@@ -55,7 +56,7 @@ function wheel(b: Build, side: number, policeTier?: number) {
   ring(0.34, -tire, 0.34, tire, 0x0c0f16, 0)
   ring(0.34, tire, 0.317, tire + 0.02, 0x171a23, 0)
   const cap = !spec && b.rims === 0 && models[b.id].shape === 'yarix'
-  const van = !spec && b.rims === 0 && models[b.id].shape === 'verto'
+  const van = !spec && b.rims === 0 && (models[b.id].shape === 'verto' || models[b.id].shape === 'kaddy')
   const edge = custom || cap || van || sora || velis ? rimEdge(b) : .25
   const lip = tire + .021
   ring(0.317, tire + 0.02, edge + .015, tire + 0.02, 0x10121b, 0)
@@ -166,6 +167,7 @@ export class CarView {
   frame: TransformNode
   glass
   private exterior?: ReturnType<typeof buildExterior>
+  readonly slidingDoors?: KaddyDoors
   get printTargets() {
     const shell = this.exterior
     return shell && this.prints ? [shell.body, shell.glass] : []
@@ -241,7 +243,9 @@ export class CarView {
     const m = () => shell ??= trafficShell(b)
     const mesh = (key: string, name: string, material: ShaderMaterial, make: () => Batch) =>
       immutableVehicleMesh(scene, key, name, material, make)
-    const room = hero ? cabin(b) : undefined
+    const showroom = hero && !driving && models[b.id].shape === 'kaddy'
+    const ranges = showroom ? [] as number[] : undefined
+    const room = hero ? cabin(b, ranges) : undefined
     if (hero) this.screen = new Windscreen(scene, this.detail, models[b.id].shape)
     if (display)
       this.instruments = new Instruments(
@@ -274,6 +278,10 @@ export class CarView {
       this.inside = room ? room.inside.mesh('dash', scene, mat)
         : mesh('traffic-cabin:'+b.id, 'dash', mat, () => m().inside)
       this.inside.parent = this.detail
+      if (ranges) {
+        this.slidingDoors = new KaddyDoors(!!b.body)
+        this.slidingDoors.bind(this.inside, ranges)
+      }
     }
     if (room && driving) {
       this.roadInterior = roadCabin(b).mesh('dash', scene, mat)
@@ -296,7 +304,8 @@ export class CarView {
       shaft.parent = rack
       shaft.rotation.x = mount.angle
       this.steer.parent = shaft
-      if (driving) this.driver = new Driver(shaft, this.steer, mat, gripHasPaddles(models[b.id].shape))
+      if (driving && models[b.id].shape !== 'kaddy')
+        this.driver = new Driver(shaft, this.steer, mat, gripHasPaddles(models[b.id].shape))
     } else this.steer.parent = this.detail
     this.steer.setEnabled(hero)
     // Don't rotate wheels inside a non-uniformly scaled chassis. Only
@@ -389,7 +398,7 @@ export class CarView {
       const asset = await loadAsset(b.id)
       if (this.compactOpponent) await raceMeshReady
       if (!current()) return
-      return buildExterior(asset, style, scene, this.mat, vehicleGrade(settings), this.compactOpponent, !!this.pane)
+      return buildExterior(asset, style, scene, this.mat, vehicleGrade(settings), this.compactOpponent, !!this.pane, this.slidingDoors)
     }
     void prepare()
       .then((high) => {

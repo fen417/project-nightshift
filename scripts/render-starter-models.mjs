@@ -13,7 +13,7 @@ const folder = mkdtempSync(join(tmpdir(), 'nightshift-preview-'))
 const audit = !!process.env.NS_BODY_VIEWS
 const lobby = process.argv.includes('--lobby')
 const pick = process.argv.slice(2).filter(x=>x!=='--lobby')
-const ids = lobby ? [0,1,2,3,4,5,6] : [7,8,9]
+const ids = lobby ? [0,1,2,3,4,5,6,10] : [7,8,9]
 const shapes = ids.map(i=>models[i].shape).filter(k=>!pick.length||pick.includes(k))
 if (pick.some(k=>!shapes.includes(k))) throw new Error('Unknown model for this preview set')
 const out = resolve(process.env.NS_BODY_VIEWS || (lobby ? 'public/roster' : 'public/starters'))
@@ -26,6 +26,10 @@ try {
   const asset=await decodeShell(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),shape)
   const enabled=new Set(['','wing'+b.wing,'hood'+b.hood,'body'+b.body,'front'+b.front,'rear'+b.rear,'skirts'+b.skirts])
   if (b.vinyl === 1 || b.vinyl === 2) enabled.add('vinyl')
+  if (shape === 'kaddy') {
+    enabled.add('slide')
+    if (enabled.has('vinyl')) enabled.add('slideVinyl')
+  }
   const body=refinedVehicleAsset(asset,shape)
     .filter(g=>enabled.has(g.name.includes('__')?g.name.split('__')[0]:''))
     .map(g=>({name:g.name.split('__').pop(),positions:[...g.positions],normals:[...g.normals],indices:[...g.indices]}))

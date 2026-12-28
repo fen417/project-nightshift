@@ -67,7 +67,7 @@ def bake(width, length):
         if obj.type != 'MESH':
             continue
         group, _, kind = obj.name.rpartition('__')
-        if group.startswith(('decal', 'vinyl', 'stripe', 'bands')) or kind in SKIP:
+        if group.startswith(('decal', 'vinyl', 'stripe', 'bands', 'slideVinyl', 'slideStripe')) or kind in SKIP:
             continue
         mesh = obj.data
         points = [Vector((v.co.x * width, v.co.y * length, v.co.z)) for v in mesh.vertices]

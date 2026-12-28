@@ -3,6 +3,7 @@ import { vertoTunnel } from './vertoTunnel'
 import { soraTunnel } from './soraCabin'
 import { velisTunnel } from './velisCabin'
 import { volfTunnel } from './volfTunnel'
+import { kaddyTunnel } from './kaddyTunnel'
 import { printKey } from './keycaps'
 import { panel, padded, sweep, surface, curve } from './trimGeometry'
 import { black, graphite, satin } from './dashControls'
@@ -12,6 +13,7 @@ export function tunnel(m: Batch, shape: Shape, trim: number) {
   const small = shape === 'yarix'
   pedals(m, shape, trim)
   if (shape === 'volf') return volfTunnel(m)
+  if (shape === 'kaddy') return kaddyTunnel(m)
   if (shape === 'verto') return vertoTunnel(m)
   if (shape === 'coupe') return soraTunnel(m, trim)
   if (shape === 'gt') return velisTunnel(m, trim)
@@ -224,12 +226,21 @@ function pedals(m: Batch, shape: Shape, trim: number) {
         v[i + 2] = dy * Math.sin(tilt) + dz * Math.cos(tilt) + (v === m.pos ? z : 0)
       }
   }
-  pedal(-0.243, 0.052, 0.134, 0.037)
+  if (shape === 'kaddy') {
+    // The automatic has a wide suspended brake and a floor-hinged accelerator.
+    pedal(-0.388, 0.112, 0.072, 0)
+    padded(m, [-0.245, base + 0.032, 0.51], [0.037, 0.021, 0.049], black, 23, 0.39, undefined, 12)
+    padded(m, [-0.245, base + 0.095, 0.541], [0.031, 0.078, 0.009], 0x24272a, 23, 0.32,
+      ([x,y,z],_,t) => [x,y,z + t * 0.039], 12)
+    for (let i = -2; i <= 2; i++)
+      m.beam([-0.245 + i * 0.01, base + 0.039, 0.503],
+        [-0.245 + i * 0.01, base + 0.16, 0.564], 0.0024, black, 23)
+  } else pedal(-0.243, 0.052, 0.134, 0.037)
   if (shape === 'volf' || shape === 'verto') {
     pedal(-0.369, 0.078, 0.073, 0)
     pedal(-0.502, 0.076, 0.076, -0.004)
     pedal(-0.616, 0.081, 0.151, 0.066, true)
-  } else {
+  } else if (shape !== 'kaddy') {
     pedal(-0.388, 0.105, 0.07, 0)
     pedal(-0.581, 0.078, 0.151, 0.066, true)
   }

@@ -1,5 +1,10 @@
 NIGHTSHIFT · Sound effects
 
+NIGHTSHIFT 0.64.0 | Original effect generated with OpenAI Sound
+motor-kaddy.ogg | Four-cylinder diesel sweep, pitch-aligned and looped in
+six power bands and two overrun bands. The two Kaddy radio entries use
+the existing "Volf" portion of each crew's credited line below.
+
 NIGHTSHIFT 0.58.0 | Original effects generated with OpenAI Sound
 Edited, pitch-tracked, looped and level-matched for Web Audio. These are
 designed sounds, not manufacturer recordings of the actual vehicles.

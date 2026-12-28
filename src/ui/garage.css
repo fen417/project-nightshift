@@ -205,8 +205,11 @@
 .view-list {
   position: absolute;
   right: calc(100% + 8px);
+  width: min(20rem, calc(100vw - 5rem - 2 * var(--edge)));
+  max-height: min(68vh, 25rem);
+  overflow: auto;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 3px;
   padding: 6px;
   background: #080e1aee;
@@ -214,7 +217,11 @@
 }
 .garage-views .view-list button {
   background: #182537;
-  padding: 0 1em;
+  width: 100%;
+  min-width: 0;
+  line-height: 1.1;
+  white-space: normal;
+  padding: 0 0.42em;
 }
 #ui > .workbench.inspecting {
   background: none;

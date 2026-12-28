@@ -33,6 +33,9 @@ export function trafficShell(b: Build, far = false) {
     p = bodyProfiles[shape]
   const fit = starterGlass(shape)
   const van = shape === 'verto'
+  const kaddy = shape === 'kaddy'
+  const volf = shape === 'volf' || kaddy
+  const mpv = van || kaddy
   const sora = shape === 'coupe'
   const velis = shape === 'gt'
   const coupe = sora || velis
@@ -106,6 +109,7 @@ export function trafficShell(b: Build, far = false) {
     yarix: 0.79,
     volf: 0.94,
     verto: 0.817,
+    kaddy: 0.881,
     hatch: 0.786,
     suv: 0.825,
     gt: 0.754,
@@ -116,8 +120,8 @@ export function trafficShell(b: Build, far = false) {
   }[shape]
   const headY = van ? 0.601 : p.nose - (tall ? 0.107 : 0.092)
   // Preserve the roof roll and tapered side windows at traffic distance.
-  const roofSteps = shape === 'yarix' ? (far ? 6 : 12) : far ? (shape === 'volf' || van ? 4 : 2) : 6,
-    windowSteps = shape === 'yarix' ? (far ? 4 : 8) : shape === 'volf' ? (far ? 4 : 5) : van || coupe ? (far ? 2 : 5) : far ? 1 : 3
+  const roofSteps = shape === 'yarix' ? (far ? 6 : 12) : far ? (volf || van ? 4 : 2) : 6,
+    windowSteps = shape === 'yarix' ? (far ? 4 : 8) : volf ? (far ? 4 : 5) : van || coupe ? (far ? 2 : 5) : far ? 1 : 3
   for (const s of [-1, 1]) {
     let prev = rib(rear, s)
     for (let i = 1; i < rows.length; i++) {
@@ -172,7 +176,7 @@ export function trafficShell(b: Build, far = false) {
       const u = (i - 1) / roofSteps,
         t = i / roofSteps
       body.quad(window(s, u, 1), window(s, t, 1), top(t), top(u), b.roof ? accent : paint, 1)
-      if (far && (shape === 'volf' || van)) {
+      if (far && (volf || van)) {
         const drip = (station: number): Point => {
           const pt = window(s, station, 0.945)
           pt[0] += s * 0.016
@@ -186,7 +190,7 @@ export function trafficShell(b: Build, far = false) {
     const limit = (v: number) =>
       (mix(p.quarter_base, p.quarter_head, v) +
         (coupe ? 0.29 * (1 - v) ** 5 - 0.17 * Math.sin(Math.PI * v) :
-          shape === 'yarix' || shape === 'verto' || shape === 'volf' ? p.fillet * ((1 - v) ** 8 + v ** 9) - 0.042 * Math.sin(Math.PI * v) : 0) -
+          shape === 'yarix' || van || volf ? p.fillet * ((1 - v) ** 8 + v ** 9) - 0.042 * Math.sin(Math.PI * v) : 0) -
         mix(back, p.sail, v)) /
       (mix(p.screen, p.crown, v) - mix(back, p.sail, v))
     const base = (v: number) => window(s, limit(v), v)
@@ -256,15 +260,16 @@ export function trafficShell(b: Build, far = false) {
         coupe ? post(mix(p.screen, p.crown, f) - 0.113 - 0.163 * (1 - f) ** 2, f) : fit
           ? post(mix(p.screen, p.crown, f) - fit.post - 0.082 * (1 - f) ** 6 - 0.085 * f ** 8, f)
           : window(s, 1, f)
-      if (van) {
+      if (mpv) {
         // Leave the rear quarter and both black posts in the silhouette.
         // A single broad pane would cut a visible gap under the curved roof.
-        const c = (h: number, side: number) => post(-1.147 + 0.008 * h + 0.046 * side, h)
+        const c = (h: number, side: number) =>
+          post(kaddy ? p.jamb + 0.024 * side : -1.147 + 0.008 * h + 0.046 * side, h)
         const b = (h: number, side: number) => post(p.post - 0.006 * h + 0.063 * side, h)
         glass.quad(base(v), c(v, -1), c(t, -1), base(t), tint, 2)
         body.quad(c(v, -1), c(v, 1), c(t, 1), c(t, -1), black)
         glass.quad(c(v, 1), b(v, -1), b(t, -1), c(t, 1), tint, 2)
-        body.quad(b(v, -1), b(v, 1), b(t, 1), b(t, -1), black)
+        body.quad(b(v, -1), b(v, 1), b(t, 1), b(t, -1), kaddy ? paint : black, kaddy ? 1 : 0)
         glass.quad(b(v, 1), aPost(v), aPost(t), b(t, 1), tint, 2)
       } else if (shape === 'volf' || coupe) {
         // The Plus roof and side rail peak BETWEEN the A/C posts. A single
@@ -295,7 +300,7 @@ export function trafficShell(b: Build, far = false) {
       }
       if (!far) {
         body.beam(base(v), base(t), 0.021, black)
-        if (doors && shape !== 'volf' && !van)
+        if (doors && !volf && !van)
           body.beam(
             post(p.post, v),
             post(p.post, t),
@@ -309,7 +314,7 @@ export function trafficShell(b: Build, far = false) {
         if (shape === 'suv') body.beam(post(-1.19, v), post(-1.19, t), 0.037, paint, 1)
         if (fit?.quarter) {
           // Clip divider to the A-post: do not run a black line onto the roof.
-          const z = (f: number) => mix(fit.quarter, van ? 0.743 : p.crown - 0.062, f)
+          const z = (f: number) => mix(fit.quarter, kaddy ? 0.81 : van ? 0.743 : p.crown - 0.062, f)
           const visible = (f: number) => z(f) < aPost(f)[2]
           if (visible(v)) {
             let last = t
@@ -328,18 +333,27 @@ export function trafficShell(b: Build, far = false) {
         }
       }
     }
-    if (shape === 'volf') {
+    if (volf) {
       // The rub strips are an important side landmark, even at traffic distance.
       const guard = (z: number, dy: number): Point => [
         s * (width(z) + 0.005),
-        0.507 + 0.035 * clamp((0.74 - z) / 1.58) + dy,
+        (kaddy ? 0.624 : 0.507 + 0.035 * clamp((0.74 - z) / 1.58)) + dy,
         z,
       ]
       for (const [a, b] of [
-        [-0.857, p.post - 0.045],
-        [p.post - 0.03, 0.797],
+        [kaddy ? -0.836 : -0.857, p.post - 0.045],
+        [p.post - 0.03, kaddy ? 0.817 : 0.797],
       ])
         body.quad(guard(a, -0.024), guard(b, -0.024), guard(b, 0.024), guard(a, 0.024), black)
+    }
+    if (kaddy) {
+      // The guide rail and the adjacent door handles remain visible when
+      // the full seven-seat body swaps to its closed traffic shell.
+      const rail = (z: number, y: number): Point => [s * (width(z) + 0.009), y, z]
+      for (const [a, b] of [[-1.984, -1.34], [-1.34, p.jamb]])
+        body.quad(rail(a,.948), rail(b,.948), rail(b,.972), rail(a,.972), black)
+      if (!far) for (const z of [-0.185,0.118])
+        body.box(rail(z,0.888),0.037,0.031,0.196,paint,1)
     }
     if (van) {
       vertoLamps(body, s, nose, rear, far)
@@ -359,6 +373,13 @@ export function trafficShell(b: Build, far = false) {
       if (van || coupe) continue
       const lamp = (z: number, x: number, y: number, w: number, h: number, color: number, k: number) =>
         body.quad([s * x, y, z], [s * (x + w), y, z], [s * (x + w), y + h, z], [s * x, y + h, z], color, k)
+      if (kaddy) {
+        lamp(rear - 0.012, 0.689, 0.71, 0.152, 0.336, red, 4)
+        lamp(rear - 0.015, 0.694, 0.827, 0.141, 0.108, 0xababab, 0)
+        lamp(nose + 0.012, 0.457, headY - 0.03, 0.377, 0.114, ice, 3)
+        lamp(nose + 0.012, 0, headY - 0.054, 0.449, 0.125, black, 0)
+        continue
+      }
       if (shape === 'volf') {
         lamp(rear - 0.012, 0.445, 0.864, 0.156, 0.132, red, 4)
         lamp(rear - 0.012, 0.654, 0.862, 0.201, 0.163, red, 4)
@@ -394,19 +415,19 @@ export function trafficShell(b: Build, far = false) {
           [s * width(z), deck(z) - fit.doorFoot, z + 0.018],
           [s * 0.976, y - 0.02, z - 0.013],
           0.043,
-          paint,
-          1,
+          kaddy ? black : paint,
+          kaddy ? 0 : 1,
         )
       } else body.beam(foot, [s * 1.014, y, z + 0.01], 0.032, black)
       body.box(
         [s * 1.028, y, z + 0.005],
         fit.lens * 2.3,
-        0.12,
+        kaddy ? 0.18 : 0.12,
         0.148,
-        shape === 'yarix' ? black : paint,
-        shape === 'yarix' ? 0 : 1,
+        shape === 'yarix' || kaddy ? black : paint,
+        shape === 'yarix' || kaddy ? 0 : 1,
       )
-      body.box([s * 1.028, y, z - 0.071], fit.lens * 2, 0.088, 0.009, metal, 8)
+      body.box([s * 1.028, y, z - 0.071], fit.lens * 2, kaddy ? 0.154 : 0.088, 0.009, metal, 8)
     } else if (velis) {
       body.beam([s * 0.851, 0.855, 0.387], [s * 1.02, 0.961, 0.318], 0.033, black)
       body.box([s * 1.024, 0.964, 0.328], 0.222, 0.117, 0.127, black)
@@ -507,7 +528,10 @@ export function trafficShell(b: Build, far = false) {
         body.quad(q(i, r), q(i + 1, r), q(i + 1, 0.53 * r), q(i, 0.53 * r), color, k)
     }
     const lz = rear - 0.029
-    if (shape === 'volf') {
+    if (kaddy) {
+      unit(0.766, 0.881, rear - 0.009, 0.169, 0.351, 0x801625)
+      for (const y of [0.767, 0.993]) unit(0.766, y, lz, 0.151, 0.102, red, 4)
+    } else if (shape === 'volf') {
       // Two separate leaves: the small white core moves with the tailgate.
       unit(0.525, 0.93, rear - 0.009, 0.204, 0.158, 0x691b22)
       unit(0.755, 0.944, rear - 0.01, 0.243, 0.182, 0x691b22)
@@ -566,14 +590,17 @@ export function trafficShell(b: Build, far = false) {
       if (shape !== 'fastback') unit(0.254, lampY - 0.051, lz, 0.507, 0.023, red, 4)
     }
     const stack = shape === 'suv'
-    if (shape === 'volf') {
+    if (kaddy) {
+      unit(0.766, 0.851, lz - 0.012, 0.151, 0.051, 0xeaffff, 5)
+      unit(0.766, 0.912, lz - 0.012, 0.151, 0.051, 0xff7711, signal)
+    } else if (shape === 'volf') {
       unit(0.524, 0.93, lz - 0.012, 0.045, 0.045, 0xeaffff, 5)
       unit(0.751, 0.944, lz - 0.012, 0.05, 0.049, 0xff7711, signal)
     } else if (!van && !coupe) {
       unit(stack ? 0.733 : 0.582, lampY + (stack ? -0.122 : 0.09), lz - 0.012, 0.103, 0.034, 0xeaffff, 5)
       unit(0.79, lampY + (stack ? 0.125 : 0.089), lz - 0.012, 0.106, 0.044, 0xff7711, signal)
     }
-    const inner = shape === 'volf' ? 0.493 : shape === 'yarix' ? 0.486 : 0.436
+    const inner = kaddy ? 0.456 : shape === 'volf' ? 0.493 : shape === 'yarix' ? 0.486 : 0.436
     const lens = (x: number, y: number, d: number): Point => [s * x, headY + y, nose + d]
     if (shape !== 'yarix' && !van && !coupe) body.quad(
       lens(inner, -0.082, 0.016),
@@ -582,7 +609,7 @@ export function trafficShell(b: Build, far = false) {
       lens(inner - 0.02, 0.042, 0.018),
       0x111923,
     )
-    unit(0.734, van ? 0.572 : 0.437, rear - 0.03, 0.194, 0.029, 0xb02b1a)
+    if (!kaddy) unit(0.734, van ? 0.572 : 0.437, rear - 0.03, 0.194, 0.029, 0xb02b1a)
     if (van && s < 0) {
       body.beam([0.156, 0.995, back - 0.002], [-0.501, 1.032, back + 0.004], 0.012, black)
     } else if (tall && s < 0)
@@ -593,8 +620,10 @@ export function trafficShell(b: Build, far = false) {
         black,
       )
     if (shape === 'yarix') yarixLamp(body, s, nose, p.nose, signal)
-    else if (shape === 'volf') {
-      for (const [x,y,r] of [[.761,headY+.058,.073],[.609,headY+.045,.052]]) {
+    else if (volf) {
+      const optics = kaddy ? [[0.702, headY + 0.027, 0.08], [0.542, headY + 0.011, 0.058]]
+        : [[0.761, headY + 0.058, 0.073], [0.609, headY + 0.045, 0.052]]
+      for (const [x, y, r] of optics) {
         ring(x,y,nose+.029,r,metal,8)
         ring(x,y,nose+.034,r*.76,0xb3c6d9,24)
         ring(x,y,nose+.041,r*.39,ice,3)
@@ -620,7 +649,7 @@ export function trafficShell(b: Build, far = false) {
         lens(.824,-.027,.045),lens(inner+.026,-.031,.045),ice,3)
     }
     if (shape !== 'yarix' && !van && !velis) {
-      if (shape === 'volf') unit(0.553, headY + 0.006, nose + 0.049, 0.059, 0.04, 0xff7711, signal)
+      if (volf) unit(0.553, headY + (kaddy ? 0.047 : 0.006), nose + 0.049, 0.059, 0.04, 0xff7711, signal)
       else if (!sora) unit(0.79, headY - 0.067, nose + 0.052, 0.115, 0.038, 0xff7711, signal)
       unit(0.683, p.clearance + 0.156, nose + 0.035, 0.283, 0.139, black)
       if (tall) ring(0.689, p.clearance + 0.155, nose + 0.065, 0.045, ice, 3)
@@ -629,7 +658,7 @@ export function trafficShell(b: Build, far = false) {
       const y = headY + 0.016
       const slim = shape === 'yarix' || shape === 'sport' || shape === 'verto'
       const h = slim ? 0.061 : 0.102
-      const a = shape === 'volf' ? 0.503 : shape === 'verto' ? 0.462 : 0.39
+      const a = kaddy ? 0.46 : shape === 'volf' ? 0.503 : shape === 'verto' ? 0.462 : 0.39
       body.quad(
         [-a + 0.054, y - h, nose + 0.032],
         [a - 0.054, y - h, nose + 0.032],
@@ -704,7 +733,7 @@ export function trafficShell(b: Build, far = false) {
       body.box([s * 0.987, y, rear + 0.13], 0.031, 0.139, 0.325, accent, 1)
     }
   }
-  if (van) {
+  if (mpv) {
     const z = p.sail - 0.045
     const h = p.height - 0.036 - p.rear_drop
     for (const s of [-1,1]) {

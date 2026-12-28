@@ -117,10 +117,11 @@ function project(id: number, v: Buffer, n: Buffer, c: Buffer, uv: Buffer, ix: In
   }
   return { repeats, extraUV, split }
 }
-export function wrapExterior(data: ExteriorBuffers, id: number): ExteriorBuffers {
+export function wrapExterior(data: ExteriorBuffers, id: number, copies?: number[]): ExteriorBuffers {
   const { positions, colors, normals, uvs, indices } = data
   const { repeats, extraUV, split } = project(id, positions, normals, colors, uvs, indices)
   if (!repeats.length) return data
+  if (copies) for (const source of repeats) copies.push(source)
   const extend = (source: Float32Array, n: number) => {
     const r = new Float32Array(source.length + repeats.length * n)
     r.set(source)

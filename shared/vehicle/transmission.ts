@@ -1,6 +1,6 @@
 import type { Model } from '../catalog'
 import type { Input } from '../physics'
-import { character } from './character'
+import { character, revScale } from './character'
 import { clamp } from '../roads'
 
 // Shared with the workshop's comparison table; this is the real automatic shift interruption.
@@ -72,7 +72,7 @@ export class Transmission {
     this.shifting = Math.max(0, this.shifting - dt)
     this.hold = Math.max(0, this.hold - dt)
     const pedal = g < 0 ? input.brake : input.gas
-    const redline = g < 0 ? 5750 : 7510
+    const redline = (g < 0 ? 5750 : 7510) * revScale(car.shape)
     const freeRev = 900 + (this.shifting ? 950 : 1700) * pedal
     const engineSpeed =
       112 *

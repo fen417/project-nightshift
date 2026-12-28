@@ -61,6 +61,7 @@ export const defaults = {
   bumperHeight: 0,
   offset: 0,
   music: 0.35,
+  shuffleTracks: true,
   districtMusic: false,
   radioText: true,
   engine: 0.46,
@@ -113,6 +114,7 @@ const range: Record<
     | 'stats'
     | 'windscreen'
     | 'districtMusic'
+    | 'shuffleTracks'
     | 'radioText'
     | 'contactShade'
     | 'wetReflection'
@@ -161,6 +163,7 @@ export function restoreSettings(data: Settings) {
     'guide',
     'windscreen',
     'districtMusic',
+    'shuffleTracks',
     'radioText',
     'contactShade',
     'wetReflection',

@@ -1,4 +1,5 @@
 import { clamp } from '../../shared/roads'
+import { revScale } from '../../shared/vehicle/character'
 import { Brakes } from './brakes'
 import { MotorBank } from './motorBank'
 import { cues, decode, RoadLoop } from './recordings'
@@ -42,6 +43,12 @@ export const voices: Record<Shape, Voicing> = {
     irregularity: 0.037,
     rolloff: 1.13,
     cut: 2990,
+  },
+  kaddy: {
+    bank: [1, 0.72, 0.86, 0.75],
+    irregularity: 0.051,
+    rolloff: 1.17,
+    cut: 2830,
   },
   hatch: {
     bank: [1, 0.62, 0.9, 0.68],
@@ -172,7 +179,7 @@ export class FiringLoop {
 export function combustion(c: Car, gas: number, countdown: number, reverse = 0) {
   const throttle = clamp(c.gear < 0 ? reverse : gas)
   const load = throttle * (c.gearbox?.limiter ? 0.08 : c.gearbox?.shifting ? 0.16 : 1)
-  const rpm = clamp(c.rpm + Math.min(2, countdown) * load * 715, 750, 7700)
+  const rpm = clamp(c.rpm + Math.min(2, countdown) * load * 715, 750, 7700 * revScale(c.spec.shape))
   return { rpm, load, throttle }
 }
 
@@ -294,7 +301,7 @@ export class Motor {
   ) {
     const { rpm, load, throttle } = combustion(c, gas, countdown, reverse)
     const speed = Math.abs(c.speed)
-    const rev = clamp((rpm - 850) / 6450)
+    const rev = clamp((rpm - 850) / (7300 * revScale(c.spec.shape) - 850))
     const s = this.mixer,
       t = s.ctx.currentTime
     const signature = powertrain(c.spec, rev, load, c.build.mods, cabin)

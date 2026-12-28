@@ -1597,7 +1597,11 @@ void main(){
       vec2 mark=U*vec2(13.,18.);
       float detail=1.-smoothstep(.08,.51,max(length(dFdx(mark)),length(dFdy(mark))));
       float stripe=cos(mark.x*6.283)*cos(mark.y*6.283);
-      if(C.a<27.75)pattern+=.038*detail*(stripe+sin(6.28*(mark.x+mark.y))*.63);
+      if(C.a<27.6){
+        // Kaddy's fine vertical pinstripes follow the cushion UVs.
+        float line=abs(fract(mark.x*1.25)-.5);
+        pattern+=detail*(.44*(1.-smoothstep(.012,.067,line))+.035*stripe);
+      }else if(C.a<27.75)pattern+=.038*detail*(stripe+sin(6.28*(mark.x+mark.y))*.63);
       else if(C.a<27.95){
         vec2 check=abs(fract(mark*.375)-.5);
         vec2 fill=1.-smoothstep(vec2(.18),vec2(.22),check);

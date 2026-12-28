@@ -1,6 +1,6 @@
 import type { StreetAccent } from './rendering/cityStage'
 import { settings } from './settings'
-import { shiftWindow, remaining, convoy, type Closure } from '../shared/drag'
+import { shiftWindow, remaining, convoy, dragRpm, type Closure } from '../shared/drag'
 import type { RaceFurniture } from '../shared/raceFurniture'
 import type { Pursuit } from '../shared/police/pursuit'
 import type { RacePolice } from '../shared/police/racePolice'
@@ -180,10 +180,10 @@ export class Sound extends Mixer {
     if (this.playlist.update(countdown, frame.pursuit)) this.score.update(c.speed, area, countdown, frame.run)
     else this.score.rest()
     if (frame.run?.drag && countdown === 0 && c.gear < c.spec.gears.length) {
-      if (c.rpm >= shiftWindow[0] && !c.gearbox.shifting && this.shiftCue !== c.gear) {
+      if (dragRpm(c) >= shiftWindow[0] && !c.gearbox.shifting && this.shiftCue !== c.gear) {
         this.cue(1088, 0.16, 0.088, 1260)
         this.shiftCue = c.gear
-      } else if (c.rpm < shiftWindow[0] - 540) this.shiftCue = 0
+      } else if (dragRpm(c) < shiftWindow[0] - 540) this.shiftCue = 0
     } else this.shiftCue = 0
     const r = frame.run
     const hazard = r?.drag?.closure

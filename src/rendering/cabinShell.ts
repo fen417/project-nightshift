@@ -2,6 +2,7 @@ import { vertoSide } from './vertoCabin'
 import { soraDoor } from './soraCabin'
 import { velisDoor } from './velisCabin'
 import { volfDoor } from './volfCabin'
+import { kaddySide } from './kaddyDoor'
 import { yarixDoor } from './yarixCabin'
 import { sideBow, starterGlass } from './starterGlazing'
 import { dimensions, highRoof, wheelRadius, type Model } from '../../shared/catalog'
@@ -13,7 +14,7 @@ const rubber = 0x0b1016,
   satin = 0x7c848d,
   plastic = 0x222730
 
-export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent: number) {
+export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent: number, doorRanges?: number[]) {
   const fit = starterGlass(shape)
   const p = profiles[shape],
     tall = highRoof(shape),
@@ -23,12 +24,13 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     sora = shape === 'coupe',
     velis = shape === 'gt',
     coupe = sora || velis,
-    volf = shape === 'volf',
+    kaddy = shape === 'kaddy',
+    volf = shape === 'volf' || kaddy,
     verto = shape === 'verto',
     city = yarix || volf || verto
   const sporty = shape === 'sport' || shape === 'coupe' || shape === 'fastback' || shape === 'gt'
   const trim = volf ? 0x333639 : shape === 'suv' ? 0x493632 : shape === 'sedan' ? 0x4c392d : 0x262a33
-  const lining = city ? 0x74767b : sporty ? 0x25262c : 0x4a494c
+  const lining = kaddy ? 0x999995 : city ? 0x74767b : sporty ? 0x25262c : 0x4a494c
   // Body.form in tools/vehicles/surfaces.py draws the back corners in
   // after lofting the glass. Fit the headliner and the two jambs to the
   // same curved seam, above the arch and the lower bumper recesses.
@@ -79,6 +81,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     yarix: -1.709,
     volf: -1.856,
     verto: -1.827,
+    kaddy: -2.001,
     suv: -1.888,
     hatch: -1.802,
   }[shape]
@@ -135,6 +138,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   }
   light(p.crown - 0.163, false)
   if (four) light(-0.767, true)
+  if (kaddy) light(-1.567, true)
   for (const s of [-1, 1]) {
     if (!sporty)
       for (const z of four ? [-0.827, -0.012] : [-0.066]) {
@@ -189,7 +193,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     }
     // On the two formed hatches the glass ends further aft in the
     // centre. Join the C-pillar at the corresponding side station.
-    const backEdge = yarix ? -1.622 : volf ? -1.777 : p.back
+    const backEdge = yarix ? -1.622 : kaddy ? -2.003 : volf ? -1.777 : p.back
     const side = (u: number, v: number, inset: number): Point => {
       const foot = mix(backEdge, p.screen, u),
         z = mix(foot, mix(p.sail, p.crown, u), v)
@@ -223,7 +227,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
           const z = mix(end ? p.screen : backEdge, end ? p.crown : p.sail, v)
           const edge = end
             ? fit
-              ? z - fit.post - 0.082 * (1 - v) ** 6 - 0.085 * v ** 8
+              ? z - fit.post - 0.082 * (1 - v) ** 6 - 0.085 * v ** 8 - (kaddy ? 0.044 : 0)
               : coupe ? z - 0.123 - 0.163 * (1 - v) ** 3
               : z - 0.103 - 0.064 * (1 - v) ** 5 - 0.045 * v ** 5
             : mix(p.quarter_base, p.quarter_head, v) +
@@ -305,7 +309,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     }
     const anchor = inner(post(0.632), 0.632, shape === 'sport' ? 0.081 : 0.058)
     padded(m, anchor, [0.019, 0.041, 0.029], plastic, 23, 0.52, undefined, 12)
-    const foot: Point = [s * 0.683, floor + 0.096, -0.439]
+    const foot: Point = [s * 0.683, floor + 0.096, kaddy ? -0.055 : -0.439]
     surface(
       m,
       2,
@@ -348,6 +352,15 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       }
       padded(m, [s * 0.58, 0.786, -1.345], [0.121, 0.117, 0.354], 0x4e5864, 23, 0.56)
       yarixDoor(m, s, floor)
+      continue
+    }
+    if (kaddy) {
+      // Fixed A-pillar quarter light and the back edge of the aperture.
+      for (const [z, half, end] of [[0.81, 0.018, 0.35], [-0.911, 0.026, 1]]) {
+        surface(m, 4, 12, (u, v) =>
+          inner(z + half * (2 * u - 1), v * end, 0.013 + 0.023 * Math.sin(Math.PI * u)), plastic)
+      }
+      kaddySide(m, s, floor, doorRanges)
       continue
     }
     if (volf) {

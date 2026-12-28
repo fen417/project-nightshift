@@ -176,6 +176,40 @@ export function plusCasting(m: Batch, lip: number, edge: number, hub: number, pa
   }
 }
 
+// Flat, tapered pillars with a raised centre and a polished shoulder.
+export function kaddyCasting(m: Batch, lip: number, edge: number, hub: number, paint: number, close: boolean) {
+  const count = rimSpokes('kaddy', 0)
+  const path: Knot[] = [
+    [0.046, hub + 0.004, 0, 0.028],
+    [0.069, hub + 0.01, 0, 0.039],
+    [0.087, lip + 0.004, 0, 0.034],
+    [edge * 0.66, lip + 0.009, 0, 0.036],
+    [edge - 0.022, lip + 0.005, 0, 0.043],
+    [edge - 0.01, lip + 0.003, 0, 0.049],
+    [edge, lip, 0, 0.056],
+  ]
+  const rows = close ? path : [path[0], path[1], path[3], path[5], path[6]]
+  for (let i = 0; i < count; i++) {
+    const a = Math.PI / 2 + (circle * i) / count
+    forged(m, a, rows, paint, 0xe5eaeb)
+    if (close) {
+      for (const s of [-1, 1]) {
+        const bevel = (k: Knot, t: number) => V(k[1] + 0.0034, k[0], a + s * t * k[3] / k[0])
+        for (let j = 2; j < rows.length; j++) {
+          const p = rows[j - 1], q = rows[j]
+          m.quad(bevel(p, 0.59), bevel(q, 0.59), bevel(q, 0.69), bevel(p, 0.69), 0x949ea6, 16)
+        }
+      }
+    }
+  }
+  section(m, [[hub + 0.009, 0.03], [hub + 0.014, 0.029], [hub + 0.014, 0.026]], 28, alloy, 16)
+  section(m, [[hub + 0.014, 0.026], [hub + 0.015, 0.001]], 28, dark, 13)
+  for (const s of [-1, 1]) {
+    m.beam([hub + 0.017, s * 0.013, 0.011], [hub + 0.017, 0, -0.014], 0.003, 0xe7edef, 16)
+    m.beam([hub + 0.017, s * 0.005, 0.014], [hub + 0.017, 0, 0], 0.002, alloy, 16)
+  }
+}
+
 // The five wide arms of the 16-inch Verto wheel merge into a rolled rim.
 // Each row gives radius, face height, half the aperture and depth of the
 // central flute. The ends of adjacent segments meet at both full rings.
@@ -345,8 +379,8 @@ export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub
     boltSeats(m, 5, hub)
     return
   }
-  if ((shape === 'volf' || shape === 'verto') && b.rims === 0) {
-    const cast = shape === 'verto' ? vertoCasting : plusCasting
+  if ((shape === 'volf' || shape === 'verto' || shape === 'kaddy') && b.rims === 0) {
+    const cast = shape === 'verto' ? vertoCasting : shape === 'kaddy' ? kaddyCasting : plusCasting
     cast(m, lip, edge, hub, paint, true)
     boltSeats(m, 5, hub)
     return
@@ -473,7 +507,7 @@ function boltSeats(m: Batch, nBolt: number, hub: number) {
 export function fixedHeroBrake(b: Build) {
   const m = new Batch(),
     radius = brakeRadius(b)
-  const city = ['yarix', 'volf', 'verto'].includes(models[b.id].shape)
+  const city = ['yarix', 'volf', 'verto', 'kaddy'].includes(models[b.id].shape)
   const color = b.mods.brakes === 3 ? 0xe58e32 : b.mods.brakes ? 0xba3029 : city ? 0x718089 : models[b.id].shape === 'gt' ? 0xb6171e : 0xad423a
   // Single casting with an opposed-piston bridge, discernible pad slot and
   // a separate retaining spring. It is parented to the steering knuckle.

@@ -1,4 +1,5 @@
 import { isLumenRoad } from '../../shared/lumen'
+import { revScale } from '../../shared/vehicle/character'
 import { qualifierTally } from '../careerKings'
 import { kings } from '../../shared/streetKings'
 import type { Spectator } from '../multiplayer/spectator'
@@ -577,7 +578,7 @@ export class HUD {
       }
     }
     this.text('gear', c.gear < 0 ? 'R' : String(c.gear))
-    const rpm = clamp(c.rpm / 7500) * 100 + '%', dial = this.el('rpm')
+    const rpm = clamp(c.rpm / (7500 * revScale(c.spec.shape))) * 100 + '%', dial = this.el('rpm')
     if (dial.style.getPropertyValue('--rpm') !== rpm) dial.style.setProperty('--rpm', rpm)
     this.text('assist', c.gearbox.limiter ? 'LIMIT' : c.abs ? 'ABS' : c.tcs ? 'TC' : '')
     this.text('wear', 'КУЗОВ　' + (100 - Math.round(c.build.wear.reduce((a, b) => a + b) * 25)) + '%')

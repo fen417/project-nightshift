@@ -6,6 +6,7 @@ import { exteriorPanels, packExterior, type ExteriorBuffers } from './exteriorDa
 import { prepareTraffic } from './vehiclePreparation'
 import { studioParts } from './studioTrim'
 import { wrapExterior } from './printUV'
+import { slidingRanges, type KaddyDoors } from './kaddyDoors'
 import { neonParts } from './neonKit'
 import { bodyTuningParts, bodyBaseSelection } from './bodyTuning'
 import { RGB } from './geometry'
@@ -88,6 +89,11 @@ function selection(b: Build) {
     fitted && b.vinyl === 3 ? 'bands' + (b.hood === 7 ? 3 : b.hood === 3 || b.hood === 5 ? b.hood : 0) : '',
     b.vinyl === 3 ? 'stripe' : b.vinyl === 1 || b.vinyl === 2 ? 'vinyl' : '',
   ])
+  if (shape === 'kaddy') {
+    enabled.add('slide')
+    if (enabled.has('vinyl')) enabled.add('slideVinyl')
+    if (enabled.has('stripe')) enabled.add('slideStripe')
+  }
   return { b, palette, shape, enabled, fitted }
 }
 
@@ -157,6 +163,7 @@ export function buildExterior(
   grade: number,
   compactOpponent = false,
   translucent = true,
+  doors?: KaddyDoors,
 ) {
   const layout = selection(b)
   const { shape, fitted } = layout
@@ -169,22 +176,27 @@ export function buildExterior(
         ? { ...p, ...raceMesh(p, partsSource !== asset), kind: p.kind, color: p.color, name: p.name }
         : p,
     )
-    if (!windows && (b.aero || b.layers?.length || b.vinyl >= 4))
-      parts.push(
-        ...studioParts(
-          original.filter(
-            (p) =>
-              (p.kind === 1 || p.name === 'hood7__hood') && /(^|__)(paint|hood|roof|accent)$/.test(p.name),
-          ),
-          b,
-        ),
+    if (!windows && (b.aero || b.layers?.length || b.vinyl >= 4)) {
+      const paint = original.filter(
+        (p) => (p.kind === 1 || p.name === 'hood7__hood') && /(^|__)(paint|hood|roof|accent)$/.test(p.name),
       )
+      if (doors) {
+        // Clip older projected films at the actual moving panel boundary.
+        parts.push(...studioParts(paint.filter(p => !p.name.startsWith('slide')), b))
+        for (const p of studioParts(paint.filter(p => p.name.startsWith('slide')), b))
+          parts.push({ ...p, name: 'slide-' + p.name })
+      } else parts.push(...studioParts(paint, b))
+    }
     if (!windows) {
       if (!fitted) parts.push(...bodyTuningParts(b, partsSource, partsSource !== asset))
       parts.push(...neonParts(b))
     }
     const packed = packExterior(parts, shape)
-    return upload(b.graphics?.length ? wrapExterior(packed, b.id) : packed, scene, mat, windows, target)
+    const copies = doors ? [] as number[] : undefined
+    const data = b.graphics?.length ? wrapExterior(packed, b.id, copies) : packed
+    const mesh = upload(data, scene, mat, windows, target)
+    if (doors) doors.bind(mesh, slidingRanges(parts, copies!))
+    return mesh
   }
   const first = source(high),
     body = group(false, first),

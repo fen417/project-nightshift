@@ -8,12 +8,14 @@ import { black, graphite } from './dashControls'
 import { touring } from './touringCabins'
 import { yarixDash } from './yarixCabin'
 import { cityCabin } from './cityCabins'
+import { kaddyDash, kaddyPad } from './kaddyDash'
 
 const tau = Math.PI * 2
 type StandardDash = Exclude<Shape, 'yarix'>
 const skins: Record<StandardDash, number> = {
   volf: 0x36383d,
   verto: 0x3b3d42,
+  kaddy: 0x525356,
   sedan: 0x3a302e,
   suv: 0x40312d,
   hatch: 0x2f3440,
@@ -35,7 +37,8 @@ function pad(m: Batch, shape: StandardDash) {
     const y = mix(0.86, p.belt - lift - 0.026 + 0.03 * (1 - x * x), t)
     return [x * half, y + 0.021 * Math.sin(Math.PI * t) - 0.021 * x * x * (1 - t) + h, z]
   }
-  surface(m, 44, 13, at, skin)
+  if (shape === 'kaddy') kaddyPad(m, at)
+  else surface(m, 44, 13, at, skin)
   // Roll down from the demister pad into the dash face and the kick panels.
   const ribs = [
     [0.488, 0.86],
@@ -188,7 +191,8 @@ export function dashboard(m: Batch, shape: Shape, trim: number) {
   else {
     pad(m, shape)
     hood(m, shape)
-    if (family(shape)) cityCabin(m, shape)
+    if (shape === 'kaddy') kaddyDash(m)
+    else if (family(shape)) cityCabin(m, shape)
     else touring(m, shape, trim, skins[shape])
   }
   // Back of the column and its two fixed stalks.

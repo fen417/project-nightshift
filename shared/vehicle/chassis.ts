@@ -19,6 +19,7 @@ export const chassis: Record<Model['shape'], Chassis> = {
   yarix: { front: 0.615, height: 0.48, aero: 0.035, inertia: 1.09, steering: 1.11, sweeperRear: 1.65 },
   volf: { front: 0.6, height: 0.53, aero: 0.062, inertia: 1.36, steering: 1.01, sweeperRear: 2.12 },
   verto: { front: 0.573, height: 0.56, aero: 0.045, inertia: 1.57, steering: 0.97, sweeperRear: 1.86 },
+  kaddy: { front: 0.577, height: 0.615, aero: 0.042, inertia: 1.68, steering: 1.015, sweeperRear: 2.21 },
   hatch: { front: 0.59, height: 0.47, aero: 0.08, inertia: 1.19, steering: 1.04, sweeperRear: 2.35 },
   sedan: { front: 0.552, height: 0.49, aero: 0.21, inertia: 1.64, steering: 0.97, sweeperRear: 1.86 },
   fastback: { front: 0.527, height: 0.47, aero: 0.19, inertia: 1.83, steering: 0.95, sweeperRear: 1.86 },
