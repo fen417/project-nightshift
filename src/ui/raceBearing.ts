@@ -87,7 +87,7 @@ export function raceBearing(run: Run, car: Pose & { speed: number }, authority?:
     const w = clamp((17 - Math.hypot(x, z)) / 6) * clamp((21 - Math.abs(expected - near)) / 6)
     expected += (near + x * Math.sin(q.yaw) + z * Math.cos(q.yaw) - expected) * w
   }
-  const s = station(route, car, start + run.last - 26, line + 34, expected)
+  const s = station(route, car, start + run.last - 26, Math.min(expected + 65, line + 34), expected)
   const tangent = route.at(s),
     lane = (car.x - tangent.x) * Math.cos(tangent.yaw) - (car.z - tangent.z) * Math.sin(tangent.yaw)
   const sin = Math.sin(gate.yaw),
@@ -128,7 +128,7 @@ export function raceBearing(run: Run, car: Pose & { speed: number }, authority?:
     target = !route.loop && look > route.length ? offset(aim, 0, look - route.length) : aim
     // Carry the current legal lateral offset with the heading chord, not
     // around the radius of a tight apex (inner lanes can intersect there).
-    const keep = clamp(lane, gate.left + 0.45, gate.right - 0.45)
+    const keep = line - s > 32 ? lane : clamp(lane, gate.left + 0.45, gate.right - 0.45)
     target.x += keep * Math.cos(tangent.yaw)
     target.z -= keep * Math.sin(tangent.yaw)
   }
@@ -138,6 +138,6 @@ export function raceBearing(run: Run, car: Pose & { speed: number }, authority?:
   return {
     bearing: angle(heading - car.yaw),
     recover,
-    metres: pending ? 0 : Math.round(Math.hypot(gate.x - car.x, gate.z - car.z)),
+    metres: pending ? 0 : Math.round(recover ? Math.hypot(gate.x - car.x, gate.z - car.z) : Math.max(0, line - s)),
   }
 }

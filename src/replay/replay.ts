@@ -203,7 +203,9 @@ export class Replay {
     )
     this.ui.querySelector('#film-speed')!.textContent = Math.round(c.groundSpeed * 3.6) + ' км/ч'
     this.ui.querySelector('#film-gear')!.textContent = c.gear < 0 ? 'R' : c.gear + ' передача'
-    this.ui.querySelector('#film-gate')!.textContent = 'Ворота ' + pad(r.gate) + ' / ' + pad(r.gates.length)
+    this.ui.querySelector('#film-gate')!.textContent = r.event.kind === 'checkpoint'
+      ? 'КТ ' + pad(r.gate) + ' / ' + pad(r.gates.length)
+      : Math.max(0, Math.floor(r.progress * 100 / r.event.length)) + '% трассы'
     this.ui.querySelector('#film-clock')!.textContent = clock(this.position)
   }
   close() {

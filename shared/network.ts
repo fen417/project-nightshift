@@ -17,7 +17,8 @@ export const courseVersion = 3
 // Protocol 27 changes route geometry and the moving drag traffic timeline.
 // Protocol 28 carries editable, bounded body and window graphics in each build.
 // Protocol 29 adds Volf Kaddy Maxi at catalogue index 10.
-export const networkVersion = 29
+// Protocol 30 aligns slipstream forces and route progress on the host and predicting clients.
+export const networkVersion = 30
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6

@@ -109,9 +109,6 @@
     height: 1.25rem;
     gap: 2px;
   }
-  .hud:has(.now-playing) #keys {
-    visibility: hidden;
-  }
 }
 @media (pointer: coarse) {
   .hud .now-playing {

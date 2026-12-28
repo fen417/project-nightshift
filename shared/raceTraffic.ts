@@ -3,7 +3,8 @@ import { CivilianContacts } from './traffic/contact'
 import type { CivilianState } from './network'
 import { stock } from './catalog'
 import { Car, rotation, step } from './physics'
-import { angle, clamp, distance, ground, mod, random, type Road } from './roads'
+import { angle, clamp, distance, mod, random, type Road } from './roads'
+import { followRoad } from './traffic/attitude'
 
 export type StreetPattern = 'highway' | 'freight' | 'airport'
 type Slot = { at: number; dir: number; pace: number; cars: number[]; service?: 'taxi' | 'maintenance' }
@@ -137,7 +138,7 @@ export class RaceTraffic {
       c.x = p.x
       c.z = p.z
       c.yaw = p.yaw
-      c.y = ground(p.x, p.z)
+      followRoad(c)
       c.body.setNextKinematicTranslation({ x: c.x, y: c.y + 0.59, z: c.z })
       c.body.setNextKinematicRotation(rotation(c.yaw))
     }

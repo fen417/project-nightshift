@@ -13,6 +13,7 @@ export const speedBench: readonly (readonly [number, number])[] = [
   [148, 190],
   [172, 221],
   [186, 237],
+  [160, 206],
 ]
 export function measuredSpeed(b: Build) {
   if (b.height || b.compound || b.ratio !== 1 || b.gearing.some((g) => g !== 1)) return undefined

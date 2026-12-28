@@ -5,6 +5,8 @@ import type { Scene } from '@babylonjs/core/scene'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { visible, type Landscape } from './scenery/kit'
 import { shoulder } from './scenery/shoulder'
+import { neighborhood } from './scenery/neighborhood'
+import { districtLandmarks } from './scenery/districtLandmarks'
 import { mirage } from './scenery/mirage'
 import { observatory } from './scenery/observatory'
 import { airfield } from './scenery/airfield'
@@ -216,6 +218,7 @@ export function buildCity(
   const takeoff = airfield(landscape)
   foundry(landscape)
   const lighthouse = connections(landscape)
+  districtLandmarks(landscape)
   const signals = planSignals()
   const shells = new BlockShells()
   lumenCorners(scene, city, asphalt, (m) => near.push(m))
@@ -404,6 +407,7 @@ export function buildCity(
           overpass(geo, p, i, area, tint)
         }
       }
+      neighborhood(geo, light, ri, chunk)
       collectCanopies(geo)
       if (vegetation?.low.idx.length && vegetation.high.idx.length) {
         const low = vegetation.low.mesh('verge foliage', scene, city, 'static')

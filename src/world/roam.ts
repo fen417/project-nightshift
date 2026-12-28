@@ -41,7 +41,7 @@ export class Roam {
     const s = this.pursuit
     if (!s) return
     const p = this.career.p
-    s.personalHeat = policeRecord(p, s.player.build.id).heat
+    if (!s.active && !s.outcome) s.heat = policeRecord(p, s.player.build.id).heat
     p.wanted = s.active ? Math.max(1, Math.floor(s.heat)) : 0
     if (s.active) {
       // The profile is exclusively local and cannot switch its active build
@@ -68,7 +68,7 @@ export class Roam {
       return
     }
     const report = fileChase(p, id, outcome)
-    s.personalHeat = record.heat
+    s.heat = record.heat
     const amount = Math.max(-p.credits, credits)
     p.credits += amount
     p.takedowns += disabled

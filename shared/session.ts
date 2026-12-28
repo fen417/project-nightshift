@@ -369,7 +369,7 @@ export class Session {
               : this.rivals[i - 1].drive(this.cars, this.weather.wet)
       car.turnSignal?.tick(control) // Read the driver, not drag lane-keeping corrections.
       const drag = run?.done ? undefined : run?.drag
-      car.before(drag ? drag.control(car, control, step) : control, this.weather.wet, !!drag)
+      car.before(drag ? drag.control(car, control, step) : control, this.weather.wet, !!drag, this.cars)
     }
     this.world.step()
     this.traffic?.after()

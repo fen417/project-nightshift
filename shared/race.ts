@@ -662,7 +662,7 @@ export const districts = [
     rival: aliases[0],
     car: 1,
     bio: 'Диспетчер ночной доставки. Любит поздно тормозить.',
-    message: 'Держись бирюзовых ворот. Шесть разных побед в Сити, минимум две с соперниками, и мы встретимся на дуэли за частоту Северной линии.',
+    message: 'Следи за линией на карте. Шесть разных побед в Сити, минимум две с соперниками, и мы встретимся на дуэли за частоту Северной линии.',
   },
   {
     name: 'Северная линия',
@@ -689,14 +689,14 @@ export const districts = [
 ]
 export function goal(e: Event) {
   if (e.fork === firstFork)
-    return 'Бульвар идёт прямо. На Короткой дуге раньше тормози перед двумя крутыми поворотами. Пройди ворота и финишируй первым.'
+    return 'Бульвар идёт прямо. На Короткой дуге раньше тормози перед двумя крутыми поворотами. Обе дороги ведут к финишу.'
   if (e.fork === quayFork)
     return 'Береговое шоссе шире. Медная набережная короче примерно на 435 м, но требует точного входа в повороты. Финишируй первым.'
   if (e.fork)
     return (
-      'На развилке выбери путь: ' +
+      'На развилке выбирай ' +
       e.fork.names.join(' или ') +
-      '. Пройди все ворота выбранной ветки и финишируй первым.'
+      '. Финишируй первым.'
     )
   switch (e.kind) {
     case 'drag':
@@ -713,9 +713,9 @@ export function goal(e: Event) {
     case 'checkpoint':
       return 'На старте ' + e.target + ' с. Каждые ворота дают ещё 3,35 с. Успей до нуля.'
     case 'trap':
-      return 'Средняя скорость на воротах должна быть не ниже ' + e.target + ' км/ч.'
+      return 'Радары автоматически замеряют скорость по пути. Средний результат должен быть не ниже ' + e.target + ' км/ч.'
     case 'time':
-      return 'Пройди все ворота за ' + e.target + ' с.'
+      return 'Доберись до финиша за ' + e.target + ' с.'
     case 'knockout':
       return 'Каждые ' + eliminationSeconds + ' с выбывает последний. Продержись до конца и финишируй.'
     case 'circuit':
@@ -733,7 +733,7 @@ export function goal(e: Event) {
         ' км/ч за всю дистанцию.'
       )
     default:
-      return 'Пройди все ворота и финишируй первым.'
+      return 'Следуй по трассе и финишируй первым.'
   }
 }
 export class Drift {
@@ -829,8 +829,19 @@ export class Run {
     this.gates = timingStations(event.length, event.laps)
     this.limit = event.target
   }
+  // Keep the original split indices for records, radar scoring, recovery,
+  // replay and network timing. Only checkpoint races require intermediate
+  // crossings. Everywhere else the next physical line ends a lap or a race.
+  get lineIndex() {
+    if (this.event.kind === 'checkpoint') return this.gate
+    const sectors = this.gates.length / (this.event.laps ?? 1)
+    return (Math.floor(this.gate / sectors) + 1) * sectors - 1
+  }
   get next() {
-    return this.gates[this.gate] ?? this.event.length
+    return this.gates[this.lineIndex] ?? this.event.length
+  }
+  get intermediate() {
+    return this.event.kind === 'checkpoint' && this.gate < this.gates.length - 1
   }
   get route() {
     return this.alternate && this.fork ? this.fork.bypass : (this.event.route ?? ring)
@@ -844,20 +855,15 @@ export class Run {
     const at = this.fork.from - this.event.start
     return (road.loop ? mod(at, road.length) : at) - this.progress
   }
-  // Commit on physical entry, before the first branch gate. A recovery
-  // after that gate stays on the driver's branch.
+  // At a shallow fork an outside line can stay nearer the main road for
+  // several car lengths. Follow the actual exit, not a short trigger window.
   private enterFork(car: Car) {
     const fork = this.fork
-    if (!fork || this.alternate || Math.abs(this.forkDistance) > 19) return
-    const side = fork.bypass.nearest(car)
-    if (
-      side.s > fork.from + 3 &&
-      side.s < fork.from + 17 &&
-      side.d < 8 &&
-      side.d + 1 < (this.event.route ?? ring).nearest(car).d
-    ) {
-      this.alternate = true
-    }
+    if (!fork || this.forkDistance > 35 || this.forkDistance < -105) return
+    const side = fork.bypass.nearest(car), main = (this.event.route ?? ring).nearest(car)
+    const entering = (s: number) => s > fork.from + 2 && s < Math.min(fork.to, fork.from + 115)
+    if (entering(side.s) && side.d < 12 && side.d + 1.25 < main.d) this.alternate = true
+    else if (entering(main.s) && main.d < 12 && main.d + 1.25 < side.d) this.alternate = false
   }
   // Narrow cut-throughs and full-width boulevards share one gate model.
   // The renderer and the timing line both use the clear width at this gate.
@@ -902,8 +908,17 @@ export class Run {
     const beyond = clamp(ahead / travel)
     const side = (x - beyond * dx) * cos - (z - beyond * dz) * sin
     if (!gateInside(gate, side)) return false
-    if (this.gate + 1 === this.gates.length) this.finishFraction = 1 - beyond
+    if (this.lineIndex + 1 === this.gates.length) this.finishFraction = 1 - beyond
     return true
+  }
+  private split(forward: number) {
+    this.last = this.gates[this.gate++]
+    this.splits.push(this.time)
+    if (this.event.kind === 'trap') {
+      this.traps.push(Math.max(0, forward) * 3.6)
+      const total = this.traps.reduce((sum, speed) => sum + speed, 0)
+      this.score = Math.round((total / this.gate) * 1e9) / 1e9
+    }
   }
   tick(car: Car, dt: number) {
     if (this.done) return
@@ -940,7 +955,13 @@ export class Run {
     // Check the swept plane before the progress envelope: an outside lane,
     // a banked apex or a high-speed sample just past the post is still valid.
     const window = Math.max(32, Math.min(75, dt * 145 + 2))
-    const nearGate = Math.abs(local - this.next) < window
+    const lineIndex = this.lineIndex
+    const line = this.next
+    // A crossing street can project several kilometres further along the
+    // same loop. Never promote a driver there. Allow rounded junctions,
+    // short cuts across an apex and the stretched scales of legal detours.
+    const reachable = local <= Math.max(this.progress, this.last) + Math.max(50, dt * 290 + 2)
+    const nearGate = reachable && Math.abs(local - line) < window
     // The opposite arm of a hairpin can be nearer to the outside wheels.
     // At the line use its own timing direction, not that other arm.
     const gateForward = nearGate ? along(this.checkpoint().yaw) : 0
@@ -948,28 +969,22 @@ export class Run {
     // Preserve the original radar/score measurement along the road beneath
     // the car, except when nearest() has mistaken the opposing hairpin arm.
     if (crossed && forward <= 0) forward = gateForward
-    if (crossed || onCoursePavement(this.route, nearest.s, car, nearest.d)) {
-      this.progress = crossed ? this.next : clamp(local, this.last - 20, this.next - 0.001)
+    if (crossed || (reachable && onCoursePavement(this.route, nearest.s, car, nearest.d))) {
+      this.progress = crossed ? line : clamp(local, this.last - 20, line - 0.001)
       // No points for oscillating or repeatedly driving the same stretch after a reset.
       if (this.drift) this.score += this.drift.tick(car, dt, this.progress - this.farthest, forward)
       this.farthest = Math.max(this.farthest, this.progress)
+      // A sector is a timestamp, with no posts or width test. Cover any
+      // skipped by a bend, a bypass or a projection across a wide junction.
+      while (this.gate < lineIndex && this.gates[this.gate] <= this.progress) this.split(forward)
       if (crossed) {
-        this.last = this.next
-        this.gate++
-        this.splits.push(this.time)
+        this.split(forward)
         if (
           (e.kind === 'circuit' || e.kind === 'duel') &&
           this.gate % (this.gates.length / (e.laps ?? 1)) === 0
         ) {
           this.laps.push(this.time - this.lastLap)
           this.lastLap = this.time
-        }
-        if (e.kind === 'trap') {
-          this.traps.push(forward * 3.6)
-          // Recompute from the samples so an incremental mean cannot turn
-          // an exact target into 72.99999999999999 km/h.
-          const total = this.traps.reduce((sum, speed) => sum + speed, 0)
-          this.score = Math.round((total / this.gate) * 1e9) / 1e9
         }
         if (e.kind === 'checkpoint' && this.gate < this.gates.length)
           this.limit = Math.round((this.limit + 3.35) * 100) / 100
@@ -983,7 +998,7 @@ export class Run {
     if (this.done && ['trap', 'drift'].includes(e.kind) && this.score < e.target) this.failed = true
     this.previousX = car.x
     this.previousZ = car.z
-    this.stall = forward < 2 || local > this.next + 6 ? this.stall + dt : 0
+    this.stall = !reachable || forward < 2 || local > this.next + 6 ? this.stall + dt : 0
   }
 }
 // Validate gates first. Same-tick finishes are decided by the intersection

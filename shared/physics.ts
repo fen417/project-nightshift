@@ -4,6 +4,7 @@ import { waterDepth } from './weather'
 import { localWet } from './shelter'
 import type { HumanTurnSignal, TurnSide } from './vehicle/turnSignal'
 import { nitroRules, stepNitro } from './vehicle/nitro'
+import { stepSlipstream } from './vehicle/slipstream'
 import { advanceRack, driftRecovery, rackLimit, rackYawDamping, streetCorner, sweepingCorner } from './vehicle/steeringRack'
 import { Tire, ackermann } from './vehicle/tire'
 import { Transmission } from './vehicle/transmission'
@@ -95,6 +96,7 @@ export class Car implements Pose {
   nitroHeld = false
   nitroLevel = 0
   nitroDelay = 0
+  slipstream = 0
   get nitroActive() {
     return this.nitroLevel > 0
   }
@@ -163,6 +165,7 @@ export class Car implements Pose {
     this.lastHit=undefined
     this.turnSignal?.reset()
     this.nitroHeld = false
+    this.slipstream = 0
     this.nitroLevel = 0 // A tow cuts thrust but never refills the reservoir or skips its cooldown.
     this.x = p.x
     this.z = p.z
@@ -210,7 +213,7 @@ export class Car implements Pose {
       tire.roll(distance)
     }
   }
-  before(input: Input, wet: number, laneKeeping = false) {
+  before(input: Input, wet: number, laneKeeping = false, field?: readonly Car[]) {
     const car = this.spec,
       kg = car.kg,
       b = this.body
@@ -240,7 +243,8 @@ export class Car implements Pose {
     const aeroLoad = cfg.aero * speed * speed / (kg * 9.81)
     const precision = clamp(axleResponse, 0.94, 1.19) *
       (1 + motorway * clamp(1.05 * (aeroLoad - 0.075) + 0.42 * (car.grip - 1.17), -0.09, 0.17))
-    this.steering = advanceRack(this.steering, input.steer, this.speed, cfg.steering, step, assist, precision)
+    const trim = stepSlipstream(this, field, input, step)
+    this.steering = advanceRack(this.steering, input.steer + (laneKeeping ? 0 : trim), this.speed, cfg.steering, step, assist, precision)
     const corner = streetCorner(this.speed, input.steer, this.lateral, assist, input.hand)
     const catchSlide = driftRecovery(this.speed,this.lateral,input.steer,assist,input.hand)
     const sweep =
@@ -439,7 +443,9 @@ export class Car implements Pose {
       this.roll = clamp(this.roll, supportRoll-.17,supportRoll+.17)
     }
     const contact = clamp(supported / weight)
-    const drag = car.drag * speed * speed + contact * kg * (drive ? 0.105 : 0.39)
+    const air = car.drag * speed * speed
+    const saving = Math.min(air * 0.42, kg * 0.36) * this.slipstream * contact * input.gas
+    const drag = air - saving + contact * kg * (drive ? 0.105 : 0.39)
     const resist = clamp(this.speed * 10, -1, 1) * drag
     // The gentler Balanced rack otherwise yaws ahead of its path after a
     // short motorway correction. Catch incipient sideslip only, not a drift,

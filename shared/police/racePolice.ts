@@ -154,7 +154,7 @@ export class RacePolice {
       const slot=this.units.slice(0,blockStart).find(u=>!u.siren&&(!u.id||now>=arrival+3.25))
       if(slot)this.spawn(slot,runs,cars)
     }
-    if(now>=this.nextBlock&&now>=arrival+6&&!this.blockActive){
+    if(now>=this.nextBlock&&now>=arrival+16&&!this.blockActive&&this.dispatched.size){
       this.nextBlock=now+1
       this.deployBlock(runs,cars)
     }
@@ -175,7 +175,7 @@ export class RacePolice {
       const clear=point&&active.every(({r,i})=>r.progress>this.blockProgress+105&&distance(cars[i],point)>125)
       if(clear){
         for(const u of this.units.slice(blockStart))u.set('reserve',now)
-        this.block=undefined;this.nextBlock=now+13
+        this.block=undefined;this.nextBlock=now+32
       }else for(const u of this.units.slice(blockStart))if(u.siren)u.car.before(Math.abs(u.car.speed)>.25?braking:empty,wet)
     }
   }

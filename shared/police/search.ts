@@ -1,4 +1,5 @@
 import { closest, exits, lanePose, routeSegments, stops, type Address } from '../roadGraph'
+import { laneCentre } from '../traffic/paths'
 import { clamp, distance, mod, roads, type Pose } from '../roads'
 import type { Unit } from './unit'
 
@@ -9,6 +10,37 @@ export function heading(pose: Pose, speed: number) {
   const { ri, s } = closest(pose)
   const forward = Math.cos(pose.yaw - roads[ri].at(s).yaw) >= 0
   return { ri, s, dir: forward !== speed < 0 ? 1 : -1 }
+}
+
+// Approach a reported position via a junction when the same road is too
+// short or curls back into view. Work only from the report, never the hidden
+// player's current heading. Try the best-aligned continuation first.
+export function connectingApproaches(origin: Pose, speed: number): Pose[] {
+  const { ri, s, dir } = heading(origin, speed)
+  const road = roads[ri]
+  const approaches: Pose[] = []
+  const nodes = stops[ri].map(q => {
+    const delta = (q.s - s) * dir
+    const along = road.loop ? mod(delta + road.length / 2, road.length) - road.length / 2 : delta
+    return { node: q.node, along, cost: Math.abs(along) + (along < 0 ? 95 : 0) }
+  }).filter(q => Math.abs(q.along) < 210).sort((a, b) => a.cost - b.cost)
+  for (const { node, along } of nodes.slice(0, 3)) {
+    const alignment = (q: Pose) => Math.cos(q.yaw - origin.yaw) * (speed < 0 ? -1 : 1)
+    const choices = exits(node).filter(q => q.ri !== ri)
+      .sort((a, b) => alignment(lanePose(b)) - alignment(lanePose(a)))
+    for (const branch of choices) {
+      const r = roads[branch.ri]
+      for (const reach of [164, 190, 216, 245, 278]) {
+        const length = reach - Math.abs(along)
+        if (length < 23) continue
+        const at = branch.s + branch.dir * length
+        if (!r.loop && (at < 12 || at > r.length - 12)) continue
+        const p = lanePose({ ri: branch.ri, dir: -branch.dir, s: mod(at, r.length) }, laneCentre(branch.ri))
+        if (distance(origin, p) >= 153) approaches.push(p)
+      }
+    }
+  }
+  return approaches
 }
 
 // Build a bounded list once on loss of sight. Check the last direction of

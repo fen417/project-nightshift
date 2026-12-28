@@ -1,6 +1,7 @@
 // Local garage records: never use model colour, plate, wall-clock or network data.
-// Stored heat is dormant police notoriety; Pursuit.heat and Profile.wanted
-// remain the transient pressure of an actual, witnessed pursuit.
+// The car keeps its last rating. Profile.wanted is only a resume snapshot
+// for an interrupted chase, including saves made before 0.66.
+import { danger, maxHeat } from '../shared/police/heat'
 import type { Outcome } from '../shared/police/pursuit'
 import { isPoliceMilestone, readPoliceMilestones } from './policeMilestones'
 
@@ -19,7 +20,6 @@ export interface PolicePilot {
   police?: PoliceBook
   policeMilestones?: string[]
 }
-const cap = 499
 const counterCap = 100_000_000
 const emptyMilestones = Object.freeze([]) as unknown as string[]
 const emptyRecord: PoliceRecord = Object.freeze({
@@ -49,7 +49,7 @@ export function readPoliceBook(raw: unknown, cars: PolicePilot['cars']): PoliceB
     const escapes = count(r.escapes),
       milestones = (readPoliceMilestones(r.milestones) ?? []).filter((key) => !attributed.has(key))
     const entry: PoliceRecord = {
-      heat: valid(r.heat, cap, false),
+      heat: valid(r.heat, maxHeat, false),
       bounty: count(r.bounty),
       escapes,
       arrests: count(r.arrests),
@@ -72,6 +72,7 @@ export function recordPursuit(p: PolicePilot, id: number, o: Outcome): PoliceRec
     !Number.isInteger(o.level) ||
     o.level < 1 ||
     o.level > 5 ||
+    !Number.isFinite(o.heat) || o.heat > maxHeat || danger(o.heat) !== o.level ||
     !Number.isSafeInteger(o.disabled) ||
     o.disabled < 0 ||
     !Number.isSafeInteger(o.seconds) ||
@@ -83,16 +84,7 @@ export function recordPursuit(p: PolicePilot, id: number, o: Outcome): PoliceRec
   const before = policeRecord(p, id)
   const next: PoliceRecord = {
     ...before,
-    heat: o.busted
-      ? Math.floor(before.heat * 0.4)
-      : Math.min(
-          cap,
-          before.heat +
-            32 +
-            14 * o.level +
-            Math.min(24, o.disabled * 4) +
-            Math.min(12, Math.floor(o.seconds / 10)),
-        ),
+    heat: o.busted ? 0 : o.heat,
     escapes: add(before.escapes, o.busted ? 0 : 1),
     arrests: add(before.arrests, o.busted ? 1 : 0),
     highest: Math.max(before.highest, o.level),

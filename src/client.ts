@@ -1,3 +1,4 @@
+import { followRoad } from '../shared/traffic/attitude'
 import R from '#rapier'
 import { historyTicks, IntentClock, packAxes } from '../shared/inputsWire'
 import { RaceTimeline, discontinuity, inwardGuard, stamp } from './multiplayer/timeline'
@@ -613,6 +614,7 @@ export class Link {
       const pose=this.timeline.sampleTraffic(i,near)
       const yawBefore=c.yaw
       Object.assign(c,pose)
+      if (d.enabled) followRoad(c, undefined, true)
       const pos={x:c.x,y:c.y+0.59,z:c.z}, rot=rotation(c.yaw)
       c.body.setEnabled(d.enabled)
       c.body.setTranslation(pos,true)
@@ -629,6 +631,7 @@ export class Link {
       const pose = this.timeline.samplePolice(i, near)
       const previousYaw = c.yaw
       Object.assign(c, pose)
+      if (d.enabled) followRoad(c, undefined, true)
       const pos = { x: c.x, y: c.y + 0.59, z: c.z }, rot = rotation(c.yaw)
       c.body.setEnabled(d.enabled)
       c.body.setTranslation(pos, true)
@@ -646,7 +649,7 @@ export class Link {
         startZ = player.z
       player.turnSignal?.tick(input)
       const drag = s.run?.drag
-      player.before(drag ? drag.control(player, input, step) : input, s.weather.wet, !!drag)
+      player.before(drag ? drag.control(player, input, step) : input, s.weather.wet, !!drag, s.cars)
       s.world.step()
       const state = f.states.find((d) => d.id === this.order[0])!
       const lastImpact = player.impact

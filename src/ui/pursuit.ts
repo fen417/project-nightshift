@@ -5,17 +5,11 @@ import { clamp, distance, type Pose } from '../../shared/roads'
 import { structures } from '../../shared/police/sites'
 import { patrolSensor, coverRadius } from '../../shared/police/unit'
 import type { Pursuit } from '../../shared/police/pursuit'
-import type { PoliceRecord } from '../policeCareer'
-import { policeHUDLabel } from './policeDossier'
 import type { View } from '../rendering/view'
 
 export const chaseMarkup = () => `
-  <div class="road-limit"><em id="limit"></em><span id="watch"></span></div>
   <div id="pursuit" hidden>
     <div class="pursuit-head"><strong id="phase"></strong><span id="unit-count"></span></div>
-    <small id="police-record" hidden></small>
-    <div class="heat-meter">${'<i></i>'.repeat(5)}</div>
-    <div id="police-task"></div><small id="dispatch-beat" hidden></small>
     <div class="evade-meter"><i id="pursuit-fill"></i></div>
   </div>
   <div id="checkpoint-alert" hidden></div>
@@ -107,7 +101,7 @@ export function locateUnit(s: Pursuit, view: View) {
     tag.style.setProperty('--armor', String(clamp(u.health)))
   }
 }
-export function updatePolice(s: Pursuit, record?: PoliceRecord) {
+export function updatePolice(s: Pursuit) {
   const panel = find('pursuit'),
     hud = panel.parentElement!,
     p = s.player
@@ -115,10 +109,6 @@ export function updatePolice(s: Pursuit, record?: PoliceRecord) {
   hud.classList.toggle('wanted', s.active)
   const limit = set('limit', String(s.limit))
   limit.classList.toggle('over', p.groundSpeed * 3.6 > s.limit + 12)
-  const saved = record && (record.heat || record.bounty) ? policeHUDLabel(record) : ''
-  const watch = s.observed ? 'Патруль' : s.heat > 0 ? 'Жалобы' : ''
-  set('watch', !s.active ? [watch, saved].filter(Boolean).join(' · ') : '')
-  set('police-record', saved)
   const warning = s.warning
   const sign = warning
     ? (warning.spikes ? 'Шипы' : 'Заслон') +
@@ -149,34 +139,11 @@ export function updatePolice(s: Pursuit, record?: PoliceRecord) {
   const caught = s.arrest > 0,
     search = s.phase === 'search'
   panel.dataset.mode = caught ? 'arrest' : search ? 'search' : 'chase'
-  const phase = caught ? 'Задержание' : search ? (s.hiding ? 'В укрытии' : 'Ищут') : s.observed ? 'Замечен' : 'Потерян'
+  const phase = caught ? 'Задержание' : search ? (s.hiding ? 'В укрытии' : 'Поиск') : s.observed ? 'Погоня' : 'Отрыв'
   set('phase', phase)
-  set('unit-count', 'Экипажи ' + s.unitCount + '  /  Выведено ' + s.disabled)
-  const progress = caught
-    ? s.arrest
-    : search
-      ? s.searching / s.searchTime
-      : s.unseen > 0
-        ? s.unseen / s.loseTime
-        : s.level === 5
-          ? 1
-          : (s.heat % 100) / 100
-  const remain = s.remaining
-  const task = caught
-    ? 'Вырвись из окружения'
-    : search
-      ? (s.hiding ? 'Оставайся здесь' : 'Не попадайся на глаза') + ' · ' + remain + ' с'
-      : s.unseen > 0
-        ? 'До начала поиска · ' + remain + ' с'
-        : 'Розыск ' + s.level + ' · оторвись от хвоста'
-  const beat = s.pressure.next
-  set('dispatch-beat', beat && beat.left <= 8 && !caught && !search && s.observed && p.groundSpeed*3.6 >= 50 && s.canBuildPressure
-    ? beat.label + ' · через ' + beat.left + ' с контакта' : '')
-  set('police-task', task)
-  find('pursuit-fill').style.transform = 'scaleX(' + clamp(progress) + ')'
-  const meter = panel.querySelector('.heat-meter')!
-  if (meter.getAttribute('data-level') !== String(s.level)) {
-    meter.setAttribute('data-level', String(s.level))
-    Array.from(meter.children).forEach((e, i) => e.classList.toggle('on', i < s.level))
-  }
+  set('unit-count', !caught && !s.observed ? s.remaining + ' с' : 'Экипажей ' + s.unitCount)
+  const progress = caught ? s.arrest : search ? s.searching / s.searchTime : s.unseen / s.loseTime
+  const fill = find('pursuit-fill')
+  fill.parentElement!.hidden = !caught && s.observed
+  fill.style.transform = 'scaleX(' + clamp(progress) + ')'
 }

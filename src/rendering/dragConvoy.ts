@@ -3,7 +3,8 @@ import type { Material } from '@babylonjs/core/Materials/material'
 import { convoy, carrierAt, obstaclePose, type Carrier } from '../../shared/drag'
 import type { Event } from '../../shared/race'
 import { convoyCar } from './trafficShell'
-import { ground } from '../../shared/roads'
+import { roadAttitude } from '../../shared/traffic/attitude'
+import { pavementLift } from '../../shared/vehicle/roadSkin'
 import { Batch, type Point } from './geometry'
 import { circle, duct, visible } from './scenery/kit'
 
@@ -148,6 +149,7 @@ function vehicle(kind: Carrier, scene: Scene, material: Material, paintIndex: nu
 }
 
 export function dragConvoy(scene: Scene, material: Material, event: Event) {
+  const tilt = { pitch: 0, roll: 0 }, wheels = [0, 0, 0, 0]
   const props = (event.closures ?? []).flatMap((q, i) => {
     return q.vehicle ? q.lanes.map(lane => ({
       q, lane, ...vehicle(carrierAt(q, lane)!, scene, material, i + lane),
@@ -157,8 +159,9 @@ export function dragConvoy(scene: Scene, material: Material, event: Event) {
     update(time: number) {
       for (const { q, lane, mesh, flashes } of props) {
         const p = obstaclePose(event, q, lane, time)
-        mesh.position.set(p.x, ground(p.x, p.z) + 0.045, p.z)
-        mesh.rotation.y = p.yaw + Math.PI
+        const y = roadAttitude(p, 0.9, 1.65, wheels, tilt)
+        mesh.position.set(p.x, y + pavementLift(p.x, p.z), p.z)
+        mesh.rotation.set(-tilt.pitch, p.yaw + Math.PI, -tilt.roll)
         const pulse = Math.floor(time * 5 + lane) % 2
         for (let j = 0; j < flashes.length; j++) flashes[j].setEnabled(j === pulse)
       }

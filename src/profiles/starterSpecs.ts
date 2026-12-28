@@ -14,6 +14,7 @@ export const stockBench: readonly (readonly [number, number])[] = [
   [8.3, 25.8],
   [7.5, 24.1],
   [7, 23.4],
+  [7.9, 23.5],
 ]
 const fmt = (n: number, digits = 0) =>
   n.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits })

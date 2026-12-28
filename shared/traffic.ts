@@ -4,7 +4,8 @@ import { CivilianContacts } from './traffic/contact'
 import { isLumenRoad } from './lumen'
 import { Car, rotation } from './physics'
 import { stock } from './catalog'
-import { angle, cityLink, clamp, connections, distance, ground, mod, random, roadRoles, roads, type Pose, type Road } from './roads'
+import { angle, cityLink, clamp, connections, distance, roadLayer, mod, random, roadRoles, roads, type Pose, type Road } from './roads'
+import { followRoad } from './traffic/attitude'
 import { upcoming, lanePose, signalized, stops } from './roadGraph'
 import { laneCentre, options, stopLine, type Crossing, type Indication } from './traffic/paths'
 import { aheadOf, laneAt, overlap, planDetour, stepLane, stopSpeed, type Detour } from './traffic/spacing'
@@ -164,7 +165,7 @@ export class Traffic {
     indicators.delete(c)
     if (this.contacts.forget(c)) return // Preserve the impact momentum at dispatch.
     c.body.setBodyType(R.RigidBodyType.Dynamic, true)
-    c.body.setLinvel({ x: Math.sin(c.yaw) * c.speed, y: 0, z: Math.cos(c.yaw) * c.speed }, true)
+    c.body.setLinvel({ x: Math.sin(c.yaw) * c.speed, y: -c.pitch * c.speed, z: Math.cos(c.yaw) * c.speed }, true)
     c.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
   }
   readonly obstacles: Car[] = []
@@ -493,7 +494,8 @@ export class Traffic {
       c.yaw = p.yaw
       c.x = p.x
       c.z = p.z
-      c.y = ground(c.x, c.z)
+      // Only intersections need a lookup of overlapping road layers.
+      followRoad(c, a.crossing || entrance < 18 ? undefined : roadLayer(a.ri))
       c.freeRoll(covered, clamp(steer, -0.63, 0.63))
       c.body.setNextKinematicTranslation({ x: c.x, y: c.y + 0.59, z: c.z })
       c.body.setNextKinematicRotation(rotation(c.yaw))

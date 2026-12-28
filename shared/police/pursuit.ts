@@ -5,10 +5,10 @@ import { laneCentre, stopLine } from '../traffic/paths'
 import { overlap } from '../traffic/spacing'
 import type { Traffic } from '../traffic'
 import { Unit, coverRadius, inPatrolField, lineOfSight, patrolSensor, policeUnit } from './unit'
-import { ContactPressure } from './contactPressure'
+import { blockInterval, danger, exposure, maxHeat, withSpikes } from './heat'
 import { boxContact, hitProps, resolveContact, StreetPropIndex } from './contact'
 import { divisions } from './fleet'
-import { heading, Search } from './search'
+import { connectingApproaches, heading, Search } from './search'
 import {
   ahead,
   sideOf,
@@ -48,6 +48,7 @@ export type Dispatch =
 export type Phase = 'quiet' | 'pursuit' | 'search'
 export interface Outcome {
   busted: boolean
+  heat: number
   cleanPass?: boolean
   level: number
   disabled: number
@@ -79,9 +80,6 @@ export class Pursuit {
   lastFall?: Collapse
   phase: Phase = 'quiet'
   heat = 0
-  // Dormant, per-build reputation supplied only by local free roam.
-  // Never contributes to the quiet offence accumulator or restarts a pursuit.
-  personalHeat = 0
   limit = 60
   observed = false
   arrest = 0
@@ -102,11 +100,9 @@ export class Pursuit {
   transmission = ''
   readonly signals: Dispatch[] = []
   private hold = false
-  readonly pressure = new ContactPressure()
   private cleanPass = false
   private approachedGap = false
   private crossed = false
-  get canBuildPressure() { return this.active && this.heat < this.heatCeiling && this.level < 5 }
   get street() {
     return this.road.ri
   }
@@ -116,7 +112,7 @@ export class Pursuit {
   until = 0
   lastBreak = -100
   lastObject?: Breakable
-  private lastLightDamage = -100
+  private lastDamage = -100
   lastFlat = -100
   lastCrash = -100
   outcome?: Outcome
@@ -124,18 +120,18 @@ export class Pursuit {
   private dispatchAt = 0
   private standByUntil = 0
   private barrierAt = 0
+  private plainBlocks = 0
   private road: ReturnType<typeof closest>
   private recovery = 0
   private speeding = 0
   private observeAt = 0
-  private offenceAt = -10
   private reportSpeed = 0
   private roadAt = 0
   private notifyAt = 0
   private side = 1
   private sight?: Unit
   private sent = 0
-  private heatCeiling = 499
+  private heatCeiling = maxHeat
   private reported = false
   private moving: Car[] = []
   private readonly sceneryActors: Car[] = []
@@ -144,7 +140,7 @@ export class Pursuit {
     return this.phase !== 'quiet'
   }
   get level() {
-    return this.active ? Math.min(5, 1 + Math.floor(this.heat / 100)) : 0
+    return danger(this.heat)
   }
   get progress() {
     return this.cut ? clamp((this.now - this.cut.at) / shotLength) : 0
@@ -193,8 +189,8 @@ export class Pursuit {
     if (!this.raceCars) this.patrol()
     this.respawn = 5
     if (wanted > 0) {
-      this.heat = clamp(wanted, 1, 499)
-      this.start('Розыск возобновлён')
+      this.heat = clamp(wanted, 1, maxHeat)
+      this.start('Погоня продолжается')
     }
   }
   skip() {
@@ -244,7 +240,7 @@ export class Pursuit {
     this.dispatchAt = this.now + 2.8
   }
   private start(reason: string, witness?: Unit, call: Dispatch = 'identify') {
-    this.pressure.reset()
+    this.plainBlocks = 0
     this.cleanPass = false
     this.started = this.now
     this.phase = 'pursuit'
@@ -255,14 +251,14 @@ export class Pursuit {
     this.pendingTier = 0
     this.reported = !witness
     this.emit(witness ? call : 'dispatch')
-    this.barrierAt = this.now + 6
+    this.barrierAt = this.now + 19
     this.dispatchAt = this.now
     this.remember()
     if (witness) this.activate(witness)
     else this.reinforce()
     this.say(reason, 3.4)
   }
-  // Only used by a local hot run when a real validated timing gate is crossed.
+  // Local hot-run radar at a validated course distance or the finish line.
   gateReport(time: number, heat: number, reason: string, ceiling = 499) {
     this.heatCeiling = ceiling
     this.now = time
@@ -279,6 +275,7 @@ export class Pursuit {
       this.unseen = this.searching = 0
       this.dispatchAt = time
       if (this.level > old) this.escalate()
+      if (!this.observed) this.reinforce()
       this.say(reason)
     }
   }
@@ -309,9 +306,10 @@ export class Pursuit {
       ? -(180 + level * 120)
       : Math.min(2450, 100 * level + Math.min(10, this.disabled) * 80 + Math.min(400, seconds * 2))
     this.emit(busted ? 'bust' : 'evade')
-    this.outcome = { busted, level, disabled: this.disabled, seconds, credits, ...(this.cleanPass ? { cleanPass: true } : {}) }
+    this.outcome = { busted, level, heat: this.heat, disabled: this.disabled, seconds, credits, ...(this.cleanPass ? { cleanPass: true } : {}) }
     this.phase = 'quiet'
-    this.heat = this.speeding = this.unseen = this.searching = this.arrest = 0
+    this.speeding = this.unseen = this.searching = this.arrest = 0
+    if (busted) this.heat = 0
     this.hiding = this.observed = false
     this.search = undefined
     this.sight = this.nearest = undefined
@@ -322,21 +320,18 @@ export class Pursuit {
     this.block = undefined
     this.player.flats = 0
   }
-  private offence(points: number, reason: string, call: Dispatch = 'damage', witness = this.sight) {
+  private offence(points: number, reason: string, call: Dispatch = 'damage', emergency = false) {
     if (this.now < this.recovery) return
-    this.offenceAt = this.now
+    // A collapse can be reported by the public. Street furniture and ordinary
+    // accidents need a real witness, even if this car has a long history.
+    const witness = this.sight
+    if (!witness && !emergency) return
     const before = this.level
     this.heat = Math.min(this.heatCeiling, this.heat + points)
-    if (!before) {
-      if (witness || this.heat >= 66) {
-        // A car must first meet the original evidence gate. Familiar plates can
-        // increase response, but never spawn a level 4/5 pursuit on first notice.
-        const notoriety = Number.isFinite(this.personalHeat) ? clamp(this.personalHeat, 0, 499) : 0
-        this.heat = Math.max(this.heat, Math.min(this.heatCeiling, 249, this.heat + notoriety))
-        this.start(witness ? reason : 'Вызов по рации · ' + reason, witness, call)
-      } else this.say(reason + ' · есть свидетели', 2.3)
+    if (!this.active) {
+      this.start(reason, witness, call)
     } else {
-      if (this.phase === 'search' && points >= 18) {
+      if (this.phase === 'search' && emergency) {
         this.phase = 'pursuit'
         this.reported = true
         this.remember()
@@ -350,7 +345,7 @@ export class Pursuit {
   private escalate() {
     this.pendingTier = this.level - 1
     this.dispatchAt = this.now
-    this.barrierAt = Math.min(this.barrierAt, this.now + 3.5)
+    this.barrierAt = Math.max(this.barrierAt, this.now + 8)
   }
   private announce() {
     if (!this.pendingTier || !this.units.some((q) => q.duty === 'chase' && q.tier === this.pendingTier))
@@ -386,10 +381,20 @@ export class Pursuit {
     if (!u) return
     const { ri, s, dir } = heading(origin, this.reportSpeed),
       r = roads[ri]
-    const lead = this.sent % 3 === 1 && this.level >= 2
+    const lead = this.reported || (this.sent % 3 === 1 && this.level >= 2)
+    const deploy = (p: Pose, interception: boolean) => {
+      if (crossing(p, 3) || distance(p, this.player) < 153 || !this.freeOfTraffic(p, 12)) return false
+      const speed = interception ? 12 : clamp(Math.abs(this.reportSpeed) + 4, 14, u.spec.pace * 0.85)
+      u.place(p, speed, this.now, 'chase')
+      if (live.length >= team.length) release(1)
+      this.announce()
+      this.sent++
+      this.dispatchAt = this.now + clamp(7.3 - this.level * 0.77, 2.8, 6.9)
+      return true
+    }
     for (const delta of [0, 14, 31, 49, 66, 78, 94, 115]) {
-      const interception = (lead || delta > 90) && delta < 105
-      const along = interception ? 88 + delta : -(this.sent === 0 ? 43 : 61) - delta
+      const interception = lead || delta > 90
+      const along = interception ? 158 + delta : -156 - delta
       let at = s + dir * along
       if (!r.loop && (at < 12 || at > r.length - 12)) continue
       at = mod(at, r.length)
@@ -397,21 +402,19 @@ export class Pursuit {
         { ri, s: at, dir: interception ? -dir : dir },
         laneCentre(ri) * (this.sent % 2 ? 1 : -0.3),
       )
-      if (crossing(p, 3) || !this.clear(p, 12) || distance(p, this.player) < 37) continue
-      const speed = interception ? 12 : clamp(Math.abs(this.reportSpeed) + 4, 14, u.spec.pace * 0.85)
-      u.place(p, speed, this.now, 'chase')
-      if (live.length >= team.length) release(1)
-      this.announce()
-      this.sent++
-      this.dispatchAt = this.now + clamp(7.3 - this.level * 0.77, 2.8, 6.9)
-      return
+      if (deploy(p, interception)) return
     }
     // A short street can have no free approach. Use an existing patrol
     // on a connecting street instead of spawning inside a junction.
     const cruiser = this.units
       .filter((q) => q.duty === 'patrol')
       .sort((a, b) => distance(a.car, origin) - distance(b.car, origin))[0]
-    if (live.length < team.length && cruiser && distance(cruiser.car, origin) < 225) this.activate(cruiser)
+    if (live.length < team.length && cruiser && distance(cruiser.car, origin) < 225) {
+      this.activate(cruiser)
+      return
+    }
+    for (const p of connectingApproaches(origin, this.reportSpeed))
+      if (deploy(p, true)) return
   }
   private roadblock() {
     this.barrierAt = this.now + 1.2
@@ -466,15 +469,16 @@ export class Pursuit {
         traps.push({ point: p, kind: 'barrier', broken: -1, dir: 1 })
       }
       const spikes =
-        this.level >= 3
+        withSpikes(this.level, this.plainBlocks)
           ? { point: offset(point, sign * (-w + blocked * 0.5), -5.25), width: blocked }
           : undefined
+      if (this.level >= 3) this.plainBlocks = spikes ? 0 : this.plainBlocks + 1
       this.emit(spikes ? 'spikes' : 'block')
       this.approachedGap = false
       this.crossed = false
       this.block = { ri, s: at, point, dir, gap, width: w, traps, spikes, at: this.now }
       this.say(spikes ? 'Впереди шипы' : 'Впереди заслон')
-      this.barrierAt = this.now + Math.max(14, 37 - this.level * 4.6)
+      this.barrierAt = this.now + blockInterval(this.level)
       return
     }
   }
@@ -538,12 +542,12 @@ export class Pursuit {
     // A taper of light cones or several flexible posts in a single slide
     // counts as one minor incident, never a sequence of heavy crashes.
     const light = kind === 'cone' || kind === 'bollard' || kind === 'board' || kind === 'tyres'
-    if (light) {
-      if (this.now - this.lastLightDamage < 1.25) return
-      this.lastLightDamage = this.now
+    if (!heavy) {
+      if (!this.sight || (light && !this.active) || this.now - this.lastDamage < 2.5) return
+      this.lastDamage = this.now
     }
     if (!heavy && this.active) this.emit('mess')
-    this.offence(heavy ? 24 : light ? 7 : 23, heavy ? 'Прорыв заслона' : 'Повреждение имущества')
+    this.offence(heavy ? 16 : light ? 1 : 5, heavy ? 'Прорыв заслона' : 'Повреждение имущества')
   }
   private hitSupport(q: Structure, c: Car) {
     if (Math.abs(c.x - q.point.x) > 17 || Math.abs(c.z - q.point.z) > 17) return false
@@ -567,7 +571,7 @@ export class Pursuit {
         this.lastBreak = this.now
         this.lastObject = undefined
         this.emit('collapse')
-        this.offence(72, 'Обрушение конструкции')
+        this.offence(45, 'Обрушение конструкции', 'damage', true)
       }
       return true
     }
@@ -614,7 +618,7 @@ export class Pursuit {
     this.emit('disabled')
     this.lastCrash = this.now
     this.standByUntil = Math.max(this.standByUntil, this.now + (crushed ? 6.3 : 3.7))
-    this.offence(39, 'Разбит экипаж')
+    this.offence(23, 'Разбит экипаж')
     this.say((crushed ? 'Под завалом' : 'Экипаж выведен') + ' · ×' + this.disabled)
   }
   private collisions() {
@@ -633,7 +637,7 @@ export class Pursuit {
         rammed = true
         if (Math.hypot(c.speed, c.lateral) > 3.65 || c.collision > 6) {
           this.emit('reckless')
-          this.offence(24, 'Таран')
+          this.offence(14, 'Таран', 'crash', true)
         }
       }
       if (!u.siren) continue
@@ -653,11 +657,8 @@ export class Pursuit {
       this.notifyAt = this.now
       const civilian = this.traffic.drivers.some((d) => !policeUnit(d.c) && overlap(c, d.c, 0.36))
       if (civilian && this.active) this.emit('contact')
-      this.offence(
-        Math.min(54, (civilian ? 19 : 8) + c.collision * 1.33),
-        civilian ? 'ДТП' : 'Авария',
-        'crash',
-      )
+      if (civilian || (this.active && c.collision > 7))
+        this.offence(Math.min(22, (civilian ? 7 : 2) + c.collision * 0.65), civilian ? 'ДТП' : 'Авария', 'crash')
     }
   }
   private scan() {
@@ -697,11 +698,10 @@ export class Pursuit {
     const scanned = this.now >= this.observeAt
     if (scanned) this.scan()
     if (!this.active) {
-      if (this.now - this.offenceAt > 6) this.heat = Math.max(0, this.heat - step * 2.85)
       this.speeding = this.observed && speed > this.limit + 12 ? this.speeding + step : 0
       if (this.speeding > 0.36)
         this.offence(
-          clamp((speed - this.limit) * 0.58, 15, 72),
+          clamp((speed - this.limit) * 0.16, 5, 24),
           'Превышение · ' + Math.round(speed) + ' / ' + this.limit + ' км/ч',
           'speed',
         )
@@ -720,14 +720,7 @@ export class Pursuit {
       this.phase = 'pursuit'
       this.unseen = this.searching = 0
       const before = this.level
-      this.heat = Math.min(this.heatCeiling, this.heat + step * (1.53 + clamp((speed - this.limit) / 36, 0, 3.6)))
-      if (this.canBuildPressure) {
-        const beat = this.pressure.step(step, true, speed)
-        if (beat) {
-          this.heat = Math.min(this.heatCeiling, this.heat + beat.heat)
-          this.say(beat.label + ' · давление розыска +' + beat.heat, 3)
-        }
-      }
+      this.heat = Math.min(this.heatCeiling, this.heat + step * exposure(speed, this.limit, before))
       if (before < this.level) this.escalate()
     } else {
       this.sight = undefined

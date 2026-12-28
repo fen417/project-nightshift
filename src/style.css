@@ -331,8 +331,7 @@ h1 span:after {
 .menu button:focus-visible {
   outline: none;
 }
-.keys,
-#keys {
+.keys {
   display: flex;
   align-items: center;
   font-size: 0.79rem;
@@ -487,6 +486,21 @@ p {
 .hud button {
   pointer-events: auto;
 }
+#slipstream {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms linear;
+  background: radial-gradient(ellipse 68% 78% at 50% 52%, transparent 58%, #5dcdff14 77%, #bff7ff42 100%);
+}
+#slipstream::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(from 2deg at 50% 52%, #ddfbff30 0deg, transparent 0.22deg 4deg, #acf0ff23 4.15deg, transparent 4.4deg 11deg);
+  mask-image: radial-gradient(ellipse 65% 80%, transparent 65%, #000 92%);
+}
 .hud aside,
 #nav,
 .pause,
@@ -523,7 +537,6 @@ p {
   right: var(--edge);
 }
 #nav,
-#keys,
 #signal {
   left: 50%;
   transform: translateX(-50%);
@@ -550,15 +563,6 @@ p {
 #signal.wrong {
   color: #ffc879;
   font-size: 1.6rem;
-}
-#keys {
-  position: absolute;
-  bottom: 3.65vh;
-  white-space: nowrap;
-  gap: 0.32rem;
-  letter-spacing: 0;
-  font-weight: 550;
-  font-size: 0.68rem;
 }
 #stats {
   white-space: pre-line;
@@ -611,6 +615,29 @@ p {
   letter-spacing: -0.015em;
   font-variant-numeric: tabular-nums;
 }
+#limit {
+  position: absolute;
+  right: calc(100% + 0.68rem);
+  bottom: 0.12rem;
+  transform: skew(9deg);
+  font: 900 clamp(10px, min(1.88vh, 3vw), 18px)/1 var(--mono);
+  letter-spacing: -0.08em;
+  background: #f8f9ff;
+  color: #132132;
+  border: 0.2em solid #ff485a;
+  box-shadow: 0 0.2rem 0.65rem #0008;
+  text-shadow: none;
+  width: 2.32em;
+  height: 2.32em;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+#limit.over {
+  background: #cf223c;
+  border-color: #fff;
+  color: white;
+}
 #gear {
   color: var(--a);
   font-size: 1.56rem;
@@ -649,13 +676,12 @@ p {
   .touch button:nth-child(5) {
     margin-left: auto;
   }
-  #keys,
   .keys {
     display: none;
   }
   .radar,
   .dial {
-    bottom: 18vh;
+    bottom: max(18vh, 14.5vh + 1.5rem);
   }
 }
 @media (max-aspect-ratio: 11/10) {
@@ -691,8 +717,7 @@ p {
     padding-left: 0.6em;
   }
   .bar .wide,
-  .keys,
-  #keys {
+  .keys {
     display: none;
   }
   footer {
@@ -742,9 +767,6 @@ p {
   #ui:has(> .hero) {
     padding-block: 2.4vh;
     row-gap: 2vh;
-  }
-  #keys {
-    font-size: 0.57rem;
   }
   .panel.center {
     margin-top: 5vh;

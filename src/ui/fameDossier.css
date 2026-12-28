@@ -97,11 +97,6 @@
 .fame-receipt span {
   display: block;
 }
-#dispatch-beat {
-  display: block;
-  font: 650 0.7rem var(--mono);
-  color: #ffc281;
-}
 @media (max-width: 620px) {
   .fame-layout {
     grid-template-columns: 1fr;
@@ -235,5 +230,3 @@
 .police-milestone.claimed .police-reward b { color: #88ddc2; }
 .police-reward svg { width: 0.92rem; vertical-align: middle; margin-right: 0.25rem; }
 .police-switch-note { color: #ffc298; font-size: 0.8rem; }
-.police-exposure { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem; align-items: center; }
-.police-exposure progress { width: 100%; height: 0.42rem; accent-color: var(--police); }

@@ -1,10 +1,10 @@
+import { policeRecord } from './policeCareer'
 import type { WarmStage } from './multiplayer/gridWarmup'
 import { PhotoMode } from './photo'
 import { Tape } from './replay/tape'
 import { Replay } from './replay/replay'
 import type { Link } from './client'
 import { View, cameraNames } from './rendering/view'
-import { points as famePoints } from './fame'
 import { Pursuit } from '../shared/police/pursuit'
 import { Session } from '../shared/session'
 import type { Lobby } from '../shared/network'
@@ -248,7 +248,6 @@ export class Game {
       roam.pursuit = s.pursuit = new Pursuit(s.player, s.traffic, roam.career.p.wanted)
       s.cars.push(...s.pursuit.cars)
     }
-    if (s.pursuit) s.pursuit.pressure.fame = famePoints(profile?.fame?.[build.id])
     this.canvas.hidden = false
     this.view.quality()
     this.view.resize()
@@ -266,7 +265,16 @@ export class Game {
       return
     }
     this.roam?.update(s.player, 0, false, s.distance)
-    this.hud = new HUD(this.ui, s, event ? profile?.sections[event.crown && event.area === 3 ? finale : events.indexOf(event)] : undefined, this.roam, false, profile?.name)
+    this.hud = new HUD(
+      this.ui,
+      s,
+      event ? profile?.sections[event.crown && event.area === 3 ? finale : events.indexOf(event)] : undefined,
+      this.roam,
+      false,
+      profile?.name,
+      undefined,
+      profile && policeRecord(profile, build.id).heat,
+    )
     this.state = 'driving'
     this.beginSound()
     this.previous = performance.now()
@@ -376,6 +384,7 @@ export class Game {
       !!this.link,
       this.profile?.name,
       this.watcher?.seats.map(seat => seat.label),
+      this.profile && policeRecord(this.profile, this.session.player.build.id).heat,
     )
     this.watcher?.pad(pad, true)
     this.state = 'driving'

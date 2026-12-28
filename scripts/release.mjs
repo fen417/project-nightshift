@@ -288,7 +288,9 @@ try {
     await click(p, 'run.1')
     await drive(p)
     await p.keyboard.press('r')
-    await p.waitForSelector('.results', { timeout: 70000 })
+    // The first timed course allows 83 seconds. Budget for its full clock
+    // and for rendering below real time on software WebGL.
+    await p.waitForSelector('.results', { timeout: softwareGL ? 240000 : 125000 })
     assert.match(await p.locator('.results').innerText(), /время вышло/i)
     const saved = () => p.evaluate(() => localStorage.getItem('nightshift.career-v1'))
     const before = await saved()

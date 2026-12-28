@@ -8,7 +8,7 @@ const alloy = 88
 const gearRoot = -0.38
 const noseAxle = 12.37
 // Hinge-local struts and tyres. Sidewalls close the original open tubes.
-// All ten main bogies (including the parked fleet) share one vertex buffer.
+// All main bogies (including the parked fleet) share one vertex buffer.
 export function undercarriage(nose: boolean) {
   const b = new Batch()
   const y = -axleDrop - gearRoot
@@ -84,7 +84,7 @@ export function flightSurfaces(ctx: Landscape, jet: InstancedMesh, parked: (Inst
       return m
     }
     // Use a parked reference so a departure leaving the scene never
-    // disables the detail on the remaining four airliners.
+    // disables the detail on the parked airliners.
     const planes = [parked[0], ...parked.slice(1), jet]
     const moving: (Mesh | InstancedMesh)[] = []
     for (const plane of planes)

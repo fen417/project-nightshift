@@ -1,0 +1,77 @@
+.hud:not(.drag) .radar {
+  left: max(var(--edge), min(5.2vh, 4vw));
+  overflow: visible;
+  container-type: inline-size;
+}
+#mini {
+  border-radius: 50%;
+}
+.radar-gauge,
+.radar-gauge > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.radar-gauge .arc-fill {
+  stroke-dasharray: 100;
+  stroke-dashoffset: var(--empty, 100);
+}
+.radar-gauge span {
+  position: absolute;
+  bottom: 99%;
+  font: italic 800 clamp(11px, 8cqw, 22px)/1 'Exo 2 Variable', sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 0.14em;
+  padding: 0.15em 0.38em;
+  border-radius: 0.24em;
+  background: #061324dc;
+  letter-spacing: 0;
+}
+.radar-gauge strong {
+  color: #fff;
+  font-weight: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.radar-gauge span svg {
+  width: 1em;
+  height: 1.14em;
+}
+#danger {
+  color: #ff764d;
+}
+#danger[data-level='0'] {
+  color: #ffac75;
+}
+#danger[data-level='4'],
+#danger[data-level='5'] {
+  color: #ff364e;
+}
+#danger span {
+  right: 79%;
+}
+#nitro {
+  color: #50dbff;
+}
+#nitro span {
+  left: 79%;
+  font-size: clamp(10px, 6.8cqw, 19px);
+}
+#nitro.on {
+  color: #c5fcff;
+  filter: drop-shadow(0 0 4px #00abff);
+}
+#nitro.waiting strong {
+  color: #ffcb71;
+}
+.touch [data-key='nitro'] {
+  color: #8deaff;
+  font: 700 clamp(0.62rem, 2.5vw, 1.1rem) var(--mono);
+}
+@media (max-aspect-ratio: 11/10) {
+  .hud:not(.drag) .radar {
+    left: 7vw;
+  }
+}

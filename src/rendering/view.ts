@@ -1395,12 +1395,11 @@ export class View {
     })
     this.cityStage.update(this.scene,this.city,grade,t,dt,roam,garage || !!photo || spectator !== undefined || (!!replay && replay.shot !== -1))
     this.markers(c, photo || cut || roam?.pursuit?.active ? undefined : roam)
-    const finish =
-      run && (run.drag ? run.event.length - run.progress < 320 : run.gate === run.gates.length - 1)
-    this.gate.setEnabled(!photo && !replay && !!run && !run.drag && !finish)
+    const finish = run && !run.intermediate && run.next - run.progress < 320
+    this.gate.setEnabled(!photo && !replay && !!run?.intermediate)
     this.finish.setEnabled(!photo && !!finish && !replay)
-    if (run && !replay && !photo && (finish || !run.drag)) {
-      const p = run.checkpoint(finish ? run.event.length : run.next)
+    if (run && !replay && !photo && (finish || run.intermediate)) {
+      const p = run.checkpoint()
       if (this.lastGate !== p) {
         const mesh = finish ? this.finish : this.gate
         mesh.freezeWorldMatrix(gateTransform(p))

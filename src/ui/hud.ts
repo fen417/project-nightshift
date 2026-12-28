@@ -11,12 +11,10 @@ import './duel.css'
 const duelBoard = '<section class="duel-board" aria-label="Очки дуэли"><header><span id="duel-phase"></span><span id="duel-role"></span></header><div class="duel-points"><div>ТВОИ ОЧКИ <b id="duel-self">0</b><span class="duel-bar"><i id="duel-self-bar"></i></span></div><div>СОПЕРНИК <b id="duel-other">0</b><span class="duel-bar"><i id="duel-other-bar"></i></span></div></div><div class="duel-gap"><span id="duel-gap"></span><b id="duel-balance"></b></div><div id="duel-warning"></div></section>'
 import { raceBearing } from './raceBearing'
 import type { Link } from '../client'
-import './nitro.css'
-import { nitroRules } from '../../shared/vehicle/nitro'
-import { dragPanel, dragKeys, shiftPanel } from './drag'
+import { radarGauges, updateGauges } from './radarGauges'
+import { dragPanel, shiftPanel } from './drag'
 import { phoneHUD, updatePhone } from './messages'
 import { chaseMarkup, drawPatrol, locateUnit, updatePolice } from './pursuit'
-import { policeRecord } from '../policeCareer'
 import { policeUnit } from '../../shared/police/unit'
 import { eliminationSeconds, districts, type Run } from '../../shared/race'
 import type { Roam } from '../world/roam'
@@ -245,6 +243,7 @@ export class HUD {
     online = false,
     playerName?: string,
     onlineNames?: readonly string[],
+    private readonly garageHeat = 0,
   ) {
     const drag = !!session.run?.drag
     const actions = drag
@@ -252,6 +251,7 @@ export class HUD {
       : ['left', 'right', 'camera', 'reset', 'nitro', 'hand', 'brake', 'gas']
     const symbols = drag ? ['◀', '▶', 'C', '↓', '↑', '−', '+'] : ['◀', '▶', 'C', 'R', 'NOS', '▥', '−', '+']
     root.innerHTML = `<div class="hud${drag ? ' drag' : ''}">
+ <div id="slipstream" aria-hidden="true"></div>
  ${online ? spectatorPanel : ''}
  ${drag ? dragPanel() : ''}
  ${session.pursuit ? chaseMarkup() : ''}
@@ -262,11 +262,10 @@ export class HUD {
  <aside id="time"></aside>
  ${roam ? `<div id="route-beacon" hidden></div><button class="street-link" data-act="map">${icon('map')} Карта　${keyText('map')}</button><button class="street-prompt" data-act="use" hidden></button>` : ''}
  <button class="pause" data-act="pause" aria-label="${online ? 'Меню заезда' : 'Пауза'}">${icon('pause')}</button>
- <div class="radar"><canvas width="360" height="360" id="mini"></canvas></div>
- <div class="dial">${drag ? '' : '<div id="nitro" role="meter" aria-label="Запас нитро" aria-valuemin="0" aria-valuemax="100"><span></span><i></i></div>'}<div id="assist"></div><div id="rpm"></div><b id="gear"></b><strong id="speed"></strong> КМ/Ч<div id="wear"></div></div>
+ <div class="radar"><canvas width="360" height="360" id="mini"></canvas>${drag ? '' : radarGauges()}</div>
+ <div class="dial">${session.pursuit ? '<em id="limit" aria-label="Ограничение скорости"></em>' : ''}<div id="assist"></div><div id="rpm"></div><b id="gear"></b><strong id="speed"></strong> КМ/Ч<div id="wear"></div></div>
  ${session.run && !online ? '<button class="grid-skip" data-act="skipgrid" hidden aria-label="Пропустить вступительный план">Пропустить план <kbd>↵</kbd></button>' : ''}
  <section id="signal"></section><div id="advice"></div>
- <div id="keys">${drag ? dragKeys() : `<kbd>${keyText('gas')}</kbd> Газ　<kbd>${keyText('brake')}</kbd> Тормоз　<kbd>${keyText('hand')}</kbd> Ручник　<kbd>${keyText('nitro')}</kbd> Нитро　<kbd>${keyText('camera')}</kbd> Камера　<kbd>${keyText('reset')}</kbd> На трассу${online ? '' : `　<kbd>${keyText('photo')}</kbd> Фото`}`}</div>
  <div class="touch">${actions.map((k, i) => `<button data-key="${k}">${symbols[i]}</button>`).join('')}</div>
  <small id="stats"></small>${online ? '<section id="net-health" aria-label="Диагностика сети" hidden></section>' : ''}</div>`
     this.gridSkip = root.querySelector<HTMLButtonElement>('.grid-skip') ?? undefined
@@ -398,7 +397,7 @@ export class HUD {
     }
     let note = count ? String(count) : r && now < 0.9 ? 'СТАРТ' : ''
     if (this.roam) this.street(session, this.roam)
-    if (session.pursuit) updatePolice(session.pursuit, this.roam && policeRecord(this.roam.career.p, c.build.id))
+    if (session.pursuit) updatePolice(session.pursuit)
     if (session.racePolice) {
       const notice = this.el('race-police-notice')
       if (notice.hidden !== !session.racePolice.active) notice.hidden = !session.racePolice.active
@@ -454,7 +453,10 @@ export class HUD {
           r.drift.remaining.toFixed(1).replace('.', ',') +
           ' С'
         color = r.drift.remaining < 0.75 ? 'slow' : 'fast'
-      } else if (t && now - t < 2.4) {
+      } else if (t && now - t < 2.4 && (
+        e.kind === 'trap' || e.kind === 'checkpoint' || r.gate % 6 === 0 ||
+        ((e.laps ?? 1) > 1 && r.gate % (r.gates.length / e.laps!) === 0)
+      )) {
         const prev = this.reference?.[r.gate - 1]
         if (e.kind === 'trap') {
           caption = 'РАДАР　' + Math.floor(r.traps.at(-1)!) + ' КМ/Ч'
@@ -476,7 +478,7 @@ export class HUD {
             caption = 'ЛИДЕР　+' + (t - leader).toFixed(2) + ' С'
             color = 'slow'
           } else if (leader === t) {
-            caption = 'ПЕРВЫЙ　' + pad(r.gate) + ' / ' + r.gates.length
+            caption = 'ЛИДИРУЕШЬ'
             color = 'fast'
           }
         }
@@ -496,9 +498,11 @@ export class HUD {
               ? `${Math.floor(r.score)} / ${e.target} ${e.kind === 'trap' ? 'КМ/Ч' : 'ОЧК.'}`
               : e.kind === 'knockout' && session.eliminated < 3
                 ? `ВЫБЫВАНИЕ · ${Math.max(0, Math.ceil(eliminationSeconds - (now - session.lastElimination)))} С`
-                : `ВОРОТА　${pad(r.gate)} / ${pad(r.gates.length)}`
+                : e.kind === 'checkpoint'
+                  ? `КТ　${pad(r.gate)} / ${pad(r.gates.length)}`
+                  : competing ? `ТРАССА　${Math.floor(clamp(r.progress / e.length) * 100)}%` : 'ДО ФИНИША'
       if (!session.hotRun?.postFinish) {
-        if (nav) this.guide(stat, nav.metres + ' М', nav.bearing)
+        if (nav) this.guide(stat, metres(nav.metres), nav.bearing)
         else this.guide()
       }
     }
@@ -517,7 +521,7 @@ export class HUD {
         this.el('split').textContent = ''
         if (now - hot.finish!.time < 2) note = 'ФИНИШ · УХОДИ'
       } else if (hot.phase === 'grid') {
-        this.el('advice').textContent = 'АДРЕНАЛИН · полицейский радар на воротах ' + hot.contract.gate
+        this.el('advice').textContent = 'АДРЕНАЛИН · до радара ' + metres(Math.max(0, hot.contract.radar - (r?.progress ?? 0)))
       }
     }
     if (e?.crown && !link) {
@@ -556,27 +560,9 @@ export class HUD {
     if (signal.textContent !== note) signal.textContent = note
     signal.classList.toggle('wrong', note === 'РАЗВОРОТ')
     this.text('speed', String(Math.round(c.groundSpeed * 3.6)).padStart(3, '0'))
-    if (!r?.drag) {
-      const gauge = this.el('nitro')
-      const percent = Math.round(c.nitroCharge * 100)
-      // Keep the fill and label legible without per-frame live announcements.
-      const status = c.nitroActive ? 'ТЯГА'
-        : c.nitroHeld && c.speed < nitroRules.minimumSpeed ? 'ОТ 30 КМ/Ч'
-        : c.nitroHeld && c.nitroCharge < nitroRules.startCharge ? 'ОТПУСТИ'
-        : c.nitroHeld ? 'ГАЗ БЕЗ ТОРМОЗА'
-        : c.nitroCharge >= 1 ? 'ГОТОВО'
-        : c.nitroDelay > 0 ? 'ПАУЗА ' + Math.ceil(c.nitroDelay) + ' С'
-        : c.speed < nitroRules.minimumSpeed ? 'ОТ 30 КМ/Ч' : 'ЗАРЯД'
-      const label = 'NOS ' + percent + '% · ' + status
-      if (gauge.dataset.label !== label) {
-        gauge.dataset.label = label
-        gauge.firstElementChild!.textContent = label
-        gauge.setAttribute('aria-valuenow', String(percent))
-        gauge.setAttribute('aria-valuetext', label)
-        gauge.style.setProperty('--charge', percent + '%')
-        gauge.classList.toggle('on', c.nitroActive)
-      }
-    }
+    const air = this.el('slipstream'), wind = String(Math.round(c.slipstream * 32) / 32)
+    if (air.style.opacity !== wind) air.style.opacity = wind
+    if (!r?.drag) updateGauges(c, session.pursuit?.heat ?? this.garageHeat)
     this.text('gear', c.gear < 0 ? 'R' : String(c.gear))
     const rpm = clamp(c.rpm / (7500 * revScale(c.spec.shape))) * 100 + '%', dial = this.el('rpm')
     if (dial.style.getPropertyValue('--rpm') !== rpm) dial.style.setProperty('--rpm', rpm)

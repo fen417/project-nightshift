@@ -8,7 +8,7 @@ import type { Pursuit } from './pursuit'
 const contracts = [
   {
     id: 12,
-    gate: 3,
+    radar: 243,
     heat: 55,
     raceCeiling: 99,
     finishHeat: 105,
@@ -16,7 +16,7 @@ const contracts = [
     title: 'Берег под наблюдением',
   },
   // Let the field clear the tight mill junction before a second, longer pursuit.
-  { id: 26, gate: 26, heat: 85, raceCeiling: 499, finishHeat: 125, credits: 2600, title: 'Перехват у печей' },
+  { id: 26, radar: 2097, heat: 85, raceCeiling: 499, finishHeat: 125, credits: 2600, title: 'Перехват у печей' },
 ] as const
 type Contract = (typeof contracts)[number]
 export const hotContract = (id: number) => contracts.find((c) => c.id === id)
@@ -56,7 +56,7 @@ export class HotRun {
   advance(run: Run, police: Pursuit, car: Car, now: number) {
     if (this.resolved) return
     if (this.phase === 'grid') {
-      if (run.gate < this.contract.gate) return
+      if (run.progress < this.contract.radar) return
       // The introductory coastal event sends a single patrol into a racing field;
       // the finish camera then requests a full-force pursuit in open streets.
       police.gateReport(now, this.contract.heat, 'Стартовый радар · экипаж выехал', this.contract.raceCeiling)

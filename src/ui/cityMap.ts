@@ -64,7 +64,7 @@ function details(r: Roam, p: Place, mode?: Kind) {
   }
   if (p.kind === 'race') {
     const special = hotContract(p.id)
-    return raceBrief(r.career, p.id, mode) + (special && r.available(p) ? `<p><b>Адреналин · ${special.title}</b><br>Радар на воротах ${special.gate}. После финиша уйдите от полиции и остановитесь в любом укрытии. ${r.career.p.badges.includes(hotStamp(p.id)) ? 'Разовая награда получена' : 'За первый успех: +' + money(special.credits)}. Карьерный старт остаётся обычным.</p>` : '')
+    return raceBrief(r.career, p.id, mode) + (special && r.available(p) ? `<p><b>Адреналин · ${special.title}</b><br>Радар через ${metres(special.radar)} после старта. После финиша уйдите от полиции и остановитесь в любом укрытии. ${r.career.p.badges.includes(hotStamp(p.id)) ? 'Разовая награда получена' : 'За первый успех: +' + money(special.credits)}. Карьерный старт остаётся обычным.</p>` : '')
   }
   const head = `<h3>${zone(p)} · ${roadNames[p.ri]}</h3><h2>${p.label}</h2><p>${p.detail}</p>`
   if (p.kind === 'job') {

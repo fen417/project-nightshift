@@ -140,7 +140,7 @@ export function finishScreen(
   ${first && e.lumen ? `<div class="claim-award"><div><b>Люмен</b><span>Открытая серия · победа записана</span></div><strong>${c.p.wins.filter(i=>events[i].lumen).length} / ${events.filter(event=>event.lumen).length}<small>Заезды</small></strong></div>` : first ? `<div class="claim-award ${captured ? 'taken' : ''}" style="--team:${ownerColor(c, e.area)}">${crest(c.controls(e.area) ? 4 : e.area)}<div><b>${districts[e.area].name}</b><span>${captured ? 'Район захвачен' : c.controls(e.area) ? 'Заезд выигран' : c.needsRival(e.area) ? 'Открыта дуэль с лидером района' : qualifierTally(c.qualifying(e.area))}</span></div>${districtsWon(c, e.area, captured)}<strong>${c.territory} / 4<small>Районы</small></strong></div>` : ''}
   <div class="times">
     <section>${standings}${metric(r)}
-    ${row('Ворота', r.gate + ' / ' + r.gates.length)}
+    ${e.kind === 'checkpoint' ? row('Контрольные точки', r.gate + ' / ' + r.gates.length) : ''}
     ${row('Пиковая скорость', kmh(r.peak))}
     ${row('Удары / возвраты', r.hits + ' / ' + r.resets)}
     ${prior ? row('Прежний рекорд', clock(prior) + (win && prior > r.time ? '　−' + (prior - r.time).toFixed(2) + ' с' : '')) : ''}

@@ -15,6 +15,15 @@ import { validFrame, validLobby } from '../src/multiplayer/validation'
 import { RaceTimeline } from '../src/multiplayer/timeline'
 import { mergeDirectSamples, packAxes } from '../shared/inputsWire'
 import { idle } from '../shared/physics'
+import { starterMetrics } from '../src/profiles/starterSpecs'
+
+// The lobby compares every car with the full roster before showing a room code.
+const modelIds = models.map((_, id) => id)
+for (const id of modelIds) {
+  const stats = starterMetrics(id, modelIds)
+  assert.equal(stats.length, 4)
+  assert(stats.every((m) => m.pct > 0 && m.pct <= 100), models[id].name)
+}
 
 const held = { ...idle, seq: 4, sent: 10, sampleTick: 1 }
 const off = packAxes(idle), on = packAxes({ ...idle, gas: 1 })

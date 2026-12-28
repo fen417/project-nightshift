@@ -1,3 +1,4 @@
+import { apronBuildings, apronParking } from './apron'
 import { factoryReturn } from './depotFacades'
 import { addressVista } from './addressVistas'
 import { Batch, type Point } from '../geometry'
@@ -138,6 +139,23 @@ function terminal(ctx: Landscape) {
     bulb(glow, a.at(l, 23.4, -11.46), 5.6, honey)
     if (!(j % 3)) plaque(a, m, 13.34, 1.53, 19, 5.8, Print.Airport)
     if (j % 2 === 0) ctx.light.lamps.add({ x: 1597, z: 285 - m, yaw: 0 }, apron + 6.66, 18, 0.55, honey)
+  }
+  // Continue the concourse glazing around both ends visible from the straight.
+  for (const side of [-1, 1]) {
+    const end = base(b, 1642, 285 + side * 131.5, side > 0 ? Math.PI : 0, apron)
+    end.panel(0, 12.4, -0.13, 61.7, 19.65, 0xb8875b, 20)
+    for (let j = -7; j <= 7; j++) end.box(j * 4.24, 12, -0.28, 0.23, 21.8, 0.42, steel)
+    for (const y of [2.74, 7.54, 12.4, 17.24, 22.1]) {
+      end.box(0, y, -0.42, 62, 0.48, 0.49, night)
+      end.panel(0, y, -0.73, 61.8, 0.15, y === 7.54 ? ice : honey, 2)
+    }
+    for (const x of [-24, 24]) {
+      end.box(x, 3.67, -0.62, 7.5, 7.34, 0.54, rail, 11)
+      end.box(x, 6.8, -2.86, 9.6, 0.48, 5.1, steel)
+      end.panel(x, 6.77, -5.52, 9.46, 0.19, honey, 2)
+    }
+    end.box(0, 12.42, -0.99, 25.1, 10.2, 0.74, steel)
+    plaque(end, 0, 12.42, -1.43, 24.64, 9.66, Print.Airport)
   }
   for (let k = 0; k < 4; k++) {
     const z = 83 - k * 71
@@ -326,6 +344,7 @@ export function airfield(ctx: Landscape) {
   registerVectorDetail(ctx)
   terminal(ctx)
   apronLights(ctx)
+  apronBuildings(ctx)
   const radar = tower(ctx)
   const shell = visible(airplane()).mesh('Вектор · стоянка', ctx.scene, ctx.city)
   const jet = shell.createInstance('Вектор · вылет')
@@ -335,6 +354,12 @@ export function airfield(ctx: Landscape) {
     q.rotation.y = Math.PI / 2
     return q
   })
+  for (const p of apronParking) {
+    const q = shell.createInstance('Вектор · перронная стоянка')
+    q.position.set(p.x, apron + parkedHeight, p.z)
+    q.rotation.y = p.yaw
+    parked.push(q)
+  }
   const move = flightSurfaces(ctx, jet, parked)
   return (x: number, _z: number, t: number) => {
     const show = x > 655

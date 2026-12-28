@@ -2,6 +2,7 @@ import R from '#rapier'
 import { idle, step, type Car } from '../physics'
 import { distance, ground, offset, type Pose } from '../roads'
 import { overlap } from './spacing'
+import { followRoad } from './attitude'
 
 // Only replace the lane controller on a projected contact. Keep the exact
 // body, collider, mass, collision groups and CCD state on both transitions.
@@ -46,13 +47,9 @@ export class CivilianContacts {
   activate(c: Car) {
     if (this.active.has(c)) return
     this.stopped.delete(c)
-    const f = offset(c, 0, 0.5),
-      r = offset(c, 0, -0.5)
-    const grade = ground(f.x, f.z) - ground(r.x, r.z)
     c.body.setBodyType(R.RigidBodyType.Dynamic, true)
-    c.body.setLinvel({ x: Math.sin(c.yaw) * c.speed, y: grade * c.speed, z: Math.cos(c.yaw) * c.speed }, true)
+    c.body.setLinvel({ x: Math.sin(c.yaw) * c.speed, y: -c.pitch * c.speed, z: Math.cos(c.yaw) * c.speed }, true)
     c.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
-    c.pitch = -grade
     c.freeRoll(0)
     this.active.set(c, 0)
     this.movers.push(c)
@@ -71,8 +68,7 @@ export class CivilianContacts {
     this.forget(c)
     c.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true)
     c.lateral = 0
-    c.pitch = c.roll = 0
-    c.wheels.fill(0)
+    followRoad(c)
   }
   parked(c: Car) {
     return this.stopped.has(c)

@@ -3,8 +3,6 @@ import type { Session } from '../../shared/session'
 import { keyText } from '../input'
 import './drag.css'
 
-export const dragKeys = () =>
-  `<kbd>${keyText('left')}</kbd> <kbd>${keyText('right')}</kbd> Полоса　<kbd>${keyText('shiftDown')}</kbd> Вниз　<kbd>${keyText('shiftUp')}</kbd> Вверх　<kbd>${keyText('gas')}</kbd> Газ　<kbd>${keyText('brake')}</kbd> Тормоз`
 export const dragPanel = () => `<div id="shift-panel">
   <div class="drag-velocity"></div><div class="shift-title"><b></b><span></span></div>
   <div class="tach"><i></i></div>
