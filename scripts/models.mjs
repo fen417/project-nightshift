@@ -111,7 +111,7 @@ function pack(shape) {
   gltf.accessors = []
   const views = []
   const bonnets = new Map()
-  const fitted = shape === 'yarix' || shape === 'volf' || shape === 'verto'
+  const fitted = shape === 'yarix' || shape === 'volf' || shape === 'verto' || shape === 'coupe'
   const faceCount = gltf.meshes.reduce((sum, m) => sum + source[m.primitives[0].indices].count / 3, 0)
   const retention = Math.max(.72, Math.min(.8, 74000 / faceCount))
   for (const mesh of gltf.meshes) {
@@ -251,6 +251,9 @@ function pack(shape) {
   ]
   const rawJson = Buffer.from(JSON.stringify(gltf))
   const json = Buffer.concat([rawJson, Buffer.alloc(pad(rawJson.length), 32)])
+  // Match decodeShell's limits before replacing a working, packed asset.
+  assert.ok(gltf.nodes.length <= 128, shape + ': more than 128 part groups')
+  assert.ok(json.length < 160000, shape + ': vehicle GLB header exceeds the runtime limit')
   const glb = Buffer.concat([
     header(0x46546c67, 2, 28 + json.length + compressed, json.length, 0x4e4f534a),
     json,

@@ -25,11 +25,12 @@ try {
   const bytes=readFileSync(resolve('assets/models',shape+'.glb'))
   const asset=await decodeShell(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),shape)
   const enabled=new Set(['','wing'+b.wing,'hood'+b.hood,'body'+b.body,'front'+b.front,'rear'+b.rear,'skirts'+b.skirts])
+  if (b.vinyl === 1 || b.vinyl === 2) enabled.add('vinyl')
   const body=refinedVehicleAsset(asset,shape)
     .filter(g=>enabled.has(g.name.includes('__')?g.name.split('__')[0]:''))
     .map(g=>({name:g.name.split('__').pop(),positions:[...g.positions],normals:[...g.normals],indices:[...g.indices]}))
   const wheels=previewWheelMesh(b).map(w=>({positions:w.pos,normals:w.norm,indices:w.idx,colors:w.col}))
-  writeFileSync(join(folder,shape+'.json'),JSON.stringify({shape,model,paint:b.paint,dimensions:dimensions[shape],wheelRadius:wheelRadius(shape),wheelSites,body,wheels}))
+  writeFileSync(join(folder,shape+'.json'),JSON.stringify({shape,model,paint:b.paint,accent:b.accent,roof:b.roof,dimensions:dimensions[shape],wheelRadius:wheelRadius(shape),wheelSites,body,wheels}))
  }
  execFileSync(process.env.BLENDER_BIN||'blender',['--background',...(lobby ? ['--threads','2'] : []),'--factory-startup','--python-exit-code','1','--python',resolve('tools/vehicles/preview.py'),'--',folder,audit ? out : folder],{stdio:'inherit',env:{...process.env,NS_LOBBY_PREVIEW:lobby?'1':''}})
  if (!audit) for(const shape of shapes)

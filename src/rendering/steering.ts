@@ -519,6 +519,11 @@ export function steering(shape: Shape, trim: number) {
       8,
       [0, 0, 1],
     )
+  } else if (shape === 'coupe') {
+    for (let i = -1; i <= 1; i++) {
+      const x = i * 0.008
+      m.beam([x - 0.004, -0.01, -0.055], [x + 0.004, 0.006, -0.055], 0.0022, i === 1 ? trim : 0xc4cbd2, 13)
+    }
   } else
     for (const s of [-1, 1]) {
       m.beam([s * radius * 0.63, 0.005, -0.055], [0, -0.012, -0.055], 0.0023, 0xc4cbd2, 13)

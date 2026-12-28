@@ -203,6 +203,59 @@ function segment(g: Screen, x: number, digit: number, color: string) {
   }
   g.restore()
 }
+// Sora R's single wide binnacle. Leave the top corners free for the
+// indicators and keep the speed clear of the wheel rim in cockpit view.
+function soraDials(g: Screen, car: Car, gear: string, speed: number, parked: boolean) {
+  const mint = illumination.coupe,
+    white = '#edf5fa',
+    hot = '#ff4937'
+  const rpm = parked ? 0 : Math.max(0, Math.min(8, car.rpm / 1000))
+  const level = Math.max(0, Math.min(1, car.nitroCharge))
+  const label = (value: string, x: number, y: number, size: number, color: string) => {
+    g.font = 'italic 900 ' + size + 'px Arial'
+    g.fillStyle = color
+    g.fillText(value, x, y)
+  }
+  const bar = (x: number, y: number, w: number, h: number, color: string) => {
+    g.fillStyle = color
+    g.beginPath()
+    g.moveTo(x, y)
+    g.lineTo(x + w, y)
+    g.lineTo(x + w - 0.3 * h, y + h)
+    g.lineTo(x - 0.3 * h, y + h)
+    g.fill()
+  }
+  // Forty segments, one every 200 rpm. The last group lights red
+  // as the Sora approaches the automatic upshift at 6900 rpm.
+  for (let i = 0; i < 40; i++) {
+    const x = 86 + i * 10.1,
+      y = 50 + Math.max(0, 11 - i) ** 2 * 0.26
+    const lit = i < rpm * 5
+    bar(x, y, 8.2, 19, lit ? (i >= 34 ? hot : mint) : i >= 34 ? '#6d282d' : '#24384a')
+    if (i % 5 === 0) label(String(i / 5), x + 4, y - 7, 24, i >= 35 ? hot : white)
+  }
+  label('8', 488, 43, 24, hot)
+  label('GEAR', 109, 119, 21, mint)
+  label(gear, 108, 194, 83, rpm >= 6.9 ? hot : white)
+  label(String(speed), 278, 188, 117, white)
+  label('km/h', 282, 222, 28, mint)
+  label('N₂O', 454, 119, 23, car.nitroActive ? white : mint)
+  label(String(Math.round(100 * level)) + '%', 451, 169, 40, white)
+  for (let i = 0; i < 10; i++)
+    bar(406 + 10 * i, 183, 8, 14, i < level * 10 ? (car.nitroActive ? white : mint) : '#24384a')
+  for (const s of [-1, 1]) {
+    const x = 284 + s * 124
+    bar(x, 103, 3, 84, '#435260')
+    if (car.turnSignal?.lit !== s) continue
+    g.fillStyle = '#63ffa1'
+    g.beginPath()
+    g.moveTo(284 + s * 258, 119)
+    g.lineTo(284 + s * 236, 100)
+    g.lineTo(284 + s * 236, 138)
+    g.fill()
+  }
+}
+
 export function gauges(g: Screen, c: Car, parked = false) {
   const shape = c.spec.shape,
     color = illumination[shape]
@@ -263,6 +316,8 @@ export function gauges(g: Screen, c: Car, parked = false) {
       g.fill()
       g.fillRect(x - side * 4, 20, -side * 16, 14)
     }
+  } else if (shape === 'coupe') {
+    soraDials(g, c, gear, speed, parked)
   } else if (shape === 'volf') {
     dial(g, 119, 132, 100, tach, 8, 1, '#5c83ff', true, '', 'blue')
     dial(g, 449, 132, 100, speed, max, 20, '#5c83ff', false, 'km/h', 'blue')

@@ -1,5 +1,6 @@
 import { Batch, type Point } from './geometry'
 import { vertoTunnel } from './vertoTunnel'
+import { soraTunnel } from './soraCabin'
 import { volfTunnel } from './volfTunnel'
 import { printKey } from './keycaps'
 import { panel, padded, sweep, surface, curve } from './trimGeometry'
@@ -11,6 +12,7 @@ export function tunnel(m: Batch, shape: Shape, trim: number) {
   pedals(m, shape, trim)
   if (shape === 'volf') return volfTunnel(m)
   if (shape === 'verto') return vertoTunnel(m)
+  if (shape === 'coupe') return soraTunnel(m, trim)
   const top = small ? 0.325 : 0.469
   const x = 0,
     z = small ? 0.067 : 0.142

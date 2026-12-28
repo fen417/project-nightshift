@@ -346,7 +346,7 @@ export function rimSpokes(shape: (typeof models)[number]['shape'], id: number) {
     yarix: 8,
     volf: 6,
     verto: 5,
-    coupe: 6,
+    coupe: 5,
     sedan: 8,
     hatch: 5,
     fastback: 5,

@@ -82,7 +82,9 @@ for src in sorted(source.glob('*.json')):
     for g in data['body']:
         name=g['name']
         obj=mesh_object(name,g['positions'],g['indices'],lambda x,y,z:to_blender(x*w,y,z*l))
-        if name in ('paint','roof','hood','accent'):
+        if name == 'accent' or (name == 'roof' and data.get('roof')):
+            col,kind=data['accent'],'paint'
+        elif name in ('paint','roof','hood'):
             col,kind=data['paint'],'paint'
         else:
             col,kind=palette.get(name,('#172333','rubber'))
@@ -139,6 +141,8 @@ for src in sorted(source.glob('*.json')):
     audit=bool(os.environ.get('NS_BODY_VIEWS'))
     angles={'three-quarter':(5.5,-7.4,3.4),'front':(0,-9,.78),'side':(9,0,.78)} if audit else {'':(5.5,-7.4,3.4)}
     if audit:
+        if shape == 'coupe':
+            angles.update({'rear':(0,9,.78), 'cover':(5.5,7.4,1.1)})
         scene.cycles.samples=6
         scene.render.resolution_x=720;scene.render.resolution_y=480
     for label,eye in angles.items():

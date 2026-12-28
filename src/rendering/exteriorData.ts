@@ -69,9 +69,11 @@ export function packExterior(parts: Part[], shape: Model['shape']) {
       let y0 = Infinity
       for (let i = 1; i < p.positions.length; i += 3) y0 = Math.min(y0, p.positions[i])
       const front = p.kind === 26
+      const width = front ? -0.463 : shape === 'coupe' ? 0.414 : 0.517
+      const height = front ? 0.12 : shape === 'coupe' ? 0.17 : 0.146
       for (let i = 0; i < p.positions.length; i += 3) {
-        uvs[2 * (start + i / 3)] = 0.5 + p.positions[i] / (front ? -0.463 : 0.517)
-        uvs[2 * (start + i / 3) + 1] = 0.75 + (0.25 * (p.positions[i + 1] - y0)) / (front ? 0.12 : 0.146)
+        uvs[2 * (start + i / 3)] = 0.5 + p.positions[i] / width
+        uvs[2 * (start + i / 3) + 1] = 0.75 + (0.25 * (p.positions[i + 1] - y0)) / height
       }
     }
     normals.set(p.normals, start * 3)

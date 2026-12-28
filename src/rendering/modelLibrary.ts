@@ -69,7 +69,7 @@ function materials(b: Build): Record<string, [number, number]> {
 function selection(b: Build) {
   const palette = materials(b)
   const shape = models[b.id].shape
-  // Each starter car part, including the optional bolt-on packages, is
+  // Each fitted part, including the optional bolt-on packages, is
   // constructed at export against the same dies as the stock apertures.
   const fitted = hasFittedPanels(shape)
   const option = (key: Parameters<typeof bodyBaseSelection>[0]) =>

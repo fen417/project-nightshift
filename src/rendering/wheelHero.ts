@@ -16,7 +16,6 @@ const stock: Record<string, FaceStyle> = {
   hatch: [5, -0.09, 0.023, 0.015, 2],
   sedan: [8, 0.1, 0.019, 0.021, 3],
   fastback: [5, 0.2, 0.03, 0.039, 1],
-  coupe: [6, -0.14, 0.024, 0.025, 3],
   suv: [6, 0.015, 0.031, 0.041, 4],
   gt: [10, 0.08, 0.015, 0.015, 3],
   sport: [5, 0.3, 0.029, 0.019, 2],
@@ -256,13 +255,67 @@ export function vertoCasting(
   for (let j = 1; j < cap.length; j++) m.beam(cap[j - 1], cap[j], 0.003, 0xd9dfe4, 16)
 }
 
+// The Sora's Vector, Gold and Graphite faces share a spun lip and a fixed
+// bolt circle at every tyre profile. Both detail levels use the same dies.
+export function soraCasting(m: Batch, lip: number, edge: number, hub: number, paint: number, close: boolean, id: number) {
+  const count = rimSpokes('coupe', id)
+  const seat = edge - 0.017
+  section(m, [[lip + 0.004, edge], [lip + 0.003, edge - 0.006], [lip - 0.007, edge - 0.01]],
+    close ? 72 : 48, id === 2 ? 0x697787 : 0xbfc2c7, 16)
+  section(m, [[lip - 0.007, edge - 0.01], [lip - 0.014, seat], [lip - 0.018, seat - 0.006]],
+    close ? 72 : 48, paint, 16)
+  for (let j = 0; j < count; j++) {
+    const angle = (circle * j) / count + Math.PI * 0.5
+    if (id === 1) {
+      // Thin swept gold spokes, with a polished outer edge.
+      forged(m, angle, [
+        [0.046, hub + 0.006, 0, 0.014],
+        [0.092, hub + 0.013, 0.019, 0.012],
+        [seat * 0.746, lip - 0.018, 0.077, 0.009],
+        [seat + 0.004, lip - 0.014, 0.183, 0.014],
+      ], paint, 0xffdf98)
+      continue
+    }
+    if (id === 2) {
+      // Broad graphite forgings split only over the outer third.
+      const fork = seat * 0.624
+      forged(m, angle, [
+        [0.049, hub + 0.005, 0, 0.022],
+        [0.091, hub + 0.016, -0.01, 0.027],
+        [fork + 0.005, lip - 0.004, -0.038, 0.033],
+      ], paint, 0x929ba6)
+      for (const s of [-1, 1])
+        forged(m, angle, [
+          [fork, lip - 0.005, -0.038 + s * 0.108, 0.015],
+          [seat + 0.003, lip - 0.011, -0.096 + s * 0.159, 0.019],
+        ], paint, 0x929ba6)
+      continue
+    }
+    for (const s of [-1, 1]) {
+      const path: Knot[] = [
+        [0.051, hub + 0.005, s * 0.183, 0.011],
+        [0.084, hub + 0.014, s * 0.152, 0.009],
+        [seat * 0.73, lip - 0.016, s * 0.105, 0.0085],
+        [seat + 0.003, lip - 0.009, s * 0.089, 0.009],
+      ]
+      if (!close) path.splice(1, 1)
+      forged(m, angle, path, paint, close ? 0x656b74 : 0x3e4650)
+    }
+  }
+}
+
 export function heroWheelFace(m: Batch, b: Build, lip: number, edge: number, hub: number, paint: number) {
   if (aftermarketRim(b.rims)) {
     aftermarketFace(m, b, lip, edge, 'high')
     return
   }
   const shape = models[b.id].shape
-  if ((shape === 'volf' || shape === 'verto') && b.rims !== 1 && b.rims !== 2) {
+  if (shape === 'coupe') {
+    soraCasting(m, lip, edge, hub, paint, true, b.rims)
+    boltSeats(m, 5, hub)
+    return
+  }
+  if ((shape === 'volf' || shape === 'verto') && b.rims === 0) {
     const cast = shape === 'verto' ? vertoCasting : plusCasting
     cast(m, lip, edge, hub, paint, true)
     boltSeats(m, 5, hub)
@@ -441,6 +494,11 @@ export function fixedHeroBrake(b: Build) {
   m.beam(R(-0.034, 0.012), R(-0.026, 0.026), 0.0018, 0xaca89e)
   m.beam(R(-0.026, 0.026), R(0.028, 0.026), 0.0018, 0xaca89e)
   m.beam(R(0.028, 0.026), R(0.033, 0.012), 0.0018, 0xaca89e)
+  if (models[b.id].shape === 'coupe') {
+    // The caliper stays on its knuckle while the centre cap spins.
+    for (const y of [-0.011, 0, 0.011])
+      m.quad(R(y - 0.006, -0.013), R(y - 0.001, -0.013), R(y + 0.006, 0.009), R(y + 0.001, 0.009), 0xe7e8e5, 17)
+  }
   if (aftermarketRim(b.rims)) for (let i = 0; i < m.pos.length; i += 3) m.pos[i] -= 0.009
   return m
 }

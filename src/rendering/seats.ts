@@ -19,7 +19,7 @@ const layout: Record<Shape, [number, number, number]> = {
 }
 // Outer fabric, centre insert and piping
 const fabrics: Record<Shape, [number, number, number]> = {
-  coupe: [0x202937, 0x343d4c, 0x509a98],
+  coupe: [0x191f28, 0x2d363d, 0x659e95],
   fastback: [0x1f2025, 0x363439, 0xae5538],
   gt: [0x3e2126, 0x261e26, 0xb47862],
   sport: [0x1a1d24, 0x403036, 0xd4473f],
@@ -36,6 +36,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
   const hide = fabric ? 28 : 23
   const pattern = shape === 'hatch' ? 27.82 : bucket ? 28.26 : 28.38
   const row = (z: number, count: number, high: number, hip: number, front = false) => {
+    const sora = front && shape === 'coupe'
     const pitch = front ? 0.808 : count === 3 ? 0.45 : 0.574
     const width = front ? 0.252 : count === 3 ? 0.218 : 0.26
     const depth = front ? 0.234 : 0.192
@@ -72,8 +73,11 @@ export function seats(m: Batch, shape: Shape, raised: number) {
       const seatZ = spine(hip) + depth - 0.039
       const at = (dx: number, dy: number, dz: number): Point => [x + dx, dy, dz]
       const n = front ? 24 : 12
-      const taper = (t: number) => 1 - 0.084 * t - (racing ? 0.135 : 0.061) * t * t
-      const centre = width * (racing ? 0.673 : 0.696)
+      // The coupe's shell narrows at the waist and opens into shoulder wings.
+      const taper = (t: number) => sora
+        ? 0.936 - 0.062 * t - 0.101 * t * t + 0.124 * Math.exp(-(((t - 0.58) / 0.28) ** 2))
+        : 1 - 0.084 * t - (racing ? 0.135 : 0.061) * t * t
+      const centre = width * (sora ? 0.633 : racing ? 0.673 : 0.696)
       // Reclined shell and lumbar insert, independent of the thigh support.
       padded(
         m,
@@ -89,11 +93,14 @@ export function seats(m: Batch, shape: Shape, raised: number) {
       // outer edges roll under the bolsters. Stitches use the same section,
       // so they stay flush when the thickness or recline changes.
       const rows = front ? 28 : 14
-      const panels = racing ? 4 : 3
+      const panels = sora ? 5 : racing ? 4 : 3
       const cover = (back: boolean) => {
         const atCover = (u: number, v: number, extra = 0): Point => {
-          const a = u * 2 - 1,
-            t = v * 2 - 1
+          const a = u * 2 - 1
+          // Continuous chevrons across the cushion and back, rolling to
+          // zero at their ends. Use the same coordinates for the stitching.
+          const chevron = sora ? 0.132 * (Math.abs(a) - 0.48) * Math.sin(Math.PI * v) : 0
+          const t = v * 2 - 1 + chevron
           const edge = Math.abs(a),
             end = Math.abs(t)
           const roll = 0.031 * edge ** 8 + 0.032 * end ** 12
@@ -146,7 +153,7 @@ export function seats(m: Batch, shape: Shape, raised: number) {
       )
       cover(false)
       for (const s of [-1, 1]) {
-        const bolster = racing ? 0.076 : front ? 0.05 : 0.032
+        const bolster = sora ? 0.094 : racing ? 0.076 : front ? 0.05 : 0.032
         padded(
           m,
           at(s * width * 0.786, middle, spine(middle) + 0.054),
@@ -205,20 +212,38 @@ export function seats(m: Batch, shape: Shape, raised: number) {
         n,
       )
       if (racing) {
+        if (sora) {
+          // A one-piece carbon back around the harness openings.
+          surface(m, 14, 14, (u, v) => {
+            const lateral = 2 * u - 1, t = v * 1.83 - 0.9
+            const y = middle + span * t
+            return at(lateral * width * taper(t) * 0.977, y,
+              spine(y) - 0.074 + 0.068 * lateral ** 4 + 0.045 * t ** 8)
+          }, 0x252c36, 14)
+          // Three inset stitches on each headrest echo the light blades.
+          for (const j of [-1, 0, 1]) {
+            const a = 0.022 * j
+            m.beam(at(a - 0.009, headH - 0.099, headZ + 0.065),
+              at(a + 0.009, headH - 0.071, headZ + 0.068), 0.004, j === 1 ? thread : 0x97a2ad, 23)
+          }
+        }
         for (const s of [-1, 1]) {
           padded(
             m,
             at(s * 0.114, shoulder - 0.026, z + 0.025),
-            [0.056, 0.107, 0.065],
+            [sora ? 0.067 : 0.056, 0.107, 0.065],
             shell,
             23,
             0.69,
             ([a, b, c], _, t) => [a - s * 0.032 * t, b, c + 0.019 * t],
             12,
           )
+          if (sora)
+            padded(m, at(s * 0.087, shoulder - 0.071, spine(shoulder - 0.071) + 0.107),
+              [0.051, 0.023, 0.008], 0x747f88, 29, 0.54, undefined, 12)
           padded(
             m,
-            at(s * 0.087, shoulder - 0.071, spine(shoulder - 0.071) + 0.099),
+            at(s * 0.087, shoulder - 0.071, spine(shoulder - 0.071) + (sora ? 0.114 : 0.099)),
             [0.043, 0.016, 0.006],
             black,
             0,
@@ -244,23 +269,25 @@ export function seats(m: Batch, shape: Shape, raised: number) {
           undefined,
           12,
         )
-        padded(
-          m,
-          at(0, hip + 0.127, spine(hip + 0.127) - 0.061),
-          [0.176, 0.124, 0.018],
-          vinyl,
-          23,
-          0.5,
-          ([a, b, c], _, v) => [a, b, c - (0.062 * v * recline) / span],
-          12,
-        )
-        m.beam(
-          at(-0.159, hip + 0.235, spine(hip + 0.235) - 0.079),
-          at(0.159, hip + 0.235, spine(hip + 0.235) - 0.079),
-          0.003,
-          shell,
-          hide,
-        )
+        if (!sora) {
+          padded(
+            m,
+            at(0, hip + 0.127, spine(hip + 0.127) - 0.061),
+            [0.176, 0.124, 0.018],
+            vinyl,
+            23,
+            0.5,
+            ([a, b, c], _, v) => [a, b, c - (0.062 * v * recline) / span],
+            12,
+          )
+          m.beam(
+            at(-0.159, hip + 0.235, spine(hip + 0.235) - 0.079),
+            at(0.159, hip + 0.235, spine(hip + 0.235) - 0.079),
+            0.003,
+            shell,
+            hide,
+          )
+        }
         padded(
           m,
           at(side * 0.242, hip - 0.084, seatZ - 0.103),

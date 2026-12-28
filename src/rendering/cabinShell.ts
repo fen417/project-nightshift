@@ -1,4 +1,5 @@
 import { vertoSide } from './vertoCabin'
+import { soraDoor } from './soraCabin'
 import { volfDoor } from './volfCabin'
 import { yarixDoor } from './yarixCabin'
 import { sideBow, starterGlass } from './starterGlazing'
@@ -18,6 +19,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     four = tall || shape === 'sedan'
   const frontPower = 'roof_front_power' in p ? p.roof_front_power : 3
   const yarix = shape === 'yarix',
+    sora = shape === 'coupe',
     volf = shape === 'volf',
     verto = shape === 'verto',
     city = yarix || volf || verto
@@ -36,7 +38,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
   }
   const station = 2.235
   const formed = (x: number, y: number, z: number) => {
-    if (city || z >= -limit + 0.27) return z
+    if (city || sora || z >= -limit + 0.27) return z
     const lock = limit - 0.27 * ramp(2 * radius + 0.018, 2 * radius + 0.184, y)
     if (z >= -lock) return z
     const u = Math.min(1, Math.abs(x) / 0.906)
@@ -66,7 +68,7 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     )
   }
   const rear = {
-    coupe: -1.557,
+    coupe: -1.693,
     fastback: -1.739,
     sedan: -1.469,
     gt: -1.88,
@@ -193,7 +195,8 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
           (tall ? 0.834 : 0.81) +
             0.016 * Math.exp(-((z + 0.55) ** 2)) -
             0.025 * ramp(1.55, station, Math.abs(z)) -
-            (yarix ? 0.04 * (1 - ramp(0, 0.19, u)) : volf ? 0.029 * (1 - ramp(0, 0.17, u)) : 0),
+            (yarix ? 0.04 * (1 - ramp(0, 0.19, u)) : volf ? 0.029 * (1 - ramp(0, 0.17, u)) :
+              sora ? 0.013 * (1 - ramp(0, 0.35, u)) : 0),
           p.roof_width,
           v,
         ) +
@@ -218,10 +221,11 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
           const edge = end
             ? fit
               ? z - fit.post - 0.082 * (1 - v) ** 6 - 0.085 * v ** 8
+              : sora ? z - 0.123 - 0.163 * (1 - v) ** 3
               : z - 0.103 - 0.064 * (1 - v) ** 5 - 0.045 * v ** 5
             : mix(p.quarter_base, p.quarter_head, v) +
-              p.fillet * ((1 - v) ** 8 + v ** 9) -
-              0.042 * Math.sin(Math.PI * v)
+              (sora ? 0.218 * (1 - v) ** 5 - 0.182 * Math.sin(Math.PI * v) :
+                p.fillet * ((1 - v) ** 8 + v ** 9) - 0.042 * Math.sin(Math.PI * v))
           const pt = inner(mix(z, edge, u), v, 0.017 + 0.021 * Math.sin(Math.PI * u))
           pt[1] -= 0.014 * (1 - u)
           return pt
@@ -266,24 +270,27 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
       0,
       6,
     )
-    const base = four ? p.post : shape === 'sport' ? -0.743 : -0.687
+    const base = four ? p.post : sora ? -0.631 : shape === 'sport' ? -0.743 : -0.687
     const post = (v: number) =>
       shape === 'sport'
         ? base + 0.414 * v - 0.077 * Math.sin(Math.PI * v)
-        : base + (yarix || volf ? -0.012 : four ? -0.076 : 0.106) * v
-    const bHalf = yarix ? 0.041 : volf ? 0.043 : four ? 0.054 : 0.026
+        : base + (yarix || volf || sora ? -0.012 : four ? -0.076 : 0.106) * v
+    const bHalf = yarix ? 0.041 : volf ? 0.043 : four ? 0.054 : sora ? 0.014 : 0.026
+    // The Sora flank rolls inward before it meets the roof. Follow
+    // that return with both the lining and the lips of the door seal.
+    const postInset = (v: number) => (sora ? 0.016 * ramp(0.41, 0.84, v) : 0)
     surface(
       m,
       5,
       12,
-      (u, v) => inner(post(v) + (u * 2 - 1) * bHalf, v, 0.018 + 0.036 * Math.sin(u * Math.PI)),
+      (u, v) => inner(post(v) + (u * 2 - 1) * bHalf, v, 0.018 + postInset(v) + 0.036 * Math.sin(u * Math.PI)),
       plastic,
     )
     for (const u of [-1, 1]) {
       sweep(
         m,
         Array.from({ length: 11 }, (_, i): Joint => [
-          ...inner(post(i / 10) + u * bHalf, i / 10, 0.016),
+          ...inner(post(i / 10) + u * bHalf, i / 10, 0.016 + postInset(i / 10)),
           0.008,
         ]),
         rubber,
@@ -341,6 +348,10 @@ export function enclosure(m: Batch, shape: Model['shape'], lift: number, accent:
     }
     if (volf) {
       volfDoor(m, s, floor, belt)
+      continue
+    }
+    if (sora) {
+      soraDoor(m, s, floor, accent)
       continue
     }
     const profile = [
