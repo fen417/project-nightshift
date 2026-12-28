@@ -25,6 +25,7 @@ import { clamp } from '../../shared/roads'
 import { neonLight } from '../../shared/customization'
 import { hasNeonKit } from './neonKit'
 import { trafficShell } from './trafficShell'
+import { PrintSheet } from './printArt'
 import { loadAsset, buildExterior, trafficExterior } from './modelLibrary'
 import { immutableVehicleMesh } from './vehicleGeometryCache'
 import { equipment } from './policeAppearance'
@@ -165,6 +166,10 @@ export class CarView {
   frame: TransformNode
   glass
   private exterior?: ReturnType<typeof buildExterior>
+  get printTargets() {
+    const shell = this.exterior
+    return shell && this.prints ? [shell.body, shell.glass] : []
+  }
   shadowBody() {
     return this.exterior?.body.isEnabled() && (this.policeTier===undefined||this.policeExteriorReady) ? this.exterior.body : this.body
   }
@@ -186,6 +191,7 @@ export class CarView {
   private axleFrame = new Vector4()
   private neonTrim?: Vector3
   private body
+  readonly prints?: PrintSheet
   private plate
   inside: Mesh | undefined
   private roadInterior?: Mesh
@@ -219,6 +225,8 @@ export class CarView {
     this.detail = new TransformNode('details', scene)
     this.detail.parent = this.frame
     this.mat = mat
+    if (b.graphics?.length)
+      this.prints = new PrintSheet(scene, b, hero ? (settings.quality > 0 ? 2048 : 1024) : 512)
     if (hasNeonKit(b) && policeTier === undefined) {
       this.neonTrim = Vector3.Zero()
       neonLight(b.neon, 0, this.neonTrim)
@@ -226,10 +234,9 @@ export class CarView {
     }
     const [w, l] = dimensions[models[b.id].shape]
     this.root.scaling.set(w, 1, l)
-    // An exact recipe fingerprint includes every authored build field (even
-    // those that do not affect geometry). Caches can miss, never incorrectly
-    // alias different player tuning. The per-car material isn't shared.
-    const style = JSON.stringify(b)
+    // Each car owns its print texture. For geometry only the presence of
+    // panel UVs matters, so nearby cars can still share identical shells.
+    const style = JSON.stringify({ ...b, graphics: !!b.graphics?.length })
     let shell: ReturnType<typeof trafficShell> | undefined
     const m = () => shell ??= trafficShell(b)
     const mesh = (key: string, name: string, material: ShaderMaterial, make: () => Batch) =>
@@ -526,6 +533,7 @@ export class CarView {
   }
   dispose() {
     this.root.dispose()
+    this.prints?.texture.dispose()
     this.screen?.dispose()
     this.instruments?.dispose()
     this.fx.dispose()

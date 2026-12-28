@@ -5,6 +5,7 @@ import type { Material } from '@babylonjs/core/Materials/material'
 import { exteriorPanels, packExterior, type ExteriorBuffers } from './exteriorData'
 import { prepareTraffic } from './vehiclePreparation'
 import { studioParts } from './studioTrim'
+import { wrapExterior } from './printUV'
 import { neonParts } from './neonKit'
 import { bodyTuningParts, bodyBaseSelection } from './bodyTuning'
 import { RGB } from './geometry'
@@ -100,6 +101,15 @@ function upload(buffers: ExteriorBuffers, scene: Scene, mat: Material, windows: 
   return m
 }
 
+// Build the editor's cutout from the same selected panels as the live car.
+// The result is CPU-only and can be discarded when leaving the workshop.
+export async function printGuide(b: Build) {
+  const layout = selection(b)
+  const asset = await loadAsset(b.id)
+  const parts = [false, true].flatMap((glass) => exteriorPanels(asset, glass, true, layout))
+  return wrapExterior(packExterior(parts, layout.shape), b.id)
+}
+
 // Stream the stock GLB path only. A kit requiring procedural additions must
 // always keep the full studio/body/neon pipeline, including on police cars.
 export async function trafficExterior(
@@ -113,6 +123,7 @@ export async function trafficExterior(
   if (
     b.neon ||
     b.aero ||
+    b.graphics?.length ||
     b.layers?.length ||
     b.vinyl >= 4 ||
     b.hood >= 3 ||
@@ -172,7 +183,8 @@ export function buildExterior(
       if (!fitted) parts.push(...bodyTuningParts(b, partsSource, partsSource !== asset))
       parts.push(...neonParts(b))
     }
-    return upload(packExterior(parts, shape), scene, mat, windows, target)
+    const packed = packExterior(parts, shape)
+    return upload(b.graphics?.length ? wrapExterior(packed, b.id) : packed, scene, mat, windows, target)
   }
   const first = source(high),
     body = group(false, first),

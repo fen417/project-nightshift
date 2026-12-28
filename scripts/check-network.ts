@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import R from '#rapier'
 import { RaceHost } from '../shared/host'
-import { stock } from '../shared/catalog'
+import { models, stock } from '../shared/catalog'
+import { baseGraphic, graphicLimit, graphicRecord, panelKeys } from '../shared/graphics'
+import { raceGarage, validRaceBuild } from '../shared/buildCodec'
+import { LobbyParts, lobbyPackets } from '../src/multiplayer/lobbyParts'
 import { packFrame, unpackFrame } from '../shared/raceWire'
 import { debrisSeconds, maxStreetSlots, type Snapshot } from '../shared/network'
 import type { State } from '../shared/network'
@@ -24,6 +27,31 @@ mergeDirectSamples(queue, held)
 assert.equal(queue.length, 0)
 
 await R.init()
+// Multi-byte artwork can force lobby fragmentation even when the number
+// of active seats and every individual build are within their limits.
+{
+  const garage = models.map((_, id) => {
+    const b = stock(id)
+    b.vinyl = 0
+    b.graphics = Array.from({ length: graphicLimit }, (_, i) =>
+      graphicRecord({ ...baseGraphic(panelKeys[i % panelKeys.length], 'w0'), data: '№'.repeat(28) }))
+    assert(validRaceBuild(b, id))
+    return b
+  })
+  assert.equal(raceGarage(garage)?.size, models.length)
+  assert(!validRaceBuild({ ...garage[0], graphics: [...garage[0].graphics!, ...garage[0].graphics!] }, 0))
+  assert(!validRaceBuild({ ...garage[1], graphics: [graphicRecord(baseGraphic('backglass', 'img'))] }, 1))
+  const room = new RaceHost(0, () => {}, 12)
+  for (let i = 0; i < 6; i++) assert(room.join('player' + i, i, '', '', garage[i], garage))
+  assert(validLobby(room.lobby, 'player0'))
+  const notice = { type: 'grid' as const, body: room.lobby }
+  const packets = lobbyPackets(notice)
+  assert(packets && packets.length > 1)
+  const parts = new LobbyParts(() => assert.fail('Timed out reassembling artwork'))
+  const decoded = packets.map(packet => parts.consume(JSON.parse(JSON.stringify(packet))))
+  assert(decoded.slice(0, -1).every(item => item === undefined))
+  assert.deepEqual(decoded.at(-1), notice)
+}
 let last: Snapshot | undefined
 const host = new RaceHost(0, notice => {if(notice.type==='frame')last=notice.body}, 12)
 const tuned = (id: number) => {

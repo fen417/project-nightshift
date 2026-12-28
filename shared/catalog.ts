@@ -263,6 +263,7 @@ export interface Build {
   // Whitelisted local and multiplayer workshop settings; raw stats never come from peers.
   aero?: number
   layers?: VinylLayer[]
+  graphics?: import('./graphics').GraphicRecord[]
   plate: string
   id: number
   service?: 'taxi' | 'maintenance'

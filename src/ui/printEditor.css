@@ -1,0 +1,729 @@
+/* The library, the 3D car, a single drawing surface and its properties
+   stay visible together. A narrow phone keeps the two side trays docked. */
+.printing .print-studio {
+  --rail: clamp(225px, 21.3vw, 396px);
+  --pad: clamp(9px, 1vw, 20px);
+  --ink-gap: clamp(6px, 0.95vh, 13px);
+  --ink-fill: #182437;
+  --ink-border: 1px solid #a0bdd72c;
+  --ink-muted: #a6bad2;
+  --ink-size: clamp(12px, 0.99vw, 17px);
+  --ink-btn: clamp(31px, 4.35vh, 49px);
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  align-items: stretch;
+  gap: var(--pad);
+  grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail);
+  padding: var(--ink-gap) 1.5vw;
+  font-size: var(--ink-size);
+  color: #f3f7ff;
+}
+.print-studio * {
+  min-width: 0;
+}
+.print-studio .ink-pane {
+  pointer-events: auto;
+  background: linear-gradient(140deg, #111d31f9, #090f1afc 66%);
+  border: var(--ink-border);
+  border-radius: 9px;
+  box-shadow: 0 10px 32px #03061138;
+  display: flex;
+  flex-direction: column;
+  padding: var(--pad);
+  gap: var(--ink-gap);
+  min-height: 0;
+  overflow: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #59708a transparent;
+}
+.print-studio .ink-pane > * {
+  flex-shrink: 0;
+}
+.print-studio :is(button, input, select) {
+  font: inherit;
+  font-size: 0.93em;
+  font-weight: 650;
+  letter-spacing: normal;
+  min-height: var(--ink-btn);
+  height: auto;
+  margin: 0;
+  background: var(--ink-fill);
+  color: inherit;
+  border: var(--ink-border);
+  border-radius: 4px;
+  outline-offset: 0;
+  padding: 0.25em 0.45em;
+  pointer-events: auto;
+  text-transform: none;
+}
+.print-studio input:focus,
+.print-studio select:focus-visible,
+.print-studio button:focus-visible {
+  outline: 1px solid var(--a);
+  outline-offset: 1px;
+}
+.print-studio input::placeholder {
+  color: #91a6bf;
+}
+.print-studio select {
+  cursor: pointer;
+  background: #162437;
+  color: white;
+}
+.print-studio option,
+.print-studio optgroup {
+  color: #f6f9fc;
+  background: #0f1928;
+}
+.print-studio button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42em;
+  white-space: nowrap;
+  transition:
+    background-color 0.13s,
+    border-color 0.13s;
+  box-shadow: none;
+  cursor: pointer;
+}
+.print-studio button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.print-studio button:not(:disabled):hover {
+  border-color: #c7ff65a3;
+  color: var(--a);
+}
+.print-studio button[aria-pressed='true'] {
+  color: var(--a);
+  background: #283a27;
+  border-color: #c3ff436b;
+}
+.print-studio svg {
+  width: 1.34em;
+  height: 1.34em;
+  flex: none;
+}
+.print-studio
+  :is(
+    .ink-heading,
+    .ink-add,
+    .ink-actions,
+    .ink-order,
+    .ink-bar,
+    .ink-foot,
+    .ink-colors,
+    .ink-move,
+    .ink-pos,
+    .ink-measures,
+    .ink-type
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.print-studio .ink-heading {
+  min-height: 2em;
+}
+.print-studio .ink-heading h3 {
+  margin: 0;
+  color: white;
+  flex: 1;
+  font:
+    700 italic 1.38em/1.2 'Exo 2 Variable',
+    Arial;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ink-heading > span {
+  font: 500 0.91em var(--mono);
+  color: var(--a);
+}
+.ink-heading button,
+.ink-bar button {
+  min-width: var(--ink-btn);
+}
+.ink-library .ink-add button {
+  flex: 1;
+  font-size: 0.96em;
+  padding-inline: 0.12em;
+}
+.ink-add svg {
+  color: var(--a);
+}
+.ink-search {
+  position: relative;
+  display: block;
+}
+.ink-search svg {
+  position: absolute;
+  top: 50%;
+  left: 0.62em;
+  transform: translateY(-50%);
+  color: #9ab4d0;
+}
+.ink-search input {
+  width: 100%;
+  padding-left: 2.5em;
+  background: #091220;
+}
+.ink-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.ink-filters button {
+  flex: 1 0 auto;
+  min-height: 2.13em;
+  background: transparent;
+  border: 0;
+  color: var(--ink-muted);
+  font-size: 0.87em;
+  padding: 0 0.22em;
+}
+.ink-filters button[aria-pressed='true'] {
+  box-shadow: inset 0 -2px var(--a);
+  background: #1e2d39;
+}
+.ink-library .ink-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0.47em;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 3px;
+  scrollbar-color: #526984 transparent;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.ink-grid button {
+  display: flex;
+  flex-direction: column;
+  min-height: 5em;
+  background: linear-gradient(135deg, #223049, #131e2f);
+  padding: 0.8em 0.25em 0.54em;
+  gap: 0.62em;
+}
+.ink-grid button span {
+  flex: none;
+  font-size: 0.94em;
+  display: block;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #d4e0f1;
+}
+.ink-grid button.is-active {
+  border-color: var(--a);
+  box-shadow: inset 0 0 0 1px var(--a);
+}
+.ink-grid button:hover span {
+  color: var(--a);
+}
+.ink-grid button canvas {
+  display: block;
+  position: static;
+  width: 100%;
+  height: 2.36em;
+  object-fit: contain;
+  pointer-events: none;
+}
+.ink-grid small {
+  grid-column: 1/-1;
+  text-align: center;
+  color: var(--ink-muted);
+  padding: 1.5em 0;
+  font-size: 1em;
+}
+.ink-center {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ink-view-caption {
+  position: absolute;
+  top: 1vh;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #eff6ff;
+  text-shadow: 0 2px 5px #001;
+  font: 600 1.02em var(--cond);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.print-studio .ink-board {
+  height: clamp(148px, 30vh, 380px);
+  padding: var(--ink-gap) var(--pad);
+  gap: 0.42em;
+  flex: none;
+}
+.ink-bar > select {
+  font-size: 1.04em;
+  padding: 0 0.55em;
+  margin-right: auto;
+  max-width: 42%;
+  border-color: #84a0bd65;
+}
+.ink-bar [data-ink='zoom'] {
+  flex: none;
+  gap: 0.25em;
+  font-family: var(--mono);
+}
+.ink-bar [data-ink='zoom'][aria-pressed='true'] {
+  background: #283a27;
+  color: var(--a);
+}
+.ink-bar button:nth-last-child(-n + 2) {
+  color: var(--ink-muted);
+  background: #0d1827;
+}
+.ink-bar button[aria-pressed='true'] {
+  background: var(--a);
+  color: #111a20;
+}
+.ink-board .ink-desk {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 50%, #85acc03b 0.85px, transparent 1.15px) 50% 50%/14px 14px,
+    #0a1321;
+  border: 1px solid #40506966;
+  border-radius: 5px;
+}
+.ink-desk canvas {
+  display: block;
+  position: static;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  pointer-events: auto;
+  outline: none;
+}
+.ink-desk:focus-within {
+  border-color: #95c44373;
+}
+.ink-foot {
+  font-size: 0.89em;
+  justify-content: space-between;
+  color: var(--ink-muted);
+}
+.ink-foot span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ink-foot button {
+  background: transparent;
+  border: 0;
+  padding: 0.2em;
+  color: #ebf0ff;
+  min-height: 1.4em;
+}
+.print-studio .ink-properties {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ink-properties .ink-heading button {
+  background: transparent;
+  padding: 0.1em;
+}
+.ink-properties p {
+  font-size: 1.02em;
+  color: var(--ink-muted);
+  line-height: 1.55;
+  margin: 0.21em 0 1.1em;
+}
+.ink-properties h4 {
+  font: 600 0.96em var(--cond);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #a2b8ce;
+  margin: 1em 0 0.2em;
+}
+.ink-panels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5em;
+}
+.ink-panels button {
+  padding: 0.5em 0.3em;
+  white-space: normal;
+}
+.ink-actions button {
+  flex: 1;
+}
+.ink-actions [data-ink='center'] {
+  flex: none;
+  width: var(--ink-btn);
+}
+.ink-actions [data-ink='delete'] {
+  color: #ff928b;
+}
+.ink-meta {
+  color: var(--ink-muted);
+  font-size: 0.94em;
+}
+.ink-type input {
+  flex: 1;
+  width: 0;
+}
+.ink-type select {
+  max-width: 42%;
+}
+.ink-colors {
+  border-top: var(--ink-border);
+  padding-top: var(--ink-gap);
+}
+.ink-colors > * {
+  flex: 1;
+}
+.ink-color {
+  display: flex;
+  align-items: center;
+  gap: 0.68em;
+  background: #17253a;
+  border-radius: 4px;
+  color: #dce7f0;
+  padding: 0.42em 0.65em;
+  cursor: pointer;
+}
+.ink-color input[type='color'] {
+  width: 2.2em;
+  height: 1.94em;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.ink-color input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.ink-color input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 3px;
+}
+.ink-color:has(button) {
+  padding: 0.27em 0.45em;
+  gap: 0.3em;
+}
+.ink-color button {
+  flex: 1;
+  min-height: 1.95em;
+  padding: 0.1em;
+  font-size: 1em;
+  border: 0;
+  background: transparent;
+}
+.ink-color:has([aria-pressed='true']) {
+  box-shadow: inset 0 0 0 1px #c3ff4380;
+}
+.ink-color button[aria-pressed='true'] {
+  background: transparent;
+}
+.ink-field output {
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.ink-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 0.38em;
+  margin: 0.18em 0 0.42em;
+}
+.ink-swatches button,
+.ink-swatches button[aria-pressed='true'],
+.print-studio .ink-swatches button:not(:disabled):hover {
+  background: var(--ink);
+  border: 1px solid #ffffff38;
+  min-height: 1.5em;
+  border-radius: 3px;
+}
+.ink-swatches button[aria-pressed='true'],
+.ink-swatches button:hover {
+  outline: 1px solid white;
+  outline-offset: 2px;
+}
+.ink-measures,
+.ink-pos {
+  border-top: var(--ink-border);
+  padding-top: var(--ink-gap);
+}
+.ink-measures label,
+.ink-pos label {
+  flex: 1;
+}
+.ink-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  color: #c2cfe0;
+  font-size: 0.96em;
+}
+.ink-field b {
+  display: flex;
+  align-items: center;
+  gap: 0.11em;
+  background: #08111e;
+  border: var(--ink-border);
+  border-radius: 4px;
+  padding: 0 0.4em;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.ink-field input[type='number'] {
+  background: transparent;
+  appearance: textfield;
+  width: 3.22em;
+  text-align: center;
+  padding: 0;
+  color: white;
+  font: 500 0.97em var(--mono);
+  border: none;
+  min-height: 2.06em;
+}
+.ink-field input::-webkit-inner-spin-button,
+.ink-field input::-webkit-outer-spin-button {
+  appearance: none;
+}
+.ink-field input[type='range'] {
+  flex: 1;
+  width: 0;
+  accent-color: var(--a);
+  cursor: pointer;
+  min-height: 1.8em;
+  padding: 0;
+}
+.ink-measures .ink-field {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 0.3em;
+}
+.ink-measures input[type='number'] {
+  flex: 1;
+}
+.ink-measures button {
+  align-self: flex-end;
+  min-height: 2.14em;
+}
+.ink-pos .ink-field {
+  justify-content: space-evenly;
+}
+.ink-pos .ink-field b,
+.ink-pos input[type='number'] {
+  flex: 1;
+}
+.ink-order button {
+  flex: 1;
+}
+.ink-pair {
+  width: 100%;
+  font-size: 1em;
+}
+.ink-move {
+  justify-content: space-between;
+  color: var(--ink-muted);
+  font-size: 0.98em;
+}
+.ink-move select {
+  flex: 1;
+}
+.ink-properties .ink-done {
+  background: var(--a);
+  color: #06151d;
+}
+.ink-dock {
+  display: none;
+}
+.printing .garage-shell:before {
+  display: none;
+}
+@media (min-width: 1550px) {
+  .print-studio .ink-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1080px) {
+  .printing .print-studio {
+    --rail: 22vw;
+    --pad: 7px;
+    padding-inline: 7px;
+    --ink-size: 12px;
+  }
+  .ink-actions button {
+    gap: 0.2em;
+  }
+  .ink-actions svg {
+    width: 1.1em;
+    height: 1.1em;
+  }
+}
+@media (max-height: 650px) {
+  .printing .print-studio {
+    --ink-gap: 5px;
+    --ink-size: 12px;
+    --ink-btn: 27px;
+    --pad: 6px;
+  }
+  .print-studio .ink-board {
+    height: 32vh;
+    min-height: 108px;
+  }
+  .ink-board .ink-foot,
+  .ink-view-caption {
+    display: none;
+  }
+  .ink-library .ink-grid button {
+    padding: 0.37em 0.25em;
+    gap: 0.32em;
+    min-height: 4.4em;
+  }
+  .ink-properties p {
+    margin-bottom: 0;
+    font-size: 0.95em;
+  }
+  .ink-properties h4 {
+    margin: 0.4em 0 0;
+  }
+}
+@media (max-width: 900px) and (orientation: landscape) {
+  .printing .print-studio {
+    --rail: 23vw;
+    --ink-size: 11px;
+    --ink-gap: 4px;
+    --pad: 4px;
+  }
+  .ink-library .ink-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ink-library .ink-heading {
+    display: none;
+  }
+  .ink-actions [data-ink='delete'] span {
+    display: none;
+  }
+  .ink-add button {
+    gap: 0.12em;
+  }
+  .ink-bar button {
+    min-width: 23px;
+    padding: 0.28em;
+  }
+  .ink-bar select {
+    max-width: 40%;
+  }
+  .ink-filters {
+    gap: 1px;
+  }
+  .ink-filters button {
+    font-size: 0.82em;
+    padding-inline: 0.18em;
+  }
+  .ink-bar [data-ink='zoom'] svg {
+    display: none;
+  }
+}
+@media (max-width: 900px) and (orientation: portrait), (max-width: 540px) {
+  .printing .print-studio {
+    --ink-btn: 31px;
+    --ink-gap: 5px;
+    --pad: 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 3px 7px;
+  }
+  .print-studio .ink-center {
+    order: 0;
+    flex: 1;
+  }
+  .ink-center .bench-view {
+    min-height: 0;
+  }
+  .print-studio .ink-board {
+    height: min(20vh, 210px);
+    padding: 5px 6px;
+  }
+  .ink-bar select {
+    max-width: 43%;
+    font-size: 0.98em;
+  }
+  .ink-bar button {
+    min-width: 27px;
+    padding: 0.35em;
+  }
+  .ink-bar [data-ink='zoom'] svg {
+    display: none;
+  }
+  .ink-dock {
+    order: 1;
+    display: flex;
+    gap: 4px;
+  }
+  .ink-dock button {
+    flex: 1;
+  }
+  .print-studio :is(.ink-library, .ink-properties) {
+    order: 2;
+    height: min(31vh, 300px);
+    flex: none;
+    padding: 6px 8px;
+  }
+  .print-studio[data-dock='edit'] .ink-library,
+  .print-studio[data-dock='library'] .ink-properties {
+    display: none;
+  }
+  .print-studio .ink-library {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .ink-library .ink-heading {
+    display: none;
+  }
+  .ink-filters,
+  .ink-grid {
+    grid-column: 1/-1;
+  }
+  .ink-library .ink-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ink-add button svg {
+    display: none;
+  }
+  .ink-grid button {
+    padding: 0.18em;
+    gap: 0.1em;
+    min-height: 4.3em;
+  }
+  .ink-view-caption,
+  .ink-foot [data-ink-hint] {
+    display: none;
+  }
+  .ink-foot {
+    justify-content: end;
+  }
+  .ink-properties .ink-swatches {
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+  }
+  .ink-properties p {
+    margin: 0.12em;
+  }
+  .ink-properties h4 {
+    margin: 0.1em;
+  }
+  .ink-panels {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

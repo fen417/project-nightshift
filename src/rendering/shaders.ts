@@ -1286,6 +1286,7 @@ uniform float sideView;
 #endif
 uniform sampler2D backView;
 uniform sampler2D livery;
+uniform sampler2D graphicSheet;
 uniform float plateSlot;
 vec3 registration(vec2 uv){
   vec2 origin=vec2(.5*mod(plateSlot,2.),.5-.125*floor(plateSlot*.5));
@@ -1718,6 +1719,13 @@ void main(){
  }
  float alpha=C.a>1.5&&C.a<2.5?
    sat(.54+tint*.18+(finishHQ?vfEdge(facing,.043)*.43:fres*.41)):1.;
+ // Printed panels use a reserved UV range. Unmodified cars skip this tap.
+ if(U.x>4. && U.y>4. && U.x<5. && U.y<5. && (C.a<2.1 || abs(C.a-14.)<.04)){
+   vec4 decal=texture2D(graphicSheet,U-vec2(4.));
+   vec3 ink=decal.rgb*(.68+.24*nl)+env*(.068+.11*fres)+.13*spec;
+   c=mix(c,ink,decal.a);
+   alpha=mix(alpha,1.,decal.a);
+ }
  #if defined(NIGHTSHIFT_REMASTER) && !defined(LITE_VEHICLE)
  // Night glazing absorbs more cabin bounce at glancing angles but keeps
  // its clearcoat reflection. Never darken the cockpit, garage or far LOD.

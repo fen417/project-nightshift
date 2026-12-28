@@ -15,7 +15,8 @@ export const courseVersion = 3
 // Protocol 25 adds host-enforced factory builds and updated contact prediction.
 // Protocol 26 shares full-width road edges and destructible street signs.
 // Protocol 27 changes route geometry and the moving drag traffic timeline.
-export const networkVersion = 27
+// Protocol 28 carries editable, bounded body and window graphics in each build.
+export const networkVersion = 28
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6

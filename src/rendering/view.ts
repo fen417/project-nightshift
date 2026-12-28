@@ -422,7 +422,7 @@ export class View {
             : fragment === asphalt
               ? ['reflection', 'groundLight', 'overhangs', 'carShadow', 'aggregateTex', 'probeTex']
               : fragment === vehicle
-                ? ['livery', 'groundLight', 'district', 'backView', 'probeTex', 'horizonTex', 'bayEnv']
+                ? ['livery', 'graphicSheet', 'groundLight', 'district', 'backView', 'probeTex', 'horizonTex', 'bayEnv']
                 : [],
         needAlphaBlending: alpha,
       },
@@ -484,6 +484,14 @@ export class View {
       return
     }
     if (key === 'overview' || key === 'finish') this.focus = [-2.32, 1.62, 7.04]
+    else if (key === 'art-windshield') this.focus = [Math.PI, 3.52, 5.65]
+    else if (key === 'art-backglass') this.focus = [0, 3.32, 5.62]
+    else if (key === 'art-front') this.focus = [Math.PI, 1.06, 5.76]
+    else if (key === 'art-rear') this.focus = [0, 1.15, 5.85]
+    else if (key === 'art-hood') this.focus = [Math.PI, 4.8, 5.15]
+    else if (key === 'art-roof') this.focus = [0, 6.3, 3.64]
+    else if (key === 'art-leftGlass' || key === 'art-rightGlass') this.focus = [key === 'art-leftGlass' ? 1.57 : -1.57, 1.90, 6.12]
+    else if (key === 'art-left' || key === 'art-right') this.focus = [key === 'art-left' ? 1.57 : -1.57, 1.14, 7.95]
     else if (key === 'rims') this.focus = [-2.12, 1.25, 7.12]
     else if (['front', 'hood', 'roof'].includes(key))
       this.focus = [-2.48, key === 'roof' ? 3.46 : key === 'hood' ? 2.41 : 1.37, 7.18]
@@ -785,6 +793,7 @@ export class View {
           m.setFloat('sticker', cars[i].build.sticker)
           m.setFloat('tint', policeVisualBuild(cars[i].build,unit?.tier).tint)
           m.setTexture('livery', this.markings)
+          m.setTexture('graphicSheet', car.prints?.texture ?? this.markings)
           m.setArray4('lightBars', this.lamps.data)
           m.setTexture('groundLight', this.groundLight)
         }

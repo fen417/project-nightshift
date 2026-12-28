@@ -3,7 +3,7 @@ import { events } from '../../shared/race'
 import { money, pad, icon } from './icons'
 import { levels } from '../profiles/start'
 import { slots, type Slot, type Vault, type SaveProblem } from '../profiles/vault'
-import { exportSave, parseSave, safeName, type Profile } from '../profiles/codec'
+import { exportSave, parseSave, safeName, saveLimit, type Profile } from '../profiles/codec'
 import './profiles.css'
 
 const faults: Record<SaveProblem, string> = {
@@ -168,7 +168,7 @@ export class ProfileScreen {
       input.onchange = async () => {
         const file = input.files?.[0]
         if (!file) return
-        if (file.size > 200000) return this.notify('Размер файла превышает 200 КБ')
+        if (file.size > saveLimit) return this.notify(`Размер файла превышает ${saveLimit / 1000} КБ`)
         try {
           const data = parseSave(await file.text())
           if (this.epoch !== ticket) return

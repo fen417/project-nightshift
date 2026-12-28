@@ -255,7 +255,7 @@ export class Game {
     this.preparedQualityRevision = this.view.qualityRevision
     if (!garage) this.view.cityStage.bind(s,arrival?.hotRun ? undefined : arrival?.event)
     if (event && !garage && !s.hotRun) this.tape = new Tape(s)
-    this.previousModel = JSON.stringify({ ...build, plate: '' })
+    this.previousModel = JSON.stringify({ ...build, plate: '', graphics: !!build.graphics?.length })
     if (garage) {
       this.state = 'garage'
       return
@@ -270,9 +270,10 @@ export class Game {
     if (this.state !== 'garage' || !this.session) return
     this.session.player.build = b
     this.session.player.spec = tune(b)
-    const key = JSON.stringify({ ...b, plate: '' })
+    const key = JSON.stringify({ ...b, plate: '', graphics: !!b.graphics?.length })
     if (key === this.previousModel) {
       this.view.registration(this.session.cars)
+      this.view.vehicles[0]?.prints?.paint(b)
       return
     }
     this.previousModel = key

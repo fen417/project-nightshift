@@ -15,61 +15,25 @@ import {
 import {
   aeroKits,
   applyDesign,
-  coatings,
   compareParts,
   hasStyleChange,
   installCost,
-  marks,
-  markShapes,
-  MAX_VINYL_LAYERS,
-  newLayer,
-  effectivePlacement,
-  editablePreset,
-  canEditPreset,
-  unpackVinyl,
   snapshot,
 } from '../../shared/garageStudio'
 import { hasCrewReward } from '../careerKings'
 import { type Career, cost, repair } from '../career'
 import type { FreeGarage } from '../profiles/freeGarage'
-import { stickerThumbnail } from '../rendering/livery'
+import { PrintEditor } from './printEditor'
 import { aftermarketRim } from '../rendering/rimDesign'
 import { icon, money, pad } from './icons'
 import { policeCompact } from './policeDossier'
 import { canSwitchPoliceCar } from '../policeCareer'
 
-const surfaces = [
-  ['both', 'Оба борта'],
-  ['left', 'Левый'],
-  ['right', 'Правый'],
-  ['hood', 'Капот'],
-  ['roof', 'Крыша'],
-  ['rear', 'Задняя часть'],
-] as const
-type Surface = (typeof surfaces)[number][0]
-const surfaceName = (surface: Surface) => surfaces.find(([key]) => key === surface)?.[1] ?? 'Оба борта'
-const coordinates = [
-  ['u', 'Горизонталь', -100, 100, 1, 100, '%'],
-  ['v', 'Вертикаль', -100, 100, 1, 100, '%'],
-  ['scale', 'Масштаб', 15, 230, 1, 100, '%'],
-  ['angle', 'Поворот', -180, 180, 1, 1, '°'],
-] as const
-type Coordinate = (typeof coordinates)[number][0]
 const safeText = (value: string) =>
   value.replace(
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
   )
-const layerName = (l: NonNullable<Build['layers']>[number]) =>
-  l.decal ? (options.sticker[l.decal + 1] ?? 'Наклейка') : (marks[l.motif] ?? marks[0])
-const sample = (motif: number, color: string) =>
-  `<svg viewBox="-1 -1 2 2" class="vinyl-sample" aria-hidden="true" fill="${color}">${(markShapes[motif] ?? []).map((polygon) => `<polygon points="${polygon.map(([x, y]) => `${x},${-y}`).join(' ')}"/>`).join('')}</svg>`
-const stickerSample = (id: number) => {
-  const url = stickerThumbnail(id)
-  return url
-    ? `<img class="sticker-sample" src="${url}" alt="" draggable="false">`
-    : '<span class="layer-decal">LOGO</span>'
-}
 const rimColor = (n: number) => '#' + n.toString(16).padStart(6, '0')
 function rimSample(id: number, shape: (typeof models)[number]['shape']) {
   const d = aftermarketRim(id)
@@ -133,7 +97,7 @@ const styleGroups = [
     keys: ['front', 'rear', 'skirts', 'wing', 'body', 'hood', 'roof', 'height'],
   },
   { id: 'paint', name: 'Окраска', hint: 'Цвета · покрытие · стекло', keys: ['finish', 'tint'] },
-  { id: 'graphics', name: 'Винилы', hint: 'Готовые рисунки · наклейки · слои', keys: ['vinyl', 'sticker'] },
+  { id: 'graphics', name: 'Графика', hint: 'Наклейки · винил · стёкла', keys: [] },
   { id: 'lights', name: 'Неон', hint: 'Подсветка днища · цвет и эффект', keys: ['neon'] },
   { id: 'wheels', name: 'Колёса', hint: 'Диски · профиль шин', keys: ['rims', 'compound'] },
   { id: 'designs', name: 'Проекты', hint: 'Сохранённые варианты · номерной знак', keys: [] },
@@ -160,17 +124,10 @@ const styleSections: Partial<Record<StyleGroup, { id: string; label: string; key
     { id: 'rims', label: 'Диски', keys: ['rims'] },
     { id: 'tires', label: 'Шины', keys: ['compound'] },
   ],
-  graphics: [
-    { id: 'vinyl', label: 'Винилы', keys: ['vinyl'] },
-    { id: 'sticker', label: 'Наклейки', keys: ['sticker'] },
-    { id: 'layers', label: 'Редактор слоёв', keys: [] },
-  ],
 }
 
 const featureNotes: Partial<Record<Feature, string>> = {
   neon: 'Выберите оттенок или эффект. В ночной мастерской сразу видно подсветку.',
-  vinyl: 'Выберите готовый винил, затем разложите его на свободно перемещаемые слои.',
-  sticker: 'Готовая наклейка. Индивидуальные рисунки создаются в редакторе слоёв.',
   compound: 'Sport — сбалансированно; низкий профиль — сухая дорога, Touring — дождь.',
 }
 const category = {
@@ -239,8 +196,8 @@ export class Garage {
   inspect = false
   night = true
   comparing = false
-  layerIndex = 0
-  motifMode: 'motif' | 'sticker' | undefined
+  readonly editor = new PrintEditor()
+  get printing() { return this.tab === 'style' && this.styleGroup === 'graphics' && !this.inspect }
   designSlot = 0
   private allowed(aero = 0) {
     const kit = aeroKits[aero]
@@ -339,11 +296,7 @@ export class Garage {
           installed = this.c.build[k] === i
         let preview: string
         if (k === 'rims') preview = rimSample(i, models[b.id].shape)
-        else if (k === 'sticker' && i) preview = stickerSample(i)
-        else if (k === 'vinyl' && i) {
-          const layer = editablePreset({ ...b, vinyl: i })[0]
-          preview = layer ? sample(layer.motif, b.accent) : garageIcon('graphics')
-        } else if (k === 'neon' && i) {
+        else if (k === 'neon' && i) {
           const g = neonPresets[i]
           preview = `<i class="neon-option-sample" style="--neon-a:${g.color};--neon-b:${g.secondary ?? g.color};--neon-c:${g.tertiary ?? g.secondary ?? g.color}"></i>`
         } else preview = partDrawing(k, i, b.paint, b.accent)
@@ -353,11 +306,7 @@ export class Garage {
         ${!this.free ? `<small>${installed ? 'Установлено' : money(prices[k])}</small>` : ''}</button>`
       })
       .join('')
-    const edit =
-      k === 'vinyl' && b.vinyl
-        ? `<button data-act="unpackvinyl" ${canEditPreset(b) ? '' : 'disabled'} title="Перенести рисунок в редактируемые слои">На слои · ${editablePreset(b).length}</button>`
-        : ''
-    return `<div class="rail-caption"><h3>${choices[b[k]]} <small>${pad(b[k] + 1)} / ${pad(choices.length)}</small></h3>${edit}
+    return `<div class="rail-caption"><h3>${choices[b[k]]} <small>${pad(b[k] + 1)} / ${pad(choices.length)}</small></h3>
       ${featureNotes[k] ? `<span class="feature-note">${featureNotes[k]}</span>` : ''}${search}</div>
       ${this.track(cards, options[k][0])}<p class="rail-empty" hidden>Совпадений нет</p>`
   }
@@ -377,155 +326,6 @@ export class Garage {
       })
       .join('')
     return `<div class="rail-caption"><h3>Аэропакеты</h3><div class="quick-kits"><span>Быстрая сборка</span>${presets}</div></div>${this.track(cards, 'Аэропакеты', 'aero-options')}`
-  }
-  get selectedLayer() {
-    const layers = this.draft.layers ?? []
-    return layers[Math.min(this.layerIndex, layers.length - 1)]
-  }
-  get layerSurface(): Surface {
-    return this.selectedLayer?.surface ?? 'both'
-  }
-  get layerCamera() {
-    return this.layerSurface === 'both' ? 'left' : this.layerSurface
-  }
-  /** Input values are canonical percentages/degrees. Do not rewrite old layers
-   * until the player actually edits the placement. */
-  setLayerPlacement(values: Partial<Record<Coordinate, number>>) {
-    const l = this.selectedLayer
-    if (!l || this.tab !== 'style' || this.styleGroup !== 'graphics' || this.styleSection !== 'layers')
-      return false
-    const p = { ...effectivePlacement(l) }
-    for (const [key, , min, max, , factor] of coordinates) {
-      const value = values[key]
-      if (value !== undefined && Number.isFinite(value))
-        p[key] = Math.max(min, Math.min(max, Math.round(value))) / factor
-    }
-    this.comparing = false
-    l.surface ??= 'both'
-    l.placement = p
-    return true
-  }
-  setLayerColor(value: string) {
-    if (!this.selectedLayer || !/^#[0-9a-f]{6}$/i.test(value)) return false
-    this.comparing = false
-    this.selectedLayer.color = value.toLowerCase()
-    return true
-  }
-  /** Diagram is an explicit normalized placement map, not a fake car render.
-   * The actual result remains visible in the live 3D view to the right. */
-  private layerMap(l: NonNullable<Build['layers']>[number]) {
-    const surface = l.surface ?? 'both',
-      p = effectivePlacement(l)
-    const top = surface === 'hood' || surface === 'roof',
-      rear = surface === 'rear'
-    const profile = !top && !rear,
-      sign = profile && surface !== 'right' ? -1 : 1
-    const shape = top
-      ? '<path d="M42 18 L238 18 Q265 20 270 32 L270 104 Q265 117 238 118 L42 118 Q18 117 10 101 L10 35 Q16 20 42 18Z"/><path d="M50 28V108 M230 28V108" class="map-detail"/>'
-      : rear
-        ? '<path d="M25 30 Q140 10 255 30 L268 96 L248 112 H32 L12 96Z"/><path d="M40 38H240 L248 62H32Z M22 84H82V98H22Z M198 84H258V98H198Z" class="map-detail"/>'
-        : '<path d="M10 95 L12 66 Q17 56 60 51 L90 25 Q102 18 170 20 L208 48 Q255 52 267 67 L270 95 L250 103 H30Z"/><path d="M90 52 L112 27 H165 L196 52Z M143 27V52 M95 53V103 M200 53V103" class="map-detail"/><circle cx="55" cy="101" r="19" class="map-wheel"/><circle cx="224" cy="101" r="19" class="map-wheel"/>'
-    return `<div class="placement-card"><div class="placement-caption"><span>КАРТА ПОВЕРХНОСТИ</span><b>${surfaceName(surface)}</b></div>
-      <svg class="placement-map" data-placement-map tabindex="0" role="group" aria-label="Положение наклейки. Стрелки перемещают, Shift увеличивает шаг" viewBox="0 0 280 136"><title>${top ? 'Перед машины сверху' : surfaceName(surface)}</title>
-        ${top ? '<text x="140" y="11" text-anchor="middle" class="map-label">ПЕРЕД ↑</text>' : ''}
-        <g class="map-car" ${profile && surface === 'right' ? 'transform="translate(280 0) scale(-1 1)"' : ''}>${shape}</g>
-        <g class="placement-grid"><rect x="16" y="16" width="248" height="104" rx="2"/><path d="M140 16V120 M16 68H264 M78 16V120 M202 16V120 M16 42H264 M16 94H264"/></g>
-        <g data-placement-marker transform="translate(${140 + sign * p.u * 124},${68 - p.v * 52}) rotate(${-p.angle}) scale(${p.scale})">
-          <rect x="-22" y="-14" width="44" height="28" rx="2" class="placement-marker-box"/>
-          <g transform="scale(${l.mirror ? -1 : 1} 1)">${l.decal ? `<image href="${stickerThumbnail(l.decal) ?? ''}" x="-20" y="-10" width="40" height="20"/>` : `<g data-marker-fill fill="${l.color}" transform="scale(17 -9)">${(markShapes[l.motif] ?? []).map((poly) => `<polygon points="${poly.map((pt) => pt.join(',')).join(' ')}"/>`).join('')}</g>`}</g>
-          <path d="M-25 0H-19 M19 0H25 M0-17V-11 M0 11V17" class="placement-handle"/>
-        </g>
-      </svg><div class="placement-axis"><span>${profile ? (surface === 'right' ? 'Зад' : 'Перед') : 'Лево'}</span><span>${profile ? (surface === 'right' ? 'Перед' : 'Зад') : 'Право'}</span></div>
-      <p class="garage-hint">Перетащите рисунок или коснитесь карты. Результат — на 3D-машине. Вращение камеры: потяните саму машину.</p></div>`
-  }
-  syncLayerInputs(root: Element, except?: HTMLInputElement) {
-    const l = this.selectedLayer
-    if (!l) return
-    const p = effectivePlacement(l),
-      sign = !l.surface || l.surface === 'both' || l.surface === 'left' ? -1 : 1
-    for (const [key, , , , , factor] of coordinates) {
-      for (const field of root.querySelectorAll<HTMLInputElement>(`[data-layer-coordinate="${key}"]`))
-        if (field !== except) field.value = String(Math.round(p[key] * factor))
-    }
-    root
-      .querySelector('[data-placement-marker]')
-      ?.setAttribute(
-        'transform',
-        `translate(${140 + sign * p.u * 124},${68 - p.v * 52}) rotate(${-p.angle}) scale(${p.scale})`,
-      )
-    root.querySelector('[data-marker-fill]')?.setAttribute('fill', l.color)
-    const label = root.querySelector('#layer-color-label')
-    if (label) label.textContent = l.color.toUpperCase()
-    for (const swatch of root.querySelectorAll<HTMLButtonElement>('.vinyl-colors button')) {
-      const active = swatch.style.getPropertyValue('--paint') === l.color
-      swatch.classList.toggle('on', active)
-      swatch.setAttribute('aria-pressed', String(active))
-    }
-  }
-  private vinylEditAction(b: Build) {
-    if (!b.vinyl) return ''
-    const need = editablePreset(b).length,
-      room = MAX_VINYL_LAYERS - (b.layers?.length ?? 0)
-    return `<section class="garage-section"><div class="garage-section-heading"><h3>Редактировать готовый винил</h3><small>${need} сл.</small></div>
-      <p class="garage-hint">Переносит выбранный рисунок в редактор: двигайте по кузову, вращайте, меняйте размер и цвет. Остальные слои сохраняются.${b.vinyl < 4 ? ' Заводские рисунки переводятся в близкую векторную раскраску.' : ''}</p>
-      <button class="primary wide-btn" data-act="unpackvinyl" ${canEditPreset(b) ? '' : 'disabled'}>Разложить «${options.vinyl[b.vinyl + 1]}» на слои</button>${room < need ? `<p class="garage-hint">Освободите ещё ${need - room} сл. в редакторе.</p>` : ''}</section>`
-  }
-  private studioLayers(b: Build) {
-    const layers = b.layers ?? [],
-      li = Math.min(this.layerIndex, layers.length - 1),
-      l = layers[li]
-    const row = (act: string, label: string, disabled = false, current = false) =>
-      `<button data-act="${act}" ${disabled ? 'disabled' : ''} class="${current ? 'chosen' : ''}"${act.startsWith('layer.') || act === 'layeredit.mirror' || act.startsWith('layerpicker.') ? ` aria-pressed="${current}"` : ''}>${label}</button>`
-    const picker =
-      l && this.motifMode
-        ? `<section class="layer-picker">
-      <div class="garage-section-heading"><h3>${this.motifMode === 'motif' ? 'Фигуры и винилы' : 'Готовые наклейки'}</h3>${row('layerpicker.close', 'Закрыть')}</div>
-      <label class="catalog-search"><input type="search" data-catalog-search placeholder="Поиск…" aria-label="Поиск рисунка"></label>
-      <div class="motif-grid" data-catalog>${
-        this.motifMode === 'motif'
-          ? marks
-              .map(
-                (name, i) =>
-                  `<button data-search="${safeText(name).toLowerCase()}" data-act="layermotif.${i}" class="garage-option ${!l.decal && l.motif === i ? 'chosen' : ''}" aria-pressed="${!l.decal && l.motif === i}">${sample(i, l.color)}<strong>${name}</strong></button>`,
-              )
-              .join('')
-          : options.sticker
-              .slice(2)
-              .map(
-                (name, i) =>
-                  `<button data-search="${safeText(name).toLowerCase()}" data-act="layerdecal.${i + 1}" class="garage-option ${l.decal === i + 1 ? 'chosen' : ''}" aria-pressed="${l.decal === i + 1}">${stickerSample(i + 1)}<strong>${name}</strong></button>`,
-              )
-              .join('')
-      }</div>
-      </section>`
-        : ''
-    if (picker) return picker
-    return `<section class="garage-section vinyl-workshop"><div class="layer-stack"><div class="garage-section-heading"><h3>Редактор слоёв</h3><small>${layers.length} / ${MAX_VINYL_LAYERS}</small></div>
-      <p class="garage-hint">${this.free ? 'Свободное размещение на кузове · бесплатно' : 'Новый или изменённый слой — 180 CR. Порядок и удаление бесплатно.'}</p>
-      <div class="layer-tools"><button class="layer-add" data-act="addlayer" ${layers.length >= MAX_VINYL_LAYERS ? 'disabled' : ''}>+ Слой</button>${layers.length ? `<span>${li + 1} из ${layers.length}</span>` : ''}</div>
-      <div class="vinyl-layers" aria-label="Слои от нижнего к верхнему">${layers.map((v, i) => `<button data-act="layer.${i}" aria-pressed="${li === i}" class="${li === i ? 'chosen' : ''}" title="${safeText(layerName(v))} · ${surfaceName(v.surface ?? 'both')}">${v.decal ? stickerSample(v.decal) : sample(v.motif, v.color)}<span><small>${i + 1} · ${surfaceName(v.surface ?? 'both')}</small><strong>${layerName(v)}</strong></span></button>`).join('')}</div>
-      </div>${
-        l
-          ? `<div class="print-edit"><div class="layer-surface"><div class="layer-current"><div>${l.decal ? stickerSample(l.decal) : sample(l.motif, l.color)}<span><small>СЛОЙ ${li + 1}</small><strong>${layerName(l)}</strong></span></div><div class="layer-picker-tabs">${row('layerpicker.motif', 'Винил', false, this.motifMode === 'motif')}${row('layerpicker.sticker', 'Наклейка', false, this.motifMode === 'sticker')}</div></div>
-      <div class="garage-section-heading"><h3>Поверхность</h3></div>
-      <div class="surface-grid">${surfaces.map(([key, label]) => `<button data-act="layersurface.${key}" class="${(l.surface ?? 'both') === key ? 'chosen' : ''}" aria-pressed="${(l.surface ?? 'both') === key}">${label}</button>`).join('')}</div>
-      ${this.layerMap(l)}</div><div class="layer-values">
-      <div class="placement-fields">${coordinates
-        .map(([key, label, min, max, step, factor, unit]) => {
-          const val = Math.round(effectivePlacement(l)[key] * factor)
-          return `<label class="placement-field"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${val}" data-layer-coordinate="${key}" aria-label="${label}"><span class="placement-number"><input type="number" min="${min}" max="${max}" step="${step}" value="${val}" data-layer-coordinate="${key}" aria-label="${label}, точное значение"><small>${unit}</small></span></label>`
-        })
-        .join('')}</div>
-      ${
-        l.decal
-          ? '<p class="garage-hint">Палитра готовой наклейки задана её рисунком.</p>'
-          : `<div class="layer-paint"><label>Цвет слоя <input type="color" aria-label="Любой цвет слоя" value="${l.color}" data-layer-color></label><b id="layer-color-label">${l.color.toUpperCase()}</b></div>
-      <div class="swatches vinyl-colors">${coatings.map((value, i) => `<button data-act="layercolor.${i}" aria-label="Цвет слоя ${value}" aria-pressed="${l.color === value}" style="--paint:${value}" class="${l.color === value ? 'on' : ''}"></button>`).join('')}</div>`
-      }
-      <div class="studio-buttons layer-actions">${row('layeredit.center', 'В центр')}${row('layeredit.mirror', 'Зеркально', false, !!l.mirror)}${row('layeredit.copy', 'Копия', layers.length >= MAX_VINYL_LAYERS)}${row('layeredit.down', 'Ниже', li < 1)}${row('layeredit.up', 'Выше', li >= layers.length - 1)}${row('layeredit.delete', 'Удалить')}</div></div></div>`
-          : '<div class="layer-empty"><strong>Начните с нового слоя</strong><p>Выберите рисунок, поверхность и свободно разместите его на кузове.</p></div>'
-      }
-    </section>`
   }
   private studioDesigns(b: Build) {
     const slot = this.designSlot,
@@ -558,7 +358,7 @@ export class Garage {
   }
 
   get styleCamera(): string {
-    if (this.styleGroup === 'graphics' && this.styleSection === 'layers') return this.layerCamera
+    if (this.styleGroup === 'graphics') return this.editor.camera(this.draft)
     if (this.styleGroup === 'designs') return 'rear'
     const key = styleSections[this.styleGroup]?.find((s) => s.id === this.styleSection)?.keys[0]
     return key ?? (this.styleGroup === 'lights' ? 'neon' : 'overview')
@@ -585,7 +385,7 @@ export class Garage {
           ? this.paint(b)
           : group.id === 'designs'
             ? `<div class="project-shelf">${this.studioDesigns(b)}</div>`
-            : `<div class="layer-shelf">${this.studioLayers(b)}${this.vinylEditAction(b)}</div>`
+            : ''
     return tabs + cards
   }
   private upgrades(b: Build) {
@@ -633,12 +433,12 @@ export class Garage {
         : 'Сборка сохранена'
     const balance = this.free ? 'Бесплатно' : money(price)
     return `<div class="purchase">
-      <div class="garage-help">${this.tab === 'parts' || this.styleSection === 'layers' || this.styleGroup === 'designs' ? '' : '<kbd>←</kbd><kbd>→</kbd> Выбор　'}${this.tab === 'shop' ? '' : '<kbd>Q</kbd><kbd>E</kbd> Раздел　'}<kbd>F</kbd> Осмотр</div>
+      <div class="garage-help">${this.tab === 'parts' || this.printing || this.styleGroup === 'designs' ? '' : '<kbd>←</kbd><kbd>→</kbd> Выбор　'}${this.tab === 'shop' ? '' : '<kbd>Q</kbd><kbd>E</kbd> Раздел　'}<kbd>F</kbd> Осмотр</div>
       <div class="purchase-status" aria-live="polite"><small>${!this.free && price > credits ? 'Не хватает ' + money(price - credits) : status}</small>
         <strong>${balance}</strong>${this.free || credits < price ? '' : `<span>Остаток ${money(credits - price)}</span>`}</div>
       <div class="purchase-actions">
         <button data-act="revert" ${this.changed ? '' : 'disabled'}>Сбросить</button>
-        <button class="compare" data-act="compare" aria-pressed="${this.comparing}" ${this.changed ? '' : 'disabled'}>${garageIcon('compare')}${this.comparing ? 'К проекту' : 'Сравнить'}</button>
+        ${this.printing ? '' : `<button class="compare" data-act="compare" aria-pressed="${this.comparing}" ${this.changed ? '' : 'disabled'}>${garageIcon('compare')}${this.comparing ? 'К проекту' : 'Сравнить'}</button>`}
         <button class="primary" data-act="apply" ${disabled ? 'disabled' : ''}>${this.free ? 'Сохранить' : 'Установить'} ${icon('go')}</button>
       </div></div>`
   }
@@ -647,7 +447,7 @@ export class Garage {
   pins = true
   angles = false
   private markers() {
-    if (!this.pins || this.tab !== 'style' || this.styleSection === 'layers') return ''
+    if (!this.pins || this.tab !== 'style' || this.printing) return ''
     const marks = [
       ['wheels', 'Диски'],
       ['paint', 'Окраска'],
@@ -710,11 +510,13 @@ export class Garage {
     const body =
       this.tab === 'shop' ? this.collection(b) : this.tab === 'style' ? this.style(b) : this.upgrades(b)
     const exit = returning ? 'На дорогу' : this.lobby ? 'В лобби' : 'Меню'
-    return `<div class="workbench" data-tab="${this.tab}">
+    const header = `<div class="workbench${this.printing ? ' printing' : ''}" data-tab="${this.tab}">
       <div class="bench-head"><button class="bench-logo" data-act="${returning ? 'street' : 'home'}" aria-label="${exit}" title="${exit}">${icon('back')}<i></i><span>NIGHTSHIFT</span></button>
         <nav class="bench-tabs" aria-label="Разделы гаража">${this.lobby ? '' : mainTab('shop', this.free ? 'Машины' : 'Автосалон')}${mainTab('style', 'Внешность')}${mainTab('parts', 'Техника')}</nav>
         <div class="bench-balance">${this.free ? mode : money(p.credits) + ' · ' + p.rep + ' RP'}</div>${camera}</div>
-      ${nav}
+      ${nav}`
+    if (this.printing) return header + this.editor.markup(b) + `<div class="shop garage-shell">${this.bar()}</div></div>`
+    return `${header}
       <div class="bench-view">
         <div class="bench-name"><small>${category[m.shape]}　/　${pad(b.id + 1)}</small><h2>${m.name}</h2><b>${m.drive}　·　${m.hp} Л.С.</b>${this.free ? '' : `<div class="mobile-credits">${money(p.credits)} · ${p.rep} RP</div>`}</div>
         ${angles}
@@ -739,11 +541,10 @@ export class Garage {
       this.styleSection =
         arg === 'paint' ? 'palette' : arg === 'wheels' ? 'rims' : arg === 'wing' ? 'wing' : 'front'
       this.angles = this.comparing = false
-      this.motifMode = undefined
       return true
     }
     let ok = true
-    if (act === 'compare' && (this.tab === 'style' || this.free) && this.changed) {
+    if (act === 'compare' && !this.printing && (this.tab === 'style' || this.free) && this.changed) {
       this.comparing = !this.comparing
       return true
     }
@@ -798,16 +599,7 @@ export class Garage {
       case 'designslot':
       case 'savedesign':
       case 'loaddesign':
-      case 'aero':
-      case 'layer':
-      case 'addlayer':
-      case 'unpackvinyl':
-      case 'layermotif':
-      case 'layerdecal':
-      case 'layersurface':
-      case 'layerpicker':
-      case 'layercolor':
-      case 'layeredit': {
+      case 'aero': {
         if (this.tab !== 'style' || b.id !== c.build.id) return false
         const n = Number(arg)
         if (act === 'aero') {
@@ -834,97 +626,10 @@ export class Garage {
           const d = p.designs?.[b.id]?.[this.designSlot]
           if (!d || !this.allowed(d.aero)) return false
           applyDesign(b, d)
-          this.layerIndex = 0
+          this.editor.reset()
           return true
         }
-        if (act === 'unpackvinyl') {
-          if (!unpackVinyl(b)) return false
-          this.styleGroup = 'graphics'
-          this.styleSection = 'layers'
-          this.layerIndex = 0
-          this.motifMode = undefined
-          this.comparing = false
-          return true
-        }
-        const layers = b.layers ?? []
-        if (act === 'addlayer') {
-          if (layers.length >= MAX_VINYL_LAYERS) return false
-          this.motifMode = undefined
-          this.layerIndex = layers.length
-          b.layers = [...layers, newLayer(layers.length)]
-          return true
-        }
-        if (act === 'layer') {
-          if (!Number.isInteger(n) || !layers[n]) return false
-          this.layerIndex = n
-          this.motifMode = undefined
-          return true
-        }
-        if (act === 'layerpicker') {
-          this.motifMode =
-            arg === 'motif' || arg === 'sticker' ? (this.motifMode === arg ? undefined : arg) : undefined
-          return true
-        }
-        const li = Math.min(this.layerIndex, layers.length - 1),
-          l = layers[li]
-        if (!l) return false
-        if (act === 'layermotif') {
-          if (!Number.isInteger(n) || !marks[n]) return false
-          l.motif = n
-          delete l.decal
-          this.motifMode = undefined
-          return true
-        }
-        if (act === 'layerdecal') {
-          if (!Number.isInteger(n) || n < 1 || n >= options.sticker.length - 1) return false
-          l.decal = n
-          this.motifMode = undefined
-          return true
-        }
-        if (act === 'layersurface') {
-          if (!surfaces.some(([key]) => key === arg)) return false
-          l.placement = { ...effectivePlacement(l) }
-          l.surface = arg as Surface
-          return true
-        }
-        if (act === 'layercolor') {
-          if (!Number.isInteger(n) || !coatings[n]) return false
-          l.color = coatings[n]
-          return true
-        }
-        if (arg === 'center') {
-          this.setLayerPlacement({ u: 0, v: 0 })
-        } else if (arg === 'mirror') {
-          if (l.mirror) delete l.mirror
-          else l.mirror = true
-        } else if (arg === 'copy') {
-          if (layers.length >= MAX_VINYL_LAYERS) return false
-          const copy = structuredClone(l)
-          layers.splice(li + 1, 0, copy)
-          this.layerIndex = li + 1
-        } else if (arg === 'delete') {
-          layers.splice(li, 1)
-          if (!layers.length) delete b.layers
-          this.layerIndex = Math.max(0, Math.min(li, layers.length - 1))
-        } else if (arg === 'down' || arg === 'up') {
-          const to = li + (arg === 'up' ? 1 : -1)
-          if (!layers[to]) return false
-          ;[layers[li], layers[to]] = [layers[to], layers[li]]
-          this.layerIndex = to
-        } else if (arg === 'motif') l.motif = (l.motif + 1) % marks.length
-        else if (arg === 'color') l.color = coatings[(coatings.indexOf(l.color) + 1) % coatings.length]
-        else {
-          const limits = { slide: [-4, 4], rise: [-2, 2], size: [0, 3], angle: [-3, 3] } as const
-          const key = arg.slice(0, -1) as keyof typeof limits,
-            bounds = limits[key],
-            d = arg.slice(-1)
-          if (!bounds || !['+', '-'].includes(d)) return false
-          const next = Math.min(bounds[1], Math.max(bounds[0], l[key] + (d === '+' ? 1 : -1)))
-          l[key] = next
-          // Legacy step action retained for existing callers.
-          delete l.placement
-        }
-        return true
+        return false
       }
       case 'stockplate':
         b.plate = ''
@@ -949,7 +654,6 @@ export class Garage {
       case 'stylegroup':
         if (this.tab !== 'style' || !styleGroups.some(({ id }) => id === arg)) return false
         if (this.styleGroup !== arg) {
-          this.motifMode = undefined
           this.styleGroup = arg as StyleGroup
           this.styleSection = styleSections[this.styleGroup]?.[0]?.id ?? ''
         }
@@ -958,14 +662,12 @@ export class Garage {
         if (this.tab !== 'style' || !styleSections[this.styleGroup]?.some(({ id }) => id === arg))
           return false
         this.styleSection = arg
-        this.motifMode = undefined
         return true
       case 'tab':
         this.angles = this.details = false
         if (!['shop', 'style', 'parts'].includes(arg)) return false
         if (this.tab === arg) return true
         this.tab = arg
-        this.layerIndex = 0
         if (this.free) return true
         break
       case 'inspect':
@@ -982,7 +684,7 @@ export class Garage {
           // Selection is independent of the career's car and police state.
           p.car = id
           this.free.select(id)
-          this.layerIndex = this.designSlot = 0
+          this.designSlot = 0
         }
         this.draft = structuredClone(p.cars.find((a) => a.id === id) ?? stock(id))
         return true
@@ -1013,8 +715,7 @@ export class Garage {
         break
       case 'revert':
         this.draft = structuredClone(c.build)
-        this.layerIndex = 0
-        this.motifMode = undefined
+        this.editor.reset()
         return true
       case 'apply':
         if (b.id !== c.build.id || this.tab !== 'style' || !this.allowed(b.aero)) return false

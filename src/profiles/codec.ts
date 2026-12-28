@@ -206,8 +206,11 @@ export function decodeProfile(data: unknown): Profile | null {
   return p
 }
 
+// Ten cars, each with three saved designs and UTF-8 captions, can exceed
+// 200 KB even without whitespace. Keep a bounded import and compact big files.
+export const saveLimit = 320_000
 export function parseSave(raw: string | null): Profile | null {
-  if (!raw || raw.length > 200_000) return null
+  if (!raw || raw.length > saveLimit) return null
   try {
     const data: unknown = JSON.parse(raw)
     return decodeProfile(object(data) && data.format === 'nightshift.1' ? data.profile : data)
@@ -216,5 +219,7 @@ export function parseSave(raw: string | null): Profile | null {
   }
 }
 export function exportSave(profile: Profile) {
-  return JSON.stringify({ format: 'nightshift.1', profile }, null, 2)
+  const save = { format: 'nightshift.1', profile }
+  const pretty = JSON.stringify(save, null, 2)
+  return pretty.length > saveLimit / 2 ? JSON.stringify(save) : pretty
 }

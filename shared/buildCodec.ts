@@ -15,11 +15,11 @@ export function readCar(data: unknown): Build | null {
   const id = integer(data.id, -1, models.length - 1)
   if (id < 0) return null
   const car = stock(id)
-  setStudio(car, data)
   car.plate = plateText(data.plate)
   car.paint = color(data.paint, car.paint)
   car.accent = color(data.accent, car.accent)
   for (const k of features) car[k] = integer(data[k], car[k], variants(id, k) - 1)
+  setStudio(car, data)
   if (buildObject(data.mods))
     for (const k of Object.keys(parts) as Upgrade[]) car.mods[k] = integer(data.mods[k], 0, 3)
   if (Array.isArray(data.wear)) {

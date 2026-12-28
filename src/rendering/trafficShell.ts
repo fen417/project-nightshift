@@ -1,4 +1,5 @@
 import { sideBow, starterGlass, glassRing } from './starterGlazing'
+import { wrapProxy } from './printUV'
 import { vertoLamps } from './vertoLamps'
 import { soraTrim } from './soraTrim'
 import { velisTrim } from './velisTrim'
@@ -805,6 +806,10 @@ export function trafficShell(b: Build, far = false) {
   // Already in fitted body coordinates; don't bend the rail a second time.
   appendBodyTuning(body,b,far)
   appendNeonKit(body, b)
+  if (b.graphics?.length) {
+    wrapProxy(body, b.id)
+    if (!far) wrapProxy(glass, b.id)
+  }
   return { body, glass, inside, labels, effects }
 }
 

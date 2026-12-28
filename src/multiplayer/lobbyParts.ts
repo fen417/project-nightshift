@@ -1,5 +1,5 @@
 // PeerJS 1.5.5's JSONDataConnection rejects payloads >= chunkedMTU (16,300
-// bytes). A six-human grid with twelve vinyl layers per seat can exceed it.
+// bytes). A six-human grid with decorated cars can exceed it.
 // Keep ordinary notices unchanged, and split only the oversized control
 // notices; no race inputs, snapshots or fresh-lane messages use this path.
 import type { Notice } from '../../shared/host'

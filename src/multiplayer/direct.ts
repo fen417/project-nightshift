@@ -220,7 +220,7 @@ export function openDirect(
       conn.on('open', () => {
         if (closing) return
         // PeerJS JSON rejects a single packet >= 16,300 bytes. A maximum
-        // workshop can be ~26 KB; one canonical build per packet is bounded.
+        // workshop can be over 50 KB with UTF-8 captions. Send a car per packet.
         const saved = raceGarage(garage)
         if (!saved || (build !== undefined && !validRaceBuild(build, model))) return fail('Некорректная сборка машины.')
         void conn.send({ type: 'join', body: { model, build, plate, name, count: saved.size } })

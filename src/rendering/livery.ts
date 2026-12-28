@@ -6,7 +6,6 @@ import {
   atlasHeight,
   extraColumns,
   extraCellHeight,
-  stickerUvRect,
 } from '../../shared/stickerAtlas'
 import { plateText } from '../../shared/catalog'
 
@@ -58,6 +57,7 @@ export function liveryAtlas(scene: Scene) {
   g.textBaseline = 'middle'
   plates(tex, [])
   paintStickers(g)
+  sourceAtlas = g.canvas
   tex.update()
   return tex
 }
@@ -123,44 +123,15 @@ function paintStickers(g: CanvasRenderingContext2D) {
   extraDecals(g)
 }
 
-// The menu gets the same artwork as the actual vehicle, even when the 3D view
-// has not been instantiated. One cached small PNG per requested decal.
-const thumbnails = new Map<number, string>()
-export function stickerThumbnail(id: number): string | undefined {
-  const rect = stickerUvRect(id)
-  if (!rect || typeof document === 'undefined') return undefined
-  if (!thumbnails.size) {
-    const source = document.createElement('canvas')
-    source.width = atlasWidth
-    source.height = atlasHeight
-    const g = source.getContext('2d')
-    if (!g) return undefined
-    paintStickers(g)
-    const thumb = document.createElement('canvas')
-    thumb.width = 224
-    thumb.height = 70
-    const out = thumb.getContext('2d')
-    if (!out) return undefined
-    for (let i = 1; ; i++) {
-      const r = stickerUvRect(i)
-      if (!r) break
-      const [x, y, w, h] = r
-      out.clearRect(0, 0, thumb.width, thumb.height)
-      out.drawImage(
-        source,
-        x * atlasWidth,
-        (1 - y - h) * atlasHeight,
-        w * atlasWidth,
-        h * atlasHeight,
-        0,
-        0,
-        thumb.width,
-        thumb.height,
-      )
-      thumbnails.set(i, thumb.toDataURL('image/png'))
-    }
+let sourceAtlas: HTMLCanvasElement | undefined
+export function stickerSource() {
+  if (!sourceAtlas) {
+    sourceAtlas = document.createElement('canvas')
+    sourceAtlas.width = atlasWidth
+    sourceAtlas.height = atlasHeight
+    paintStickers(sourceAtlas.getContext('2d')!)
   }
-  return thumbnails.get(id)
+  return sourceAtlas
 }
 
 // Append-only original club and sponsor graphics. Legacy plate/art UVs stay

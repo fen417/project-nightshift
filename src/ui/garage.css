@@ -637,14 +637,12 @@
 .garage-hint {
   margin: 0.22rem 0 0.55rem;
 }
-.garage-option-grid,
-.motif-grid {
+.garage-option-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.38rem;
 }
 .garage-option,
-.vinyl-layers button,
 .studio-buttons button {
   min-width: 0;
   padding: 0.54rem 0.56rem;
@@ -676,7 +674,6 @@
   margin-right: 0.3em;
 }
 .garage-option.chosen,
-.vinyl-layers button.chosen,
 .paint-target.chosen {
   color: #fff;
   border-color: var(--a);
@@ -734,69 +731,6 @@
 .swatches button.on {
   border: 2px solid white;
   box-shadow: inset 0 0 0 2px #151b22;
-}
-.vinyl-layers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.35rem;
-  margin: 0.5rem 0 0.65rem;
-}
-.vinyl-layers button {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 2.55rem;
-}
-.vinyl-layers button span {
-  min-width: 0;
-}
-.vinyl-layers button strong,
-.vinyl-layers button small {
-  display: block;
-  font-size: 0.7rem;
-  overflow-wrap: anywhere;
-}
-.vinyl-layers button small {
-  font-size: 0.58rem;
-  color: #a9bac7;
-}
-.vinyl-layers button[data-act='addlayer'] {
-  justify-content: center;
-  border-style: dashed;
-  text-align: center;
-  color: var(--a);
-}
-.vinyl-sample {
-  width: 100%;
-  height: 2.4rem;
-  display: block;
-  background: #080e16;
-  border-radius: 3px;
-}
-.vinyl-layers .vinyl-sample {
-  width: 2.9rem;
-  height: 1.55rem;
-}
-.motif-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-bottom: 0.85rem;
-}
-.motif-grid button {
-  padding: 0.32rem;
-  text-align: center;
-}
-.motif-grid button strong {
-  font-size: 0.7rem;
-  margin-top: 0.33rem;
-}
-.print-edit {
-  padding: 0.65rem 0.55rem;
-  background: #091925;
-  border: 1px solid #44627570;
-  border-radius: 4px;
-}
-.vinyl-colors {
-  margin-bottom: 0.85rem;
 }
 .studio-buttons {
   display: flex;
@@ -1017,9 +951,7 @@
 .catalog-search input::placeholder {
   color: #9cb5c6;
 }
-.catalog-search input:focus-visible,
-.placement-map:focus-visible,
-.placement-number input:focus-visible {
+.catalog-search input:focus-visible {
   outline: 2px solid var(--a);
   outline-offset: 2px;
 }
@@ -1028,342 +960,6 @@
 }
 .neon-option-sample {
   background: linear-gradient(105deg, var(--neon-a), var(--neon-b), var(--neon-c, var(--neon-b)));
-}
-.layer-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0.5rem 0;
-}
-.layer-tools span {
-  color: #a7baca;
-  font: 0.65rem var(--mono);
-}
-.layer-add {
-  border: 1px solid #70e8da;
-  background: #123d42;
-  color: var(--a);
-  border-radius: 4px;
-  font-size: 0.78rem;
-  font-weight: 800;
-  min-height: 2.3rem;
-  padding: 0.4rem 0.75rem;
-}
-.vinyl-layers {
-  position: relative;
-  display: flex;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
-  scrollbar-color: #57858b #071421;
-  padding: 0.1rem 0.05rem 0.42rem;
-  touch-action: pan-x;
-  gap: 0.32rem;
-}
-.vinyl-layers button {
-  flex: none;
-  width: 8.15rem;
-  scroll-snap-align: start;
-  min-height: 3.1rem;
-  font-size: 0.7rem;
-  position: relative;
-  align-items: center;
-}
-.vinyl-layers button .vinyl-sample,
-.layer-decal {
-  width: 2.4rem;
-  height: 2rem;
-  flex: none;
-}
-.layer-decal {
-  display: grid;
-  place-content: center;
-  border: 1px solid #4f6977;
-  border-radius: 3px;
-  background: #07121d;
-  font: bold italic 0.67rem var(--cond);
-}
-.layer-current {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.42rem;
-  margin-bottom: 0.6rem;
-}
-.layer-current > div:first-child {
-  display: flex;
-  align-items: center;
-  gap: 0.48rem;
-  min-width: 0;
-}
-.layer-current .vinyl-sample {
-  width: 2.6rem;
-  height: 2.2rem;
-  flex: none;
-}
-.layer-current small,
-.layer-current strong {
-  display: block;
-  overflow-wrap: anywhere;
-}
-.layer-current small {
-  font: 0.59rem var(--mono);
-  color: #97c9cb;
-}
-.layer-current strong {
-  font-size: 0.78rem;
-  color: #fff;
-}
-.layer-picker-tabs {
-  display: flex;
-  gap: 0.22rem;
-}
-.layer-picker-tabs button,
-.surface-grid button,
-.layer-picker .garage-section-heading button {
-  border: 1px solid #3b5968;
-  background: #122c3a;
-  border-radius: 4px;
-  min-height: 2.12rem;
-  padding: 0.35rem 0.48rem;
-  font-size: 0.68rem;
-  text-transform: none;
-  font-weight: 740;
-}
-.layer-picker-tabs button.chosen,
-.surface-grid button.chosen {
-  border-color: var(--a);
-  background: #194c50;
-  color: var(--a);
-  box-shadow: inset 0 -2px var(--a);
-}
-.layer-picker {
-  padding: 0.5rem;
-  background: #0f2231;
-  border: 1px solid #446275;
-  border-radius: 4px;
-  margin: 0 0 0.7rem;
-}
-.layer-picker .motif-grid {
-  max-height: 15rem;
-  overflow: auto;
-  scrollbar-width: thin;
-  margin-bottom: 0;
-}
-.surface-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.26rem;
-  margin: 0.33rem 0 0.6rem;
-}
-.surface-grid button {
-  padding: 0.4rem 0.2rem;
-}
-.placement-card {
-  border: 1px solid #3f6375;
-  border-radius: 4px;
-  padding: 0.45rem;
-  background: linear-gradient(125deg, #081522, #122935);
-}
-.placement-caption,
-.placement-axis {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font: 0.62rem var(--mono);
-  color: #a7c4d4;
-}
-.placement-caption b {
-  color: var(--a);
-}
-.placement-map {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin: 0.2rem 0;
-  touch-action: none;
-  cursor: crosshair;
-  overflow: hidden;
-  border-radius: 2px;
-  background: #06111c;
-  color: white;
-}
-.map-car {
-  fill: #304b5c;
-  stroke: #83a9bd;
-  stroke-width: 1.4;
-  stroke-linejoin: round;
-}
-.map-detail {
-  fill: #112a38;
-  stroke: #748e9d;
-  stroke-width: 1;
-}
-.map-wheel {
-  fill: #07101a;
-  stroke: #607b8a;
-  stroke-width: 2;
-}
-.placement-grid {
-  fill: none;
-  stroke: #acd9da;
-  opacity: 0.45;
-  stroke-width: 0.6;
-  stroke-dasharray: 2 3;
-}
-.placement-marker-box {
-  fill: #051324b0;
-  stroke: #f0fafa;
-  stroke-width: 0.9;
-  stroke-dasharray: 2 1;
-}
-.placement-handle {
-  fill: none;
-  stroke: #7effe4;
-  stroke-width: 1.3;
-}
-.placement-card .garage-hint {
-  font-size: 0.65rem;
-  margin: 0.35rem 0 0;
-}
-.placement-fields {
-  margin: 0.55rem 0;
-  display: grid;
-  gap: 0.33rem;
-}
-.placement-field {
-  display: grid;
-  grid-template-columns: 5.15rem minmax(0, 1fr) 4.15rem;
-  align-items: center;
-  gap: 0.33rem;
-  font-size: 0.71rem;
-  color: #c0d5e3;
-  min-height: 1.75rem;
-}
-.placement-field input[type='range'] {
-  margin: 0;
-  width: 100%;
-  min-width: 0;
-  accent-color: var(--a);
-  cursor: ew-resize;
-  touch-action: pan-x;
-}
-.placement-number {
-  display: flex;
-  align-items: center;
-  gap: 0.18rem;
-}
-.placement-number input {
-  width: 3.35rem;
-  padding: 0.25rem 0.2rem;
-  border: 1px solid #49687b;
-  border-radius: 3px;
-  color: #e7f3fd;
-  background: #091725;
-  text-align: right;
-  font: 0.73rem var(--mono);
-}
-.placement-number small {
-  color: #9bb3c3;
-  font: 0.6rem var(--mono);
-}
-.layer-paint {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.3rem;
-  font-size: 0.77rem;
-}
-.layer-paint label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 700;
-}
-.layer-paint input[type='color'] {
-  width: 2.85rem;
-  height: 1.9rem;
-  cursor: pointer;
-}
-.layer-paint b {
-  color: #b8d1e1;
-  font: 0.68rem var(--mono);
-}
-.layer-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.28rem;
-}
-.layer-actions button {
-  min-width: 0;
-  padding: 0.45rem 0.2rem;
-}
-.layer-actions button:last-child {
-  color: #ffad9a;
-  border-color: #90554f;
-}
-.layer-empty {
-  border: 1px dashed #527181;
-  border-radius: 4px;
-  padding: 1.1rem 0.65rem;
-  text-align: center;
-}
-.layer-empty strong {
-  font-size: 0.87rem;
-  color: #e5f3f5;
-}
-.layer-empty p {
-  font-size: 0.73rem;
-  margin: 0.55rem 0;
-  color: #9ab3c7;
-}
-@media (max-width: 660px) {
-  .surface-grid button,
-  .layer-picker-tabs button,
-  .layer-actions button {
-    min-height: 2.55rem;
-  }
-  .placement-field {
-    grid-template-columns: 5.2rem minmax(0, 1fr) 4.5rem;
-    min-height: 2.2rem;
-  }
-  .placement-number input {
-    min-height: 2rem;
-    font-size: 0.83rem;
-    width: 3.7rem;
-  }
-  .placement-field input[type='range'] {
-    height: 2rem;
-  }
-}
-.sticker-sample {
-  width: 100%;
-  height: 2.5rem;
-  object-fit: contain;
-  display: block;
-  background: #091522;
-  border-radius: 3px;
-  margin-bottom: 0.26rem;
-}
-.vinyl-layers .sticker-sample,
-.layer-current .sticker-sample {
-  width: 2.5rem;
-  height: 2rem;
-  flex: none;
-  margin: 0;
-}
-.layer-actions button.chosen {
-  color: var(--a);
-  border-color: var(--a);
-  background: #1b4549;
-}
-.map-label {
-  fill: #a7c4d4;
-  font: 7px var(--mono);
 }
 
 .tune-track .garage-option.chosen :is(small, span) {
@@ -1399,8 +995,7 @@
 .project-shelf {
   grid-template-columns: 3fr 2fr;
 }
-.project-shelf .garage-option-grid,
-.motif-grid {
+.project-shelf .garage-option-grid {
   grid-template-columns: repeat(3, 1fr);
 }
 .garage-parts {
@@ -1474,26 +1069,6 @@
   padding: 0.15rem;
   gap: 0.6rem;
 }
-.layer-shelf .print-edit {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem 1rem;
-  min-width: 0;
-}
-
-.print-edit .garage-section-heading:has(+ .surface-grid) {
-  display: none;
-}
-.print-edit .placement-map {
-  max-height: 18vh;
-}
-.layer-picker .motif-grid {
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-}
-.placement-fields {
-  align-self: center;
-}
-.garage-shell .vinyl-layers,
 .garage-parts,
 .garage-subnav {
   overscroll-behavior: contain;
@@ -1661,8 +1236,7 @@
     --count: 2;
   }
   .garage-facts,
-  .project-shelf,
-  .layer-shelf .print-edit {
+  .project-shelf {
     display: block;
   }
   .garage-facts .gmetrics {
@@ -1674,9 +1248,6 @@
   }
   .workbench .performance-summary + .garage-hint {
     display: none;
-  }
-  .placement-fields {
-    margin: 0.6rem 0;
   }
   .gears {
     grid-template-columns: repeat(2, 1fr);
@@ -1876,146 +1447,6 @@
   }
 }
 
-.vinyl-workshop {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
-  gap: 1rem;
-  padding-bottom: 0.25rem;
-}
-.layer-surface,
-.layer-values,
-.layer-stack {
-  min-width: 0;
-}
-.layer-stack .vinyl-layers {
-  display: flex;
-  flex-direction: column;
-  max-height: 18vh;
-  overflow: auto;
-  scrollbar-width: thin;
-}
-.layer-stack .vinyl-layers button {
-  flex: none;
-  width: 100%;
-  padding: 0.22rem 0.4rem;
-}
-.layer-stack .garage-section-heading,
-.layer-stack .garage-hint {
-  margin-bottom: 0.24rem;
-}
-.layer-surface .placement-caption,
-.layer-surface .placement-axis,
-.layer-surface .placement-card .garage-hint {
-  display: none;
-}
-.layer-surface .placement-card {
-  padding: 0.16rem;
-}
-.layer-surface .placement-map {
-  max-height: 16vh;
-}
-.layer-surface .surface-grid {
-  margin: 0.24rem 0;
-}
-.layer-surface .surface-grid button {
-  padding: 0.22rem;
-}
-.layer-values .placement-field {
-  min-height: 1.54rem;
-}
-.layer-values .layer-actions button {
-  padding: 0.28rem 0.1rem;
-}
-.layer-values .vinyl-colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.27rem;
-  margin: 0.28rem 0;
-}
-.layer-values .vinyl-colors button {
-  width: 1.52rem;
-  height: 1.52rem;
-}
-.layer-shelf > .layer-picker {
-  margin: 0;
-  padding: 0.2rem;
-}
-.layer-shelf > .layer-picker .motif-grid {
-  max-height: 20vh;
-  overflow: auto;
-}
-@media (max-width: 985px) {
-  .vinyl-workshop {
-    display: block;
-  }
-  .layer-stack .vinyl-layers {
-    flex-direction: row;
-  }
-  .layer-stack .vinyl-layers button {
-    width: auto;
-  }
-}
-@media (max-width: 660px) {
-  .layer-surface .placement-caption,
-  .layer-surface .placement-axis {
-    display: flex;
-  }
-  .layer-surface .placement-map {
-    max-height: 29vh;
-  }
-  .layer-values .layer-actions button {
-    padding: 0.45rem 0.1rem;
-  }
-  .layer-values .vinyl-colors button {
-    width: 2.28rem;
-    height: 2.28rem;
-  }
-}
-
-@media (min-width: 986px) {
-  .layer-surface .placement-map {
-    height: 13vh;
-    margin: 0;
-  }
-  .layer-surface .surface-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .layer-values .placement-fields {
-    margin: 0.1rem 0;
-    gap: 0.12rem;
-  }
-  .layer-values .layer-paint {
-    margin: 0.2rem 0;
-  }
-  .layer-values .layer-actions {
-    margin-top: 0.2rem;
-  }
-  .layer-values .layer-actions button {
-    min-height: 1.4rem;
-    padding: 0.1rem;
-  }
-  .layer-values .vinyl-colors button {
-    width: 1.16rem;
-    height: 1.16rem;
-  }
-  .layer-stack .vinyl-layers {
-    max-height: 15vh;
-  }
-  .layer-shelf .print-edit {
-    margin: 0;
-    padding: 0;
-  }
-  .layer-shelf .layer-picker .motif-grid {
-    max-height: 18vh;
-  }
-}
-.layer-picker .vinyl-sample {
-  background: repeating-conic-gradient(#acb4c5 0 25%, #7e8ba2 0 50%) 0 0/16px 16px;
-}
-.workbench .part-art .vinyl-sample {
-  background: #bcc5d3;
-  border-radius: 4px;
-}
 .workbench .garage-shell .tune-track .garage-option:not(.chosen) small {
   color: #c5d3e8;
 }
