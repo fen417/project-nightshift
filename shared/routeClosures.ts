@@ -1,10 +1,11 @@
 // Temporary street-race closures. Work from junction arms and actual driven
 // centre-lines, not from the next checkpoint (which may be on another street).
 import { exits, lanePose, type Lane } from './roadGraph'
+import { crossedWall } from './cityBoundary'
 import { measureGate, timingStations } from './raceGates'
 import { sidewalkOffset } from './sidewalks'
 import { edge, facilityAt, yardAt } from './curbs'
-import { clamp, ground, junctions, mod, offset, ring, roads, type Pose } from './roads'
+import { angle, clamp, distance, ground, junctions, mix, mod, offset, ring, roads, type Pose } from './roads'
 import type { Event } from './race'
 export interface RouteClosure extends Pose {
   readonly node: number
@@ -14,6 +15,8 @@ export interface RouteClosure extends Pose {
   readonly left: number
   readonly right: number
   readonly turn: -1 | 0 | 1
+  /** Adjacent closed streets can share a single arc, with one traffic stop per arm. */
+  readonly arc?: { points: Pose[]; joinLeft: boolean; joinRight: boolean }
 }
 export const closureDepth = 0.46,
   closureHeight = 1.56
@@ -56,6 +59,134 @@ function occupied(e: Event, includeFork: boolean) {
 }
 const plans = new WeakMap<Event, Map<boolean, readonly RouteClosure[]>>()
 const at = (arm: Lane, t: number) => lanePose({ ...arm, s: arm.s + arm.dir * t })
+const smooth = (u: number) => u * u * (3 - 2 * u)
+
+// Follow the outside of the two live arms into their actual wall, even at
+// oblique junctions. The ends are buried behind the wall, not on the road.
+function approach(arm: Lane, side: number, radius: number) {
+  const road = roads[arm.ri]
+  const curb = (t: number) => {
+    const s = arm.s + arm.dir * t,
+      sign = side * arm.dir
+    return Math.abs(edge(arm.ri, s, sign)) + sidewalkOffset(arm.ri, s, sign)
+  }
+  for (let t = 16; t <= 40; t += 2) {
+    const s = arm.s + arm.dir * t
+    if (!road.loop && (s < 1 || s > road.length - 1)) break
+    const p = at(arm, t)
+    if (!crossedWall(p, offset(p, side * (curb(t) + 0.35)))) continue
+    const points: Pose[] = []
+    for (let j = 1; j <= t; j++) {
+      const w = mix(radius, curb(j) + 0.35, smooth(j / t))
+      points.push(offset(at(arm, j), side * w))
+    }
+    return points
+  }
+}
+
+// Resample in metres so the panels have matching widths and the same
+// vertices, tangents and ground heights in the renderer and the collider.
+function panels(path: Pose[]) {
+  const lengths = [0]
+  for (let j = 1; j < path.length; j++) lengths.push(lengths[j - 1] + distance(path[j - 1], path[j]))
+  const total = lengths.at(-1)!
+  // Keep the existing chevrons (1.78 m wide) inside each panel.
+  const n = Math.floor(total / 1.9),
+    pitch = total / n
+  const points: Pose[] = []
+  for (let i = 0, j = 1; i <= n; i++) {
+    const d = i * pitch
+    while (j < path.length - 1 && lengths[j] < d) j++
+    const a = path[j - 1],
+      b = path[j]
+    const t = (d - lengths[j - 1]) / (lengths[j] - lengths[j - 1])
+    points.push({ x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), yaw: 0 })
+  }
+  // Smooth the change in curvature between the taper and the round part,
+  // retaining the exact endpoints behind the city boundary.
+  let previous = points[0]
+  for (let i = 1; i < n; i++) {
+    const p = points[i],
+      next = points[i + 1]
+    points[i] = { x: (previous.x + 2 * p.x + next.x) / 4, z: (previous.z + 2 * p.z + next.z) / 4, yaw: 0 }
+    previous = p
+  }
+  for (let i = 0; i <= n; i++) {
+    const a = points[Math.max(0, i - 1)],
+      b = points[Math.min(i + 1, n)]
+    points[i].yaw = Math.atan2(a.z - b.z, b.x - a.x)
+  }
+  return { points, pitch }
+}
+
+// A single rounded outside face replaces the square pocket between two
+// independent barricades. A route with additional legal branches always
+// keeps the separate closures so that the alternate line remains open.
+function roundTurn(live: Lane[], closed: RouteClosure[], blocked: (p: Pose) => boolean) {
+  let [a, b] = live
+  const delta = angle(at(b, 0).yaw - at(a, 0).yaw)
+  if (Math.abs(delta) < 0.68 || Math.abs(delta) > 2.79) return
+  if (delta > 0) [a, b] = [b, a]
+  const centre = junctions[a.node]
+  const left = at(a, 0).yaw + Math.PI / 2,
+    sweep = Math.PI - Math.abs(delta)
+  const ra = roads[a.ri].halfWidth + 1.45,
+    rb = roads[b.ri].halfWidth + 1.45
+  const start = approach(a, 1, ra),
+    end = approach(b, -1, rb)
+  if (!start || !end) return
+  const path = start.reverse()
+  const steps = Math.ceil(sweep * Math.max(ra, rb))
+  for (let j = 0; j <= steps; j++) {
+    const t = j / steps
+    path.push(offset({ ...centre, yaw: left + sweep * t }, 0, mix(ra, rb, smooth(t))))
+  }
+  path.push(...end)
+  const { points, pitch } = panels(path)
+  if (points.some(blocked)) return
+  const cuts: { gate: RouteClosure; s: number; at: number }[] = []
+  for (const gate of closed) {
+    const road = roads[gate.ri]
+    const arm = exits(gate.node).find((u) => u.ri === gate.ri && u.dir === gate.dir)!
+    // Intersect each closed road's axis with the new arc. Traffic uses the
+    // exact station of that crossing instead of the old straight barrier.
+    let prev = road.nearest(points[0]),
+      hit = false
+    for (let i = 1; i < points.length; i++) {
+      const q = road.nearest(points[i])
+      if ((prev.lane <= 0 && q.lane > 0) || (prev.lane >= 0 && q.lane < 0)) {
+        const u = prev.lane / (prev.lane - q.lane)
+        const p = points[i - 1],
+          next = points[i]
+        const s = road.nearest({ x: mix(p.x, next.x, u), z: mix(p.z, next.z, u), yaw: 0 }).s
+        const d = (s - arm.s) * arm.dir
+        const advance = road.loop ? mod(d, road.length) : d
+        if (advance > 5 && advance < 40) {
+          cuts.push({ gate, s, at: i - 1 + u })
+          hit = true
+          break
+        }
+      }
+      prev = q
+    }
+    if (!hit) return
+  }
+  cuts.sort((p, q) => p.at - q.at)
+  const split = (i: number) => Math.round((cuts[i - 1].at + cuts[i].at) / 2)
+  return cuts.map(({ gate, s, at }, i) => {
+    const lo = i ? split(i) : 0,
+      hi = i + 1 < cuts.length ? split(i + 1) : points.length - 1
+    return {
+      ...gate,
+      ...lanePose({ ...gate, s }),
+      s,
+      left: (lo - at) * pitch,
+      right: (hi - at) * pitch,
+      arc: { points: points.slice(lo, hi + 1), joinLeft: lo > 0, joinRight: hi < points.length - 1 },
+    }
+  })
+}
+
 export function raceClosures(e: Event, includeFork = true): readonly RouteClosure[] {
   let cached = plans.get(e)
   if (!cached) plans.set(e, (cached = new Map()))
@@ -66,7 +197,11 @@ export function raceClosures(e: Event, includeFork = true): readonly RouteClosur
   // A diagonal timing plane or service bay can reach farther than the
   // nominal lane envelope. Keep barriers and their supports clear of both
   // posts and every point in the opening, not just the routed centre line.
-  const stations = timingStations(e.length, e.laps)
+  const laps = e.laps ?? 1
+  const stations =
+    e.kind === 'checkpoint'
+      ? timingStations(e.length, laps)
+      : Array.from({ length: laps }, (_, i) => (e.length * (i + 1)) / laps)
   const paths = [e.route ?? ring]
   if (includeFork && e.fork) paths.push(e.fork.bypass)
   const gates = paths.flatMap((route) =>
@@ -99,6 +234,7 @@ export function raceClosures(e: Event, includeFork = true): readonly RouteClosur
         q = near(probe, 4.2, true)
       return q && Math.cos(q.yaw - probe.yaw) > 0.82 ? [probe.yaw] : []
     })
+    const first = out.length
     for (let j = 0; j < arms.length; j++) {
       if (used[j]) continue
       const arm = arms[j],
@@ -114,8 +250,8 @@ export function raceClosures(e: Event, includeFork = true): readonly RouteClosur
         if ([-1, 1].some((side) => facilityAt(arm.ri, s, side, 27) || yardAt(arm.ri, s, side, 31))) continue
         // Wrong arms can lie close to the next junction. Do not gate an unrelated crossing.
         if (junctions.some((q, k) => k !== node && (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 14 ** 2)) break
-        const rawLeft = edge(arm.ri, s, -1) - sidewalkOffset(arm.ri,s,-1) - 0.35,
-          rawRight = edge(arm.ri, s, 1) + sidewalkOffset(arm.ri,s,1) + 0.35
+        const rawLeft = edge(arm.ri, s, -1) - sidewalkOffset(arm.ri, s, -1) - 0.35,
+          rawRight = edge(arm.ri, s, 1) + sidewalkOffset(arm.ri, s, 1) + 0.35
         const left = arm.dir > 0 ? rawLeft : -rawRight,
           right = arm.dir > 0 ? rawRight : -rawLeft
         // Conservative envelope: the widest *actual* race road plus hull
@@ -138,6 +274,11 @@ export function raceClosures(e: Event, includeFork = true): readonly RouteClosur
         break
       }
     }
+    const live = arms.filter((_, i) => used[i])
+    if (live.length === 2 && out.length > first && out.length - first === arms.length - 2) {
+      const curved = roundTurn(live, out.slice(first), (p) => !!near(p, 6.5) || nearTiming(p))
+      if (curved) out.splice(first, out.length - first, ...curved)
+    }
   }
   cached.set(includeFork, Object.freeze(out))
   return out
@@ -146,18 +287,17 @@ export function raceClosures(e: Event, includeFork = true): readonly RouteClosur
 // Weld adjacent sections on the same ground line. Decorative markings and
 // the solid use the same piecewise-linear footing, including on cambered hills.
 export function sectionCount(g: RouteClosure) {
-  return Math.ceil((g.right - g.left) / 4)
+  return g.arc ? g.arc.points.length - 1 : Math.ceil((g.right - g.left) / 4)
 }
 export function closureVertex(g: RouteClosure, x: number, height: number, z = 0): [number, number, number] {
   const n = sectionCount(g),
     d = (g.right - g.left) / n,
     k = Math.min(n - 1, Math.floor(clamp((x - g.left) / d, 0, n)))
   const start = g.left + k * d,
-    p = offset(g, x, z),
-    a = offset(g, start, z),
-    b = offset(g, start + d, z),
+    a = g.arc ? offset(g.arc.points[k], 0, z) : offset(g, start, z),
+    b = g.arc ? offset(g.arc.points[k + 1], 0, z) : offset(g, start + d, z),
     u = (x - start) / d
-  return [p.x, ground(a.x, a.z) * (1 - u) + ground(b.x, b.z) * u + height, p.z]
+  return [mix(a.x, b.x, u), mix(ground(a.x, a.z), ground(b.x, b.z), u) + height, mix(a.z, b.z, u)]
 }
 export function closureCorners(g: RouteClosure, lo = g.left, hi = g.right) {
   const f = closureDepth / 2
@@ -188,7 +328,8 @@ export function closureShell(
   for (let i = 0; i < n; i++) {
     const v = closureCorners(g, g.left + w * i, g.left + w * (i + 1))
     closureFaces.forEach(([a, b, c, d], j) => {
-      if ((j === 1 && i < n - 1) || (j === 3 && i > 0)) return // No interior faces or snagging edges.
+      if (j === 1 && (i < n - 1 || g.arc?.joinRight)) return
+      if (j === 3 && (i > 0 || g.arc?.joinLeft)) return
       face(v[a], v[b], v[c], v[d], j)
     })
   }

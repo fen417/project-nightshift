@@ -1,5 +1,18 @@
-import { events, kinds, type Kind } from '../../shared/race'
+import { districts, events, kinds, type Event, type Kind } from '../../shared/race'
 import { onlineEvent } from '../../shared/onlineCourses'
+
+export const raceLocation = (e: Event) =>
+  e.north ? 'Северный бор' : e.lumen ? 'Люмен' : districts[e.area].name
+
+export const forestColor = '#81e4b7'
+const forestRaces = events.flatMap((e, i) => e.north ? [i] : [])
+const cityRaces = events.flatMap((e, i) => e.north ? [] : [i])
+const lumenRaces = cityRaces.filter(i => events[i].lumen)
+export const openSeries = (e: Event) => e.north ? forestRaces : e.lumen ? lumenRaces : undefined
+export function mapRaces(north: boolean, mode?: Kind) {
+  const ids = north ? forestRaces : cityRaces
+  return mode ? ids.filter(i => events[i].kind === mode) : ids
+}
 
 // Keep career and online event IDs intact; sort each playlist by actual length.
 const modes = Object.keys(kinds) as Kind[]

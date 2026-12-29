@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { events, Run, type Event } from '../shared/race'
+import { events, firstNorthEvent, Run, type Event } from '../shared/race'
+import { raceBearing } from '../src/ui/raceBearing'
 import { ring, offset, angle } from '../shared/roads'
 import { onlineEvent } from '../shared/onlineCourses'
 import { crownEvents } from '../shared/streetKings'
@@ -44,11 +45,39 @@ for (const lane of [0, -3, 3]) {
 }
 const drive = (run: Run, at: number, side: number, reverse = false) => {
   const p = offset(run.route.at(run.event.start + at), side)
-  run.tick(
-    { ...p, yaw: angle(p.yaw + (reverse ? Math.PI : 0)), speed: 35, lateral: 0, impact: 0 } as Car,
-    0.03,
-  )
+  const car = { ...p, yaw: angle(p.yaw + (reverse ? Math.PI : 0)), speed: 35, lateral: 0, impact: 0 } as Car
+  run.tick(car, 0.03)
+  return car
 }
+const forest = events.filter(e => e.north)
+assert.equal(new Set(forest.map(e => e.kind)).size, 10)
+assert.equal(events.indexOf(forest[0]), firstNorthEvent)
+// A long excursion onto the driveable shoulder used to freeze progress at
+// a hidden sector. Test a city boulevard, a mountain sprint and speed traps.
+for (const [id, width] of [[0, 13], [firstNorthEvent, 8.65], [firstNorthEvent + 7, 7.86]]) {
+  const run = new Run(events[id], true)
+  for (let s = 0; s <= 400; s++) {
+    const side = width * Math.max(0, Math.min(1, (s - 45) / 30, (265 - s) / 30))
+    const car = drive(run, s, side)
+    const nav = raceBearing(run, car)
+    assert(nav && !nav.recover && Math.abs(nav.bearing) < 1.84, run.event.title + ' false U-turn at ' + s)
+    assert(!run.intermediate && !run.alternate)
+  }
+  assert(run.progress >= 398 && run.recoveryStation >= 390, run.event.title + ' stalled on shoulder')
+  const reset = run.recoveryStation
+  run.recover()
+  assert.equal(run.progress, reset)
+  for (let s = reset; s <= run.event.length + 2 && !run.done; s++) drive(run, s, 0)
+  assert(run.done && !run.failed, run.event.title + ' missed finish after recovery')
+  assert.equal(run.splits.length, run.gates.length)
+  if (run.event.kind === 'trap') assert.equal(run.traps.length, run.gates.length)
+}
+const garden = new Run(events[9], true)
+for (let s = 0; s <= 1020; s++) {
+  const lane = -16 * Math.max(0, Math.min(1, (s - 760) / 20, (845 - s) / 20))
+  drive(garden, s, lane)
+}
+assert(garden.progress >= 1018, 'lost the route along the Garden parking bays')
 const sprint = new Run(events[0], true)
 drive(sprint, 0, 0)
 drive(sprint, sprint.event.length - 1, 0)

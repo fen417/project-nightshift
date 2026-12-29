@@ -3,7 +3,8 @@ import { lumenParcels } from '../../shared/lumenParcels'
 import { clamp, ground, northRoadStart, offset, random, roads, ring, type Pose, type Road } from '../../shared/roads'
 import { roadCouldBeCloser } from '../../shared/roadBounds'
 import { boundaries, districtFor } from '../../shared/territories'
-import { events } from '../../shared/race'
+import { events, kinds } from '../../shared/race'
+import { forestColor } from './raceOptions'
 import { closest, directions } from '../../shared/roadGraph'
 import type { Roam } from '../world/roam'
 import { drawPatrol } from './pursuit'
@@ -161,6 +162,7 @@ export function drawTerritories(
   select: (p: Place) => void,
   view: MapView,
   captured?: number,
+  selectRegion?: (north: boolean) => void,
 ) {
   const chart = document.querySelector<HTMLElement>('.street-chart')!
   const canvas = chart.querySelector('canvas')!
@@ -210,7 +212,7 @@ export function drawTerritories(
   const current = dest.kind === 'race' ? events[dest.id] : undefined
   const selected = current ? path(current.route ?? ring, current.start, current.length) : undefined
   const gps = path(plan.path)
-  const color = current ? ownerColor(r.career, current.area) : tint[dest.kind]
+  const color = current?.north ? forestColor : current ? ownerColor(r.career, current.area) : tint[dest.kind]
   let w = 0,
     h = 0,
     scale = 0,
@@ -275,7 +277,7 @@ export function drawTerritories(
       g.restore()
     }
     for (const [i, p] of data.contours.entries()) {
-      const active = current?.area === i
+      const active = current?.area === i && !current.north
       const ink = ownerColor(r.career, i)
       g.fillStyle = '#0c111b'
       g.fill(p)
@@ -392,12 +394,16 @@ export function drawTerritories(
     const intersects = (q: Point, rx: number, ry: number) =>
       taken.some((item) => Math.abs(item.x - q.x) < item.w + rx && Math.abs(item.y - q.y) < item.h + ry)
     const occupied = [player]
+    const meetings: { pin: Point; place: Place }[] = []
     // Adjacent starts (notably the two in the centre) keep their real
     // anchor. Offset only the buttons and connect them to the anchor.
     for (const { el, p } of pins) {
       const truePos = toScreen(p.point)
+      // Keep the two regional race lists separate until the player zooms
+      // out to the combined map. This frees space at the two entrances.
+      const outside = p.kind === 'race' && view.zoom >= 1 && !!events[p.id].north !== inForest
       // At high zoom don't pull off-screen pins back onto the visible road.
-      el.hidden = truePos.x < -8 || truePos.x > w + 8 || truePos.y < -8 || truePos.y > h + 8
+      el.hidden = outside || truePos.x < -8 || truePos.x > w + 8 || truePos.y < -8 || truePos.y > h + 8
       if (el.hidden) continue
       let at = truePos
       const d = pinWidth + 6
@@ -428,6 +434,10 @@ export function drawTerritories(
       el.style.left = at.x + 'px'
       el.style.top = at.y + 'px'
       occupied.push(at)
+      if (inForest && p.kind === 'race' && events[p.id].north) {
+        if (p === dest) meetings.unshift({ pin: at, place: p })
+        else meetings.push({ pin: at, place: p })
+      }
     }
     for (const [i, el] of crewLabels.entries()) {
       const [x, z] = labels[i]
@@ -475,6 +485,28 @@ export function drawTerritories(
       g.font = '600 11px "Exo 2 Variable", sans-serif'
       g.textBaseline = 'middle'
       g.textAlign = 'center'
+      // Give the selected race priority. At phone sizes skip the secondary
+      // labels if they would overlap another marker, the route key or the UI.
+      for (const { pin, place } of meetings) {
+        const active = place === dest
+        const label = (active ? place.label : kinds[events[place.id].kind]).toUpperCase()
+        const width = Math.ceil(g.measureText(label).width / 2) + 6
+        const pad = pinWidth * 0.7 + 4
+        for (const q of [
+          { x: pin.x, y: pin.y + pad + 9 }, { x: pin.x, y: pin.y - pad - 9 },
+          { x: pin.x + pad + width, y: pin.y }, { x: pin.x - pad - width, y: pin.y },
+        ]) {
+          if (q.x < width || q.x > w - width || q.y < 10 || q.y > h - 10 || intersects(q, width, 10)) continue
+          if (occupied.some(o => Math.abs(o.x - q.x) < width + pinWidth * 0.58 &&
+              Math.abs(o.y - q.y) < 10 + pinWidth * 0.65)) continue
+          g.fillStyle = active ? forestColor : '#08141fe8'
+          g.fillRect(q.x - width, q.y - 9, width * 2, 18)
+          g.fillStyle = active ? '#061712' : '#d5efe8'
+          g.fillText(label, q.x, q.y + 1)
+          taken.push({ ...q, w: width, h: 10 })
+          break
+        }
+      }
       for (const [x, z, name] of landmarks) {
         if (view.zoom < 1.55 && z < 1530) continue
         const q = toScreen({ x, z }),
@@ -597,8 +629,11 @@ export function drawTerritories(
   for (const b of controls)
     b.onclick = () => {
       if (b.dataset.scale === 'start') Object.assign(view, { zoom: 4.2, x: dest.point.x, z: dest.point.z })
-      else if (b.dataset.scale === 'forest') Object.assign(view, overview(!forestView(view)))
-      else if (b.dataset.scale === 'reset') Object.assign(view, overview())
+      else if (b.dataset.scale === 'forest') {
+        const north = !forestView(view)
+        if (!r.delivery && selectRegion && (current || dest.kind === 'landmark')) return selectRegion(north)
+        Object.assign(view, overview(north))
+      } else if (b.dataset.scale === 'reset') Object.assign(view, overview(!!current?.north))
       else return zoom(Number(b.dataset.scale))
       render()
     }

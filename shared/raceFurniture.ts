@@ -16,7 +16,19 @@ function blocked(obj: Breakable, closures: readonly RouteClosure[]) {
     if (turn && g.node === turn.node && g.ri === turn.exit) return true
     const x = obj.point.x - g.x,
       z = obj.point.z - g.z
-    if (Math.abs(x) + Math.abs(z) > 64) continue
+    if (Math.abs(x) + Math.abs(z) > (g.arc ? 114 : 64)) continue
+    // A bent face leaves the original plane at the mouth of the side road.
+    // Test its full footprint, including the tapered ends at the kerb.
+    if (g.arc) {
+      const line = g.arc.points
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1], b = line[i]
+        const dx = b.x - a.x, dz = b.z - a.z
+        const u = obj.point.x - a.x, v = obj.point.z - a.z
+        const t = Math.min(1, Math.max(0, (u * dx + v * dz) / (dx * dx + dz * dz)))
+        if ((u - t * dx) ** 2 + (v - t * dz) ** 2 < 1.4 ** 2) return true
+      }
+    }
     const side = x * Math.cos(g.yaw) - z * Math.sin(g.yaw)
     if (side > g.left - 1 && side < g.right + 1 && Math.abs(x * Math.sin(g.yaw) + z * Math.cos(g.yaw)) < 1.4)
       return true

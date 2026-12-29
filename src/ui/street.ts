@@ -8,6 +8,7 @@ import { icon, money } from './icons'
 import { drawTerritories, forestView, overview } from './territoryMap'
 import { rounds } from './career'
 import { mapPanel } from './cityMap'
+import { mapRaces } from './raceOptions'
 
 function nearestStop({ x, z }: { x: number; z: number }) {
   const dist = (p: Place) => (p.point.x - x) ** 2 + (p.point.z - z) ** 2
@@ -28,6 +29,22 @@ export class StreetUI {
   }
   chosen?: Place
   exit?: Pose
+  // Pick a meeting in the visible region. Prefer the current selection when
+  // removing a filter and the next career objective when returning to town.
+  private races(g: Game, north: boolean, mode?: Kind) {
+    const r = g.roam!
+    const matches = mapRaces(north, mode)
+    const next = r.career.next
+    const preferred = this.chosen?.kind === 'race' ? this.chosen.id : next
+    const id = matches.includes(preferred) ? preferred
+      : matches.includes(next) ? next
+      : matches.find(i => r.available(starts[i]) && !r.career.p.wins.includes(i)) ??
+        matches.find(i => r.available(starts[i])) ?? matches[0]
+    if (id === undefined) return
+    this.mode = mode
+    this.view = overview(north)
+    this.show(g, starts[id])
+  }
   constructor(
     private screen: (content: string, overlay: boolean) => void,
     private toast: (msg: string) => void,
@@ -57,23 +74,15 @@ export class StreetUI {
       roam.destination && roam.delivery
         ? roam.destination
         : (at ?? roam.destination ?? roam.phone?.target ?? roam.pending ?? fallback))
-    if (fresh) this.view = overview(roam.road >= northRoadStart || chosen.ri >= northRoadStart)
+    if (fresh) this.view = overview(chosen.ri >= northRoadStart)
     if (chosen.kind === 'race' && roam.available(chosen)) roam.career.p.selected = chosen.id
     if (fresh || chosen.kind !== 'race' || events[chosen.id].kind !== this.mode) this.mode = undefined
     this.screen(mapPanel(roam, chosen, car, this.mode), true)
     const select = document.querySelector<HTMLSelectElement>('.race-filter')
     if (select)
       select.onchange = () => {
-        this.mode = (select.value as Kind) || undefined
-        const matches = starts.filter((p) => events[p.id].kind === this.mode)
-        const next =
-          matches.find((p) => p === chosen) ??
-          matches.find((p) => roam.available(p) && !roam.career.p.wins.includes(p.id)) ??
-          matches.find((p) => roam.available(p)) ??
-          matches[0] ??
-          chosen
-        this.view = overview()
-        this.show(g, next)
+        const north = this.view.zoom < 1 ? !!events[chosen.id].north : forestView(this.view)
+        this.races(g, north, (select.value as Kind) || undefined)
         document.querySelector<HTMLSelectElement>('.race-filter')?.focus({ preventScroll: true })
       }
     this.release = drawTerritories(
@@ -83,6 +92,13 @@ export class StreetUI {
       (p) => this.show(g, p),
       this.view,
       this.claims.get(roam.career.p),
+      (north) => {
+        if (chosen.kind === 'landmark') {
+          this.view = overview(north)
+          this.show(g, north ? nearestStop(this.view) : lumenSquare)
+        } else this.races(g, north, this.mode)
+        document.querySelector<HTMLButtonElement>('.compass')?.focus({ preventScroll: true })
+      },
     )
     this.claims.delete(roam.career.p)
     const focus = document.querySelector<HTMLElement>('.street-scroll .chosen')
@@ -144,6 +160,10 @@ export class StreetUI {
       return true
     }
     if (!['map', 'stop'].includes(page)) return false
+    if (code === 'races' && page === 'map' && !r.delivery) {
+      this.races(g, forestView(this.view))
+      return true
+    }
     if (code === 'sector' && page === 'map' && !r.delivery) {
       this.mode = undefined
       const group = rounds(+arg)

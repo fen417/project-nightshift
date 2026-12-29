@@ -6,11 +6,13 @@ import { stock, models } from '../shared/catalog'
 import { cityBoundary, crossedWall } from '../shared/cityBoundary'
 import { edge, facilities, hideouts } from '../shared/curbs'
 import { Car, idle, worldForCity } from '../shared/physics'
+import { StreetPropIndex } from '../shared/police/contact'
+import { streetItems } from '../shared/police/sites'
 import { events } from '../shared/race'
 import { onlineEvent } from '../shared/onlineCourses'
-import { raceClosures } from '../shared/routeClosures'
+import { closureDepth, closureVertex, raceClosures } from '../shared/routeClosures'
 import { attachRouteClosures } from '../shared/routeClosurePhysics'
-import { ground, ring, roads, type Pose } from '../shared/roads'
+import { angle, ground, ring, roads, type Pose } from '../shared/roads'
 import { alleyAt, serviceAlleys } from '../shared/serviceAlleys'
 import { sidewalkOffset, sidewalkLift } from '../shared/sidewalks'
 import { sidewalkPosts } from '../shared/sidewalkPosts'
@@ -181,6 +183,7 @@ console.log(
 )
 
 let routes = 0,
+  bends = 0,
   closures = 0
 for (const [id, career] of events.entries())
   for (const event of [career, onlineEvent(id)]) {
@@ -189,6 +192,29 @@ for (const [id, career] of events.entries())
     const barrier = attachRouteClosures(world, plan)
     world.step()
     closures += plan.length
+    for (const [index, gate] of plan.entries()) {
+      if (!gate.arc) continue
+      const { points, joinLeft } = gate.arc
+      if (joinLeft) {
+        const prev = plan[index - 1]
+        for (const depth of [-closureDepth / 2, closureDepth / 2]) {
+          const a = closureVertex(prev, prev.right, 0, depth)
+          const b = closureVertex(gate, gate.left, 0, depth)
+          assert.deepEqual(a.map(Math.fround), b.map(Math.fround), 'Gap between adjoining barriers')
+        }
+      } else bends++
+      let last: number | undefined
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i]
+        const yaw = Math.atan2(b.x - a.x, b.z - a.z)
+        if (last !== undefined) assert(Math.abs(angle(yaw - last)) < Math.PI / 9, 'Sharp barrier corner')
+        last = yaw
+        const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2
+        const dx = Math.cos(yaw) * 0.55, dz = -Math.sin(yaw) * 0.55
+        const probe = new R.Ray({ x: x - dx, y: ground(x, z) + 0.6, z: z - dz }, { x: dx, y: 0, z: dz })
+        assert(barrier && barrier.castRay(probe, 2, true) >= 0, 'Missing curved barrier face')
+      }
+    }
     const paths = [event.route ?? ring]
     if (local && event.fork) paths.push(event.fork.bypass)
     for (const path of paths) {
@@ -201,7 +227,8 @@ for (const [id, career] of events.entries())
     }
     if (barrier) world.removeCollider(barrier, false)
   }
-console.log(routes, 'career, alternate and online paths,', closures, 'temporary closures')
+assert(bends > 0)
+console.log(routes, 'career, alternate and online paths,', closures, 'temporary closures,', bends, 'rounded turns')
 
 const narrow = models.map((m, i) => ({ i, w: hullSize(m.shape).width })).sort((a, b) => a.w - b.w)[0]
 const car = new Car(world, stock(narrow.i), roads[0].at(0))
@@ -216,12 +243,16 @@ function tick() {
   world.step()
   car.after()
 }
-// Signal by the photographed crossing and a hotel column. Strike both
-// from the road, with enough free space behind to distinguish the wall.
-for (const [x, z] of [
-  [13.683, 145.43],
-  [12.767, 29.507],
-]) {
+// Strike a breakaway signal and a fixed hotel column from the road.
+// A duplicate baked post would stop the car even after the light fell.
+const signal = streetItems().find(({ point: p, site }) =>
+  site?.signal && Math.hypot(p.x - 13.683, p.z - 145.43) < 0.01,
+)!
+const lights = new StreetPropIndex([signal])
+for (const [x, z, breakaway] of [
+  [13.683, 145.43, true],
+  [12.767, 29.507, false],
+] as const) {
   const r = roads[0],
     lane = r.at(r.nearest({ x, z, yaw: 0 }).s)
   const yaw = Math.atan2(x - lane.x, z - lane.z),
@@ -229,15 +260,18 @@ for (const [x, z] of [
     dz = Math.cos(yaw)
   for (const speed of [10, 60, 95, 120]) {
     const p = { x: x - 7 * dx, z: z - 7 * dz, yaw }
+    signal.broken = -1
     launch(p, speed)
     let peak = 0,
       hit = false
     for (let i = 0; i < Math.ceil(1200 / speed); i++) {
       tick()
+      if (breakaway) lights.hit(car, 1)
       hit ||= !!car.lastHit
       peak = Math.max(peak, (car.x - p.x) * dx + (car.z - p.z) * dz)
     }
-    assert.ok(hit && peak > 3 && peak < 6.2, 'Missed sidewalk impact ' + [x, z, speed, peak, hit])
+    if (breakaway) assert.ok(signal.broken === 1 && peak > 7, 'Signal did not give way ' + [speed, peak])
+    else assert.ok(hit && peak > 3 && peak < 6.2, 'Missed sidewalk impact ' + [x, z, speed, peak, hit])
   }
 }
 // Both of these T joints in Lumen used to have a 2 m opening.

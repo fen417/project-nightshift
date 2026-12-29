@@ -78,7 +78,9 @@ export function raceBearing(run: Run, car: Pose & { speed: number }, authority?:
   // At the timing plane the inside wheel path on a hairpin can barely move
   // while the road station advances several metres. Anchor both sides of an
   // acknowledgement to the same physical line, not different packet stations.
-  const last = start + run.last,
+  // Ordinary split timestamps must never pull the arrow back towards an
+  // invisible line. Only anchor to a real checkpoint or the previous lap.
+  const last = start + (run.event.kind === 'checkpoint' ? run.last : run.next - run.event.length / (run.event.laps ?? 1)),
     near = Math.abs(expected - line) < Math.abs(expected - last) ? line : last
   if (Math.abs(expected - near) < 21) {
     const q = near === line ? gate : route.at(near)
@@ -87,7 +89,7 @@ export function raceBearing(run: Run, car: Pose & { speed: number }, authority?:
     const w = clamp((17 - Math.hypot(x, z)) / 6) * clamp((21 - Math.abs(expected - near)) / 6)
     expected += (near + x * Math.sin(q.yaw) + z * Math.cos(q.yaw) - expected) * w
   }
-  const s = station(route, car, start + run.last - 26, Math.min(expected + 65, line + 34), expected)
+  const s = station(route, car, Math.max(last - 26, expected - 55), Math.min(expected + 65, line + 34), expected)
   const tangent = route.at(s),
     lane = (car.x - tangent.x) * Math.cos(tangent.yaw) - (car.z - tangent.z) * Math.sin(tangent.yaw)
   const sin = Math.sin(gate.yaw),

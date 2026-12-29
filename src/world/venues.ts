@@ -1,4 +1,4 @@
-import { events, kinds } from '../../shared/race'
+import { events, firstNorthEvent, kinds } from '../../shared/race'
 import { structures, structureNames } from '../../shared/police/sites'
 import { entrance, facilities, hideouts } from '../../shared/curbs'
 import { roads, type Pose } from '../../shared/roads'
@@ -181,7 +181,12 @@ export const cityLandmarks: Place[] = [
 export const forestStops: Place[] = northLandmarks.map(({ ri, s, label, detail }, i) => ({
   ri, s, label, detail, point: roads[ri].at(s), kind: 'landmark', id: cityLandmarks.length + 1 + i,
 }))
-export const places = [...starts.slice(0, 32), ...depots, ...jobs, ...yards, ...breakers, lumenSquare, ...starts.slice(32), ...cityLandmarks, ...forestStops]
+// Map IDs include landmarks as well as starts. Append the new meetings after
+// the existing forest stops, leaving every previous destination addressable.
+export const places = [
+  ...starts.slice(0, 32), ...depots, ...jobs, ...yards, ...breakers, lumenSquare,
+  ...starts.slice(32, firstNorthEvent), ...cityLandmarks, ...forestStops, ...starts.slice(firstNorthEvent),
+]
 export const pin = (p: Pose): Place => {
   const a = closest(p)
   return {

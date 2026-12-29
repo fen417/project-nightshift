@@ -2,7 +2,8 @@ import './messages.css'
 import type { Roam } from '../world/roam'
 import type { Phone } from '../world/sms'
 import { keyText } from '../input'
-import { districts, events, kinds } from '../../shared/race'
+import { events, kinds } from '../../shared/race'
+import { raceLocation } from './raceOptions'
 import { closest, routeSegments } from '../../shared/roadGraph'
 import type { Pose } from '../../shared/roads'
 import { metres } from './cityMap'
@@ -54,7 +55,7 @@ export function phonePanel(r: Roam, c: Pose) {
       ${m.reply ? '<div class="bubble mine">' + m.reply + '</div>' : ''}`,
       )
       .join('')}
-    ${dest && info ? `<div class="sms-pin">${icon('pin')}<div><strong>${dest.label}</strong><span>${kinds[info.kind]} · ${districts[info.area].name} · ${trip < 12 ? 'Рядом' : metres(trip)}</span></div></div>` : ''}
+    ${dest && info ? `<div class="sms-pin">${icon('pin')}<div><strong>${dest.label}</strong><span>${kinds[info.kind]} · ${raceLocation(info)} · ${trip < 12 ? 'Рядом' : metres(trip)}</span></div></div>` : ''}
     </div>
     <div class="sms-actions">
       ${

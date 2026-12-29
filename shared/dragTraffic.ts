@@ -62,6 +62,15 @@ const plans = {
       [1260, [2, 3]], [1468, [1, 2], 'suv', 42, 'compact'], [1664, [0, 3], 'sedan', 47, 'compact'],
     ],
   },
+  ridge: {
+    local: [
+      [228, [0, 2], 'compact', 9, 'sedan'], [407, [1, 3]], [621, [0, 1], 'suv', 19, 'compact'],
+    ],
+    online: [
+      [248, [1, 2], 'sedan', 9, 'compact'], [440, [0, 3]], [614, [1, 3], 'compact', 18, 'suv'],
+      [827, [0, 2], 'sedan', 25, 'compact'], [1022, [1, 2]], [1230, [0, 3], 'compact', 35, 'sedan'],
+    ],
+  },
 } satisfies Record<string, Plan>
 
 export type DragCourse = keyof typeof plans

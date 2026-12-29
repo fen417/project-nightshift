@@ -1,4 +1,5 @@
 import { cityBoundary, crossedWall } from './cityBoundary'
+import { chevron } from './chevron'
 import { pier } from './miragePier'
 import { forecourts } from './forecourts'
 import { parkingBays } from './gardenParking'
@@ -10,9 +11,10 @@ import { angle, areaOf, crossing, ground, mod, northRoadStart, offset, roadRoles
 import { alleyClearance } from './serviceAlleys'
 import { tunnelEnd, tunnelStart } from './shelter'
 import { sidewalkPosts } from './sidewalkPosts'
-import { atLayBy, pavementService, pockets, sidewalkLift, sidewalkOffset } from './sidewalks'
+import { atLayBy, furnitureLine, pavementService, pockets, sidewalkLift, sidewalkOffset } from './sidewalks'
 
 export type SignFace =
+  | 'chevron'
   | 'crossing'
   | 'limit'
   | 'left'
@@ -35,6 +37,7 @@ export interface StreetSite {
   face?: SignFace
   target?: number
   overhead?: boolean
+  signal?: { node: number; primary: boolean; head: Pose; height: number; crossing?: boolean }
   turn?: { node: number; exit: number; arrow: number }
 }
 type Occupant = { x: number; z: number; radius: number; sign: boolean }
@@ -108,10 +111,14 @@ export function planRoadside(out: Breakable[], structures: readonly Structure[])
     if (
       face &&
       face !== 'crossing' &&
+      face !== 'chevron' &&
       plates[ri].some((p) => p.side === side && separation(ri, p.s, s) < (r.speedLimit > 70 ? 24 : 15))
     )
       return false
-    const radius = turn
+    // On tight verges only the two sockets need ground support. Reserve
+    // the full width of the panel against fixtures on either side.
+    const bend = face === 'chevron'
+    const radius = bend ? 0.8 : turn
       ? 1.39
       : face
         ? 0.57
@@ -150,15 +157,16 @@ export function planRoadside(out: Breakable[], structures: readonly Structure[])
     }
     const p = r.at(s, side * (r.halfWidth + inset))
     if (face !== 'crossing' && crossing(r.at(s), face ? 3 : 7)) return false
-    if (!clear(p, radius, !!face) || !barePavement(p, ri, radius)) return false
+    const span = bend ? chevron.halfWidth : radius
+    if (!clear(p, span, !!face) || !barePavement(p, ri, span)) return false
     const lift = sidewalkLift(p.x, p.z)
     if (lift === undefined || crossedWall(r.at(s), r.at(s, side * (r.halfWidth + inset + radius))))
       return false
-    p.yaw = angle(p.yaw + (dir < 0 ? Math.PI : 0) + (kind === 'board' ? 0.43 : 0))
+    p.yaw = angle(p.yaw + (dir < 0 ? Math.PI : 0) + (bend ? side * chevron.yaw : kind === 'board' ? 0.43 : 0))
     const site: StreetSite = { ri, s, side, dir, base: ground(p.x, p.z) + lift, face, target, turn }
-    if (face) plates[ri].push(site)
+    if (face && !bend) plates[ri].push(site)
     out.push({ point: p, kind, site, broken: -1, dir: 1 })
-    reserve(p.x, p.z, radius, !!face)
+    reserve(p.x, p.z, span, !!face)
     return true
   }
   function sign(
@@ -175,9 +183,39 @@ export function planRoadside(out: Breakable[], structures: readonly Structure[])
         if (place(ri, s + ds * dir, side, x, 'sign', face, target, dir)) return true
     return false
   }
+  // The signal stays over the incoming lane. Set the post back on the
+  // shoulder at skewed junctions, reserving its socket before other signs.
+  function placeSignal({ ri, s, dir, road, node, primary }: (typeof signalApproaches)[number]) {
+    const at = s - 14.6 * dir
+    const head = road.at(at, dir * road.halfWidth * 0.608)
+    if (dir < 0) head.yaw += Math.PI
+    // At bridge and tunnel mouths there is no footpath, but the
+    // open junction can provide a socket on either side of the road.
+    for (const side of [dir, -dir]) for (let i = 0; i <= 28; i++) {
+      const back = i <= 20 ? i : 20 - i
+      const pos = station(ri, at - back * dir)
+      if (facilityAt(ri, pos, side, 27) || yardAt(ri, pos, side, 31)) continue
+      const width = sidewalkOffset(ri, pos, side)
+      for (const inset of [0.78 + furnitureLine(ri, pos, side), 0.78, 1.32, 2, 2.66, 3.2, 0.45]) {
+        if (inset > Math.max(width, 1.14) - 0.35) continue
+        const p = road.at(pos, edge(ri, pos, side) + side * inset)
+        if (!clear(p, 0.29, false) || !barePavement(p, ri, 0.29) || crossedWall(road.at(pos), p)) continue
+        const lift = sidewalkLift(p.x, p.z) ?? 0
+        if (dir < 0) p.yaw += Math.PI
+        const base = ground(p.x, p.z) + lift
+        const signal: NonNullable<StreetSite['signal']> = { node, primary, head, height: ground(head.x, head.z) + 6.37 - base }
+        const site = { ri, s: pos, side, dir, base, target: s, signal }
+        out.push({ point: p, kind: 'sign', site, broken: -1, dir: 1 })
+        reserve(p.x, p.z, 0.29, true)
+        return signal
+      }
+    }
+    throw new Error('No safe pavement at junction ' + [node, ri, s, dir])
+  }
+  const signals = signalApproaches.map(placeSignal)
   // Put the near sign on the right and the companion at the opposite
   // edge of the zebra. Both panels are legible to oncoming vehicles.
-  for (const { ri, s, dir, road } of signalApproaches) {
+  for (const [i, { ri, s, dir }] of signalApproaches.entries()) {
     const at = s - dir * zebraCentre
     const right = sign(ri, at - dir * (zebraHalf + 0.47), dir, 'crossing', s, [0, -0.75, -1.5, -2.25, -3, -4])
     const left = sign(
@@ -189,24 +227,9 @@ export function planRoadside(out: Breakable[], structures: readonly Structure[])
       [0, -0.75, -1.5, -2.25, -3, -4, -5, -6, -7],
       -dir,
     )
-    if (right || left) continue
     // No pole can be planted on the bridge parapet or inside a portal.
-    // Hang the panel beside the traffic light, on its existing cross arm.
-    const pos = s - 14.6 * dir
-    const head = road.at(pos, dir * road.halfWidth * 0.608)
-    const p = road.at(pos, dir * (road.halfWidth * 0.608 + 1.42))
-    if (dir < 0) p.yaw += Math.PI
-    const site: StreetSite = {
-      ri,
-      s: pos,
-      side: dir,
-      dir,
-      face: 'crossing',
-      target: s,
-      overhead: true,
-      base: ground(head.x, head.z) + 6.37,
-    }
-    out.push({ point: p, kind: 'sign', site, broken: -1, dir: 1 })
+    // The suspended panel falls with its traffic light and cross arm.
+    if (!right && !left) signals[i].crossing = true
   }
   for (const dir of [-1, 1]) {
     const portal = dir > 0 ? tunnelStart : tunnelEnd
@@ -358,6 +381,17 @@ export function planRoadside(out: Breakable[], structures: readonly Structure[])
           if (sign(ri, s, dir, 'limit', src, [0, 4, -4, 8, 12, 16, 21, 26])) limits.push(s)
         }
       }
+    }
+  }
+  // After the mandatory signs, place paired-post chevrons on the outside
+  // of each bend. Use the same breakaway system in free drive and races.
+  for (const [ri, r] of roads.entries()) {
+    for (let s = 0; s < r.length; s += 16) {
+      const curve = angle(r.at(s + 14).yaw - r.at(s).yaw)
+      if (Math.abs(curve) <= 0.112) continue
+      const side = -Math.sign(curve)
+      for (const inset of [1.1, 1.7, 2.35])
+        if (place(ri, s, side, inset, 'sign', 'chevron', s + 14, 1)) break
     }
   }
   // Roadworks taper towards scaffold feet. At the workshops leave the

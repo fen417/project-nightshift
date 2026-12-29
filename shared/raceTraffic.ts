@@ -145,12 +145,12 @@ export class RaceTraffic {
   }
 }
 
-// All existing public venues have a measured safe lane except the narrow
-// Lumen theatre circuit, and non-public/drag courses are never opted in.
+// Only opt in public courses with a measured safe lane for ambient traffic.
 export const publicTrafficPattern = (event: number): { pattern: StreetPattern; lane: number } | undefined => {
   // Keep wing mirrors inside the tighter junctions on the inner-city routes.
   if ([0, 4, 9].includes(event)) return { pattern: 'highway', lane: 3.65 }
-  if ([6, 20, 21, 26, 28, 43, 44].includes(event)) return { pattern: 'highway', lane: 4.6 }
+  // The northern highway stays on the three 16 m roads around the forest.
+  if ([6, 20, 21, 26, 28, 43, 44, 65].includes(event)) return { pattern: 'highway', lane: 4.6 }
   if (event === 12) return { pattern: 'highway', lane: 4.1 }
   // Mirage's outer freight lanes avoid head-on encounters among the six-car
   // grid at the waterfront bends. The road edge remains at least 1.78 m away

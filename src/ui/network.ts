@@ -1,10 +1,10 @@
 import './network.css'
 import type { Discovery, Listing } from '../multiplayer/directory'
 import { venues, raceCapacity, rematchSeconds, type Lobby, type Result } from '../../shared/network'
-import { events, kinds, districts, type Kind } from '../../shared/race'
+import { events, kinds, type Kind } from '../../shared/race'
 import { onlineEvent } from '../../shared/onlineCourses'
 import { duelReasons } from '../../shared/duel'
-import { raceDistance, sortedRaceIds } from './raceOptions'
+import { raceDistance, raceLocation, sortedRaceIds } from './raceOptions'
 import { showRoute } from './raceRoute'
 import { rosterImage } from './lobbyGrid'
 import { models, tune } from '../../shared/catalog'
@@ -273,7 +273,7 @@ export class RoomMenu {
     const id = row?.event ?? Number(select.value)
     const e = onlineEvent(id, row?.laps)
     this.get('#route-number').textContent = pad(select.selectedIndex + 1) + ' / ' + pad(select.length)
-    const place = e.dragCourse === 'terraces' ? 'Аэродром Вектор' : e.lumen ? 'Люмен' : districts[e.area].name
+    const place = e.dragCourse === 'terraces' ? 'Аэродром Вектор' : raceLocation(e)
     this.get('.rooms-place').innerHTML = `${icon('pin')} ${place}<span>${kinds[e.kind]}</span>`
     this.get('.rooms-track').textContent = e.title
     const { closed } = showRoute(preview, id, row?.laps)

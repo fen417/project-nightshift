@@ -4,12 +4,15 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import type { StreetPropIndex } from '../../../shared/police/contact'
+import { chevron } from '../../../shared/chevron'
 import { debrisSeconds } from '../../../shared/network'
 import type { Breakable } from '../../../shared/police/sites'
 import { clamp, ground, roads, type Pose } from '../../../shared/roads'
 import { pavementLift } from '../../../shared/vehicle/roadSkin'
 import { item } from './impactProps'
 import { trafficSign } from './trafficSigns'
+import { signalArm, signalBase, signalHead, signalPole } from '../signals'
+import type { Batch } from '../geometry'
 
 type Group = {
   mesh: Mesh
@@ -22,6 +25,8 @@ type Street = { objects: Breakable[]; streetIndex: StreetPropIndex; now: number 
 type Eye = Pick<Pose, 'x' | 'z'>
 
 const matrix = Matrix.Identity()
+const partMatrix = Matrix.Identity()
+type Part = { group: Group; local: Matrix; dark?: Group }
 const spin = Quaternion.Identity(),
   attitude = Quaternion.Identity()
 const axis = new Vector3()
@@ -70,10 +75,13 @@ function knocked(o: Breakable, age: number) {
   Quaternion.RotationAxisToRef(axis, angle, spin)
   // A wide guide struck side-on rolls onto a flat face after the lower
   // corner touches down. Fold by the nearest half turn, never through the deck.
-  const diff = Math.atan2(vx, vz) - yaw
+  const signal = o.site?.signal
+  const span = signal ? Math.atan2(signal.head.x - x, signal.head.z - z) : 0
+  const diff = Math.atan2(vx, vz) - (signal ? span - Math.PI / 2 : yaw)
   const twist =
     o.kind === 'sign' && speed
-      ? Math.atan2(Math.sin(2 * diff), Math.cos(2 * diff)) * 0.5 * clamp((t - 0.43) / 0.55) ** 2
+      ? Math.atan2(Math.sin(2 * diff), Math.cos(2 * diff)) * 0.5 *
+        (signal ? 1 - (1 - clamp(t / 0.75)) ** 2 : clamp((t - 0.43) / 0.55) ** 2)
       : post
         ? 0
         : ease * 2.14
@@ -83,8 +91,15 @@ function knocked(o: Breakable, age: number) {
   const m = matrix.m
   const a = Math.abs(m[1]),
     c = Math.abs(m[9])
-  const contactHeight =
-    o.kind === 'sign'
+  const contactHeight = signal
+    ? Math.max(0.185 * a + 0.2 * c,
+        0.48 - (signal.height - 1.57) * m[5] -
+          Math.hypot(signal.head.x - x, signal.head.z - z) *
+          (Math.sin(span - yaw) * m[1] + Math.cos(span - yaw) * m[9]))
+    : o.site?.face === 'chevron'
+    ? Math.max((chevron.post + chevron.foot) * a + chevron.foot * c,
+        chevron.halfWidth * a + (chevron.halfDepth + 0.015) * c - chevron.bottom * m[5])
+    : o.kind === 'sign'
       ? Math.max(0.14 * (a + c), (o.site?.turn ? 1.37 : 0.57) * a + 0.117 * c - 2.12 * m[5])
       : o.kind === 'board'
         ? 0.373 * a + 0.309 * c
@@ -146,25 +161,13 @@ export class StreetBatches {
   private readonly nearby: number[] = []
   private readonly groups: Group[] = []
   private readonly bySlot: Group[] = []
+  private readonly signals = new Map<number, Part[]>()
   constructor(parent: TransformNode, city: ShaderMaterial, source: Street) {
     const prototypes = new Map<string, Group>()
-    for (const o of source.objects) {
-      const s = o.site,
-        face = s?.face
-      const speed = face === 'limit' ? roads[s!.ri].speedLimit : 0
-      const mirror = face === 'crossing' && s!.side !== s!.dir
-      const key = face
-        ? face +
-          (s?.turn ? s.turn.exit + '-' + s.turn.arrow : speed || '') +
-          (mirror ? '-left' : '') +
-          (s?.overhead ? '-hung' : '')
-        : o.kind
+    const prototype = (key: string, build: () => Batch) => {
       let group = prototypes.get(key)
       if (!group) {
-        const b = face
-          ? trafficSign(face, speed, mirror, !!s?.overhead, s?.turn?.exit, s?.turn?.arrow)
-          : item(o.kind)
-        const mesh = b.mesh('Roadside / ' + key, parent.getScene(), city, 'static')
+        const mesh = build().mesh('Roadside / ' + key, parent.getScene(), city, 'static')
         mesh.parent = parent
         mesh.setEnabled(false)
         mesh.doNotSyncBoundingInfo = true
@@ -172,8 +175,65 @@ export class StreetBatches {
         prototypes.set(key, group)
         this.groups.push(group)
       }
-      this.bySlot.push(group)
+      return group
     }
+    for (const o of source.objects) {
+      const s = o.site,
+        face = s?.face
+      if (s?.signal) {
+        // Scale each mast to the elevation of its own crossing. Store all
+        // parts relative to the socket, so a single impact moves them together.
+        const signal = s.signal
+        const { head, height, node, primary } = signal
+        const { x, z, yaw } = o.point
+        const length = Math.hypot(head.x - x, head.z - z)
+        const span = Math.atan2(head.x - x, head.z - z) - yaw
+        const local = (d: number) => Matrix.RotationY(head.yaw - yaw)
+          .setTranslationFromFloats(d * Math.sin(span), height, d * Math.cos(span))
+        const parts: Part[] = [
+          { group: prototype('mast', signalPole), local: Matrix.Scaling(1, height, 1) },
+          { group: prototype('crossarm', signalArm), local: Matrix.Scaling(1, 1, length / 6)
+            .multiply(Matrix.RotationY(span)).setTranslationFromFloats(0, height, 0) },
+          { group: prototype('lights-' + node % 6 + '-' + primary, () => signalHead(signal, false)),
+            dark: prototype('lights-off', () => signalHead(signal, true)), local: local(length) },
+        ]
+        if (signal.crossing)
+          parts.push({ group: prototype('crossing-hung', () => trafficSign('crossing', 0, false, true)),
+            local: local(length - 1.55) })
+        this.signals.set(this.bySlot.length, parts)
+        this.bySlot.push(prototype('signal-base', signalBase))
+        continue
+      }
+      const speed = face === 'limit' ? roads[s!.ri].speedLimit : 0
+      const mirror = face === 'chevron' ? s!.side > 0 : face === 'crossing' && s!.side !== s!.dir
+      const key = face
+        ? face +
+          (s?.turn ? s.turn.exit + '-' + s.turn.arrow : speed || '') +
+          (mirror ? '-left' : '') +
+          (s?.overhead ? '-hung' : '')
+        : o.kind
+      this.bySlot.push(prototype(key, () => face
+        ? trafficSign(face, speed, mirror, !!s?.overhead, s?.turn?.exit, s?.turn?.arrow)
+        : item(o.kind)))
+    }
+  }
+
+  private instance(g: Group, transform: Matrix) {
+    const j = g.count++ * 16
+    if (j >= g.data.length) {
+      const data = new Float32Array(g.data.length * 2)
+      data.set(g.data)
+      g.data = data
+      g.grow = true
+    }
+    if (!g.changed) {
+      for (let n = 0; n < 16; n++)
+        if (g.data[j + n] !== transform.m[n]) {
+          g.changed = true
+          break
+        }
+    }
+    if (g.changed) transform.copyToArray(g.data, j)
   }
 
   update(eye: Eye, source: Street) {
@@ -187,28 +247,18 @@ export class StreetBatches {
       const d2 = (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2
       const age = o.broken < 0 ? 0 : Math.max(0, now - o.broken)
       if (age >= debrisSeconds || d2 > (o.kind === 'sign' ? 188 ** 2 : 128 ** 2)) continue
-      const g = this.bySlot[i]
-      const j = g.count++ * 16
-      if (j >= g.data.length) {
-        const data = new Float32Array(g.data.length * 2)
-        data.set(g.data)
-        g.data = data
-        g.grow = true
-      }
       if (!o.site) loadMatrix(o, age)
       else if (age > 0) knocked(o, age)
       else {
         Matrix.RotationYToRef(p.yaw, matrix)
         matrix.setTranslationFromFloats(p.x, o.site.base + (o.kind === 'crate' ? 0.538 : 0), p.z)
       }
-      if (!g.changed) {
-        for (let n = 0; n < 16; n++)
-          if (g.data[j + n] !== matrix.m[n]) {
-            g.changed = true
-            break
-          }
+      this.instance(this.bySlot[i], matrix)
+      const signal = this.signals.get(i)
+      if (signal) for (const part of signal) {
+        part.local.multiplyToRef(matrix, partMatrix)
+        this.instance(part.dark && o.broken >= 0 ? part.dark : part.group, partMatrix)
       }
-      if (g.changed) matrix.copyToArray(g.data, j)
     }
     for (const g of this.groups) {
       const m = g.mesh

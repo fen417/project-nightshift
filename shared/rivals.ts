@@ -341,7 +341,7 @@ export class Rival {
     }
     target = Math.min(target, this.limit)
     // Try steering out under reverse first. Only an extended failure to
-    // advance may tow a car, and only to a free pose behind a validated gate.
+    // advance may tow a car, and only to a free pose behind its measured progress.
     if (run.progress > this.best + 1.5) {
       this.best = run.progress
       this.stuck = run.time
@@ -349,7 +349,7 @@ export class Rival {
     const returning = run.time < this.recoveryDeadline && car.speed > 1 && p.d < this.recoveryDistance - 0.4
     if (run.time - this.stuck > 5.5 && !returning) {
       for (const lane of [0, -3.4, 3.4]) {
-        const pose = road.at(run.event.start + Math.max(0, run.last - 3), lane)
+        const pose = road.at(run.event.start + run.recoveryStation, lane)
         if (cars.some((c) => c !== car && c.body.isEnabled() && distance(c, pose) < 8)) continue
         car.reset(pose)
         run.recover()

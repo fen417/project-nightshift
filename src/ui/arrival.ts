@@ -1,6 +1,7 @@
 import type { Session } from '../../shared/session'
 import { clock, pad, icon } from './icons'
-import { districts, kinds } from '../../shared/race'
+import { kinds } from '../../shared/race'
+import { raceLocation } from './raceOptions'
 import './arrival.css'
 
 // The composited WebGL surface remains in the document. No pixel readback,
@@ -18,7 +19,7 @@ export function holdFinish(
   const rank = run.failed ? '—' : pad(run.position)
   const speed = Math.round(s.player.groundSpeed * 3.6)
   ui.innerHTML = `<div class="arrival ${win ? 'arrival-won' : ''}" role="status">
-    <div class="arrival-top"><span><i></i> ${districts[run.event.area].name}</span><b>${kinds[run.event.kind]}</b></div>
+    <div class="arrival-top"><span><i></i> ${raceLocation(run.event)}</span><b>${kinds[run.event.kind]}</b></div>
     <div class="arrival-event">${run.event.title}</div>
     <div class="arrival-bottom">
       <div class="arrival-cut"><b>${title}</b>${s.runs.length > 1 && !run.failed ? `<em>${rank}<small> / ${pad(s.runs.length)}</small></em>` : ''}</div>

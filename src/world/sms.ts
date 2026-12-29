@@ -1,6 +1,6 @@
 import { qualifierTally } from '../careerKings'
 import { kings } from '../../shared/streetKings'
-import { districts, events, finale } from '../../shared/race'
+import { districts, events, finale, optionalRace } from '../../shared/race'
 import { Career } from '../career'
 import { starts, type Place } from './venues'
 
@@ -53,7 +53,7 @@ export function messages(c: Career): Message[] {
   if (c.p.races > 0 && !c.p.wins.length)
     add(
       'retry',
-      'Я видела финиш. С первого раза тут мало кто справляется. Можешь попробовать снова или выбрать любую другую трассу Сити.',
+      'Я видела финиш. С первого раза тут мало кто справляется. Можешь попробовать снова или выбрать другую открытую трассу.',
       'Ещё круг',
       c.open(c.p.selected) ? starts[c.p.selected] : undefined,
     )
@@ -79,13 +79,14 @@ export function messages(c: Career): Message[] {
                 : 'Финиш отмечен. Для вызова нужны шесть разных побед, минимум две с соперниками.'
     if (!history.controls(a) && !history.needsRival(a)) line += ' ' + qualifierTally(history.qualifying(a)) + '.'
     if (e.lumen) line = 'Результат заезда «' + e.title + '» записан в Люмене. Это открытая серия вне борьбы за районы.'
+    if (e.north) line = 'Победа в заезде «' + e.title + '» записана в серии «Северный бор». Лесные заезды идут вне зачёта районов.'
     if (id === finale)
       line =
         'Слышишь? Это наша кассета. Вега передал мне микрофон, а я впервые за месяц не знаю, что сказать. Давай просто дослушаем песню. Ты вернул городу ночной эфир.'
-    if (!e.lumen && history.p.wins.filter(i => !events[i].lumen).length === events.filter(q => !q.lumen).length)
+    if (!optionalRace(e) && events.every((race, i) => optionalRace(race) || history.p.wins.includes(i)))
       line +=
         (id === finale ? ' ' : '\n') +
-        'Тридцать две победы! Я собрала для тебя плёнку со всех финишей. Подписала «Первая смена». Спасибо, что ответил на моё первое сообщение.'
+        'Все районные заезды выиграны! Я собрала для тебя плёнку со всех финишей. Подписала «Первая смена». Спасибо, что ответил на моё первое сообщение.'
     add('win' + id, line, e.title)
     for (const stamp of stamps.filter(q=>!q.inherited && q.area<3)) {
       history.p.crowns.push(stamp)
