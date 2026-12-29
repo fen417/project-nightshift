@@ -3,6 +3,7 @@ import { Server, Room, Protocol, ServerError, createEndpoint, createRouter, getM
 import { WebSocketTransport } from '@colyseus/ws-transport'
 import R from '@dimforge/rapier3d-compat'
 import { shareSnapshotEncoding } from '../shared/snapshotEncoder'
+import { packFrame } from '../shared/raceWire'
 import { FramePriority, LatestSend } from '../shared/freshWire'
 import type { Snapshot } from '../shared/network'
 import { RaceHost } from '../shared/host'
@@ -33,9 +34,20 @@ class Street extends Room {
   private podium?: {race:number; rows:Result[]}
   private lastPodium?: {race:number; rows:Result[]}
   private rematch?: ReturnType<Room['clock']['setTimeout']>
-  // Same native Colyseus envelope as client.send. Encode only on the first
-  // admitted send; each socket still owns its own bounded freshness queue.
+  // Cache each format separately. A mixed lobby can contain older clients
+  // that did not request the compact format. Session IDs survive reconnects.
+  private compact = new Set<string>()
+  private roster: string[] = []
   private encode = shareSnapshotEncoding((f: Snapshot) => getMessageBytes.raw(Protocol.ROOM_DATA, 'frame', f))
+  private binary = shareSnapshotEncoding((f: Snapshot) => {
+    const bytes = packFrame(f, this.roster)
+    return bytes
+      ? getMessageBytes.raw(Protocol.ROOM_DATA_BYTES, 'frame', undefined, new Uint8Array(bytes))
+      : this.encode(f)
+  })
+  private sendFrame(client: Client, frame: Snapshot) {
+    client.enqueueRaw(this.compact.has(client.sessionId) ? this.binary(frame) : this.encode(frame))
+  }
   private lanes = new Map<Client, { phase: FramePriority; queue: LatestSend<Snapshot> }>()
   private dropQueue(client: Client) {
     this.lanes.get(client)?.queue.clear()
@@ -74,7 +86,7 @@ class Street extends Room {
               phase: new FramePriority(),
               queue: new LatestSend(
                 () => ref?.bufferedAmount ?? 0,
-                (v) => c.enqueueRaw(this.encode(v)),
+                (v) => this.sendFrame(c, v),
               ),
             }
             this.lanes.set(c, lane)
@@ -84,7 +96,10 @@ class Street extends Room {
             performance.now(),
             (c.ref as { bufferedAmount?: number })?.bufferedAmount ?? 0,
           )
-          if (k === 'control') c.enqueueRaw(this.encode(notice.body))
+          if (k === 'control') {
+            lane.queue.clear()
+            this.sendFrame(c, notice.body)
+          }
           else if (k === 'fresh') lane.queue.offer(notice.body)
         }
       } else {
@@ -98,6 +113,7 @@ class Street extends Room {
         void this.unlock()
       }
       if (notice.type === 'start') {
+        this.roster = notice.body.racers.map((r) => r.id)
         void this.lock()
         this.setTimestep((dt) => this.host.advance(dt * 0.001, 2), 1000 / 50)
       }
@@ -113,7 +129,7 @@ class Street extends Room {
         )
         this.rematch=this.clock.setTimeout(() => this.host.nextRace(this.host.lobby.owner,race),rematchSeconds*1000)
       }
-    })
+    }, undefined, true) // As in WebRTC, keep taps but skip stale steering holds.
     this.onMessage('list', (client) => {
       if (!this.host.game) client.send('grid',this.host.lobby)
       else if (this.podium) client.send('end',this.podium)
@@ -136,10 +152,11 @@ class Street extends Room {
     })
     rooms.set(this.roomId, this)
   }
-  onJoin(client: Client, options: { model?: number; plate?: unknown; name?: unknown; build?: unknown; garage?: unknown; physicsVersion?: number }) {
+  onJoin(client: Client, options: { model?: number; plate?: unknown; name?: unknown; build?: unknown; garage?: unknown; physicsVersion?: number; compact?: boolean }) {
     if (!compatiblePhysics(options.physicsVersion))
       throw Error('Разные версии физики: обновите игру и сервер.')
     if (!this.host.join(client.sessionId, options.model ?? 0, options.plate, options.name, options.build, options.garage)) throw Error('Room closed')
+    if (options.compact === true) this.compact.add(client.sessionId)
   }
   async onDrop(client: Client) {
     this.dropQueue(client)
@@ -163,6 +180,7 @@ class Street extends Room {
     }
   }
   onLeave(client: Client) {
+    this.compact.delete(client.sessionId)
     this.dropQueue(client)
     this.host.leave(client.sessionId)
   }

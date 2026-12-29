@@ -212,6 +212,46 @@ host.leave('third')
   }
 }
 
+// Ordered delivery every 20 ms at the server. One delayed packet holds its
+// successors for 110 ms. All four seats should keep their order and pace
+// through the release, even if only one is inside the proximity zone.
+{
+  const timeline = new RaceTimeline()
+  timeline.setOrderedDelivery(true)
+  const gaps = [0, 8, 14, 28]
+  let packet = 0, latest: State[] = []
+  let last: number[] = []
+  const errors: number[] = []
+  for (let now = 0; now <= 7000; now += 10) {
+    while (now >= packet * 20 + 68 + Math.max(0, 110 - packet % 21 * 20)) {
+      const clock = packet++ / 50
+      latest = gaps.map((gap, i) => ({
+        ...frame.states[i], id: String(i), x: 35 * clock + gap, vx: 35, time: clock,
+        hitSerial: 0, impact: 0, done: false, tow: 0,
+      }))
+      assert(timeline.push({ clock, countdown: 0, states: latest }, now))
+    }
+    if (!latest.length) continue
+    timeline.advance(now)
+    const xs = latest.map(d => timeline.sampleOrdered(d, 0.05).x)
+    if (now > 1500) for (const [i, x] of xs.entries()) {
+      errors.push(Math.abs(x - last[i] - 0.35))
+      assert(Math.abs(x - xs[0] - gaps[i]) < 0.001)
+    }
+    last = xs
+  }
+  errors.sort((a,b) => a-b)
+  assert(errors[Math.floor(errors.length * .95)] < .04 && errors.at(-1)! < .15)
+  assert(timeline.delayMs <= 75)
+  timeline.advance(7500)
+  const frozen = timeline.sampleOrdered(latest[1], 0.05)
+  timeline.advance(8500)
+  assert.equal(timeline.sampleOrdered(latest[1], 0.05).x, frozen.x)
+  const impact = { ...latest[1], x: frozen.x + 2, hitSerial: 1, vx: 0 }
+  assert(timeline.push({ clock: latest[1].time + 0.02, countdown: 0, states: [impact] }, 8510))
+  assert.equal(timeline.sampleOrdered(impact, 0.05).x, impact.x)
+}
+
 // Two cars in formation at 180 km/h. Vary packet arrival time across the
 // 8–20 m blend region while the display advances at fixed 10 ms intervals.
 const jitter = [0, 8, 3, 16, 0, 4, 9, 3]

@@ -55,6 +55,13 @@ export class RaceTimeline {
   }
   private advanced = 0
   private received = 0
+  // Ordered WebSocket bursts can have one late packet followed by several
+  // perfectly current ones. Use a common buffered instant for all opponents.
+  // A proximity-dependent clock would stretch the gap as the local car turns.
+  private ordered = false
+  setOrderedDelivery(value: boolean) {
+    this.ordered = value
+  }
   clear() {
     this.projection = 0
     this.frames.length = this.phase.length = this.availability.length = 0
@@ -99,7 +106,7 @@ export class RaceTimeline {
     const wanted = clamp(
       Math.max(quantile(coverage, 0.95) - baseline - 0.024, this.lastHole * 0.45),
       minimumDelay,
-      maximumDelay,
+      this.ordered ? 0.075 : maximumDelay,
     )
     // A few milliseconds of timing noise do not merit a change of pace.
     if (wanted === minimumDelay || wanted === maximumDelay || Math.abs(wanted - this.target) > 0.004)
@@ -206,7 +213,7 @@ export class RaceTimeline {
   }
   // Near cars use a shorter playout delay, approaching actual contact time.
   // Distance-dependent lookahead is continuous; do not restart the history at impact.
-  sample(id: string, proximity = 0, time = mix(this.cursor, this.contactClock, proximity)) {
+  sample(id: string, proximity = 0, time = mix(this.cursor, this.contactClock, proximity), lead = 0) {
     const frames = this.frames
     let i = frames.length - 1
     while (i > 0 && stamp(frames[i]) > time) i--
@@ -214,7 +221,10 @@ export class RaceTimeline {
       g = frames[i + 1]
     const a = f.states.find((s) => s.id === id)!
     if (!g) {
-      const t = a.done ? 0 : clamp(time - stamp(f), 0, extrapolation)
+      // The shared cursor already stops 65 ms past the last accepted packet.
+      // Add the same lookahead on either side of that packet to avoid a
+      // backwards step when the next interpolation bracket arrives.
+      const t = a.done ? 0 : clamp(time - stamp(f), 0, extrapolation) + lead
       return {
         x: a.x + a.vx * t,
         y: a.y + (a.vy ?? 0) * t,
@@ -239,15 +249,26 @@ export class RaceTimeline {
       Math.hypot(b.vx - a.vx, b.vz - a.vz) < 4
         ? 1 - proximity
         : 0
+    // Reconstruct the velocity at the buffered pose, then project by the
+    // buffer duration plus the same small lead used for our own car. Never
+    // project the old trajectory across a collision, tow or finish line.
+    const ahead = lead && !a.done && !b.done && a.hitSerial === b.hitSerial && !discontinuity(a, b, span) ? lead : 0
     return {
-      x: smoothAxis(a.x, b.x, a.vx, b.vx, span, t, smooth),
-      y: mix(a.y, b.y, t),
-      z: smoothAxis(a.z, b.z, a.vz, b.vz, span, t, smooth),
-      yaw: a.yaw + angle(b.yaw - a.yaw) * t,
+      x: smoothAxis(a.x, b.x, a.vx, b.vx, span, t, smooth) + mix(a.vx, b.vx, t) * ahead,
+      y: mix(a.y, b.y, t) + mix(a.vy ?? 0, b.vy ?? 0, t) * ahead,
+      z: smoothAxis(a.z, b.z, a.vz, b.vz, span, t, smooth) + mix(a.vz, b.vz, t) * ahead,
+      yaw: a.yaw + angle(b.yaw - a.yaw) * t + mix(a.yawRate ?? 0, b.yawRate ?? 0, t) * ahead,
       pitch: mix(a.pitch, b.pitch, t),
       roll: mix(a.roll, b.roll, t),
       source: a,
     }
+  }
+
+  sampleOrdered(latest: State, lead: number) {
+    const sample = this.sample(latest.id, 0, this.cursor, this.delay + lead)
+    if (sample.source.hitSerial !== latest.hitSerial || sample.source.tow !== latest.tow)
+      return this.sample(latest.id, 0, stamp(this.frames.at(-1)!))
+    return sample
   }
 }
 
