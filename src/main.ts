@@ -37,7 +37,8 @@ import type { Pose } from '../shared/roads'
 import { mountGarage, centerChoice, garageStep } from './ui/garageLayout'
 import { Garage } from './ui/garage'
 import { changeGraphics, syncGraphics } from './ui/graphicsOptions'
-import { options } from './ui/options'
+import { mountOptions, options, syncKeys } from './ui/options'
+import { updateSlider } from './ui/optionRows'
 import { defaults, type Key, settings, write } from './settings'
 import { icon } from './ui/icons'
 import { showHistory } from './ui/history'
@@ -169,9 +170,16 @@ function campaign(i = career.p.selected) {
 }
 function config() {
   if (page !== 'config') settingsReturn = page === 'pause' ? 'pause' : 'home'
+  const active = ui.querySelector<HTMLElement>('[data-options-tab][aria-selected=true]')?.dataset.optionsTab
   page = 'config'
   screen(options(), false, settingsReturn === 'pause')
   syncGraphics(ui, !!game)
+  mountOptions(ui, active, () => !!binding || !!platform?.blocked)
+}
+function applyWeather() {
+  if (!game?.session || game.link || link) return
+  game.session.weather = new Weather(settings.weather)
+  if (settings.weather === 0) game.view.vehicles[0]?.screen?.seek(0, game.session.player.speed)
 }
 function highlightInterior() {
   const slide = ui.querySelector<HTMLButtonElement>('[data-act="angle.slide"]')
@@ -315,6 +323,7 @@ ui.oninput = (e) => {
   if (changeGraphics(input)) {
     game?.view.quality()
     syncGraphics(ui, !!game)
+    writeSettings()
     return
   }
   if (!k) return
@@ -323,14 +332,9 @@ ui.oninput = (e) => {
   // The physical assist is a live solo driver setting. Never change the
   // multiplayer prediction model: the authoritative grid uses Balanced.
   if (k === 'mode' && game?.session && !game.link) game.session.player.mode = settings.mode
-  if (k === 'weather' && game?.session && !game.link && !link) {
-    game.session.weather = new Weather(settings.weather)
-    if (settings.weather === 0) game.view.vehicles[0]?.screen?.seek(0, game.session.player.speed)
-  }
+  if (k === 'weather') applyWeather()
   if (k === 'difficulty') saveDifficulty()
-  if (game && (k === 'quality' || k === 'contactShade' || k === 'wetReflection' || k === 'carShadows'))
-    game.view.quality()
-  if (input.nextElementSibling) input.nextElementSibling.textContent = input.value
+  updateSlider(input)
   writeSettings()
 }
 ui.addEventListener('focusin', (e) => {
@@ -1060,10 +1064,12 @@ function action(act: string, manual = false) {
     case 'defaults':
       Object.assign(settings, structuredClone(defaults))
       if (game?.session && !game.link) game.session.player.mode = settings.mode
+      applyWeather()
       saveDifficulty()
       game?.view.quality()
       writeSettings()
       config()
+      toast('Настройки сброшены')
       break
     case 'pause-menu':
       if (page === 'config' && settingsReturn === 'pause') pauseMenu()
@@ -1136,6 +1142,10 @@ ui.addEventListener('wheel', e => {
 }, {passive:false})
 ui.onpointerdown = (e) => {
   if (platform?.blocked) return
+  if (binding) {
+    binding = undefined
+    toast('')
+  }
   const el = e.target as HTMLElement,
     key = el.dataset.key
   if (!key || !game) return
@@ -1158,7 +1168,7 @@ window.onkeydown = (e) => {
       if (old) settings.keys[old] = settings.keys[binding]
       settings.keys[binding] = k
       writeSettings()
-      config()
+      syncKeys(ui)
     }
     binding = undefined
     toast('')
@@ -1355,6 +1365,11 @@ const closePad = menuPad(
   ui,
   () => (platform?.blocked ? 'loading' : binding ? 'binding' : page),
   () => {
+    if (binding) {
+      binding = undefined
+      toast('')
+      return
+    }
     if (page === 'lobby' && lobbyFleet(ui, false)) return
     if (page === 'joining') cancelJoin()
     else if (page === 'dossier') action('dossier-back')

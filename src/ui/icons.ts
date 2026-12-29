@@ -1,4 +1,8 @@
 const paths = {
+  display: 'M2 4h20v13H2zM8 21h8m-4-4v4',
+  keyboard: 'M2 5h20v14H2zM5 9h.5m3 0H9m3 0h.5m3 0h.5m3 0h.1M5 12h.5m3 0H9m3 0h.5m3 0h.5m3 0h.1M8 15h8',
+  wheel: 'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M2 10h20M3 13q7 0 8 9m2 0q1-9 8-9M12 13v1',
+  hud: 'M3 19V5h18v14zM6 9h5m-5 3h2m6 4a2.5 2.5 0 0 1 5 0',
   history: 'M3 4v6h6m-6 0a9 9 0 1 1 1.8 7.7M12 7v5l3.8 2.2',
   message: 'M3 3H21V17H12L6 21V17H3ZM7 8H17M7 12H14',
   hideout: 'M2 10L12 3l10 7v11H2zM6 21v-9h12v9M6 15h12',

@@ -19,6 +19,7 @@
     "render:starters": "node --import tsx scripts/render-starter-models.mjs",
     "qa:network": "node --import tsx scripts/check-network.ts",
     "qa:playlist": "node --import tsx scripts/check-playlist.ts",
+    "qa:settings": "node scripts/check-settings.mjs",
     "qa:driving": "node --import tsx scripts/check-driving.ts",
     "qa:routes": "node --import tsx scripts/check-routes.ts",
     "qa:districts": "node --import tsx scripts/check-districts.ts",

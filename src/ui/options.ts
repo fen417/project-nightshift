@@ -1,52 +1,183 @@
+import './options.css'
 import { settings, names, type Key } from '../settings'
-import { weatherNames } from '../../shared/weather'
 import { keyText } from '../input'
 import { graphicsPanel } from './graphicsOptions'
-export function options() {
-  const slider = (k: keyof typeof settings, title: string, min = 0, max = 1, step = 0.05) =>
-    `<label class="line">${title}<input type="range" data-opt="${k}" min="${min}" max="${max}" step="${step}" value="${settings[k]}"><output>${settings[k]}</output></label>`
-  const select = (k: keyof typeof settings, title: string, labels: string[]) =>
-    `<label class="line">${title}<select data-opt="${k}">${labels.map((s, i) => `<option value="${k === 'mode' ? s : i}" ${[i, s].includes(settings[k] as number | string) ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`
-  const toggle = (
-    k:
-      | 'stats'
-      | 'adaptive'
-      | 'guide'
-      | 'windscreen'
-      | 'districtMusic'
-      | 'shuffleTracks'
-      | 'radioText'
-      | 'contactShade'
-      | 'wetReflection'
-      | 'carShadows',
-    name: string,
-  ) =>
-    `<label class="line">${name}<input type="checkbox" data-opt="${k}" ${settings[k] ? 'checked' : ''}></label>`
-  return `<div class="title"><h2>Настройки</h2></div><div class="options">
- <section><h3>Графика</h3>${graphicsPanel()}${select('weather', 'Погода (одиночная игра)', weatherNames)}
- ${toggle('windscreen', 'Капли и дворники')}${toggle('stats', 'FPS и диагностика сети')}${toggle('guide', 'Подсказки трассы')}
+import { mountPreview } from './graphicsPreview'
+import { select, slider, toggle } from './optionRows'
+import { icon } from './icons'
 
-<details class="camera-settings"><summary>Как читать диагностику</summary><p>Кадр P95 — время между кадрами на этом устройстве: в последние две секунды 95% кадров уложились в эту величину. Пока замеров мало, показан последний кадр. Если кадры запаздывают при ровном приходе снимков, проверьте настройки графики.</p>
- <p>RTT — время от отправки ввода до ответа игры; оно включает обработку хостом. «Приход» — средний интервал снимков, «Давность» — сколько прошло после последнего. Джиттер — разброс времени прихода относительно часов симуляции (P90−P10). Буфер — задержка показа дальних машин, не пинг.</p>
- <p>Пропуски № — номера, не попавшие в проигрывание с включения диагностики. Это не потери пакетов: устаревшие снимки могут быть отброшены намеренно. Очередь ↑ — сколько байт ждут отправки на этом устройстве (у хоста сумма по гостям); растущая очередь показывает, что отправитель не успевает. Долгий цикл хоста — время симуляции и отправки одного обновления, не одного шага физики. «—» означает, что данных нет.</p></details>
- <details class="camera-settings"><summary>Камеры</summary>
- ${slider('fov', 'Погоня · угол', 48, 85, 1)}${slider('offset', 'Дистанция', -1, 2, 0.1)}
- ${slider('chaseHeight', 'Высота', -0.45, 0.8, 0.05)}${slider('follow', 'Слежение', 5, 16, 0.2)}
- ${slider('cabinFov', 'Салон · угол', 55, 88, 1)}${slider('seatDepth', 'Сиденье', -0.075, 0.1, 0.005)}${slider('seatHeight', 'Высота глаз', -0.045, 0.05, 0.005)}
- ${slider('hoodFov', 'Капот · угол', 48, 88, 1)}${slider('hoodHeight', 'Высота', -0.07, 0.16, 0.01)}
- ${slider('bumperFov', 'Бампер · угол', 48, 90, 1)}${slider('bumperHeight', 'Высота', -0.16, 0.34, 0.01)}
- </details>
- </section>
- <section><h3>Звук</h3>${slider('music', 'Музыка')}${toggle('shuffleTracks', 'Перемешивать треки без повторов')}${toggle('districtMusic', 'Темы районов вместо треков')}${slider('engine', 'Машины')}${slider('world', 'Окружение')}${slider('police', 'Рация полиции')}${toggle('radioText', 'Субтитры рации')}${slider('ui', 'Интерфейс')}<small>Голоса рации · elevenlabs.io</small>
- <h3>Управление</h3>${select('mode', 'Физика', ['Arcade', 'Balanced', 'Simulation'])}
- <p class="fine"><b>Arcade</b> — легче завернуть в городе. <b>Balanced</b> — компромисс. <b>Simulation</b> — больше контроля сцепления остаётся за вами. В одиночной поездке режим можно сменить прямо в паузе. В сетевой гонке у всех Balanced.</p>
- ${select('difficulty', 'Соперники', ['Новичок', 'Обычный', 'Эксперт'])}
- ${slider('sensitivity', 'Руль', 0.3, 1.4)}${slider('dead', 'Мёртвая зона', 0, 0.4, 0.01)}
- </section>
- <section><h3>Клавиши</h3>${(Object.keys(names) as Key[]).map((k) => `<button class="line" data-act="bind.${k}">${names[k]} <kbd>${keyText(k)}</kbd></button>`).join('')}
- <button class="ghost wide-btn" data-act="defaults">Сброс настроек</button></section></div>
- <p>Геймпад　LS — руль　RT / LT — газ и тормоз　A — ручник　LB — нитро　X — оглянуться　Y — камера　B — возврат　Start — пауза　View — карта　RB — действие в городе</p><p>Драг　LS — смена полосы　RB / LB — передача вверх и вниз</p>
- <p>Нитро　Удерживайте газ и нитро от 30 км/ч. После отпускания кнопки через 3 с запас начнёт восстанавливаться, пока машина едет от 30 км/ч. В драге нитро отключено.</p>
- <p>Воздушный поток　Держитесь в нескольких метрах за попутной машиной на скорости от 44 км/ч. Удерживайте газ. Светлые полосы по краям экрана означают, что поток помогает разгоняться и держать курс.</p>
- <p>В меню　Крестовина или левый стик — выбор　A — открыть　B — назад</p>`
+const tabs = [
+  ['graphics', 'Графика', 'display'],
+  ['sound', 'Звук', 'sound'],
+  ['controls', 'Управление', 'wheel'],
+  ['camera', 'Камера', 'photo'],
+  ['keys', 'Клавиши', 'keyboard'],
+  ['interface', 'Интерфейс', 'hud'],
+] as const
+
+function sound() {
+  return `<div><h3>Громкость</h3>
+    ${slider('music', 'Музыка', 0, 1, 0.05, 'volume')}
+    ${slider('engine', 'Машины', 0, 1, 0.05, 'volume')}
+    ${slider('world', 'Окружение', 0, 1, 0.05, 'volume')}
+    ${slider('police', 'Рация полиции', 0, 1, 0.05, 'volume')}
+    ${slider('ui', 'Интерфейс', 0, 1, 0.05, 'volume')}
+  </div><div><h3>Музыка в поездке</h3>
+    ${toggle('shuffleTracks', 'Перемешивать треки без повторов', settings.shuffleTracks)}
+    ${toggle('districtMusic', 'Темы районов вместо треков', settings.districtMusic)}
+    <p>Чтобы пропустить трек во время поездки, нажмите <kbd data-binding="track">${keyText('track')}</kbd>.</p>
+    <h3>Рация полиции</h3>
+    ${toggle('radioText', 'Субтитры рации', settings.radioText)}
+    <p>Голоса рации · elevenlabs.io</p></div>`
+}
+
+function controls() {
+  return `<div><h3>Вождение</h3>
+    ${select('mode', 'Физика', ['Arcade', 'Balanced', 'Simulation'], settings.mode)}
+    ${select('difficulty', 'Соперники', ['Новичок', 'Обычный', 'Эксперт'], settings.difficulty)}
+    <h3>Руль</h3>
+    ${slider('sensitivity', 'Чувствительность', 0.3, 1.4)}
+    ${slider('dead', 'Мёртвая зона стика', 0, 0.4, 0.01)}
+    <p>Если машину уводит в сторону, когда вы отпускаете стик, увеличьте мёртвую зону.</p>
+  </div><div><h3>Режимы вождения</h3>
+    <p><b>Arcade</b> помогает входить в повороты. <b>Simulation</b> оставляет больше контроля над сцеплением водителю. <b>Balanced</b> сочетает оба подхода.</p>
+    <p>В одиночной поездке режим можно сменить в паузе. В сетевой гонке у всех Balanced.</p>
+    <h3>Приёмы на трассе</h3>
+    <p><b>Нитро</b> работает от 30 км/ч. Удерживайте газ и нитро. Через 3 с после отпускания запас начнёт восстанавливаться при скорости от 30 км/ч. В драге нитро отключено.</p>
+    <p><b>Воздушный поток</b> помогает разгоняться и держать курс. От 44 км/ч держитесь в нескольких метрах за попутной машиной и удерживайте газ. По краям экрана появятся светлые полосы.</p></div>`
+}
+
+function camera() {
+  return `<div><h3>Погоня</h3>
+    ${slider('fov', 'Угол обзора', 48, 85, 1, '°')}
+    ${slider('offset', 'Дистанция', -1, 2, 0.1)}
+    ${slider('chaseHeight', 'Высота камеры', -0.45, 0.8, 0.05)}
+    ${slider('follow', 'Скорость слежения', 5, 16, 0.2)}
+    <h3>Салон</h3>
+    ${slider('cabinFov', 'Угол обзора', 55, 88, 1, '°')}
+    ${slider('seatDepth', 'Положение сиденья', -0.075, 0.1, 0.005)}
+    ${slider('seatHeight', 'Высота глаз', -0.045, 0.05, 0.005)}
+  </div><div><h3>Капот</h3>
+    ${slider('hoodFov', 'Угол обзора', 48, 88, 1, '°')}
+    ${slider('hoodHeight', 'Высота камеры', -0.07, 0.16, 0.01)}
+    <h3>Бампер</h3>
+    ${slider('bumperFov', 'Угол обзора', 48, 90, 1, '°')}
+    ${slider('bumperHeight', 'Высота камеры', -0.16, 0.34, 0.01)}
+    <p>Сменить ракурс в поездке <kbd data-binding="camera">${keyText('camera')}</kbd></p></div>`
+}
+
+function keys() {
+  const commands = (Object.keys(names) as Key[]).map(
+    (k) =>
+      `<button class="option-row" data-act="bind.${k}">${names[k]} <kbd data-binding="${k}">${keyText(k)}</kbd></button>`,
+  )
+  return `<div><h3>Клавиатура</h3>
+    <p>Выберите действие и нажмите новую клавишу. Если она занята, команды поменяются клавишами.</p>
+    ${commands.join('')}</div>
+    <div><h3>Геймпад</h3>
+    ${[
+      ['Руль', 'LS'],
+      ['Газ / тормоз', 'RT / LT'],
+      ['Ручник', 'A'],
+      ['Нитро', 'LB'],
+      ['Оглянуться', 'X'],
+      ['Камера', 'Y'],
+      ['Вернуться на трассу', 'B'],
+      ['Действие в городе', 'RB'],
+      ['Сообщения Мики', 'Крестовина ↑'],
+      ['Карта', 'View'],
+      ['Пауза', 'Start'],
+    ]
+      .map(([name, key]) => `<div class="option-row">${name}<kbd>${key}</kbd></div>`)
+      .join('')}
+    <p>В драге меняйте полосу левым стиком, повышайте передачу кнопкой RB и понижайте кнопкой LB.</p>
+    <p>В меню используйте крестовину или левый стик для выбора, A для подтверждения и B для возврата.</p></div>`
+}
+
+function hud() {
+  return `<div><h3>Во время поездки</h3>
+    ${toggle('guide', 'Подсказки трассы', settings.guide)}
+    ${toggle('stats', 'FPS и диагностика сети', settings.stats)}
+  </div><div><h3>Как читать диагностику</h3>
+    <p><b>Кадр P95</b> показывает время, в которое уложились 95% кадров за последние две секунды. Пока замеров мало, показан последний кадр. Если кадры запаздывают при ровном приходе снимков, проверьте графику.</p>
+    <p><b>RTT</b> — время от отправки ввода до ответа игры с учётом обработки хостом. «Приход» — средний интервал снимков, «Давность» — сколько прошло после последнего.</p>
+    <p><b>Джиттер</b> — разброс времени прихода относительно часов симуляции (P90−P10). Буфер показывает задержку отображения дальних машин.</p>
+    <p><b>Пропуски №</b> — номера, не попавшие в проигрывание с включения диагностики. Среди них бывают намеренно отброшенные устаревшие снимки.</p>
+    <p><b>Очередь ↑</b> показывает, сколько байт ждут отправки на устройстве. У хоста это сумма по гостям. Рост очереди означает, что отправитель не успевает.</p>
+    <p><b>Долгий цикл хоста</b> учитывает симуляцию и отправку одного обновления целиком. Прочерк означает, что данных нет.</p></div>`
+}
+
+export function options() {
+  const panels = { graphics: graphicsPanel, sound, controls, camera, keys, interface: hud }
+  return `<div class="options">
+    <div class="options-heading"><h2>Настройки</h2><span>${icon('check')} Изменения применяются сразу</span></div>
+    <nav role="tablist" aria-label="Разделы настроек">${tabs
+      .map(
+        ([id, name, glyph]) =>
+          `<button role="tab" id="tab-${id}" data-options-tab="${id}" aria-controls="panel-${id}">${icon(glyph)}${name}</button>`,
+      )
+      .join('')}</nav>
+    <div class="options-body">${tabs
+      .map(
+        ([id]) =>
+          `<section id="panel-${id}" role="tabpanel" aria-labelledby="tab-${id}" hidden>${panels[id]()}</section>`,
+      )
+      .join('')}</div>
+    <div class="options-foot">
+      <button data-act="defaults">${icon('history')} <span>Сбросить все настройки</span></button>
+      <span><kbd>Q</kbd><kbd>E</kbd> Разделы <kbd>Esc</kbd> Назад</span>
+    </div></div>`
+}
+
+export function mountOptions(ui: HTMLElement, active: string | undefined, blocked: () => boolean) {
+  const root = ui.querySelector<HTMLElement>('.options')!
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-options-tab]')]
+  const reset = root.querySelector<HTMLButtonElement>('[data-act="defaults"]')!
+  const activate = (tab: HTMLButtonElement) => {
+    for (const item of buttons) {
+      const selected = item === tab
+      item.setAttribute('aria-selected', String(selected))
+      item.tabIndex = selected ? 0 : -1
+      root.querySelector<HTMLElement>('#' + item.getAttribute('aria-controls'))!.hidden = !selected
+    }
+    tab.focus({ preventScroll: true })
+    tab.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }
+  for (const tab of buttons)
+    tab.onclick = () => {
+      if (!blocked()) activate(tab)
+    }
+  root.onkeydown = (e) => {
+    if (blocked() || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
+    const onTab = e.target instanceof HTMLElement && e.target.matches('[role=tab]')
+    const next = e.code === 'KeyE' || (onTab && e.key === 'ArrowRight')
+    const prev = e.code === 'KeyQ' || (onTab && e.key === 'ArrowLeft')
+    const index = buttons.findIndex((b) => b.getAttribute('aria-selected') === 'true')
+    if (next || prev) activate(buttons[(index + (next ? 1 : -1) + buttons.length) % buttons.length])
+    else if (onTab && e.key === 'Home') activate(buttons[0])
+    else if (onTab && e.key === 'End') activate(buttons[buttons.length - 1])
+    else if (e.key === 'Escape' && reset.hasAttribute('data-confirm')) buttons[index].focus()
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  reset.onclick = (e) => {
+    if (reset.hasAttribute('data-confirm')) return
+    e.stopPropagation()
+    reset.focus()
+    reset.setAttribute('data-confirm', '')
+    reset.querySelector('span')!.textContent = 'Подтвердить сброс всех настроек'
+  }
+  reset.onblur = () => {
+    reset.removeAttribute('data-confirm')
+    reset.querySelector('span')!.textContent = 'Сбросить все настройки'
+  }
+  activate(buttons.find((b) => b.dataset.optionsTab === active) ?? buttons[0])
+  mountPreview(root)
+}
+
+export function syncKeys(ui: HTMLElement) {
+  for (const key of ui.querySelectorAll<HTMLElement>('[data-binding]')) {
+    key.textContent = keyText(key.dataset.binding as Key)
+  }
 }
