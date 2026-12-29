@@ -177,6 +177,17 @@ export const challenges: BonusGoal[] = [
   { name: 'Полный сигнал', goal: 'Оставить на таймере 18 секунд', prize: 2400, qualifies: r => r.limit - r.time >= 18 },
   { name: 'Между рядов', goal: 'Идеальный старт и два идеальных повышения передачи', prize: 2100,
     qualifies: r => !!r.drag?.launch && r.drag.perfect >= 2 },
+  // Northern meetings, in the same order as their permanent event IDs.
+  { name: 'На одном дыхании', goal: 'Подняться на гребень за 100 секунд', prize: 1800, qualifies: r => r.time <= 100 },
+  { name: 'Точно в такт', goal: 'Два идеальных повышения передачи', prize: 1450, qualifies: r => (r.drag?.perfect ?? 0) >= 2 },
+  { name: 'Знакомая тропа', goal: 'Второй круг быстрее первого', prize: 2600, qualifies: r => r.laps[1] < r.laps[0] },
+  { name: 'Снежный ком', goal: 'Набрать 2500 очков в заносах', prize: 1950, qualifies: r => r.score >= 2500 },
+  { name: 'Запас света', goal: 'Оставить на таймере 15 секунд', prize: 1650, qualifies: r => r.limit - r.time >= 15 },
+  { name: 'Уверенный приём', goal: 'Оставить на таймере 18 секунд', prize: 1950, qualifies: r => r.limit - r.time >= 18 },
+  { name: 'До последней сосны', goal: 'Выиграть без возврата на трассу', prize: 2350, qualifies: r => !r.resets },
+  { name: 'Вспышка вдали', goal: 'Средняя скорость на радарах от 115 км/ч', prize: 1900, qualifies: r => r.score >= 115 },
+  { name: 'Сквозь поток', goal: 'Средняя скорость за заезд от 105 км/ч', prize: 2550, qualifies: r => 3.6 * r.event.length / r.time >= 105 },
+  { name: 'Без касаний', goal: 'Выиграть дуэль без ударов и возврата', prize: 2500, qualifies: clean },
 ]
 export const styles = [
   { style: 'Позднее торможение', pace: 1.016, brake: 1.14, apex: 0.41, hand: 0 },

@@ -175,7 +175,7 @@ export class Drag {
       1,
     )
     let gas = input.gas, brake = input.brake
-    if (this.event.networkEdition || this.event.dragCourse === 'embankment') {
+    if (this.event.networkEdition || this.event.dragCourse === 'embankment' || this.event.dragCourse === 'ridge') {
       const profile = speedProfile(this.event)
       const desired = profile[clamp(Math.floor((s - this.event.start) / stride), 0, profile.length - 1)]
       gas *= clamp((desired - car.groundSpeed + 2.5) / 7)

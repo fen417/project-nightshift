@@ -10,6 +10,7 @@ import { challenges, driverName } from '../../shared/challenges'
 import { crest, ownerColor, crewColors } from './career'
 import { boundaries } from '../../shared/territories'
 import { clock, pad, money, icon } from './icons'
+import { openSeries, raceLocation } from './raceOptions'
 const row = (label: string, value: string | number) => `<div class="line">${label}<b>${value}</b></div>`
 const kmh = (v: number, target?: number) =>
   (Math.floor(v * 10) / 10).toLocaleString('ru-RU') + (target ? ' / ' + target : '') + ' км/ч'
@@ -71,6 +72,7 @@ export function finishScreen(
     id = e.crown && e.area===3 ? kings[3].anchor : events.indexOf(e),
     goal = challenges[id]
   const { captured, win, rep, credits, bonus, first, badge, prior, unlocks, showroom } = prize
+  const series = openSeries(e)
   if (e.crown && e.area < 3) {
     const k = kings[e.area], mountain = s.mountain
     return `<div class="results"><h3>Короли улиц　/　${districts[e.area].name}</h3><div class="finish-title"><h2>${win ? 'Дуэль выиграна' : 'Дуэль проиграна'}</h2><strong>${clock(r.time)}</strong></div>
@@ -137,7 +139,7 @@ export function finishScreen(
   <h3>${kinds[e.kind]}　/　${e.title}</h3>
   <div class="finish-title"><h2>${headline}</h2><strong>${clock(r.time)}</strong></div>
   ${reason ? `<p class="locked">${reason}</p>` : ''}
-  ${first && e.lumen ? `<div class="claim-award"><div><b>Люмен</b><span>Открытая серия · победа записана</span></div><strong>${c.p.wins.filter(i=>events[i].lumen).length} / ${events.filter(event=>event.lumen).length}<small>Заезды</small></strong></div>` : first ? `<div class="claim-award ${captured ? 'taken' : ''}" style="--team:${ownerColor(c, e.area)}">${crest(c.controls(e.area) ? 4 : e.area)}<div><b>${districts[e.area].name}</b><span>${captured ? 'Район захвачен' : c.controls(e.area) ? 'Заезд выигран' : c.needsRival(e.area) ? 'Открыта дуэль с лидером района' : qualifierTally(c.qualifying(e.area))}</span></div>${districtsWon(c, e.area, captured)}<strong>${c.territory} / 4<small>Районы</small></strong></div>` : ''}
+  ${first && series ? `<div class="claim-award"><div><b>${raceLocation(e)}</b><span>Открытая серия · победа записана</span></div><strong>${series.filter(i=>c.p.wins.includes(i)).length} / ${series.length}<small>Заезды</small></strong></div>` : first ? `<div class="claim-award ${captured ? 'taken' : ''}" style="--team:${ownerColor(c, e.area)}">${crest(c.controls(e.area) ? 4 : e.area)}<div><b>${districts[e.area].name}</b><span>${captured ? 'Район захвачен' : c.controls(e.area) ? 'Заезд выигран' : c.needsRival(e.area) ? 'Открыта дуэль с лидером района' : qualifierTally(c.qualifying(e.area))}</span></div>${districtsWon(c, e.area, captured)}<strong>${c.territory} / 4<small>Районы</small></strong></div>` : ''}
   <div class="times">
     <section>${standings}${metric(r)}
     ${e.kind === 'checkpoint' ? row('Контрольные точки', r.gate + ' / ' + r.gates.length) : ''}

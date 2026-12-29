@@ -14,18 +14,16 @@ import { foundry } from './scenery/foundry'
 import { connections } from './scenery/links'
 import { promenade } from '../../shared/miragePier'
 import { coast, streetDetail } from './waterfront'
-import { sign } from './cityAtlas'
 import { frontageLight } from './blocks'
 import { streetColors as tints } from './frontage'
 import { backdrop, clearance, lot, onBridge, terrainPoint } from './streetscape'
 import { Constants } from '@babylonjs/core/Engines/constants'
 import type { GroundLight } from './groundLight'
-import { drawSignal, junctionPaint, planSignals } from './signals'
+import { junctionPaint, planSignals } from './signals'
 import { overpass, spanStreet, streetLamp } from './fixtures'
 import { dressing, parking } from './pavement'
 import { axis, landmarks, trainBody, trainPose, viaduct } from './landmarks'
 import { Batch, pt, type Point } from './geometry'
-import { furnitureLine } from '../../shared/sidewalks'
 import { curbs, edge, facilityAt, yardAt } from '../../shared/curbs'
 import { alleyMouth } from '../../shared/serviceAlleys'
 import { cityLink, crossing, areaOf, ground, northRoadStart, offset, roads, type Pose } from '../../shared/roads'
@@ -260,7 +258,7 @@ export function buildCity(
       }
     })
     if (floor.idx.length) near.push(floor.mesh('tarmac', scene, asphalt, 'precise'))
-    // Partition once instead of visiting the complete curb/signal lists for
+    // Partition once instead of visiting the complete curb list for
     // each 128 m chunk. Keep original order inside each chunk for geometry
     // and the accumulation order of ground-light stamps.
     const curbChunks = new Map<number, (typeof curbs)[number]>()
@@ -279,9 +277,6 @@ export function buildCity(
         stationStairs(geo, chunk)
       }
       if (ri === 5 && chunk === 512) parking(geo, light)
-      for (const signal of paint)
-        if (Math.floor(Math.min(road.length - 0.01, signal.at) / 128) * 128 === chunk)
-          drawSignal(geo, signal)
       for (const bar of railSpans(ri, chunk)) cityRail(geo, bar)
       for (const curb of curbChunks.get(chunk) ?? []) {
         const { a } = curb
@@ -350,20 +345,6 @@ export function buildCity(
               light.spot(front, bright ? 13.3 : 11.6, 17.5, color, bright ? 1.16 : 0.77)
               light.spot(offset(p, side * (width + 5.94)), 3.6, 17.2, 0, 0, 0.67)
             }
-          }
-          const curve = angleDifference(road.at(i + 14).yaw, p.yaw)
-          if (safe && !tunnel && i % 16 === 0 && Math.abs(curve) > 0.112 && side * curve < 0) {
-            const q = offset(p, side * (width + 1.34 + furnitureLine(ri,i,side)))
-            if (clearance(q) < 1) continue
-            q.yaw += side * 0.46
-            const h=base(q)
-            for(const x of [-.778,.778]){
-              geo.box(pt(q,h+1.04,x,.14),.089,2.08,.1,0x697689,88,q.yaw)
-              geo.box(pt(q,h+.196,x,.14),.23,.211,.234,0x505866,88,q.yaw)
-            }
-            geo.box(pt(q,h+1.83,0,.081),2.448,1.13,.122,0x80878d,88,q.yaw)
-            for(const y of [1.49,2.154])geo.box(pt(q,h+y,0,.174),2.291,.08,.086,0x3c454d,88,q.yaw)
-            sign(geo, q, base(q) + 1.83, 2.34, curve > 0 ? 2 : 3, 1.02)
           }
         }
         if (!ri && i >= 1640 && i < 1792) {
@@ -553,9 +534,6 @@ export function buildCity(
       mainMeshCandidates: candidates.count,
     }),
   })
-}
-function angleDifference(a: number, b: number) {
-  return Math.atan2(Math.sin(a - b), Math.cos(a - b))
 }
 export function addLights(mat: ShaderMaterial) {
   mat.alphaMode = Constants.ALPHA_ADD

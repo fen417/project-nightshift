@@ -1,4 +1,5 @@
 import type { Car } from '../physics'
+import { chevron } from '../chevron'
 import { clamp, ground, offset, type Pose } from '../roads'
 import { hullSize } from '../vehicle/hull'
 import profiles from '../bodyProfiles.json'
@@ -118,6 +119,7 @@ export const materials = {
   // A sign is struck at its narrow tube, never across a one-metre panel
   // suspended above the roof. Light objects yield even at low speed.
   sign: { w: 0.062, d: 0.062, h: 2.91, mass: 19, fracture: 36 },
+  signal: { w: 0.185, d: 0.2, h: 1.18, mass: 76, fracture: 155 },
   cone: { w: 0.2, d: 0.2, h: 0.715, mass: 3.2, fracture: 0.35 },
   bollard: { w: 0.089, d: 0.089, h: 0.882, mass: 8, fracture: 5 },
   bin: { w: 0.317, d: 0.32, h: 1.07, mass: 26, fracture: 16 },
@@ -133,6 +135,18 @@ interface PropQuery {
   indices: number[]
   moved(index: number): void
   wake?(car: Car): void
+}
+
+// A low chevron board can be clipped by the roof or either support.
+// Resolve one impulse even if the same bumper catches both uprights.
+function chevronContact(c: Car, p: Pose, base: number) {
+  const { post, bottom, top, halfWidth, halfDepth } = chevron
+  let hit = boxContact(c, p, halfWidth, halfDepth, top - bottom, base + bottom, 0.01)
+  for (const x of [-post, post]) {
+    const foot = boxContact(c, offset(p, x), 0.045, 0.05, bottom, base, 0.01)
+    if (foot && (!hit || foot.closing > hit.closing)) hit = foot
+  }
+  return hit
 }
 
 export function hitProps(
@@ -157,8 +171,16 @@ export function hitProps(
       Math.abs(p.z - c.z) > 5
     )
       continue
-    const m = materials[heavy ? 'shield' : obj.kind]
-    const hit = boxContact(c, p, m.w, m.d, m.h, obj.site?.base, 0.01)
+    const m = materials[heavy ? 'shield' : obj.site?.signal ? 'signal' : obj.kind]
+    let hit = obj.site?.face === 'chevron'
+      ? chevronContact(c, p, obj.site.base)
+      : boxContact(c, p, m.w, m.d, m.h, obj.site?.base, 0.01)
+    if (obj.site?.signal) {
+      // The narrower mast continues above the plinth. Even a jumping
+      // car can break it, with only one impulse for the assembly.
+      const mast = boxContact(c, p, 0.0975, 0.0975, obj.site.signal.height, obj.site.base, 0.01)
+      if (mast && (!hit || mast.closing > hit.closing)) hit = mast
+    }
     if (!hit || hit.closing <= 0) continue
     // Lane traffic only switches to a dynamic body after a real hit,
     // never just because one of the roadside cells is occupied.

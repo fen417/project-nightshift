@@ -1,6 +1,8 @@
 // A checkpoint is the contiguous cut through its own drivable ribbon, not a
 // radius around the racing line or the union of all asphalt at a crossroads.
 import { edge } from './curbs'
+import { onGardenParking } from './gardenParking'
+import { sidewalkOffset } from './sidewalks'
 import { angle, clamp, mod, offset, Road, roads, type Pose } from './roads'
 import { closest } from './roadGraph'
 
@@ -132,9 +134,21 @@ export function onCoursePavement(route: Road, s: number, p: Pose, distance: numb
   const center = route.at(s),
     owner = carrier(route, s, center)
   if (!owner) return distance <= route.halfWidth + 0.04
-  const r = roads[owner.ri],
-    q = r.nearest(p)
-  return q.d <= Math.abs(edge(owner.ri, q.s, q.lane < 0 ? -1 : 1)) + 0.08
+  // A driver can ride the verge for longer than the projection window. Use
+  // the same outer rim as cityBoundary for continuous progress, while a real
+  // checkpoint or finish still requires crossing its painted opening.
+  const within = (ri: number) => {
+    const q = roads[ri].nearest(p)
+    const side = q.lane < 0 ? -1 : 1
+    const rim = Math.abs(edge(ri, q.s, side)) + sidewalkOffset(ri, q.s, side)
+    if (q.d <= rim + 0.08) return true
+    // The access lane alongside the Garden parking bays shares this road.
+    return ri === 5 && q.d <= rim + 3.5 && onGardenParking(p.x, p.z)
+  }
+  if (within(owner.ri)) return true
+  // A rounded course can switch source roads midway through a junction.
+  // Only accept the adjoining arm used by this course, never a side street.
+  return sourceArms(route, s)?.some(ri => ri !== owner.ri && within(ri)) ?? false
 }
 export const gateInside = (g: CourseGate, side: number) => side >= g.left - 1e-5 && side <= g.right + 1e-5
 export const gateMid = (g: CourseGate) => offset(g, (g.left + g.right) * 0.5)

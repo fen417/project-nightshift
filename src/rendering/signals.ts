@@ -1,18 +1,12 @@
 import { signalApproaches } from '../../shared/roadGraph'
-import { ground, offset, type Pose } from '../../shared/roads'
-import { furnitureLine } from '../../shared/sidewalks'
-import { edge } from '../../shared/curbs'
+import type { StreetSite } from '../../shared/roadside'
 import { Batch, pt } from './geometry'
-import { clearance } from './streetscape'
 
 export interface Signal {
   node: number
-  primary: boolean
   road: number
   at: number
   dir: number
-  post: Pose
-  head: Pose
 }
 
 // Asphalt quads carry the station of the nearby junction in vertex
@@ -25,51 +19,43 @@ export function junctionPaint(signals: Signal[], ri: number, station: number) {
   return (100 + nearest.at) * (through ? 1 : -1)
 }
 
-// Keep each signal above the incoming lane just past the AI stop line. Move
-// only the post back along the real shoulder where another lane cuts across.
 export function planSignals(): Signal[] {
-  const result: Signal[] = []
-  for (const { node, primary, road, ri, s, dir } of signalApproaches) {
-    const at = s - 14.6 * dir
-    const head = road.at(at, dir * road.halfWidth * 0.608)
-    if (dir < 0) head.yaw += Math.PI
-    let post: Pose | undefined
-    for (let setback = 0; setback <= 20; setback += 1) {
-      const pos = at - setback * dir
-      const q = road.at(pos, edge(ri, pos, dir) + dir * (0.78 + furnitureLine(ri, pos, dir)))
-      if (clearance(q) > 0.43) {
-        post = q
-        break
-      }
-    }
-    if (!post) throw new Error('No safe pavement at junction ' + node + ' on street ' + ri)
-    result.push({ node, primary, road: ri, at: s, dir, post, head })
-  }
-  return result
+  return signalApproaches.map(({ node, ri, s, dir }) => ({ node, road: ri, at: s, dir }))
 }
 
-export function drawSignal(b: Batch, { post, head, node, primary }: Signal) {
-  const top = ground(head.x, head.z) + 6.37,
-    foot = ground(post.x, post.z)
-  b.box(pt(post, (foot + top) * 0.5), 0.195, top - foot + 0.24, 0.195, 0x5e7289, 0, post.yaw)
-  b.box(pt(post, foot + 0.58), 0.37, 1.18, 0.4, 0x334056, 0, post.yaw)
-  b.beam(pt(post, top), pt(head, top), 0.112, 0x516075)
-  b.beam(
-    pt(post, top - 1.29),
-    pt({ ...post, x: (head.x + post.x) * 0.5, z: (head.z + post.z) * 0.5 }, top),
-    0.062,
-    0x506280,
-  )
-  b.box(pt(head, top - 0.7), 0.85, 1.73, 0.43, 0x16202c, 0, head.yaw)
+// Separate prototypes allow every span and mast to fit its actual
+// approach while the whole assembly moves as one breakaway object.
+export function signalBase() {
+  const b = new Batch()
+  b.box([0, 0.59, 0], 0.37, 1.18, 0.4, 0x334056)
+  return b
+}
+
+export function signalPole() {
+  const b = new Batch()
+  b.box([0, 0.5, 0], 0.195, 1, 0.195, 0x5e7289)
+  return b
+}
+
+export function signalArm() {
+  const b = new Batch()
+  b.box([0, 0, 3], 0.112, 0.112, 6, 0x516075)
+  b.beam([0, -1.29, 0], [0, 0, 3], 0.062, 0x506280)
+  return b
+}
+
+export function signalHead({ node, primary }: NonNullable<StreetSite['signal']>, dark: boolean) {
+  const b = new Batch()
+  b.box([0, -0.7, 0], 0.85, 1.73, 0.43, 0x16202c)
   for (const on of [false, true]) {
-    const p = offset(head, 0, -0.244)
-    const h = top - (on ? 1.08 : 0.39)
-    b.box(pt(p, h + 0.26), 0.62, 0.064, 0.34, 0x19273f, 0, p.yaw)
-    // Pack an index into R, the road priority into G and the lamp colour into B.
-    // Both lenses and the pole share the block material, including in reflections.
-    const color = (node << 16) | (Number(primary) << 8) | Number(on)
+    const p = { x: 0, z: -0.244, yaw: 0 }
+    const h = on ? -1.08 : -0.39
+    b.box(pt(p, h + 0.26), 0.62, 0.064, 0.34, 0x19273f)
+    // streetLight reads the six phase bits of each priority mask.
+    const color = dark ? 0x171d26 : ((node % 6) << 16) | (Number(primary) << 8) | Number(on)
     const v = (i: number) =>
       pt(p, h + Math.sin((i * Math.PI) / 6) * 0.244, Math.cos((i * Math.PI) / 6) * 0.244)
-    for (let i = 0; i < 12; i += 2) b.quad(v(i), v(i + 1), v(i + 2), pt(p, h), color, 17)
+    for (let i = 0; i < 12; i += 2) b.quad(v(i), v(i + 1), v(i + 2), pt(p, h), color, dark ? 0 : 17)
   }
+  return b
 }

@@ -36,6 +36,8 @@ export interface Event {
   crown?: true
   /** An optional street meeting, never a district qualification win. */
   lumen?: true
+  /** Free entry in the northern forest series. */
+  north?: true
   title: string
   kind: Kind
   start: number
@@ -49,6 +51,9 @@ export interface Event {
   route?: Road
   fork?: ReturnType<typeof raceFork>
   traffic?: StreetPattern
+}
+export function optionalRace(e: Event) {
+  return !!(e.lumen || e.north)
 }
 // The career and the local starting grid must agree on which events
 // actually put a district rival on the road.
@@ -656,6 +661,53 @@ events.push(
     dragCourse: 'embankment', closures: dragTraffic('embankment'),
   },
 )
+// The northern meetings are appended, keeping all previous profile and room IDs.
+// Point-to-point courses continue beyond the solo finish for the online edition.
+export const firstNorthEvent = events.length
+const forest = { area: 1, north: true } as const
+events.push(
+  {
+    ...forest, title: 'От мыса до вышки', kind: 'sprint', reward: 7700, target: 0,
+    ...streetRun(185, 2690, 114, [54, 119], [55, 122], [56, 115]),
+  },
+  {
+    ...forest, title: 'Прямая у вышки', kind: 'drag', reward: 5100, target: 0,
+    route: roads[55], start: 221, length: 745,
+    dragCourse: 'ridge', closures: dragTraffic('ridge'),
+  },
+  {
+    ...forest, title: 'Кольцо лесника', kind: 'circuit', reward: 12900, target: 0,
+    ...streetLoop(410, 2, 125, [60, 127], [58, 117], [54, 116], [57, 125]),
+  },
+  {
+    ...forest, title: 'Три шпильки', kind: 'drift', reward: 6900, target: 1450,
+    ...streetRun(118, 1930, 119, [61, 127], [60, 125], [57, 124]),
+  },
+  {
+    ...forest, title: 'До отбоя', kind: 'time', reward: 6400, target: 105,
+    ...streetRun(137, 1950, 126, [62, 131], [63, 120], [55, 122], [56, 115]),
+  },
+  {
+    ...forest, title: 'Частота лесопилки', kind: 'checkpoint', reward: 7800, target: 34,
+    ...streetRun(355, 2200, 116, [57, 126], [65, 129], [64, 123], [56, 122], [55, 119]),
+  },
+  {
+    ...forest, title: 'Кедровый отсев', kind: 'knockout', reward: 9200, target: 0,
+    ...streetRun(190, 2910, 121, [59, 118], [54, 117], [58, 122], [56, 115]),
+  },
+  {
+    ...forest, title: 'Засечка на просеке', kind: 'trap', reward: 6700, target: 88,
+    ...streetRun(205, 2010, 122, [58, 117], [54, 119], [55, 121]),
+  },
+  {
+    ...forest, title: 'Ход на перевал', kind: 'highway', reward: 8700, target: 80, traffic: 'highway',
+    ...streetRun(347, 2540, 115, [56, 122], [55, 119], [54, 114]),
+  },
+  {
+    ...forest, title: 'У ручья', kind: 'duel', marathon: true, reward: 9900, target: 0,
+    ...streetLoop(250, 2, 129, [64, 123], [56, 122], [58, 129]),
+  },
+)
 export const districts = [
   {
     name: 'Сити',
@@ -719,6 +771,7 @@ export function goal(e: Event) {
     case 'knockout':
       return 'Каждые ' + eliminationSeconds + ' с выбывает последний. Продержись до конца и финишируй.'
     case 'circuit':
+      if (e.north) return 'Пройди два круга через Петли лесника и обойди трёх соперников.'
       return e.laps === 2
         ? 'Обойди трёх соперников за два круга по Лиоре.'
         : 'Заверши полный круг впереди трёх соперников.'
@@ -860,10 +913,16 @@ export class Run {
   private enterFork(car: Car) {
     const fork = this.fork
     if (!fork || this.forkDistance > 35 || this.forkDistance < -105) return
-    const side = fork.bypass.nearest(car), main = (this.event.route ?? ring).nearest(car)
-    const entering = (s: number) => s > fork.from + 2 && s < Math.min(fork.to, fork.from + 115)
-    if (entering(side.s) && side.d < 12 && side.d + 1.25 < main.d) this.alternate = true
-    else if (entering(main.s) && main.d < 12 && main.d + 1.25 < side.d) this.alternate = false
+    const road = this.event.route ?? ring
+    const side = fork.bypass.nearest(car), main = road.nearest(car)
+    // Driving along the outside of a boulevard briefly puts the car closer
+    // to the crossing bypass. Switch only when actually moving down its arm.
+    const heading = car.yaw + Math.atan2(car.lateral, car.speed)
+    const entering = (path: Road, { s, d }: ReturnType<Road['nearest']>) =>
+      s > fork.from + 2 && s < Math.min(fork.to, fork.from + 115) &&
+      Math.cos(heading - path.heading(s)) > 0.5 && onCoursePavement(path, s, car, d)
+    if (side.d + 1.25 < main.d && entering(fork.bypass, side)) this.alternate = true
+    else if (main.d + 1.25 < side.d && entering(road, main)) this.alternate = false
   }
   // Narrow cut-throughs and full-width boulevards share one gate model.
   // The renderer and the timing line both use the clear width at this gate.
@@ -871,15 +930,21 @@ export class Run {
     if (this.marker?.at !== at) this.marker = measureGate(this.route, this.event.start, at)
     return this.marker
   }
+  // Splits are measurements, not mandatory pass points. Keep a small run-up
+  // to a missed line and never put a car on a drag obstacle after a reset.
+  get recoveryStation() {
+    if (this.event.kind === 'checkpoint' || this.drag) return Math.max(0, this.last - 3)
+    return Math.max(0, Math.max(this.progress, this.last) - 8)
+  }
   get respawn() {
-    return this.route.at(this.event.start + Math.max(0, this.last - 3), this.drag ? strip[this.drag.lane] : 0)
+    return this.route.at(this.event.start + this.recoveryStation, this.drag ? strip[this.drag.lane] : 0)
   }
   recover() {
     if (this.done) return
     this.drift?.end()
-    this.drag?.recover(Math.max(0, this.last - 3), this.time)
+    this.drag?.recover(this.recoveryStation, this.time)
     this.previousX = undefined
-    this.progress = Math.max(0, this.last - 3)
+    this.progress = this.recoveryStation
     this.stall = 0
     this.contact = false
     this.resets++

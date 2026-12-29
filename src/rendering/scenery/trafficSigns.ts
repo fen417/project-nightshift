@@ -1,6 +1,8 @@
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import type { Scene } from '@babylonjs/core/scene'
 import type { SignFace } from '../../../shared/roadside'
+import { chevron } from '../../../shared/chevron'
+import { sign } from '../cityAtlas'
 import { random, roadNames, roadRoles } from '../../../shared/roads'
 import { Batch, type Point } from '../geometry'
 
@@ -311,6 +313,20 @@ export function trafficSign(
   arrow = 1,
 ) {
   const b = new Batch()
+  if (face === 'chevron') {
+    const { post, foot, halfWidth, halfDepth, bottom, top } = chevron
+    const mid = (bottom + top) / 2
+    for (const x of [-post, post]) {
+      b.box([x, bottom / 2, 0], 0.09, bottom, 0.1, 0x697689, 88)
+      b.box([x, 0.132, 0], 2 * foot, 0.264, 2 * foot, 0x505866, 88)
+    }
+    b.box([0, mid, 0], 2 * halfWidth, top - bottom, 2 * halfDepth, 0x80878d, 88)
+    for (const side of [-1, 1]) {
+      const pose = { x: 0, z: side * (halfDepth + 0.015), yaw: side < 0 ? 0 : Math.PI }
+      sign(b, pose, mid, 2.34, mirror === (side < 0) ? 3 : 2, 1.02)
+    }
+    return b
+  }
   const id = face === 'limit' ? limits.indexOf(speed) + icons.length : icons.indexOf(face)
   const guide = face === 'direction' && exit !== undefined
   if (!guide && (id < 0 || (face === 'limit' && id < icons.length)))

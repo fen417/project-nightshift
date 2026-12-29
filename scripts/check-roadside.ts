@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { forecourts } from '../shared/forecourts'
 import { parkingBays } from '../shared/gardenParking'
 import { cityBoundary, crossedWall } from '../shared/cityBoundary'
+import { chevron } from '../shared/chevron'
 import { curbs, edge, facilities, facilityAt, yardAt } from '../shared/curbs'
 import { lumenBendArcs, lumenBlocks, lumenWalk } from '../shared/lumen'
 import { pier } from '../shared/miragePier'
@@ -175,6 +176,7 @@ export function checkRoadside(car: Car) {
     'crossing',
     'tunnel',
     'direction',
+    'chevron',
     'left',
     'right',
     'limit',
@@ -187,13 +189,21 @@ export function checkRoadside(car: Car) {
           a!.ri === ri && a!.target === s && a!.side === side && a!.face === (shop ? 'repair' : 'fuel'),
       ),
     )
-  for (const { ri, s, dir } of signalApproaches)
+  const signals = signs.filter(({ site }) => site?.signal)
+  assert.equal(signals.length, signalApproaches.length)
+  for (const { ri, s, dir, node, primary, road } of signalApproaches) {
+    const signal = signals.find(({ site: a }) => a!.ri === ri && a!.dir === dir && a!.target === s)?.site?.signal
+    assert.ok(signal && signal.node === node && signal.primary === primary)
+    const head = road.at(s - 14.6 * dir, dir * road.halfWidth * 0.608)
+    assert.ok(Math.hypot(head.x - signal.head.x, head.z - signal.head.z) < 0.001)
+    assert.ok(Math.cos(head.yaw - signal.head.yaw) * dir > 0.999)
     assert.ok(
-      signs.some(
+      signal.crossing || signs.some(
         ({ site: a }) => a!.ri === ri && a!.face === 'crossing' && a!.dir === dir && a!.target === s,
       ),
       'Missing zebra ' + [ri, s, dir],
     )
+  }
   assert.ok(signs.some(({ site: a }) => a!.face === 'parking' && a!.ri === 5 && a!.side === -1 && a!.s > 638))
   for (const bay of pockets)
     assert.ok(
@@ -212,7 +222,13 @@ export function checkRoadside(car: Car) {
     const r = roads[ri]
     if (face) {
       assert.equal(o.kind, 'sign')
-      assert.ok(Math.cos(p.yaw - r.at(a.overhead && face !== 'crossing' ? target! : s).yaw) * dir > 0.999)
+      const tilt = face === 'chevron' ? side * chevron.yaw : 0
+      assert.ok(Math.cos(p.yaw - tilt - r.at(a.overhead && face !== 'crossing' ? target! : s).yaw) * dir > 0.999)
+      if (face === 'chevron') {
+        assert.ok(ground(p.x, p.z) <= a.base)
+        assert.ok(angle(r.at(target!).yaw - r.at(s).yaw) * side < -0.112)
+        assert.ok(!a.overhead && !a.turn)
+      }
       const lead = (target! - s) * dir
       const ahead = r.loop && lead < 0 ? lead + r.length : lead
       if (face === 'crossing') assert.ok(Math.abs(ahead - zebraCentre) <= 6.3)
@@ -261,15 +277,36 @@ export function checkRoadside(car: Car) {
     if (ri === 5 && side < 0)
       for (const bay of parkingBays)
         if (!bay.occupied) assert.ok(Math.abs((bay.a.station + bay.b.station) / 2 - s) > 1.6)
+    const dimensions = fixtureSizes[a.signal ? 'signal' : o.kind]
     for (const [j, road] of roads.entries()) {
       const loc = road.nearest(p)
       const gap = loc.d - Math.abs(edge(j, loc.s, Math.sign(loc.lane) || 1))
       assert.ok(
-        gap > Math.hypot(fixtureSizes[o.kind].w, fixtureSizes[o.kind].d),
+        gap > Math.hypot(dimensions.w, dimensions.d),
         'Overhang ' + [id, ri, s, side, gap],
       )
     }
     loose++
+    if (face === 'chevron') {
+      // Side-swipe only one foot at a time from either direction. Hitting
+      // the same panel again must not produce a second debris slot.
+      for (const post of [-chevron.post, chevron.post]) {
+        const q = offset(p, post)
+        assert.ok(!crossedWall(r.at(s), q))
+        assert.ok(sidewalkLift(q.x, q.z) !== undefined)
+        for (const sign of [1, -1]) {
+          const yaw = p.yaw + (sign < 0 ? Math.PI : 0)
+          const from = offset({ ...q, yaw }, sign * Math.sign(post) * 0.5, -hullSize(car.spec.shape).front - 0.02)
+          car.reset(from)
+          car.body.setLinvel({ x: Math.sin(yaw) * 33, y: 0, z: Math.cos(yaw) * 33 }, true)
+          index.hit(car, 1)
+          assert.equal(o.broken, 1, 'Unbreakable chevron ' + [ri, s, post, sign])
+          index.hit(car, 2)
+          assert.equal(o.broken, 1)
+          for (const j of index.indices) entries[j].broken = -1
+        }
+      }
+    }
     const driver = offset(p, 0, -hullSize(car.spec.shape).front - 0.02)
     car.reset(driver)
     car.body.setLinvel({ x: Math.sin(p.yaw) * 33, y: 0, z: Math.cos(p.yaw) * 33 }, true)
@@ -282,6 +319,8 @@ export function checkRoadside(car: Car) {
   console.log(
     signs.length,
     'signs including',
+    signals.length,
+    'traffic lights and',
     hung,
     'overhead,',
     loose,
