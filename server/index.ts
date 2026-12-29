@@ -1,14 +1,31 @@
-import { Server, Room, Protocol, getMessageBytes, type Client } from '@colyseus/core'
+import { randomInt } from 'node:crypto'
+import { Server, Room, Protocol, ServerError, createEndpoint, createRouter, getMessageBytes, matchMaker, type Client } from '@colyseus/core'
 import { WebSocketTransport } from '@colyseus/ws-transport'
 import R from '@dimforge/rapier3d-compat'
 import { shareSnapshotEncoding } from '../shared/snapshotEncoder'
 import { FramePriority, LatestSend } from '../shared/freshWire'
 import type { Snapshot } from '../shared/network'
 import { RaceHost } from '../shared/host'
-import { compatiblePhysics, maxRaceEntrants, rematchSeconds, type Result } from '../shared/network'
-import { record, initStore } from './store'
+import { compatiblePhysics, maxRaceEntrants, networkVersion, raceCapacity, rematchSeconds, type Result } from '../shared/network'
+import { record, initStore, closeStore } from './store'
 
 const reconnectSeconds = 8
+// A race runs a 100 Hz physics world. Bound simultaneous worlds on small
+// shared containers and free slots left in the lobby by inactive clients.
+const roomLimit = Number(process.env.NIGHTSHIFT_MAX_ROOMS || 1)
+if (!Number.isSafeInteger(roomLimit) || roomLimit < 1) throw Error('Invalid NIGHTSHIFT_MAX_ROOMS')
+// The extra leading S lets a link or pasted invite select the correct
+// transport without looking up private room codes in either directory.
+const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const rooms = new Map<string, Street>()
+function inviteCode() {
+  let code: string
+  do {
+    code = 'S' + Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join('')
+  } while (rooms.has(code))
+  return code
+}
+
 class Street extends Room {
   maxClients = maxRaceEntrants
   maxMessagesPerSecond = 80
@@ -25,8 +42,29 @@ class Street extends Room {
     this.lanes.delete(client)
   }
 
-  onCreate(options: { event?: number }) {
+  private listed = false
+  listing() {
+    const { event, laps, racers, owner } = this.host.lobby
+    if (!this.listed || this.locked || this.host.game || this.host.ended ||
+        !racers.length || racers.length >= raceCapacity(event)) return
+    const creator = racers.find((d) => d.id === owner)
+    if (!creator) return
+    // Invite and lobby summary only. Never publish builds, names or session IDs.
+    return { code: this.roomId, event, laps, model: creator.model, players: racers.length,
+      ready: racers.filter((d) => d.ready).length }
+  }
+
+  onCreate(options: { event?: number; listed?: boolean }) {
+    if (rooms.size >= roomLimit) throw new ServerError(503, 'Сервер занят. Попробуйте позже или создайте комнату WebRTC.')
+    this.roomId = inviteCode()
+    this.listed = options.listed === true
+    if (!this.listed) void this.setPrivate()
+    let lastActivity = performance.now()
+    this.clock.setInterval(() => {
+      if (!this.host.game && performance.now() - lastActivity >= 15 * 60 * 1000) void this.disconnect()
+    }, 30000)
     this.host = new RaceHost(options.event ?? 0, (notice) => {
+      if (notice.type === 'grid') lastActivity = performance.now()
       if (notice.type === 'frame') {
         for (const c of this.clients) {
           let lane = this.lanes.get(c)
@@ -61,7 +99,7 @@ class Street extends Room {
       }
       if (notice.type === 'start') {
         void this.lock()
-        this.setSimulationInterval((dt) => this.host.advance(dt * 0.001), 1000 / 25)
+        this.setTimestep((dt) => this.host.advance(dt * 0.001, 2), 1000 / 50)
       }
       if (notice.type === 'cancel') this.clock.setTimeout(() => void this.disconnect(), 900)
       if (notice.type === 'end') {
@@ -96,6 +134,7 @@ class Street extends Room {
     this.onMessage('drive', (client, data: unknown) => {
       if(this.host.matchesRace((data as {race?:unknown})?.race)) this.host.drive(client.sessionId, data)
     })
+    rooms.set(this.roomId, this)
   }
   onJoin(client: Client, options: { model?: number; plate?: unknown; name?: unknown; build?: unknown; garage?: unknown; physicsVersion?: number }) {
     if (!compatiblePhysics(options.physicsVersion))
@@ -128,15 +167,28 @@ class Street extends Room {
     this.host.leave(client.sessionId)
   }
   onDispose() {
+    rooms.delete(this.roomId)
     this.rematch?.clear(); this.setTimestep()
     for (const c of this.lanes.keys()) this.dropQueue(c)
-    this.host.dispose()
+    this.host?.dispose() // Colyseus also disposes rooms rejected at creation.
   }
 }
 await R.init()
 await initStore()
 export const server = new Server({ transport: new WebSocketTransport({ maxPayload: 16384 }), greet: false })
+// SDK 0.18.10 reads matchmaking errors from the response body. Use standard
+// HTTP status codes so TLS proxies don't replace 52x responses.
+matchMaker.controller.standardHttpStatus = true
+server.onShutdown(closeStore)
+const fresh = { headers: { 'Cache-Control': 'no-store' } }
+server.router = createRouter({
+  health: createEndpoint('/health', { method: 'GET' }, async () =>
+    Response.json({ game: 'nightshift', protocol: networkVersion }, fresh)),
+  rooms: createEndpoint('/rooms', { method: 'GET' }, async () =>
+    Response.json(Array.from(rooms.values(), (room) => room.listing()).filter(Boolean), fresh)),
+})
 server.define('street', Street)
-const port = Number(process.env.PORT || 2567)
-await server.listen(port, process.env.HOST || '127.0.0.1')
+const port = Number(process.env.SERVER_PORT || process.env.PORT || 2567)
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid server port')
+await server.listen(port, process.env.HOST || '0.0.0.0')
 console.log('Nightshift ready on port', port)

@@ -36,6 +36,7 @@ export interface Request {
   name?: string
   event: number
   server: string
+  listed?: boolean
   signal?: AbortSignal
   publish?: (listed: boolean) => void
 }

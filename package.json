@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.70.1",
+  "version": "0.71.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -14,10 +14,12 @@
     "build": "tsc --noEmit && vite build && node --import tsx scripts/bake-districts.ts && node scripts/licenses.mjs",
     "preview": "vite preview",
     "server": "tsx server/index.ts",
+    "package:server": "node scripts/package-server.mjs",
     "deploy": "npm run build && node scripts/publish.mjs",
     "handling": "node --import tsx scripts/handling.ts",
     "render:starters": "node --import tsx scripts/render-starter-models.mjs",
     "qa:network": "node --import tsx scripts/check-network.ts",
+    "qa:server": "node --max-old-space-size=320 --import tsx scripts/check-server.ts",
     "qa:playlist": "node --import tsx scripts/check-playlist.ts",
     "qa:settings": "node scripts/check-settings.mjs",
     "qa:driving": "node --import tsx scripts/check-driving.ts",
@@ -56,6 +58,7 @@
     "@types/clipper-lib": "^6.4.0",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
+    "esbuild": "0.28.2",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",

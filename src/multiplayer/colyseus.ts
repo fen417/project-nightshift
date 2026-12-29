@@ -1,16 +1,66 @@
 import { LatestSend } from '../../shared/freshWire'
 import { splitDrive } from '../../shared/inputsWire'
 import { networkVersion, readyIntent, type ReadyIntent, type Command } from '../../shared/network'
-import { Client } from '@colyseus/sdk'
-import { dedicatedEndpoint } from './endpoints'
+import { Client, ErrorCode, MatchMakeError } from '@colyseus/sdk'
+import { dedicatedEndpoint, endpoints } from './endpoints'
+import { validListing, type Report } from './listing'
+import { serverPattern } from './roomCode'
 import type { Lobby, Snapshot, Result } from '../../shared/network'
 import type { Open } from './transport'
 
-export const open: Open = async ({ server, code, model, build, garage, plate, name, event }, receiver) => {
-  const client = new Client(dedicatedEndpoint(server))
-  const room = code
-    ? await client.joinById(code, { model, build, garage, plate, name, physicsVersion: networkVersion })
-    : await client.create('street', { model, build, garage, plate, name, event, physicsVersion: networkVersion })
+// Browse without reserving a seat or opening a PeerJS connection.
+export function findRooms(report: Report) {
+  const url = new URL(dedicatedEndpoint(endpoints.server))
+  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
+  url.pathname = url.pathname.replace(/\/$/, '') + '/rooms'
+  let stopped = false
+  let pending: AbortController
+  let timer: ReturnType<typeof setTimeout>
+  async function refresh() {
+    pending = new AbortController()
+    const timeout = setTimeout(() => pending.abort(), 6500)
+    try {
+      const response = await fetch(url, {
+        signal: pending.signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+      })
+      if (!response.ok) throw Error()
+      const rows: unknown = await response.json()
+      if (!Array.isArray(rows) || !rows.every(r => validListing(r, serverPattern))) throw Error()
+      if (!stopped) report(rows, rows.length ? 'online' : 'empty')
+    } catch {
+      if (!stopped) report([], 'retry')
+    } finally {
+      clearTimeout(timeout)
+      if (!stopped) timer = setTimeout(refresh, 4500)
+    }
+  }
+  void refresh()
+  return () => {
+    stopped = true
+    pending.abort()
+    clearTimeout(timer)
+  }
+}
+
+export const open: Open = async ({ server, code, model, build, garage, plate, name, event, listed, signal }, receiver) => {
+  if (code && !serverPattern.test(code)) throw Error('Проверь код комнаты WSS.')
+  const client = new Client(dedicatedEndpoint(server), {
+    fetchFn: (url, init) => fetch(url, { ...init, credentials: 'omit', referrerPolicy: 'no-referrer', signal }),
+  })
+  const driver = { model, build, garage, plate, name, physicsVersion: networkVersion }
+  const reservation = code ? client.joinById(code, driver) : client.create('street', { ...driver, event, listed })
+  const room = await reservation.catch(error => {
+    if (error instanceof MatchMakeError && error.code === 503)
+      throw Error('Сервер WSS занят. Попробуй позже или создай комнату WebRTC.')
+    if (error instanceof MatchMakeError && error.code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID)
+      throw Error('Комната не найдена или уже закрыта. Проверь код или обнови список.')
+    if (error instanceof Error && error.message.includes('Разные версии физики')) throw error
+    throw Error('Не удалось подключиться к серверу WSS. Попробуй ещё раз или выбери WebRTC.')
+  })
+  if (signal?.aborted || !serverPattern.test(room.roomId)) {
+    void room.leave()
+    throw Error('Не удалось войти в комнату WSS.')
+  }
   // Lobby departures free a seat immediately. Once the race starts the
   // server reserves it for eight seconds. Never queue old steering inputs.
   Object.assign(room.reconnection, {
@@ -67,7 +117,7 @@ export const open: Open = async ({ server, code, model, build, garage, plate, na
     ready: () => { if (readyCommand) room.send('ready', readyCommand) },
     nextRace: () => { if (podium && race !== undefined) room.send('next-race',race) },
     changeModel: (model) => room.send('model', model),
-      setEditing: (enabled) => room.send('editing', enabled),
+    setEditing: (enabled) => room.send('editing', enabled),
     setBots: (count) => room.send('bots', count),
     setStockOnly: (enabled) => room.send('stock-only', enabled),
     setDry: (enabled) => room.send('dry', enabled),

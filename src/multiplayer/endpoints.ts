@@ -1,6 +1,8 @@
 // The hosted edition never lets a player turn the game into an arbitrary
 // network client. Deployment owners configure the exact approved addresses.
-// The game menu uses PeerJS. The separate transport keeps its endpoint validation.
+// Use the hosted game server only for the normal production build. Yandex
+// requires an explicit endpoint, and local development should stay local.
+const productionServer = 'wss://nightshift-wss.enzonic.dev'
 type Env = {
   MODE?: string
   VITE_YANDEX_GAMES?: string
@@ -24,7 +26,8 @@ function url(raw: unknown, protocols: readonly string[]) {
 }
 export function endpointPolicy(env: Env = {}) {
   const yandex = env.MODE === 'yandex' || env.VITE_YANDEX_GAMES === '1'
-  const configured = url(env.VITE_NIGHTSHIFT_SERVER, yandex ? ['wss:'] : ['ws:', 'wss:'])
+  const fallback = !yandex && env.MODE === 'production' ? productionServer : ''
+  const configured = url(env.VITE_NIGHTSHIFT_SERVER ?? fallback, yandex ? ['wss:'] : ['ws:', 'wss:'])
   const signal = url(env.VITE_NIGHTSHIFT_PEER_SIGNAL, ['https:', 'wss:'])
   const publicPeer = env.VITE_NIGHTSHIFT_PEER_PUBLIC === '1'
   // The stock PeerJS library's public ICE defaults require separate awareness

@@ -1,5 +1,5 @@
 import './network.css'
-import type { Discovery, Listing } from '../multiplayer/directory'
+import type { Discovery, Listing } from '../multiplayer/listing'
 import { venues, raceCapacity, rematchSeconds, type Lobby, type Result } from '../../shared/network'
 import { events, kinds, type Kind } from '../../shared/race'
 import { onlineEvent } from '../../shared/onlineCourses'
@@ -11,10 +11,10 @@ import { models, tune } from '../../shared/catalog'
 import { freeBuilds } from '../profiles/freeGarage'
 import { clock, icon, pad } from './icons'
 import { read, write } from '../settings'
-import { endpoints, peerUnavailable, rtcAvailable } from '../multiplayer/endpoints'
-import { roomCode } from '../multiplayer/roomCode'
+import { endpoints, peerUnavailable, rtcAvailable, serverUnavailable } from '../multiplayer/endpoints'
+import { inviteCode, serverPattern } from '../multiplayer/roomCode'
 
-export const invite = () => location.hash.startsWith('#join=') ? roomCode(location.hash) : ''
+export const invite = () => location.hash.startsWith('#join=') ? inviteCode(location.hash) : ''
 const points = read('network', { sp: 0, wins: 0, played: 0 })
 for (const k of ['sp', 'wins', 'played'] as const)
   if (!Number.isSafeInteger(points[k]) || points[k] < 0) points[k] = 0
@@ -26,18 +26,31 @@ const distance = (e: ReturnType<typeof onlineEvent>) =>
 const full = (row: Listing) => row.players >= raceCapacity(row.event)
 
 type Pane = 'create' | 'search' | 'code'
+type Connection = 'rtc' | 'wss'
+const canHost = () => ({
+  rtc: endpoints.peerEnabled && rtcAvailable(),
+  wss: endpoints.serverEnabled && !!endpoints.server && typeof WebSocket === 'function',
+})
+const transportOf = (code: string): Connection => serverPattern.test(code) ? 'wss' : 'rtc'
+const codeHint = 'Введи код комнаты или вставь ссылку. Игра сама выберет способ подключения.'
 
-function markup(name: string, ready: boolean) {
+function markup(name: string, available: ReturnType<typeof canHost>) {
   return `<section class="rooms" aria-label="Сетевая игра">
     <div class="rooms-bar">
       <button data-act="home" class="rooms-back" aria-label="Главное меню">${icon('back')}<span>Главное меню</span></button>
       <div class="rooms-driver">${icon('pilot')}<strong>${escapeAttr(name)}</strong><span>${points.sp.toLocaleString('ru-RU')} SP</span></div>
     </div>
-    <div class="rooms-title"><h2>Сетевая игра</h2><span>${icon('net')} WebRTC</span></div>
-    <div class="rooms-tabs" role="group" aria-label="Действие">
-      <button data-pane="create">${icon('flag')} Создать<span> комнату</span></button>
-      <button data-pane="search"${ready ? '' : ' disabled'}>${icon('target')} Найти<span> комнату</span></button>
-      <button data-pane="code">${icon('lock')} <span>Войти </span>по коду</button>
+    <div class="rooms-title"><h2>Сетевая игра</h2></div>
+    <div class="rooms-nav">
+      <div class="rooms-tabs" role="group" aria-label="Действие">
+        <button data-pane="create">${icon('flag')} Создать<span> комнату</span></button>
+        <button data-pane="search"${available.rtc || available.wss ? '' : ' disabled'}>${icon('target')} Найти<span> комнату</span></button>
+        <button data-pane="code">${icon('lock')} <span>Войти </span>по коду</button>
+      </div>
+      <div class="rooms-transport" role="group" aria-label="Способ подключения">
+        <button data-transport="wss" title="${available.wss ? 'Гонку рассчитывает выделенный сервер' : 'Сервер WSS недоступен'}"${available.wss ? '' : ' disabled'}>${icon('server')} <span>Сервер </span>WSS</button>
+        <button data-transport="rtc" title="${available.rtc ? 'Гонку рассчитывает браузер создателя' : 'WebRTC недоступен'}"${available.rtc ? '' : ' disabled'}>${icon('net')} WebRTC</button>
+      </div>
     </div>
     <div class="rooms-body">
       <div class="rooms-controls">
@@ -70,7 +83,7 @@ function markup(name: string, ready: boolean) {
           <label class="rooms-field"><span>Код комнаты</span>
             <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="XXXX XXXX" maxlength="512" value="${invite()}" aria-describedby="code-hint">
           </label>
-          <p id="code-hint">Введи 8 символов или вставь ссылку, которую прислал создатель комнаты.</p>
+          <p id="code-hint" role="status">${codeHint}</p>
         </div>
         <label class="rooms-car">
           <img width="360" height="240" alt="">
@@ -93,7 +106,7 @@ function markup(name: string, ready: boolean) {
       </section>
       <section class="rooms-cover" hidden><div></div></section>
     </div>
-    <div class="rooms-note">${icon('net')}<p>${!endpoints.peerEnabled ? peerUnavailable : !ready ? 'Этот браузер не поддерживает WebRTC. Одиночная игра доступна.' : 'Гонку ведёт создатель комнаты. При поиске и подключении игроки могут видеть сетевые адреса друг друга.'}</p></div>
+    <div class="rooms-note">${icon('net')}<p role="status"></p></div>
   </section>
   <div class="rooms-connecting" hidden><div><strong role="status"></strong><button data-act="cancel-join">${icon('back')} Отмена</button></div></div>`
 }
@@ -101,7 +114,8 @@ function markup(name: string, ready: boolean) {
 export class RoomMenu {
   private readonly order = sortedRaceIds(venues, true)
   private readonly garage = freeBuilds()
-  private readonly ready = endpoints.peerEnabled && rtcAvailable()
+  private readonly available = canHost()
+  private transport: Connection = this.available.rtc ? 'rtc' : 'wss'
   private pane: Pane = 'create'
   private generation = 0
   private stop?: () => void
@@ -115,7 +129,7 @@ export class RoomMenu {
     return this.get<HTMLSelectElement>('#' + id)
   }
   constructor(private root: HTMLElement, model: number, name: string) {
-    root.innerHTML = markup(name, this.ready)
+    root.innerHTML = markup(name, this.available)
     this.select('model').value = String(model)
     this.car()
     this.tracks()
@@ -124,6 +138,10 @@ export class RoomMenu {
       const button = (event.target as Element).closest('button')
       if (!button || button.disabled) return
       if (button.dataset.pane && button.dataset.pane !== this.pane) this.open(button.dataset.pane as Pane)
+      if (button.dataset.transport && button.dataset.transport !== this.transport) {
+        this.transport = button.dataset.transport as Connection
+        this.open(this.pane)
+      }
       if (button.hasAttribute('data-refresh')) void this.search()
       if (button.dataset.row) {
         this.selected = button.dataset.row
@@ -144,9 +162,10 @@ export class RoomMenu {
     })
     const field = this.get<HTMLInputElement>('#code')
     field.addEventListener('input', () => {
-      const code = roomCode(field.value)
+      const code = inviteCode(field.value)
       if (code && field.value !== code) field.value = code
       field.removeAttribute('aria-invalid')
+      this.connectionInfo()
     })
     field.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.isComposing) return
@@ -154,6 +173,29 @@ export class RoomMenu {
       this.get<HTMLButtonElement>('[data-act="join"]').click()
     })
     this.open(invite() ? 'code' : 'create')
+  }
+  private connectionInfo() {
+    const entering = this.pane === 'code'
+    const code = entering ? inviteCode(this.get<HTMLInputElement>('#code').value) : ''
+    const mode = code ? transportOf(code) : this.transport
+    this.get('.rooms-transport').hidden = entering
+    for (const button of this.root.querySelectorAll<HTMLElement>('[data-transport]'))
+      button.setAttribute('aria-pressed', String(button.dataset.transport === mode))
+    if (entering) {
+      this.get('#code-hint').textContent = code
+        ? (mode === 'wss' ? 'Комната на сервере WSS' : 'Прямая комната WebRTC')
+        : codeHint
+      this.get<HTMLButtonElement>('[data-act="join"]').disabled = code
+        ? !this.available[mode] : !this.available.rtc && !this.available.wss
+    }
+    const note = this.get('.rooms-note p')
+    if (entering && !code) note.textContent = 'Код WebRTC содержит 8 символов. Код WSS начинается с S и содержит 9 символов.'
+    else if (mode === 'wss') note.textContent = this.available.wss
+      ? 'Все пилоты подключаются к выделенному серверу. Он рассчитывает гонку и разгружает компьютер создателя.'
+      : serverUnavailable
+    else note.textContent = !endpoints.peerEnabled ? peerUnavailable
+      : !this.available.rtc ? 'Этот браузер не поддерживает WebRTC.'
+      : 'Гонку ведёт создатель комнаты. При поиске и подключении игроки могут видеть сетевые адреса друг друга.'
   }
   private open(pane: Pane) {
     this.cancelSearch()
@@ -167,9 +209,10 @@ export class RoomMenu {
     const join = this.get<HTMLButtonElement>('[data-act="join"]')
     create.hidden = pane !== 'create'
     join.hidden = pane === 'create'
-    create.disabled = join.disabled = !this.ready
+    create.disabled = join.disabled = !this.available[this.transport]
     if (pane === 'search') void this.search()
     else this.preview()
+    this.connectionInfo()
   }
   private tracks() {
     const ids = this.order.filter(id => events[id].kind === this.select('race-kind').value)
@@ -203,7 +246,9 @@ export class RoomMenu {
     }
     update([], 'search')
     try {
-      const { findRooms } = await import('../multiplayer/direct')
+      const { findRooms } = this.transport === 'wss'
+        ? await import('../multiplayer/colyseus')
+        : await import('../multiplayer/direct')
       if (current === this.generation) this.stop = findRooms(update)
     } catch {
       update([], 'retry')
@@ -262,7 +307,7 @@ export class RoomMenu {
     preview.hidden = !create && !row
     cover.hidden = !preview.hidden
     this.get<HTMLButtonElement>('[data-act="join"]').disabled =
-      !this.ready || (this.pane === 'search' && (!row || full(row)))
+      !this.available[this.transport] || (this.pane === 'search' && (!row || full(row)))
     if (preview.hidden) {
       this.get('.rooms-cover div').innerHTML = this.pane === 'code'
         ? '<h3>По приглашению</h3><p>Трассу и правила выбирает создатель. Ты увидишь их в лобби до старта.</p>'
@@ -288,19 +333,23 @@ export class RoomMenu {
       (row ? fact('Машина хоста', models[row.model].name) : '')
   }
   request(create: boolean) {
-    if (!this.ready || create !== (this.pane === 'create')) return
+    if (create !== (this.pane === 'create')) return
     const row = this.pane === 'search' ? this.row() : undefined
     if (this.pane === 'search' && (!row || full(row))) return
     const field = this.get<HTMLInputElement>('#code')
-    const code = create ? '' : row?.code ?? roomCode(field.value)
+    const code = create ? '' : row?.code ?? inviteCode(field.value)
     if (!create && !code) {
       field.setAttribute('aria-invalid', 'true')
+      this.get('#code-hint').textContent = 'Проверь код. Нужны 8 символов WebRTC или 9 символов WSS.'
       field.focus()
       field.select()
       return
     }
+    const mode = code ? transportOf(code) : this.transport
+    if (!this.available[mode]) return
     return {
       code,
+      server: mode === 'wss' ? endpoints.server : '',
       model: Number(this.select('model').value),
       event: row?.event ?? Number(this.select('venue').value),
       listed: create && this.select('visibility').value === 'public',

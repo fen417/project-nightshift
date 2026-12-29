@@ -7,7 +7,7 @@ import { RoomMenu, podium, invite } from './ui/network'
 import { lobbyFleet, lobbyShell, updateLobby } from './ui/lobbyGrid'
 import { gridLoading } from './ui/gridLoading'
 import { nextPaint, paintOverlay } from './multiplayer/gridWarmup'
-import { endpoints, rtcAvailable } from './multiplayer/endpoints'
+import { endpoints } from './multiplayer/endpoints'
 import type { Link } from './client'
 import type { Game } from './game'
 import type { Session } from '../shared/session'
@@ -373,7 +373,7 @@ function firstMenu() {
   home()
   if (page !== 'home' || !startupInvite) return
   startupInvite = false
-  if (invite() && endpoints.peerEnabled && rtcAvailable()) action('net')
+  if (invite()) action('net')
 }
 function showDriverName() {
   page = 'driver-name'
@@ -587,10 +587,10 @@ async function connect(create: boolean) {
   if (page !== 'net' || !rooms) return
   const choice = rooms.request(create)
   if (!choice) return
-  const { model, event, code, listed } = choice
+  const { model, event, code, listed, server } = choice
   const ticket = ++attempt
-  let visibility = listed ? 'Публикация в списке…' : create ? 'Вход только по приглашению' : undefined
-  const publish = listed
+  let visibility = listed ? (server ? 'Открытая комната' : 'Публикация в списке…') : create ? 'Вход только по приглашению' : undefined
+  const publish = listed && !server
     ? (visible: boolean) => {
         if (attempt !== ticket) return
         visibility = visible ? 'Открытая комната · видна в списке' : 'Повторная публикация · код работает'
@@ -600,6 +600,11 @@ async function connect(create: boolean) {
     : undefined
   page = 'joining'
   rooms.busy(create ? 'create' : 'join')
+  const timeout = server ? setTimeout(() => {
+    if (page !== 'joining' || attempt !== ticket) return
+    cancelJoin()
+    toast('Сервер WSS не ответил. Попробуйте ещё раз или выберите WebRTC.')
+  }, 16000) : undefined
   try {
     const { Link } = await import('./client')
     if (page !== 'joining' || attempt !== ticket) return
@@ -607,6 +612,7 @@ async function connect(create: boolean) {
     const l: Link = (link = new Link({
       grid: (id, r, self) => {
         if (attempt !== ticket) return
+        clearTimeout(timeout)
         grid = r
         const render = () => {
           clearInterval(podiumTimer); podiumTimer=undefined
@@ -721,8 +727,9 @@ async function connect(create: boolean) {
     }))
     const garageDirectory = freeBuilds(), build = garageDirectory.find(b => b.id === model)
     const plate = build?.plate ?? career.p.cars.find((c) => c.id === model)?.plate
-    await l.connect({ plate, build, garage: garageDirectory, name: career.p.name, server: '', code, model, event, publish })
+    await l.connect({ plate, build, garage: garageDirectory, name: career.p.name, server, code, model, event, listed, publish })
   } catch (e) {
+    clearTimeout(timeout)
     if (page === 'joining' && attempt === ticket) {
       cancelJoin()
       toast(e instanceof Error ? e.message : 'Ошибка подключения к комнате')

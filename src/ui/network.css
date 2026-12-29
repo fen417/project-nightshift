@@ -1,4 +1,4 @@
-/* Direct multiplayer. The controls and the live route share a single view. */
+/* Multiplayer. The controls and the live route share a single view. */
 .screen:has(.rooms, .pit) {
   padding: 0;
   background: linear-gradient(105deg, #030912f7 7%, #06101ced 39%, #0a1422bb 74%, #04091875),
@@ -23,7 +23,7 @@ body:has(.rooms, .pit) #back::after { animation-play-state: paused; }
   gap: var(--space);
   font-size: var(--text);
 }
-.rooms-bar, .rooms-back, .rooms-driver, .rooms-title, .rooms-title span, .rooms-note,
+.rooms-bar, .rooms-back, .rooms-driver, .rooms-title, .rooms-note,
 .rooms-place, .rooms-legend, .rooms-filterline, .rooms-filterline label, .rooms-go,
 .rooms-connecting button, .room-entry, .rooms-field > label {
   display: flex;
@@ -38,7 +38,7 @@ body:has(.rooms, .pit) #back::after { animation-play-state: paused; }
   letter-spacing: .035em;
 }
 .rooms-back { padding: .5em 0; color: #c5d3e3; }
-.rooms-back:hover, .rooms-driver svg, .rooms-driver span, .rooms-title span, .rooms-note svg { color: var(--a); }
+.rooms-back:hover, .rooms-driver svg, .rooms-driver span, .rooms-note svg { color: var(--a); }
 .rooms-driver strong { max-width: 24vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rooms-driver span { padding-left: 1.1em; margin-left: .45em; font-family: var(--mono); border-left: 1px solid var(--border); }
 .rooms-title { gap: 1.4em; }
@@ -52,16 +52,36 @@ body:has(.rooms, .pit) #back::after { animation-play-state: paused; }
   margin: 0 .8em 0 .32em;
 }
 .rooms-title h2 { font-size: clamp(35px, min(4.7vw, 6.7vh), 82px); line-height: 1; }
-.rooms-title span {
-  color: var(--a);
-  font: 500 .83em var(--mono);
-  padding: .35em .78em;
-  border: 1px solid #43ffe15c;
-  background: #43ffe109;
-  letter-spacing: .02em;
-  gap: .44em;
+.rooms-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65em;
+  border-bottom: 1px solid var(--border);
 }
-.rooms-tabs { display: flex; border-bottom: 1px solid var(--border); }
+.rooms-tabs { display: flex; align-self: stretch; }
+.rooms-transport {
+  display: flex;
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid var(--border);
+  background: #040d19b0;
+  margin-bottom: .36em;
+}
+.rooms-transport button {
+  font-size: .91em;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.35;
+  padding: .58em 1.1em;
+  color: #b8c9db;
+  white-space: nowrap;
+  text-transform: none;
+}
+.rooms-transport svg { width: 1.24em; height: 1.24em; vertical-align: -.26em; margin-right: .33em; }
+.rooms-transport button:hover:enabled { color: white; background: #b4d9ff18; }
+.rooms-transport button[aria-pressed=true]:enabled { background: var(--a); color: var(--ink); }
+.rooms-transport button:disabled { opacity: .48; }
 .rooms-tabs button {
   padding: .92em 1.5em;
   position: relative;
@@ -371,6 +391,9 @@ race-route canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .rooms-connecting button:hover { color: var(--a); border-color: var(--a); }
 .publication { font-size: .84rem; color: #b6c9da; margin-top: .36rem; }
 @media (max-width: 1070px) {
+  .rooms-tabs button span { display: none; }
+  .rooms-tabs button { padding-inline: 1em; }
+  .rooms-transport button { padding-inline: .8em; }
   .rooms { padding-inline: 3vw; --edge: 16px; }
   .rooms-body { grid-template-columns: minmax(308px, 37%) minmax(0, 1fr); }
   .rooms-field { font-size: .95em; }
@@ -396,6 +419,10 @@ race-route canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .rooms-legend { margin-bottom: .42em; }
 }
 @media (max-width: 700px), (max-width: 850px) and (orientation: portrait) {
+  .rooms-nav { flex-direction: column; border: 0; }
+  .rooms-tabs { border-bottom: 1px solid var(--border); }
+  .rooms-transport { align-self: stretch; margin-bottom: 0; }
+  .rooms-transport button { flex: 1; }
   .rooms {
     --space: 10px; --input: 40px; --edge: 14px; --text: 15px;
     display: flex;
@@ -417,7 +444,7 @@ race-route canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .rooms-legend { font-size: .71em; margin: 0 .5em .34em 0; }
   .rooms-browser { height: clamp(205px, 29vh, 350px); }
   .rooms-cover, .rooms-preview { order: 1; }
-  .rooms-preview { min-height: clamp(260px, 38vh, 590px); flex: auto; grid-template-rows: auto minmax(140px,1fr) auto; }
+  .rooms-preview { min-height: clamp(240px, 33vh, 590px); flex: auto; grid-template-rows: auto minmax(124px,1fr) auto; }
   .rooms-heading { padding: 12px 2.6em 0 var(--edge); }
   .rooms-place { font-size: .71em; margin-bottom: .36em; }
   .rooms-cover h3, .rooms-track { font-size: 1.46em; }
@@ -429,6 +456,11 @@ race-route canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .rooms-note { font-size: 11px; }
 }
 @media (max-height: 526px) and (min-width: 560px) {
+  .rooms-nav { flex-direction: row; border-bottom: 1px solid var(--border); }
+  .rooms-tabs { border: 0; flex: 1; }
+  .rooms-transport { padding: 2px; margin-bottom: 2px; }
+  .rooms-transport button { padding: .4em .7em; }
+  .rooms-transport button span { display: none; }
   .rooms {
     --space: 6px; --input: clamp(26px, 7.6vh, 35px); --edge: 8px; --text: clamp(12px, 2.88vh, 14px);
     display: grid;
@@ -439,7 +471,7 @@ race-route canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .rooms-bar, .rooms-title { grid-area: 1/1; }
   .rooms-title { justify-self: center; font-size: .8em; }
   .rooms-title h2 { font-size: 2.1em; }
-  .rooms-title span, .rooms-driver span, .rooms-tabs button span { display: none; }
+  .rooms-driver span, .rooms-tabs button span { display: none; }
   .rooms-bar, .rooms-back { min-height: 0; }
   .rooms-tabs button { flex: 1; font-size: .96em; padding: .46em .5em; }
   .rooms-body { display: grid; grid-template-columns: minmax(245px, 36%) minmax(0,1fr); }

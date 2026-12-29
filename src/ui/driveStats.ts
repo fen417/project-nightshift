@@ -8,7 +8,7 @@ const bytes = (n?: number) =>
   n === undefined ? '—' : n < 1024 ? Math.round(n) + ' Б' : dec(n / 1024, 1) + ' КиБ'
 export function healthLines(d: NetHealth) {
   const lane = d.lane === 'rtc-fresh' ? ' · свежие снимки' : d.lane === 'rtc-ordered' ? ' · по порядку' : ''
-  const role = d.role === 'server' ? 'Сетевая игра' : d.role === 'host' ? 'WebRTC / хост' : 'WebRTC / гость'
+  const role = d.role === 'server' ? 'WSS / сервер' : d.role === 'host' ? 'WebRTC / хост' : 'WebRTC / гость'
   const rtt = d.role === 'host' ? 'RTT локально' : 'RTT ' + ms(d.rttMs)
   const lines = [
     role + lane,
