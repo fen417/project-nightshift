@@ -4,7 +4,7 @@ const enabled =
   'button:not(:disabled),select:not(:disabled),input:not(:disabled):not([type="hidden"]), summary'
 type Direction = 'left' | 'right' | 'up' | 'down'
 const focusFirst =
-  '.tune-track .chosen:enabled,.bench-tabs .chosen,.menu button.sel,.atlas-grid .primary:enabled,.stage-choices .chosen,.results .primary,.sms-actions .primary,.panel .primary,.tabs .chosen, .broadcast nav .chosen,.rooms-tabs [aria-pressed=true],.options select'
+  '.tune-track .chosen:enabled,.bench-tabs .chosen,.menu button.sel,.atlas-grid .primary:enabled,.stage-choices .chosen,.results .primary,.sms-actions .primary,.panel .primary,.tabs .chosen, .broadcast nav .chosen,.rooms-tabs [aria-pressed=true],.options [aria-selected=true]'
 function pick(root: HTMLElement) {
   const el = document.activeElement
   if (el instanceof HTMLElement && root.contains(el) && el.matches(enabled)) return el
@@ -22,6 +22,23 @@ function replacement(root: HTMLElement, source: HTMLElement) {
   return peers.find((b) => b.matches(kind) === source.matches(kind)) ?? peers[0]
 }
 function move(root: HTMLElement, source: HTMLElement, direction: Direction) {
+  // Scrolled rows can overlap the tab bar in viewport coordinates.
+  // Traverse the active panel in document order, including off-screen controls.
+  if (source.closest('.options') && (direction === 'up' || direction === 'down')) {
+    const active = root.querySelector<HTMLElement>('.options [aria-selected=true]')!
+    const rows = [
+      ...root.querySelectorAll<HTMLElement>(
+        '.options section:not([hidden]) :is(input,select,button):enabled',
+      ),
+    ]
+    const reset = root.querySelector<HTMLElement>('[data-act=defaults]')!
+    const items = [active, ...rows, reset]
+    const index = source.matches('[role=tab]') ? 0 : items.indexOf(source)
+    if (index === 0 && direction === 'up') return root.querySelector<HTMLElement>('header button')
+    return items[index + (direction === 'up' ? -1 : 1)]
+  }
+  if (direction === 'down' && source.matches('header button') && root.querySelector('.options'))
+    return root.querySelector<HTMLElement>('.options [aria-selected=true]')
   const link = source.getAttribute('data-pad-' + direction)
   const target = link && document.getElementById(link)
   if (target && root.contains(target) && target.matches(enabled)) return target
@@ -100,7 +117,7 @@ export function menuPad(ui: HTMLElement, mode: () => string, back: () => void) {
       last = previous
     previous = page
     const tap = (i: number) => pressed[i] && !old[i]
-    if (page === 'joining' && tap(1)) back()
+    if ((page === 'joining' || page === 'binding') && tap(1)) back()
     if (['drive', 'loading', 'joining', 'binding'].includes(page)) {
       held = ''
       return
