@@ -59,8 +59,9 @@ export class StreetWarmupTimeout extends Error {
   }
 }
 /** Conservative initial suggestion only. Never overwrite a player's explicitly saved tier. */
+export const entryIntel = (renderer: string) => /(?:UHD|HD) Graphics (?:6[01]0|50[05])\b/i.test(renderer)
 export function firstRunTier(renderer: string, textureLimit: number, defaultTier = 2) {
-  if (textureLimit < 4096 || /(?:UHD|HD) Graphics (?:6[01]0|50[05])\b|SwiftShader|llvmpipe/i.test(renderer))
+  if (textureLimit < 4096 || entryIntel(renderer) || /SwiftShader|llvmpipe/i.test(renderer))
     return 0
   if (/(?:Vega\s*8|GTX\s*1050|Intel.*(?:Iris|UHD))/i.test(renderer)) return 1
   if (textureLimit >= 8192 && /RTX\s*(?:[345]0[789]0|[45]060 Ti)\b(?!.*Laptop)/i.test(renderer)) return 3

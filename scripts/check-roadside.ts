@@ -15,6 +15,7 @@ import { alleyClearance } from '../shared/serviceAlleys'
 import { pockets, sidewalkLift, pavingWidth } from '../shared/sidewalks'
 import { tunnelStart, tunnelEnd } from '../shared/shelter'
 import { Batch } from '../src/rendering/geometry'
+import { GroundLight } from '../src/rendering/groundLight'
 import { roadEdge } from '../src/rendering/scenery/roadEdge'
 import type { Car } from '../shared/physics'
 import { hullSize } from '../shared/vehicle/hull'
@@ -190,6 +191,39 @@ export function checkRoadside(car: Car) {
       ),
     )
   const signals = signs.filter(({ site }) => site?.signal)
+  const lamps = signs.filter(({ site }) => site?.lamp)
+  assert.equal(new Set(lamps.map(o => o.site!.lamp!.id)).size, lamps.length)
+  assert.equal(new Set(lamps.map(o => o.site!.lamp!.style)).size, 10)
+  assert.ok(lamps.length > 1500 && lamps.some(o => o.site!.ri >= 54))
+  // Overlapping pools saturate the original atlas. Knocking one light out
+  // must expose the other, including after a settings resize and a rewind.
+  const post = lamps[0], lamp = post.site!.lamp!, p = post.point
+  const pool = new GroundLight(512), other = new GroundLight(512)
+  const texture = { getInternalTexture: () => null }
+  const visibility: boolean[] = []
+  for (const atlas of [pool, other]) atlas.spot(p, 18, 18, 0xffbb33, 0.75, 0.3)
+  pool.fixture(lamp.id, () => {
+    pool.spot(p, 18, 18, 0xffeecc, 1.25)
+    pool.lamps.add(p, 5, 2, 0.4, 0xffeecc)
+  }, on => visibility.push(on))
+  const eye = { ...p, y: 1 }
+  pool.lamps.update(eye, true)
+  assert(pool.lamps.data[3] > 0)
+  const lit = pool.pixels.slice()
+  post.broken = 1
+  assert.deepEqual(pool.sync(entries, texture), [lamp.id])
+  assert.deepEqual(pool.sync(entries, texture), [])
+  pool.lamps.update(eye, true)
+  assert.equal(pool.lamps.data[3], 0)
+  assert.deepEqual(pool.pixels, other.pixels)
+  pool.resize(768, true)
+  other.resize(768, true)
+  assert.deepEqual(pool.pixels, other.pixels)
+  pool.resize(512, false)
+  post.broken = -1
+  assert.deepEqual(pool.sync(entries, texture), [lamp.id])
+  assert.deepEqual(pool.pixels, lit)
+  assert.deepEqual(visibility, [false, true])
   assert.equal(signals.length, signalApproaches.length)
   for (const { ri, s, dir, node, primary, road } of signalApproaches) {
     const signal = signals.find(({ site: a }) => a!.ri === ri && a!.dir === dir && a!.target === s)?.site?.signal
@@ -277,7 +311,7 @@ export function checkRoadside(car: Car) {
     if (ri === 5 && side < 0)
       for (const bay of parkingBays)
         if (!bay.occupied) assert.ok(Math.abs((bay.a.station + bay.b.station) / 2 - s) > 1.6)
-    const dimensions = fixtureSizes[a.signal ? 'signal' : o.kind]
+    const dimensions = a.lamp?.profile ?? fixtureSizes[a.signal ? 'signal' : o.kind]
     for (const [j, road] of roads.entries()) {
       const loc = road.nearest(p)
       const gap = loc.d - Math.abs(edge(j, loc.s, Math.sign(loc.lane) || 1))
@@ -312,6 +346,10 @@ export function checkRoadside(car: Car) {
     car.body.setLinvel({ x: Math.sin(p.yaw) * 33, y: 0, z: Math.cos(p.yaw) * 33 }, true)
     index.hit(car, 1)
     assert.ok(o.broken === 1, 'Missing prop contact ' + [id, ri, s, o.kind])
+    if (a.lamp) {
+      index.hit(car, 2)
+      assert.equal(o.broken, 1, 'Second impulse after lamp fell')
+    }
     contacts.add(o.kind)
     for (const j of index.indices) entries[j].broken = -1
   }
@@ -320,7 +358,9 @@ export function checkRoadside(car: Car) {
     signs.length,
     'signs including',
     signals.length,
-    'traffic lights and',
+    'traffic lights,',
+    lamps.length,
+    'breakaway lamps and',
     hung,
     'overhead,',
     loose,
@@ -362,6 +402,10 @@ export function checkRaceFurniture() {
         assert.notEqual(o.point, b.objects[index].point)
         assert.deepEqual(o.point, b.objects[index].point)
         if (!o.site) continue
+        if (o.closed) {
+          assert(o.site.lamp && b.objects[index].closed)
+          continue
+        }
         for (const gate of gates) {
           const turn = o.site.turn
           assert.ok(!turn || gate.node !== turn.node || gate.ri !== turn.exit)

@@ -29,7 +29,7 @@ import { velocityShutter } from './streetOptics'
 import { Lens } from './lens'
 import type { PhotoCamera } from './photoCamera'
 import { liteStreet, liteVehicle, effectiveGraphics } from '../graphicsProfile'
-import { displayScale, firstRunTier, AdaptiveScaleClock, surfaceWarmupMs, StreetWarmupTimeout, StreetProgramWarmup } from './renderBudget'
+import { displayScale, entryIntel, firstRunTier, AdaptiveScaleClock, surfaceWarmupMs, StreetWarmupTimeout, StreetProgramWarmup } from './renderBudget'
 import { LocalCarShadow } from './localCarShadow'
 import { worldBudgets } from './detailStream'
 import '@babylonjs/core/Rendering/renderingManager'
@@ -206,6 +206,7 @@ export class View {
   private scale = 1
   private order = new OpaqueOrder()
   private baseScale = 1
+  private readonly entryGpu: boolean
   constructor(canvas: HTMLCanvasElement) {
     // All 3D geometry goes into the Lens camera target (its samples/FXAA are
     // selected separately). Default-framebuffer MSAA only multisampled the final
@@ -217,6 +218,7 @@ export class View {
       preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
     })
+    this.entryGpu = entryIntel(this.engine.getGlInfo().renderer)
     try {
       const stored = JSON.parse(localStorage.getItem('nightshift.settings') || '{}')
       if (!Number.isInteger(stored.quality))
@@ -532,7 +534,14 @@ export class View {
       window.devicePixelRatio || 1,
       Math.min(this.engine.getCaps().maxTextureSize, this.engine.getCaps().maxRenderTextureSize),
     )
-    this.scale = min * Math.max(1, this.scale / this.baseScale)
+    // Leave GPU time for the full starting grid. Begin inside the existing
+    // adaptive window on entry-level Intel and let the clock recover pixels
+    // as the field spreads out. Fixed resolutions never inherit an old scale.
+    const adaptive = settings.resolution === 0 && settings.adaptive
+    const start = this.entryGpu && settings.quality === 0
+      ? Math.min(1.32, Math.sqrt(canvas.clientWidth * canvas.clientHeight / (960 * 540)) / min)
+      : 1
+    this.scale = adaptive ? min * Math.max(1, start, this.scale / this.baseScale) : min
     this.baseScale = min
     const limit = this.engine.getCaps()
     const maxSize = Math.min(limit.maxTextureSize, limit.maxRenderTextureSize)
@@ -783,7 +792,7 @@ export class View {
         display,
         i === 0 && !garage,
         policeUnit(c)?.tier,
-        !!course?.run?.online && i > 0 && i < this.racers,
+        i > 0 && i < this.racers && (!!course?.run?.online || this.gfx.traffic === 0),
       )
     })
     for (const car of this.vehicles) for (const m of [car.mat, car.pane]) if(m) this.surfaceMaps.coat(m)
@@ -1098,8 +1107,6 @@ export class View {
       this.engine.setHardwareScalingLevel((this.scale = nextScale))
       this.lens.configure(settings.quality, this.photo, garage)
     }
-    // A replay shows the race just driven, not the live post-finish city.
-    this.courseMesh?.setEnabled(!garage && (!!replay || !!this.course?.routeClosuresActive))
     // Keep mesh and motion arrays in their permanent network seat order. Use
     // the same interpolated pose for the televised car and its chase camera.
     const anchor = spectator ?? 0, c = cars[anchor],
@@ -1214,6 +1221,10 @@ export class View {
     const climate = this.climate.set(w.wet, w.rain, w.fog, w.cloud),
       driver = this.driverPose.set(focus.x, focus.z, Math.sin(focus.yaw), Math.cos(focus.yaw))
     this.beamMount.set(focus.y + .61 - c.build.height*.027, -focus.pitch, 1.91*sz,.69*sx)
+    const pursuit = this.response?.pursuit
+    const street = this.raceFurniture?.source ?? (pursuit && 'traffic' in pursuit ? pursuit : undefined)
+    const switched = this.bakedLight.sync(street?.objects, this.groundLight)
+    if (switched.length) this.directLight.sync(switched)
     this.lamps.update(c, !garage && (grade > 0 || this.gfx.fixtureLight || this.gfx.lightHaze))
     let firstLight=70, secondLight=70
     this.peerMount[0].w=this.peerMount[1].w=0
@@ -1282,8 +1293,11 @@ export class View {
       this.beamShadow ??= new HeadlightShadow(this.scene, this.beamWidth, this.driverPose, this.beamMount, [this.city,this.road])
       this.beamShadow.update(this.vehicles,anchor)
     } else if (this.beamShadow) this.clearBeamShadow()
-    this.raceFurniture?.update(cam.position)
-    const lamps = this.response?.update(cam.position, this.gfx.particles)
+    // Replays retain the course even after the street reopens.
+    this.courseMesh?.update(!garage && (!!replay || !!this.course?.routeClosuresActive), cam.position, worldBudgets[grade].range)
+    const singlePass = !this.gfx.mirrors && !this.gfx.shadow && !this.gfx.headShadows ? cam : undefined
+    this.raceFurniture?.update(cam.position, singlePass)
+    const lamps = this.response?.update(cam.position, this.gfx.particles, singlePass)
     const off = this.unlit
     this.renderEye.copyFrom(cam.position)
     const covered = garage ? 0 : shelter(cam.position.x, cam.position.z)

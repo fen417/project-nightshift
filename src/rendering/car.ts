@@ -385,6 +385,7 @@ export class CarView {
     if (next === this.roadCabinActive) return
     this.roadCabinActive = next
     this.inside?.setEnabled(!next)
+    this.steer.setEnabled(!next)
     this.roadInterior.setEnabled(next)
   }
   requestDetail(b: Build, onDetail: (body: Mesh, glass: Mesh) => void) {
@@ -500,7 +501,8 @@ export class CarView {
     this.root.rotation.y = pose.yaw
     this.frame.rotation.set(pose.pitch, 0, pose.roll)
     this.frame.position.y = -c.build.height * 0.027
-    const [farStart, farEnd] = trafficLodBand(grade, this.sceneryCar && outside)
+    const lightRacer = this.compactOpponent && grade === 0 && outside
+    const [farStart, farEnd] = trafficLodBand(grade, (this.sceneryCar && outside) || lightRacer)
     const detailed = d < farEnd
     this.detail.setEnabled(detailed)
     this.low.setEnabled(d > farStart)
@@ -519,7 +521,10 @@ export class CarView {
       }
     }
     const warming=this.policeTier!==undefined && !!this.exterior && d<35 && !this.policeExteriorReady
-    const near = this.exterior && (this.policeTier===undefined||this.policeExteriorReady) ? clamp((35 - d) / 8) : 0
+    // Keep the tuned shell in close battles. At Low a rival 20 m ahead
+    // covers only a few dozen pixels, so fade into the existing mid LOD.
+    const near = this.exterior && (this.policeTier===undefined||this.policeExteriorReady)
+      ? (lightRacer ? clamp((20 - d) / 5) : clamp((35 - d) / 8)) : 0
     this.fade.set(near, clamp((d - farStart) / (farEnd - farStart)) * coverage, grade, 0)
     this.mat.setVector4('detailBlend', this.fade)
     this.pane?.setVector4('detailBlend', this.fade)

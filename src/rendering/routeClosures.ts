@@ -9,14 +9,23 @@ import {
   type RouteClosure,
 } from '../../shared/routeClosures'
 import { Batch } from './geometry'
+import { receiverWithin } from './captureVisibility'
+import { junctions } from '../../shared/roads'
 
 const shell = 0x182333
 // Paint *into* each face instead of floating decals millimetres above it.
 // This also works on a 16-bit depth buffer with the cockpit's very near clip.
 export function routeClosureMesh(plan: readonly RouteClosure[], scene: Scene, material: Material) {
   if (!plan.length) return
-  const b = new Batch()
+  // The entire route used to enter the vertex shader even when only a
+  // single intersection was visible. Keep each junction in one sector so
+  // joined arcs enter the street's draw range together, also during replay.
+  const sectors = new Map<number, Batch>()
   for (const g of plan) {
+    const p = junctions[g.node]
+    const key = Math.floor(p.x / 224) * 65536 + Math.floor(p.z / 224)
+    const b = sectors.get(key) ?? new Batch()
+    if (!sectors.has(key)) sectors.set(key, b)
     closureShell(g, (p, q, r, s, face) => {
       if (face !== 0 && face !== 2) b.quad(p, q, r, s, shell)
     })
@@ -28,6 +37,14 @@ export function routeClosureMesh(plan: readonly RouteClosure[], scene: Scene, ma
         const left = g.left + w * i,
           right = left + w,
           c = (left + right) / 2
+        // All markings share this panel's two footings. Sample their
+        // elevation once instead of querying terrain for every paint vertex.
+        const a0 = closureVertex(g, left, 0, z), a1 = closureVertex(g, right, 0, z)
+        const vertex = (t: number, h: number): [number, number, number] => [
+          a0[0] + (a1[0] - a0[0]) * t,
+          a0[1] + (a1[1] - a0[1]) * t + h,
+          a0[2] + (a1[2] - a0[2]) * t,
+        ]
         const band = (
           h0: number,
           h1: number,
@@ -37,15 +54,20 @@ export function routeClosureMesh(plan: readonly RouteClosure[], scene: Scene, ma
           r1: number,
           color = shell,
         ) => {
-          const v = (x: number, y: number) => closureVertex(g, x, y, z)
+          const v = (x: number, y: number) => vertex((x - left) / w, y)
           b.quad(v(l0, h0), v(r0, h0), v(r1, h1), v(l1, h1), color, color === shell ? 0 : 2)
         }
         const fill = (h0: number, h1: number, color = shell) => band(h0, h1, left, right, left, right, color)
+        if (side > 0) {
+          // Only the road-facing side carries navigation arrows.
+          fill(-0.1, 1.44)
+          fill(1.44, closureHeight, 0xf7a52a)
+          continue
+        }
         // Split the perimeter into a dark plinth, anchor recesses and
         // retroreflective tabs, keeping every point on the shared shell.
         const rim = (h: number, k: number, lo: number, hi: number, col: number, light = 0) => {
-          const v = (x: number, y: number) => closureVertex(g, left + x * w, y, z)
-          b.quad(v(lo, h), v(hi, h), v(hi, k), v(lo, k), col, light)
+          b.quad(vertex(lo, h), vertex(hi, h), vertex(hi, k), vertex(lo, k), col, light)
         }
         rim(-0.1, 0.111, 0, 1, 0x323c46)
         for (const u of [0, 0.5]) {
@@ -108,7 +130,21 @@ export function routeClosureMesh(plan: readonly RouteClosure[], scene: Scene, ma
       }
     }
   }
-  const mesh = b.mesh('race-route-closures', scene, material, 'static')
-  mesh.freezeWorldMatrix()
-  return mesh
+  const chunks = Array.from(sectors.values(), b => {
+    const mesh = b.mesh('race-route-closures', scene, material, 'static')
+    mesh.freezeWorldMatrix()
+    const bounds = mesh.getBoundingInfo().boundingBox
+    return { mesh, bounds }
+  })
+  return {
+    update(enabled: boolean, eye: { x: number; y: number; z: number }, range: number) {
+      for (const { mesh, bounds } of chunks) {
+        const visible = enabled && receiverWithin(eye, bounds.minimumWorld, bounds.maximumWorld, range + 32)
+        if (mesh.isEnabled() !== visible) mesh.setEnabled(visible)
+      }
+    },
+    dispose() {
+      for (const { mesh } of chunks) mesh.dispose()
+    },
+  }
 }

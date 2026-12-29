@@ -3,6 +3,7 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import type { StreetPropIndex } from '../../../shared/police/contact'
 import { chevron } from '../../../shared/chevron'
 import { debrisSeconds } from '../../../shared/network'
@@ -12,6 +13,7 @@ import { pavementLift } from '../../../shared/vehicle/roadSkin'
 import { item } from './impactProps'
 import { trafficSign } from './trafficSigns'
 import { signalArm, signalBase, signalHead, signalPole } from '../signals'
+import { fallenLamp } from './lampBlock'
 import type { Batch } from '../geometry'
 
 type Group = {
@@ -39,10 +41,11 @@ function knocked(o: Breakable, age: number) {
     vz = o.vz ?? 0
   const speed = Math.hypot(vx, vz)
   const amount = clamp(speed / 21)
+  const lamp = o.site?.lamp
   const post = o.kind === 'sign' || o.kind === 'bollard'
   const size =
     o.kind === 'sign'
-      ? 3.24
+      ? lamp?.profile.height ?? 3.24
       : o.kind === 'bollard'
         ? 0.89
         : o.kind === 'board'
@@ -54,9 +57,10 @@ function knocked(o: Breakable, age: number) {
               : o.kind === 'tyres'
                 ? 0.74
                 : 1.08
-  const t = clamp(age / (post ? 0.68 - amount * 0.34 : 1.05))
+  const duration = lamp ? 0.76 + size * 0.032 - amount * 0.34 : post ? 0.68 - amount * 0.34 : 1.05
+  const t = clamp(age / duration)
   const ease = t * (2 - t)
-  const rebound = post ? Math.max(0, age - (0.68 - amount * 0.34)) : Math.max(0, age - 1.05)
+  const rebound = Math.max(0, age - duration)
   const contact = Math.abs(Math.sin(rebound * 13)) * Math.exp(-rebound * 5)
   const angle = post
     ? ((t * (0.27 + 0.73 * t) - 0.09 * contact) * Math.PI) / 2
@@ -77,11 +81,12 @@ function knocked(o: Breakable, age: number) {
   // corner touches down. Fold by the nearest half turn, never through the deck.
   const signal = o.site?.signal
   const span = signal ? Math.atan2(signal.head.x - x, signal.head.z - z) : 0
-  const diff = Math.atan2(vx, vz) - (signal ? span - Math.PI / 2 : yaw)
+  const paired = lamp && (lamp.style === 'lantern' || lamp.style === 'coast' || lamp.style === 'port')
+  const diff = Math.atan2(vx, vz) - (signal ? span - Math.PI / 2 : paired ? yaw + Math.PI / 2 : yaw)
   const twist =
     o.kind === 'sign' && speed
       ? Math.atan2(Math.sin(2 * diff), Math.cos(2 * diff)) * 0.5 *
-        (signal ? 1 - (1 - clamp(t / 0.75)) ** 2 : clamp((t - 0.43) / 0.55) ** 2)
+        (signal || lamp ? 1 - (1 - clamp(t / 0.75)) ** 2 : clamp((t - 0.43) / 0.55) ** 2)
       : post
         ? 0
         : ease * 2.14
@@ -91,7 +96,11 @@ function knocked(o: Breakable, age: number) {
   const m = matrix.m
   const a = Math.abs(m[1]),
     c = Math.abs(m[9])
-  const contactHeight = signal
+  const contactHeight = lamp
+    ? Math.max(lamp.profile.w * a + lamp.profile.d * c,
+        (lamp.style === 'port' ? 0.7 : lamp.style === 'highway' || lamp.style === 'works' ? 0.71 : 0.34) -
+        (size - 1.2) * m[5])
+    : signal
     ? Math.max(0.185 * a + 0.2 * c,
         0.48 - (signal.height - 1.57) * m[5] -
           Math.hypot(signal.head.x - x, signal.head.z - z) *
@@ -180,6 +189,10 @@ export class StreetBatches {
     for (const o of source.objects) {
       const s = o.site,
         face = s?.face
+      if (s?.lamp) {
+        this.bySlot.push(prototype('lamp-' + s.lamp.style + '-' + s.side, () => fallenLamp(s)))
+        continue
+      }
       if (s?.signal) {
         // Scale each mast to the elevation of its own crossing. Store all
         // parts relative to the socket, so a single impact moves them together.
@@ -236,15 +249,27 @@ export class StreetBatches {
     if (g.changed) transform.copyToArray(g.data, j)
   }
 
-  update(eye: Eye, source: Street) {
+  update(eye: Eye, source: Street, camera?: FreeCamera) {
     const { streetIndex, objects, now } = source
+    // A thin-instance batch otherwise draws every sign on all four arms
+    // of a junction. Cull per socket only for a single forward pass.
+    const view = camera?.getViewMatrix().m
+    const tangent = camera ? 1 / camera.getProjectionMatrix().m[0] : 0
     streetIndex.collect(eye.x, eye.z, 188, this.nearby)
     for (const g of this.groups) g.count = 0
     for (const i of this.nearby) {
       const o = objects[i],
         p = o.point
-      if (o.closed) continue
+      if (o.closed || (o.site?.lamp && o.broken < 0)) continue
       const d2 = (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2
+      if (camera && view && o.broken < 0) {
+        const dx = p.x - eye.x, dz = p.z - eye.z
+        const dy = (o.site?.base ?? camera.position.y) - camera.position.y
+        const depth = dx * view[2] + dy * view[6] + dz * view[10]
+        const lateral = Math.abs(dx * view[0] + dy * view[4] + dz * view[8])
+        const pad = o.site?.signal ? 24 : 5
+        if (depth < -pad || lateral > Math.max(0, depth) * tangent + pad * (1 + tangent)) continue
+      }
       const age = o.broken < 0 ? 0 : Math.max(0, now - o.broken)
       if (age >= debrisSeconds || d2 > (o.kind === 'sign' ? 188 ** 2 : 128 ** 2)) continue
       if (!o.site) loadMatrix(o, age)

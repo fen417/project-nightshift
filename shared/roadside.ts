@@ -1,5 +1,6 @@
 import { cityBoundary, crossedWall } from './cityBoundary'
 import { chevron } from './chevron'
+import { lampAt, type StreetLamp } from './streetLamps'
 import { pier } from './miragePier'
 import { forecourts } from './forecourts'
 import { parkingBays } from './gardenParking'
@@ -38,6 +39,7 @@ export interface StreetSite {
   target?: number
   overhead?: boolean
   signal?: { node: number; primary: boolean; head: Pose; height: number; crossing?: boolean }
+  lamp?: StreetLamp
   turn?: { node: number; exit: number; arrow: number }
 }
 type Occupant = { x: number; z: number; radius: number; sign: boolean }
@@ -100,6 +102,7 @@ export function planRoadside(out: Breakable[], structures: readonly Structure[])
     target?: number,
     dir = side,
     turn?: StreetSite['turn'],
+    lamp?: StreetLamp,
   ) {
     const r = roads[ri],
       s = station(ri, raw)
@@ -118,7 +121,7 @@ export function planRoadside(out: Breakable[], structures: readonly Structure[])
     // On tight verges only the two sockets need ground support. Reserve
     // the full width of the panel against fixtures on either side.
     const bend = face === 'chevron'
-    const radius = bend ? 0.8 : turn
+    const radius = lamp ? Math.hypot(lamp.profile.w, lamp.profile.d) : bend ? 0.8 : turn
       ? 1.39
       : face
         ? 0.57
@@ -158,15 +161,15 @@ export function planRoadside(out: Breakable[], structures: readonly Structure[])
     const p = r.at(s, side * (r.halfWidth + inset))
     if (face !== 'crossing' && crossing(r.at(s), face ? 3 : 7)) return false
     const span = bend ? chevron.halfWidth : radius
-    if (!clear(p, span, !!face) || !barePavement(p, ri, span)) return false
+    if (!clear(p, span, !!face || !!lamp) || !barePavement(p, ri, span)) return false
     const lift = sidewalkLift(p.x, p.z)
     if (lift === undefined || crossedWall(r.at(s), r.at(s, side * (r.halfWidth + inset + radius))))
       return false
     p.yaw = angle(p.yaw + (dir < 0 ? Math.PI : 0) + (bend ? side * chevron.yaw : kind === 'board' ? 0.43 : 0))
-    const site: StreetSite = { ri, s, side, dir, base: ground(p.x, p.z) + lift, face, target, turn }
+    const site: StreetSite = { ri, s, side, dir, base: ground(p.x, p.z) + lift, face, target, turn, lamp }
     if (face && !bend) plates[ri].push(site)
     out.push({ point: p, kind, site, broken: -1, dir: 1 })
-    reserve(p.x, p.z, span, !!face)
+    reserve(p.x, p.z, span, !!face || !!lamp)
     return true
   }
   function sign(
@@ -392,6 +395,27 @@ export function planRoadside(out: Breakable[], structures: readonly Structure[])
       const side = -Math.sign(curve)
       for (const inset of [1.1, 1.7, 2.35])
         if (place(ri, s, side, inset, 'sign', 'chevron', s + 14, 1)) break
+    }
+  }
+  // Keep lamps on the accessible side of the rail, including on narrow
+  // mountain verges. Shift individual sockets rather than losing a whole
+  // pool of light when there is a crossing sign at the same station.
+  for (const [ri, r] of roads.entries()) {
+    for (let s = 0; s < r.length; s += 4) for (const side of [-1, 1]) {
+      const lamp = lampAt(ri, s, side)
+      if (!lamp) continue
+      const width = sidewalkOffset(ri, s, side)
+      const outer = Math.min(width - 0.62, ri === 14 ? 4.76 : 4.11)
+      let placed = false
+      for (const d of [0, 4, -4, 8, -8]) {
+        for (const inset of [outer, 1.16, 2.14, 0.73]) {
+          if (place(ri, s + d, side, inset, 'sign', undefined, s, 1, undefined, lamp)) {
+            placed = true
+            break
+          }
+        }
+        if (placed) break
+      }
     }
   }
   // Roadworks taper towards scaffold feet. At the workshops leave the

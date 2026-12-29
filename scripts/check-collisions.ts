@@ -12,7 +12,7 @@ import { events } from '../shared/race'
 import { onlineEvent } from '../shared/onlineCourses'
 import { closureDepth, closureVertex, raceClosures } from '../shared/routeClosures'
 import { attachRouteClosures } from '../shared/routeClosurePhysics'
-import { angle, ground, ring, roads, type Pose } from '../shared/roads'
+import { angle, distance, ground, junctions, ring, roads, type Pose } from '../shared/roads'
 import { alleyAt, serviceAlleys } from '../shared/serviceAlleys'
 import { sidewalkOffset, sidewalkLift } from '../shared/sidewalks'
 import { sidewalkPosts } from '../shared/sidewalkPosts'
@@ -193,6 +193,11 @@ for (const [id, career] of events.entries())
     world.step()
     closures += plan.length
     for (const [index, gate] of plan.entries()) {
+      // These arms used to leave 30–36 m dead ends on the northern
+      // checkpoint route even with the earlier corner treatment.
+      if (career.north && career.kind === 'checkpoint' && [126, 129].includes(gate.node)) {
+        assert(gate.arc && distance(junctions[gate.node], gate) < 13, 'Deep pocket at junction ' + gate.node)
+      }
       if (!gate.arc) continue
       const { points, joinLeft } = gate.arc
       if (joinLeft) {

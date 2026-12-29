@@ -34,6 +34,17 @@ mergeDirectSamples(queue, { ...held, sampleTick: 30, samples: [on, off, on, off,
 assert.deepEqual(queue, [on, off, on, off])
 mergeDirectSamples(queue, held)
 assert.equal(queue.length, 0)
+// The host uses the current analog value immediately for a continuous
+// steering sweep. A turn that begins and ends between packets must survive.
+const steer = (value: number) => packAxes({ ...idle, steer: value })
+mergeDirectSamples(queue, {
+  ...held, steer: 1, sampleTick: 5, samples: [0.25, 0.5, 0.75, 1].map(steer),
+}, held)
+assert.deepEqual(queue, [])
+mergeDirectSamples(queue, {
+  ...held, sampleTick: 5, samples: [0.25, 1, 0.75, 0].map(steer),
+}, held)
+assert.deepEqual(queue, [0.25, 1, 0.75, 0].map(steer))
 
 await R.init()
 // Multi-byte artwork can force lobby fragmentation even when the number
@@ -176,6 +187,30 @@ host.dispose()
 // Colyseus can deliver pending onLeave notifications after disposal.
 host.leave('guest')
 host.leave('third')
+
+// Four-car room on a slow renderer. A burst of three packets arrives
+// before six catch-up ticks. Even though the newest snapshot is valid,
+// the first five simulated samples must not aim at that future position.
+{
+  const timeline = new RaceTimeline()
+  const seats = roster.slice(0, 4)
+  const feed = (ms: number, now: number) => {
+    const clock = ms / 1000
+    const states = seats.map((id, i) => ({
+      ...frame.states[i], id, x: clock * 35 + i * 8, vx: 35, time: clock, tow: 0,
+    }))
+    assert(timeline.push({ clock, countdown: 0, states }, now))
+  }
+  for (let ms = 0; ms <= 1000; ms += 20) feed(ms, ms)
+  for (let ms = 1020; ms <= 1060; ms += 20) feed(ms, 1060)
+  for (let ms = 1010; ms <= 1060; ms += 10) {
+    const age = timeline.predictionAge(ms, (ms - 1060) / 1000)
+    for (const [i, id] of seats.entries()) {
+      const pose = timeline.sample(id, 0, 1.06 + age)
+      assert(Math.abs(pose.x - (ms * 0.035 + i * 8)) < 0.001, 'Future pose during catch-up')
+    }
+  }
+}
 
 // Two cars in formation at 180 km/h. Vary packet arrival time across the
 // 8–20 m blend region while the display advances at fixed 10 ms intervals.

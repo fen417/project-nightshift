@@ -94,8 +94,11 @@ export function reserved(ri: number, s: number, margin = 22) {
   )
 }
 let template: readonly Breakable[] | undefined
+export function streetPlan() {
+  return (template ??= buildStreet())
+}
 export function streetItems() {
-  return (template ??= buildStreet()).map((o) => ({ ...o, point: { ...o.point } }))
+  return streetPlan().map((o) => ({ ...o, point: { ...o.point } }))
 }
 function buildStreet() {
   const out: Breakable[] = []

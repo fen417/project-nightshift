@@ -93,8 +93,8 @@ export function vehicleCoverage(d: number, tier: number, racer: boolean, fog: nu
 }
 
 // Keep the screen-door crossfade and full visibility range, but use the
-// existing fused distant proxy earlier for ordinary scenery cars on modest
-// tiers. Racers, police, garage and the upper two tiers retain their old band.
+// existing fused distant proxy earlier for scenery on modest tiers and
+// other race entrants on Low. Police and the local car keep their full band.
 const fullTrafficBand = [57, 69] as const
 const sceneryTrafficBands = [[35, 45], [43, 55], fullTrafficBand, fullTrafficBand] as const
 export function trafficLodBand(tier: number, scenery: boolean): readonly [number, number] {

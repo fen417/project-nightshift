@@ -101,7 +101,11 @@ try {
     }
     return mesh.apply(this, args)
   }
-  buildCity(scene, mats[0], mats[1], mats[2], mats[3], new GroundLight(1), mats[4])
+  // These lamps share static render batches only. Their narrow contact
+  // volumes belong to StreetPropIndex and must give way after an impact.
+  const light = new GroundLight(1)
+  light.fixture = () => {}
+  buildCity(scene, mats[0], mats[1], mats[2], mats[3], light, mats[4])
 } finally {
   Batch.prototype.box = box
   Batch.prototype.mesh = mesh

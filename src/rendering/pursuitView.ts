@@ -31,8 +31,8 @@ export class RaceFurnitureView {
     this.root = new TransformNode('race shoulder objects', scene)
     this.batches = new StreetBatches(this.root, city, source)
   }
-  update(eye: Vector3) {
-    this.batches.update(eye,this.source)
+  update(eye: Vector3, camera?: FreeCamera) {
+    this.batches.update(eye, this.source, camera)
   }
   dispose() {
     this.root.dispose()
@@ -227,13 +227,13 @@ export class ResponseView {
       (freight ? 1.02 : behind ? 0.93 + 0.086 * x : 0.98 - 0.22 * x) +
       Math.max(0, 1.36 - innerWidth / innerHeight) * 0.41
   }
-  update(eye: Vector3, particles: number) {
+  update(eye: Vector3, particles: number, camera?: FreeCamera) {
     const sim = this.pursuit
     if (!this.smoke && sim.units.some(u => u.duty !== 'reserve' && u.health < .27))
       this.smoke = new WreckSmoke(this.scene)
     this.smoke?.update(sim.units, sim.now, eye, particles)
     this.checkpoint(sim.block)
-    if ("traffic" in sim) this.roadside?.update(eye,sim)
+    if ("traffic" in sim) this.roadside?.update(eye, sim, camera)
     for (const fn of this.props) fn()
     for (const fn of this.traps) fn()
     this.bursts()

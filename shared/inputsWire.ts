@@ -29,6 +29,25 @@ export function validSamples(d: Command) {
     d.samples.at(-1) === packAxes(d)
 }
 
+// A monotone sweep has no hidden tap. Its current value can be used on
+// the next host tick, even when a joystick supplied four different values
+// during one slow frame. Reversals and switch edges retain their history.
+function directSweep(samples: number[], first: number, held: number) {
+  const target = samples[samples.length - 1]
+  for (let i = first; i < samples.length; i++) {
+    const sample = samples[i]
+    if ((sample ^ held) >>> 30) return false
+    for (let shift = 0; shift < 30; shift += 10) {
+      const a = (held >>> shift) & 1023
+      const b = (sample >>> shift) & 1023
+      const c = (target >>> shift) & 1023
+      if (b < Math.min(a, c) || b > Math.max(a, c)) return false
+    }
+    held = sample
+  }
+  return true
+}
+
 // The direct host already extended the last input while waiting for this
 // packet. Do not replay that hold before applying a fresh steering change.
 // Keep short taps (including press + release in one packet), but after a
@@ -43,6 +62,7 @@ export function mergeDirectSamples(queue: number[], data: Command, old?: Command
   let i = Math.max(0, samples.length - unseen)
   const held = queue.at(-1) ?? (old && packAxes(old))
   while (i < samples.length && samples[i] === held) i++
+  if (!queue.length && held !== undefined && directSweep(samples, i, held)) return
   // Preserve the duration of taps inside the packet. Only the final hold
   // can be extended by the host without needing extra queued ticks.
   let end = samples.length - 1
