@@ -76,13 +76,17 @@ export class RaceTimeline {
     }
     if (this.phase.length < 8) return
     const phases = this.phase.slice().sort((a, b) => a - b)
-    this.origin = quantile(phases, 0.1)
-    this.spread = quantile(phases, 0.9) - this.origin
+    const baseline = quantile(phases, 0.1)
+    const age = Math.max(0, (now - this.received) * 0.001)
+    // A few late frames on a busy peer can move the sliding percentile by
+    // a whole render interval. Slew the clock instead of moving every car.
+    const gap = baseline - this.origin
+    this.origin += this.phase.length === 8 || Math.abs(gap) > 0.1 ? gap : clamp(gap, -age * 0.04, age * 0.04)
+    this.spread = quantile(phases, 0.9) - baseline
     const coverage = this.availability.slice().sort((a, b) => a - b)
     // Hold evidence of a recent hole briefly: three consecutive missing
     // snapshots can fall outside P95 even when they recur every second.
-    const age = Math.max(0, (now - this.received) * 0.001)
-    const hole = now * 0.001 - previous - this.origin
+    const hole = now * 0.001 - previous - baseline
     // Don't add a persistent 50 ms delay for one isolated loss. Consecutive
     // or periodic gaps still raise the target as soon as they recur.
     const recurring = now - this.lastBurst < 1800
@@ -93,7 +97,7 @@ export class RaceTimeline {
     const cadence = quantile(coverage, 0.5) - quantile(phases, 0.5)
     const minimumDelay = clamp(cadence + .004, .024, .045)
     const wanted = clamp(
-      Math.max(quantile(coverage, 0.95) - this.origin - 0.024, this.lastHole * 0.45),
+      Math.max(quantile(coverage, 0.95) - baseline - 0.024, this.lastHole * 0.45),
       minimumDelay,
       maximumDelay,
     )
@@ -138,7 +142,10 @@ export class RaceTimeline {
     const tail = stamp(f),
       hostTime = now * 0.001 - this.origin,
       contactGoal = hostTime - contactDelay
-    this.projection = clamp(hostTime - tail, -extrapolation, extrapolation)
+    // This estimate only selects the near/far blend, never the displayed
+    // position. Keep it continuous through a short burst on either side
+    // of a catch-up tick; actual poses still stop after 65 ms.
+    this.projection = clamp(hostTime - tail, -0.18, 0.18)
     // Leave a small jitter reserve near contact. Use the filtered phase
     // instead of retiming the car on each individual packet arrival.
     const contactFade = now - this.received > 350 ? 0 : clamp((tail + extrapolation - this.contactClock) / .022)
@@ -163,7 +170,7 @@ export class RaceTimeline {
   predictionAge(now: number, age: number) {
     const latest = this.frames.at(-1)
     if (!latest || this.phase.length < 8) return age
-    return clamp(now * .001 - this.origin - stamp(latest), 0, age + .05)
+    return clamp(now * .001 - this.origin - stamp(latest), age - .05, age + .09)
   }
   // Same adaptive playout clock as racers. Civilian bodies never predict
   // independent routes, and no extrapolation past the shared 65 ms horizon.
@@ -199,10 +206,9 @@ export class RaceTimeline {
   }
   // Near cars use a shorter playout delay, approaching actual contact time.
   // Distance-dependent lookahead is continuous; do not restart the history at impact.
-  sample(id: string, proximity = 0) {
+  sample(id: string, proximity = 0, time = mix(this.cursor, this.contactClock, proximity)) {
     const frames = this.frames
     let i = frames.length - 1
-    const time = mix(this.cursor, this.contactClock, proximity)
     while (i > 0 && stamp(frames[i]) > time) i--
     const f = frames[i],
       g = frames[i + 1]

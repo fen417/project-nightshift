@@ -20,7 +20,8 @@ import { backdrop, clearance, lot, onBridge, terrainPoint } from './streetscape'
 import { Constants } from '@babylonjs/core/Engines/constants'
 import type { GroundLight } from './groundLight'
 import { junctionPaint, planSignals } from './signals'
-import { overpass, spanStreet, streetLamp } from './fixtures'
+import { overpass, spanStreet } from './fixtures'
+import { LampBlock, lampBlocks } from './scenery/lampBlock'
 import { dressing, parking } from './pavement'
 import { axis, landmarks, trainBody, trainPose, viaduct } from './landmarks'
 import { Batch, pt, type Point } from './geometry'
@@ -220,6 +221,7 @@ export function buildCity(
   const lighthouse = connections(landscape)
   districtLandmarks(landscape)
   const signals = planSignals()
+  const lamps = lampBlocks()
   const shells = new BlockShells()
   lumenCorners(scene, city, asphalt, (m) => near.push(m))
   roads.forEach((road, ri) => {
@@ -271,6 +273,7 @@ export function buildCity(
     for (let chunk = 0; chunk < road.length; chunk += 128) {
       const geo = new Batch(true),
         bloom = new Batch()
+      const posts = new LampBlock()
       const vegetation = ri === 14 ? { low: new Batch(), high: new Batch() } : undefined
       if (ri === 2) {
         viaduct(geo, chunk, light)
@@ -297,9 +300,6 @@ export function buildCity(
           if ((safe && ri >= 14 && !isLumenRoad(ri)) || promenade(ri, i, side))
             shoulder(geo, bloom, light, ri, i, side, vegetation, addPalm)
           if (safe && ri < 14 && i % 16 === 0) dressing(geo, ri, i, side, light)
-          const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
-          if (((ri < 14 && i % 32 === 0) || ((isLumenRoad(ri) || cityLink(ri)) && (i + (side > 0 ? 24 : 0)) % 64 === 0)) && !tunnel && !yardAt(ri, i, side))
-            streetLamp(geo, bloom, light, ri, i, side)
           if (ri < northRoadStart && i % 24 === 0) {
             const start = geo.pos.length
             const kind = lot(geo, ri, i, side, urbanLot)
@@ -399,12 +399,17 @@ export function buildCity(
         near.push(low)
         plants.set(low, {high,visible:false})
       }
+      for (const post of lamps[ri].get(chunk) ?? []) posts.draw(geo, bloom, light, post)
       if (geo.idx.length) {
         const m = geo.mesh('block', scene, city, 'static')
+        posts.body = m
         m.metadata = { shadowFootprint: streetFootprint(geo.pos, geo.col) }
         near.push(m)
       }
-      if (bloom.idx.length) near.push(bloom.mesh('halos', scene, lights, 'static'))
+      if (bloom.idx.length) {
+        posts.halo = bloom.mesh('halos', scene, lights, 'static')
+        near.push(posts.halo)
+      }
     }
   })
   const walls = new Facades()

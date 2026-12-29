@@ -120,6 +120,7 @@ export const materials = {
   // suspended above the roof. Light objects yield even at low speed.
   sign: { w: 0.062, d: 0.062, h: 2.91, mass: 19, fracture: 36 },
   signal: { w: 0.185, d: 0.2, h: 1.18, mass: 76, fracture: 155 },
+  lamp: { mass: 94, fracture: 195 },
   cone: { w: 0.2, d: 0.2, h: 0.715, mass: 3.2, fracture: 0.35 },
   bollard: { w: 0.089, d: 0.089, h: 0.882, mass: 8, fracture: 5 },
   bin: { w: 0.317, d: 0.32, h: 1.07, mass: 26, fracture: 16 },
@@ -171,14 +172,17 @@ export function hitProps(
       Math.abs(p.z - c.z) > 5
     )
       continue
-    const m = materials[heavy ? 'shield' : obj.site?.signal ? 'signal' : obj.kind]
+    const lamp = obj.site?.lamp?.profile
+    const m = lamp ? materials.lamp : materials[heavy ? 'shield' : obj.site?.signal ? 'signal' : obj.kind]
+    const shape = lamp ?? materials[heavy ? 'shield' : obj.site?.signal ? 'signal' : obj.kind]
     let hit = obj.site?.face === 'chevron'
       ? chevronContact(c, p, obj.site.base)
-      : boxContact(c, p, m.w, m.d, m.h, obj.site?.base, 0.01)
-    if (obj.site?.signal) {
+      : boxContact(c, p, shape.w, shape.d, shape.h, obj.site?.base, 0.01)
+    if (obj.site?.signal || (lamp && lamp.height > lamp.h)) {
       // The narrower mast continues above the plinth. Even a jumping
       // car can break it, with only one impulse for the assembly.
-      const mast = boxContact(c, p, 0.0975, 0.0975, obj.site.signal.height, obj.site.base, 0.01)
+      const width = lamp?.mast ?? 0.0975
+      const mast = boxContact(c, p, width, width, lamp?.height ?? obj.site!.signal!.height, obj.site!.base, 0.01)
       if (mast && (!hit || mast.closing > hit.closing)) hit = mast
     }
     if (!hit || hit.closing <= 0) continue

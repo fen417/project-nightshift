@@ -63,21 +63,21 @@ const smooth = (u: number) => u * u * (3 - 2 * u)
 
 // Follow the outside of the two live arms into their actual wall, even at
 // oblique junctions. The ends are buried behind the wall, not on the road.
-function approach(arm: Lane, side: number, radius: number) {
+function approach(arm: Lane, side: number, radius: number, cut: number) {
   const road = roads[arm.ri]
   const curb = (t: number) => {
     const s = arm.s + arm.dir * t,
       sign = side * arm.dir
     return Math.abs(edge(arm.ri, s, sign)) + sidewalkOffset(arm.ri, s, sign)
   }
-  for (let t = 16; t <= 40; t += 2) {
+  for (let t = cut + 16; t <= 66; t += 2) {
     const s = arm.s + arm.dir * t
     if (!road.loop && (s < 1 || s > road.length - 1)) break
     const p = at(arm, t)
     if (!crossedWall(p, offset(p, side * (curb(t) + 0.35)))) continue
     const points: Pose[] = []
-    for (let j = 1; j <= t; j++) {
-      const w = mix(radius, curb(j) + 0.35, smooth(j / t))
+    for (let j = cut; j <= t; j++) {
+      const w = mix(radius, curb(j) + 0.35, smooth((j - cut) / (t - cut)))
       points.push(offset(at(arm, j), side * w))
     }
     return points
@@ -86,12 +86,12 @@ function approach(arm: Lane, side: number, radius: number) {
 
 // Resample in metres so the panels have matching widths and the same
 // vertices, tangents and ground heights in the renderer and the collider.
-function panels(path: Pose[]) {
+function panels(path: Pose[], span: number) {
   const lengths = [0]
   for (let j = 1; j < path.length; j++) lengths.push(lengths[j - 1] + distance(path[j - 1], path[j]))
   const total = lengths.at(-1)!
   // Keep the existing chevrons (1.78 m wide) inside each panel.
-  const n = Math.floor(total / 1.9),
+  const n = Math.floor(total / span),
     pitch = total / n
   const points: Pose[] = []
   for (let i = 0, j = 1; i <= n; i++) {
@@ -119,30 +119,33 @@ function panels(path: Pose[]) {
   return { points, pitch }
 }
 
-// A single rounded outside face replaces the square pocket between two
-// independent barricades. A route with additional legal branches always
-// keeps the separate closures so that the alternate line remains open.
-function roundTurn(live: Lane[], closed: RouteClosure[], blocked: (p: Pose) => boolean) {
-  let [a, b] = live
-  const delta = angle(at(b, 0).yaw - at(a, 0).yaw)
-  if (Math.abs(delta) < 0.68 || Math.abs(delta) > 2.79) return
-  if (delta > 0) [a, b] = [b, a]
-  const centre = junctions[a.node]
-  const left = at(a, 0).yaw + Math.PI / 2,
-    sweep = Math.PI - Math.abs(delta)
-  const ra = roads[a.ri].halfWidth + 1.45,
-    rb = roads[b.ri].halfWidth + 1.45
-  const start = approach(a, 1, ra),
-    end = approach(b, -1, rb)
+// Each run of closed arms lies between two live ones in clockwise order.
+// Trim the corner before the junction and follow the racing line, which has
+// already turned several metres before the mathematical road intersection.
+function roundTurn(a: Lane, b: Lane, closed: RouteClosure[], width: number, blocked: (p: Pose) => boolean) {
+  const sweep = angle(at(b, 0).yaw - at(a, 0).yaw - Math.PI)
+  const k = Math.tan(sweep / 4)
+  // Preserve the full lane on both sides of a crossing street even when
+  // a hairpin brings its outer radius close to the node.
+  const cut = k > 0 ? clamp(Math.floor((width - 5.8) / k), 2, 8)
+    : Math.ceil(8 - width * Math.tan(sweep / 2))
+  const start = approach(a, 1, width, cut),
+    end = approach(b, -1, width, cut)
   if (!start || !end) return
+  // Cubic approximation of a tangent fillet. The half-angle form remains
+  // finite on straight-through and nearly parallel streets.
+  const reach = 4 / 3 * (width * k + cut * (1 - k * k) / 2)
+  const p = start[0], q = end[0]
+  const c = offset(p, 0, -reach), d = offset(q, 0, -reach)
   const path = start.reverse()
-  const steps = Math.ceil(sweep * Math.max(ra, rb))
-  for (let j = 0; j <= steps; j++) {
-    const t = j / steps
-    path.push(offset({ ...centre, yaw: left + sweep * t }, 0, mix(ra, rb, smooth(t))))
+  for (let j = 1; j < 24; j++) {
+    const t = j / 24, u = 1 - t
+    const cubic = (axis: 'x' | 'z') =>
+      u ** 3 * p[axis] + 3 * t * u * u * c[axis] + 3 * t * t * u * d[axis] + t ** 3 * q[axis]
+    path.push({ x: cubic('x'), z: cubic('z'), yaw: 0 })
   }
   path.push(...end)
-  const { points, pitch } = panels(path)
+  const { points, pitch } = panels(path, Math.abs(sweep) < 0.5 ? 2.85 : 2.25)
   if (points.some(blocked)) return
   const cuts: { gate: RouteClosure; s: number; at: number }[] = []
   for (const gate of closed) {
@@ -161,7 +164,7 @@ function roundTurn(live: Lane[], closed: RouteClosure[], blocked: (p: Pose) => b
         const s = road.nearest({ x: mix(p.x, next.x, u), z: mix(p.z, next.z, u), yaw: 0 }).s
         const d = (s - arm.s) * arm.dir
         const advance = road.loop ? mod(d, road.length) : d
-        if (advance > 5 && advance < 40) {
+        if (advance > 1 && advance < 60) {
           cuts.push({ gate, s, at: i - 1 + u })
           hit = true
           break
@@ -210,14 +213,14 @@ export function raceClosures(e: Event, includeFork = true): readonly RouteClosur
       return { ...g, sin: Math.sin(g.yaw), cos: Math.cos(g.yaw) }
     }),
   )
-  const nearTiming = (p: Pose) =>
+  const nearTiming = (p: Pose, clearance = 4.6) =>
     gates.some((g) => {
       const x = p.x - g.x,
         z = p.z - g.z
       if (Math.abs(x) + Math.abs(z) > 60) return false
       const along = x * g.sin + z * g.cos,
         side = x * g.cos - z * g.sin
-      return along * along + Math.max(0, g.left - side, side - g.right) ** 2 < 4.6 ** 2
+      return along * along + Math.max(0, g.left - side, side - g.right) ** 2 < clearance ** 2
     })
   // Common intersections can be approached twice on a circuit or by different
   // valid branches: keep the union of ALL legal arms, not just the current turn.
@@ -274,10 +277,25 @@ export function raceClosures(e: Event, includeFork = true): readonly RouteClosur
         break
       }
     }
-    const live = arms.filter((_, i) => used[i])
-    if (live.length === 2 && out.length > first && out.length - first === arms.length - 2) {
-      const curved = roundTurn(live, out.slice(first), (p) => !!near(p, 6.5) || nearTiming(p))
-      if (curved) out.splice(first, out.length - first, ...curved)
+    if (out.length === first) continue
+    const live = arms.filter((_, i) => used[i]).sort((a, b) => at(a, 0).yaw - at(b, 0).yaw)
+    const closed = out.splice(first)
+    for (const [i, a] of live.entries()) {
+      const b = live[(i + 1) % live.length]
+      const yaw = at(a, 0).yaw
+      const sweep = mod(at(b, 0).yaw - yaw, 2 * Math.PI)
+      const group = closed.filter(g => {
+        const arm = arms.find(u => u.ri === g.ri && u.dir === g.dir)!
+        return mod(at(arm, 0).yaw - yaw, 2 * Math.PI) < sweep
+      })
+      if (!group.length) continue
+      const width = clamp(Math.min(roads[a.ri].halfWidth, roads[b.ri].halfWidth) - 1.2, 7.4, 8.7)
+      let curved
+      for (let w = width; w < 18; w += 1.35) {
+        curved = roundTurn(a, b, group, w, p => !!near(p, 6.5) || nearTiming(p, 1.4))
+        if (curved) break
+      }
+      out.push(...(curved ?? group))
     }
   }
   cached.set(includeFork, Object.freeze(out))

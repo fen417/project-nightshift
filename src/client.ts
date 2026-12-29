@@ -56,6 +56,7 @@ export class Link {
   private intent = new IntentClock()
   private sampleTick = 0
   private sentAxes = -1
+  private earlyAt = -Infinity
   private samples: number[] = []
   private finished = false
   private race?: number
@@ -186,6 +187,7 @@ export class Link {
     this.seq = this.last = this.ping = this.received = 0
     this.sampleTick = this.samples.length = 0
     this.sentAxes = -1
+    this.earlyAt = -Infinity
     this.intent = new IntentClock()
     this.race = undefined
   }
@@ -423,9 +425,18 @@ export class Link {
       v = c.body.linvel(),
       w = c.body.angvel()
     const projection = this.direct ? this.timeline.predictionAge(this.received + age * 1000, age) : age
-    const lead = clamp(projection + this.ping * 0.00045, 0, 0.13)
-    const dx = d.x + d.vx * lead - c.x,
-      dz = d.z + d.vz * lead - c.z
+    // A slow render frame replays several 10 ms samples. The newest
+    // snapshot can be in the *future* of the first few. Match those steps
+    // to their own recorded poses instead of correcting towards the tail
+    // repeatedly. Never rewind across an impact or a tow.
+    const horizon = projection + (this.localAuthority ? 0 : this.ping * 0.00045)
+    const lead = clamp(horizon, 0, 0.13)
+    const prior = horizon < 0
+      ? this.timeline.sample(d.id, 0, stamp(this.latest!) + horizon)
+      : undefined
+    if (prior && (prior.source.tow !== d.tow || prior.source.hitSerial !== d.hitSerial)) return
+    const dx = (prior?.x ?? d.x + d.vx * lead) - c.x,
+      dz = (prior?.z ?? d.z + d.vz * lead) - c.z
     // A frame whose echo predates turn-in cannot know about this correction.
     // Keep local lateral/yaw response until that command has reached the host
     // and had time to move the tyres. Position still converges every tick.
@@ -436,8 +447,8 @@ export class Link {
     const start = c.body.translation()
     let x = c.x + dx * k,
       z = c.z + dz * k
-    let yaw = c.yaw + angle(d.yaw + (d.yawRate ?? 0) * lead - c.yaw) * 0.085 * trust
-    let y = c.y + clamp((d.y + (d.vy ?? 0) * lead - c.y) * 0.085, -0.035, 0.035) * live + bodyDatum
+    let yaw = c.yaw + angle((prior?.yaw ?? d.yaw + (d.yawRate ?? 0) * lead) - c.yaw) * 0.085 * trust
+    let y = c.y + clamp(((prior?.y ?? d.y + (d.vy ?? 0) * lead) - c.y) * 0.085, -0.035, 0.035) * live + bodyDatum
     // Guard the combined displacement, including stale pre-contact corrections.
     // Keep this visual constraint alive over a short blackout, without adding
     // an impulse to either body or trapping a driver against a dead connection.
@@ -514,7 +525,10 @@ export class Link {
     // periodically to cover loss without flooding the reliable fallback.
     const axes = this.samples.at(-1) ?? -1
     const interval = this.direct ? (axes !== this.sentAxes ? 16 : 24) : 30
-    if (racing && ((frameTail && now - this.last > interval) || this.pending || shift)) {
+    // A turn or release just after a periodic refresh should not wait one
+    // more render frame. Limit extra sends to leave headroom for pulses.
+    const early = this.direct && axes !== this.sentAxes && (this.localAuthority || now - this.earlyAt >= 65)
+    if (racing && ((frameTail && (now - this.last >= interval || early)) || this.pending || shift)) {
       const data: Command = {
         ...input,
         sampleTick:this.sampleTick,
@@ -532,6 +546,7 @@ export class Link {
       // An early reliable edge is extra: it must not suppress this frame's
       // final axes. Its sample tail lets a host combine both before its tick.
       if (frameTail) {
+        if (now - this.last < interval) this.earlyAt = now
         this.last = now
         this.sentAxes = axes
       }
@@ -660,7 +675,7 @@ export class Link {
         player.impact = Math.max(0,lastImpact-step*2.6)
         damage(player,state)
       }
-      const age = Math.max(0, (sampleTime - this.received) * 0.001)
+      const age = (sampleTime - this.received) * 0.001
       this.correct(state, age, now, startX, startZ)
     }
   }

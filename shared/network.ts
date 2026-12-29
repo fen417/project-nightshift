@@ -20,7 +20,8 @@ export const courseVersion = 3
 // Protocol 30 aligns slipstream forces and route progress on the host and predicting clients.
 // Protocol 31 changes the collision boundary and breakaway post IDs at the northern junctions.
 // Protocol 32 adds the northern courses, rounded race barriers and new street object IDs.
-export const networkVersion = 32
+// Protocol 33 aligns breakaway streetlight IDs and the revised barriers.
+export const networkVersion = 33
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
@@ -138,7 +139,7 @@ export interface CivilianState extends Pose {
   brake: boolean
   enabled: boolean
 }
-export const maxStreetSlots = 8192
+export const maxStreetSlots = 16384
 export const debrisSeconds = 4.4
 export interface DebrisState {
   id: number

@@ -1,5 +1,5 @@
 import { roadLuminaire } from './nightPhotometry'
-import { furnitureLine, walkLane } from '../../shared/sidewalks'
+import { walkLane } from '../../shared/sidewalks'
 import { isLumenRoad } from '../../shared/lumen'
 import { areaOf, crossing, offset, roads, type Pose } from '../../shared/roads'
 import { facilityAt } from '../../shared/curbs'
@@ -57,13 +57,10 @@ function globe(a: Front, x: number, y: number, z: number, r: number, color: numb
   if (shade) a.box(x, y + r * 1.12, z, r * 1.22, 0.118, r * 1.24, iron)
 }
 
-export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number, i: number, side: number) {
-  const r = roads[ri],
-    p = r.at(i, side * (r.halfWidth + furnitureLine(ri,i,side) + 0.51))
-  if (crossing(r.at(i), 4) || facilityAt(ri, i, side, 27) || clearance(p) < 0.28) return
-  const a = new Front(b, p),
-    district = areaOf(ri, i)
+export function streetLamp(a: Front, ri: number, i: number, side: number, halo?: Batch, light?: GroundLight) {
+  const r = roads[ri], p = a.p, district = areaOf(ri, i)
   const lamp = (x: number, y: number, z: number, color: number, size: number, power: number) => {
+    if (!halo || !light) return
     glow(halo, offset(p, x, z), a.y + y, size, color, true)
     light.lamps.add(
       offset(p, x, z),
@@ -74,7 +71,7 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
     )
     light.spot(offset(p, x - side * 1.69, z), size * 1.26, size * 1.63, roadLuminaire(color), power)
   }
-  light.spot(p, 2.72, 2.55, 0, 0, 0.78)
+  light?.spot(p, 2.72, 2.55, 0, 0, 0.78)
   if (isLumenRoad(ri)) {
     // Human-scale service streets and brushed-metal boulevard lanterns rather
     // than the industrial quay floodlights from the surrounding territory.
@@ -93,7 +90,7 @@ export function streetLamp(b: Batch, halo: Batch, light: GroundLight, ri: number
       a.b.beam(a.at(0, h - 2.9, 0), a.at(side * 0.89, h - 2.61, 0), 0.071, iron)
       a.box(side * 0.93, h - 2.63, 0, 0.61, 0.16, 0.3, brass)
       a.box(side * 0.93, h - 2.735, 0, 0.43, 0.051, 0.22, 0xffd39a, 2.0625)
-      light.spot(offset(p, side * 3.2), 4, 7, roadLuminaire(0xffbb76), 0.25)
+      light?.spot(offset(p, side * 3.2), 4, 7, roadLuminaire(0xffbb76), 0.25)
     } else {
       a.box(x, h, 0, 0.74, 0.075, 0.74, iron)
       a.box(x, h - 0.2, 0, 0.32, 0.36, 0.32, ink, 2.0625)

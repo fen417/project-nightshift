@@ -89,7 +89,12 @@ export class RaceFurniture {
       }
       for (const obj of all) {
         if (!obj.site || !corridor.has(tile(obj.point))) continue
-        if (blocked(obj, closures)) continue
+        if (blocked(obj, closures)) {
+          // A lamp also has a static street mesh and a pool of light.
+          // Retain a hidden slot so both disappear under the race barrier.
+          if (obj.site.lamp) out.push({ ...obj, closed: true })
+          continue
+        }
         out.push(obj)
       }
       template = out

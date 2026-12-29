@@ -5,6 +5,7 @@ import { FootprintGrid } from './spatialVisibility'
 import { lightSpan, roofLeft, roofBottom } from '../../shared/shelter'
 
 interface Bar {
+  fixture?: number
   x: number
   y: number
   z: number
@@ -22,6 +23,8 @@ interface Bar {
 const limit = 6,
   range = 32
 export class StreetLights {
+  fixture?: number
+  readonly off = new Set<number>()
   private grid = new FootprintGrid<Bar>(48)
   private emitters: number[] = []
   photographic = false
@@ -32,7 +35,7 @@ export class StreetLights {
   }
   // Only remastered tiers ask for this snapshot. Reuse the pre-existing
   // spatial index and deduplicate its overlapping cells, not a new Low list.
-  directSources(axes?: number[]) {
+  directSources(axes?: number[], slots?: Map<number, number[]>) {
     const seen = new Set<Bar>(), values: number[] = []
     const size = this.grid.cellSize
     for (let z = Math.floor(roofBottom / size) * size; z <= roofBottom + lightSpan; z += size)
@@ -40,6 +43,11 @@ export class StreetLights {
         for (const bar of this.grid.at(x + .5, z + .5)) {
           if (seen.has(bar)) continue
           seen.add(bar)
+          if (slots && bar.fixture !== undefined) {
+            const list = slots.get(bar.fixture) ?? []
+            list.push(values.length / 6)
+            slots.set(bar.fixture, list)
+          }
           axes?.push(bar.axisX,bar.axisZ)
           values.push(bar.x, bar.y, bar.z, bar.half, bar.radius, bar.color)
         }
@@ -58,7 +66,7 @@ export class StreetLights {
     // covers the entire 116 m search disc, including the sides on a turn.
     for(let x=-84;x<=84;x+=56) for(let z=-84;z<=84;z+=56){
       for(const b of this.grid.at(eye.x+x,eye.z+z)){
-        if(seen.has(b))continue
+        if(seen.has(b) || (b.fixture !== undefined && this.off.has(b.fixture)))continue
         seen.add(b)
         const dx=b.x-eye.x,dy=b.y-eye.y,dz=b.z-eye.z
         const depth=dx*view[2]+dy*view[6]+dz*view[10]
@@ -104,6 +112,7 @@ export class StreetLights {
   readonly data = new Array<number>(limit * 12).fill(0)
   add(p: Pose, y: number, length: number, radius: number, color: number) {
     const bar: Bar = {
+      fixture: this.fixture,
       x: p.x,
       y,
       z: p.z,
@@ -124,6 +133,7 @@ export class StreetLights {
     if (!enabled) return
     near.length = 0
     for (const bar of this.grid.at(p.x, p.z)) {
+      if (bar.fixture !== undefined && this.off.has(bar.fixture)) continue
       const d2 = (p.x - bar.x) ** 2 + (p.z - bar.z) ** 2 + (p.y + 1 - bar.y) ** 2
       if (d2 >= range ** 2 || (near.length > limit && near[limit].d2 <= d2)) continue
       bar.d2 = d2

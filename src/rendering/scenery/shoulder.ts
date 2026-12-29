@@ -1,6 +1,5 @@
 import { pier, promenade } from '../../../shared/miragePier'
 import { alleyMouth } from '../../../shared/serviceAlleys'
-import { furnitureLine } from '../../../shared/sidewalks'
 import { Batch, pt, type Point } from '../geometry'
 import { Front } from '../frontage'
 import type { GroundLight } from '../groundLight'
@@ -93,7 +92,7 @@ function alps(a: Front, ri: number, s: number, side: number) {
     a.b.quad(from[j], to[j], to[j + 1], from[j + 1], shades[j], terrainRock)
   }
 }
-function lamp(a: Front, halo: Batch, light: GroundLight, side: number, ri: number) {
+export function shoulderLamp(a: Front, ri: number, side: number, halo?: Batch, light?: GroundLight) {
   const coast = ri === 14,
     steelworks = ri === 17 || ri === 20 || ri === 21
   const chroma = ri >= northRoadStart ? 0xffcb8a : coast ? 0xffc679 : ri === 15 || ri === 18 ? 0xb4ffc3 : steelworks ? 0xff973f : 0xb5dbff
@@ -117,6 +116,7 @@ function lamp(a: Front, halo: Batch, light: GroundLight, side: number, ri: numbe
     if (steelworks)
       for (let i = 1; i <= 3; i++) a.box(0, i * 0.49, 0, 0.19, 0.23, 0.19, i % 2 ? brass : night)
   }
+  if (!halo || !light) return
   bulb(halo, a.at(x, y - 0.32, 0), coast ? 2.3 : 3.34, chroma)
   light.lamps.add(offset(a.p, x), a.y + y - 0.31, coast ? 2.6 : 1.55, 0.28, chroma)
   light.spot(offset(a.p, x - side * 3.32), coast ? 13 : 17, 17.43, chroma, coast ? 0.87 : 0.74)
@@ -140,14 +140,7 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
   )
     return
   const a = new Front(b, p)
-  if (ri >= northRoadStart) {
-    // Leave unlit stretches between the amber pools. Reflectors on the
-    // guardrails and the chevrons carry the line through the hairpins.
-    const spacing = road.speedLimit >= 80 ? 96 : 144
-    if (s % spacing === (side > 0 ? 0 : spacing / 2) && clearance(p) > 2.5)
-      lamp(a, halo, light, side, ri)
-    return
-  }
+  if (ri >= northRoadStart) return
   if (runway) {
     if (s % 12) return
     const ink = side > 0 ? 0x9462ff : 0xffac38
@@ -219,12 +212,9 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
         light.spot(tree, 6.6, 7.4, 0xffb734, 0.55)
       }
     }
-    if ((s % 24 === 0 && side < 0) || (s % 48 === 12 && side > 0)) lamp(new Front(b,offset(p,side*furnitureLine(ri,s,side))), halo, light, side, ri)
     return
   }
   const works = ri === 17 || ri === 20 || ri === 21
   if (ri !== 16 && ri !== 17 && ri !== 20) alps(a, ri, s, side)
   if (s % 36 === 0) light.spot(offset(p, -side * 1.05), 4.7, 6.9, works ? 0xff8220 : 0xffad52, 0.39)
-  if (s % (works ? 48 : 64) === (side > 0 ? 0 : works ? 24 : 32) && clearance(p) > 0.3)
-    lamp(a, halo, light, side, ri)
 }

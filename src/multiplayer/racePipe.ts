@@ -13,6 +13,8 @@ type Fresh = { type: 'drive'; body: Command } | { type: 'frame'; body: Snapshot 
 export class RacePipe {
   private channel?: RTCDataChannel
   private phase = new FramePriority()
+  private congestedUntil = 0
+  private frameBucket = -Infinity
   private remoteReady = false
   private active = false
   private disabled = false
@@ -187,6 +189,8 @@ export class RacePipe {
   }
   start(ids: string[]) {
     this.queue.clear(); this.phase = new FramePriority(); this.wasNeutral = true
+    this.congestedUntil = 0
+    this.frameBucket = -Infinity
     this.roster = [...ids]
   }
   send(n: Notice) {
@@ -198,9 +202,16 @@ export class RacePipe {
       return
     }
     if (n.type === 'frame') {
-      const k = this.phase.classify(n.body, performance.now(), this.conn.dataChannel?.bufferedAmount ?? 0)
+      const now = performance.now()
+      const k = this.phase.classify(n.body, now, this.conn.dataChannel?.bufferedAmount ?? 0)
       if (k === 'skip') return
       if (k === 'fresh') {
+        // The fallback sends full JSON. Cap that peer and backlogged RTC
+        // streams at 25 Hz without delaying control, leg or result frames.
+        if (this.bytes > 2048) this.congestedUntil = now + 750
+        const bucket = Math.floor((n.body.clock - n.body.countdown) * 25 + 1e-7)
+        if ((!this.active || now < this.congestedUntil) && bucket === this.frameBucket) return
+        this.frameBucket = bucket
         this.queue.offer(n)
         return
       }
