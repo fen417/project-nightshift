@@ -1,6 +1,6 @@
 {
   "name": "project-nightshift",
-  "version": "0.68.0",
+  "version": "0.69.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -22,6 +22,7 @@
     "qa:settings": "node scripts/check-settings.mjs",
     "qa:driving": "node --import tsx scripts/check-driving.ts",
     "qa:routes": "node --import tsx scripts/check-routes.ts",
+    "qa:north": "node --import tsx scripts/check-north.ts",
     "qa:districts": "node --import tsx scripts/check-districts.ts",
     "qa:traffic": "node --import tsx scripts/check-traffic.ts",
     "bake:posts": "node --import tsx scripts/bake-posts.ts",

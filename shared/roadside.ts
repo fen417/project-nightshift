@@ -6,7 +6,7 @@ import { edge, facilities, facilityAt, yardAt } from './curbs'
 import type { Breakable, Rubble, Structure } from './police/sites'
 import { roadCouldBeCloser } from './roadBounds'
 import { exits, lanePose, signalApproaches, stops, zebraCentre, zebraHalf } from './roadGraph'
-import { angle, areaOf, crossing, ground, mod, offset, roadRoles, roads, type Pose } from './roads'
+import { angle, areaOf, crossing, ground, mod, northRoadStart, offset, roadRoles, roads, type Pose } from './roads'
 import { alleyClearance } from './serviceAlleys'
 import { tunnelEnd, tunnelStart } from './shelter'
 import { sidewalkPosts } from './sidewalkPosts'
@@ -383,7 +383,7 @@ export function planRoadside(out: Breakable[], structures: readonly Structure[])
         }
         if (!remote && s % 16 === 8 && sidewalkOffset(ri, s, side) > 4.2) place(ri, s, side, 3.81, 'bollard')
       }
-      const stride = industry ? 53 : remote ? 144 : 47
+      const stride = ri >= northRoadStart ? 512 : industry ? 53 : remote ? 144 : 47
       for (
         let i = 0, s = 31 + ((ri * 17 + (side > 0 ? 23 : 0)) % stride);
         s < r.length - 17;

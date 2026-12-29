@@ -2,6 +2,7 @@ import { skylineCrown } from './scenery/cityElevations'
 import { terrainRock } from './scenery/terrainFinish'
 import { alleyClearance, alleyHitsRect } from '../../shared/serviceAlleys'
 import { roadCouldBeCloser } from '../../shared/roadBounds'
+import { terrainNorth } from '../../shared/north'
 import { yardAt, facilityAt, facilityModel, facilities, edge } from '../../shared/curbs'
 import { areaOf, cityLink, offset, ground, random, roads, type Pose } from '../../shared/roads'
 import { Parcel } from './scenery/urbanPlan'
@@ -395,12 +396,14 @@ export function backdrop(b: Batch) {
   }
   for (let row = 0; row < 3; row++) {
     const outer = 2180 + row * 128
-    // The original SW mountain skirt rose through what are now Lumen's outer
-    // streets. Move all three overlapping rings together in this sector only;
-    // keep the original silhouette heights, noise sequence and wrapped seam.
+    // Move all three overlapping mountain skirts beyond Lumen and the new
+    // northern ridge. The old north face passed right through the forest.
     const spot = (i: number, h: number, r: number) => {
       const t = Math.max(0, Math.min(1, (14 - Math.abs(i + 48.5)) / 6))
-      return pt({ x: 225, z: 0, yaw: (i * Math.PI) / 64 }, h, 0, r + 675 * t * t * (3 - 2 * t))
+      const u = Math.max(0, Math.min(1, (26 - Math.abs(i)) / 13))
+      const north = u * u * (3 - 2 * u)
+      const radius = r + 675 * t * t * (3 - 2 * t) + (terrainNorth - 1920) * north
+      return pt({ x: 225, z: 0, yaw: (i * Math.PI) / 64 }, h + 165 * north, 0, radius)
     }
     // Reuse the first peak at the seam. Interleaved ridges share an overlapping
     // foot, so the sky cannot shine through from the high pass or in photo mode.

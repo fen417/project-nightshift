@@ -2,7 +2,7 @@ import { lampColour } from './nightPhotometry'
 import type { Pose } from '../../shared/roads'
 import { clamp } from '../../shared/roads'
 import { FootprintGrid } from './spatialVisibility'
-import { roofSize, roofLeft, roofBottom } from '../../shared/shelter'
+import { lightSpan, roofLeft, roofBottom } from '../../shared/shelter'
 
 interface Bar {
   x: number
@@ -35,8 +35,8 @@ export class StreetLights {
   directSources(axes?: number[]) {
     const seen = new Set<Bar>(), values: number[] = []
     const size = this.grid.cellSize
-    for (let z = Math.floor(roofBottom / size) * size; z <= roofBottom + roofSize; z += size)
-      for (let x = Math.floor(roofLeft / size) * size; x <= roofLeft + roofSize; x += size)
+    for (let z = Math.floor(roofBottom / size) * size; z <= roofBottom + lightSpan; z += size)
+      for (let x = Math.floor(roofLeft / size) * size; x <= roofLeft + lightSpan; x += size)
         for (const bar of this.grid.at(x + .5, z + .5)) {
           if (seen.has(bar)) continue
           seen.add(bar)

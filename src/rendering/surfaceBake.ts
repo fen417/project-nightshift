@@ -2,7 +2,7 @@
 import { skylineMap } from './skylineBake'
 export type BakeJob = { size: number; cells: number; lamps: Float32Array; walls?: Float32Array; facades?: Float32Array }
 export type SurfaceMaps = { aggregate?: Uint8Array; probes?: Uint8Array; skyline?: Uint8Array }
-export const probeSpan = 3584
+export const probeSpan = 5120
 export const probeLeft = -1664
 export const probeSouth = -1792
 export const directions = 8

@@ -1,7 +1,7 @@
 import './cityMap.css'
 import { hotContract, hotStamp } from '../../shared/police/hotRun'
 import { isLumenRoad } from '../../shared/lumen'
-import { areaOf, roadNames, type Pose } from '../../shared/roads'
+import { areaOf, northRoadStart, roadNames, type Pose } from '../../shared/roads'
 import { districts, events, finale, type Kind, kinds } from '../../shared/race'
 import { closest, routeSegments } from '../../shared/roadGraph'
 import {
@@ -30,7 +30,11 @@ export const metres = (d: number) =>
     ? (d / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' км'
     : Math.max(0, Math.round(d)) + ' м'
 const area = (p: Place) => (p.kind === 'race' ? events[p.id].area : areaOf(p.ri, p.s))
-const zone = (p: Place) => (p.kind === 'landmark' && isLumenRoad(p.ri) || p.kind === 'race' && events[p.id].lumen) ? 'Люмен' : districts[area(p)].name
+function zone(p: Place) {
+  if (p.ri >= northRoadStart) return 'Северный бор'
+  if ((p.kind === 'landmark' && isLumenRoad(p.ri)) || (p.kind === 'race' && events[p.id].lumen)) return 'Люмен'
+  return districts[area(p)].name
+}
 const symbols = {
   landmark: 'pin',
   race: 'flag',
@@ -89,6 +93,7 @@ function details(r: Roam, p: Place, mode?: Kind) {
     )
   if (p.kind === 'landmark') return head + '<p>Проложите маршрут и приезжайте своим ходом. ' +
     (isLumenRoad(p.ri) ? 'Въезд в Люмен со стороны Старого карьера или Коксохима. ' : '') +
+    (p.ri >= northRoadStart ? 'Въезды в бор есть на мысе Семи Ветров и Радиогорном перевале. ' : '') +
     'Захват территории не требуется.</p>'
   if (p.kind === 'pin') return head + '<p>Нажмите на любую улицу, чтобы перенести отметку.</p>'
   return (
@@ -103,6 +108,10 @@ export function mapPanel(r: Roam, p: Place, player: Pose, mode?: Kind) {
     a = area(p),
     messages = unread(c)
   const groups = filtered(p.kind).filter((q) => !mode || q.kind !== 'race' || events[q.id].kind === mode)
+  if (p.kind === 'landmark' && p.ri >= northRoadStart)
+    groups.sort((a, b) => Number(b.ri >= northRoadStart) - Number(a.ri >= northRoadStart))
+  const tabAction = (k: Category) =>
+    k === 'landmark' ? 'landmarks' : 'spot.' + numberOf(k === 'race' ? starts[c.next] : filtered(k)[0])
   const travel = routeSegments(closest(player, r.road), p).reduce((n, s) => n + s.length, 0)
   const dist = travel < 12 ? 'Рядом' : metres(travel)
   const racing = p.kind === 'race'
@@ -148,7 +157,7 @@ export function mapPanel(r: Roam, p: Place, player: Pose, mode?: Kind) {
     </div>
     <div class="atlas-grid">
     <div class="atlas-pane">
-      <div class="street-tabs">${r.delivery ? '<b>Доставка</b>' : categories.map((k) => `<button data-act="spot.${k === 'race' ? numberOf(starts[c.next]) : numberOf(filtered(k)[0])}" class="${k === p.kind || (k === 'hideout' && escapePlace(p)) ? 'chosen' : ''}">${icon(symbols[k])}${category[k]}</button>`).join('')}
+      <div class="street-tabs">${r.delivery ? '<b>Доставка</b>' : categories.map((k) => `<button data-act="${tabAction(k)}" class="${k === p.kind || (k === 'hideout' && escapePlace(p)) ? 'chosen' : ''}">${icon(symbols[k])}${category[k]}</button>`).join('')}
        <span>${info}</span>
       </div>
       <div class="street-chart">
@@ -163,7 +172,7 @@ export function mapPanel(r: Roam, p: Place, player: Pose, mode?: Kind) {
         </select>`
             : ''
         }
-        <span class="compass"><i></i>N</span>
+        <button class="compass" data-scale="forest"><i></i><span>Северный бор</span></button>
         <div class="chart-zoom"><button data-scale="1.37" aria-label="Увеличить">+</button><button data-scale="reset" data-ratio aria-label="Показать весь город">100%</button><button data-scale="0.73" aria-label="Уменьшить">−</button>
         <button data-scale="start" aria-label="Показать точку">${icon('target')}</button></div>
         <div class="atlas-key"><i></i> GPS ${racing ? '<i></i> Трасса' : ''}</div>

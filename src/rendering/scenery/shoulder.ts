@@ -5,7 +5,7 @@ import { Batch, pt, type Point } from '../geometry'
 import { Front } from '../frontage'
 import type { GroundLight } from '../groundLight'
 import { clearance } from '../streetscape'
-import { cityLink, crossing, angle, ground, offset, roads } from '../../../shared/roads'
+import { cityLink, crossing, angle, ground, offset, roads, northRoadStart } from '../../../shared/roads'
 import { brass, bulb, circle, night, rail, steel } from './kit'
 import { facilityAt, yardAt } from '../../../shared/curbs'
 import { ridgeTree, sculptPalm } from './vergeVegetation'
@@ -96,7 +96,7 @@ function alps(a: Front, ri: number, s: number, side: number) {
 function lamp(a: Front, halo: Batch, light: GroundLight, side: number, ri: number) {
   const coast = ri === 14,
     steelworks = ri === 17 || ri === 20 || ri === 21
-  const chroma = coast ? 0xffc679 : ri === 15 || ri === 18 ? 0xb4ffc3 : steelworks ? 0xff973f : 0xb5dbff
+  const chroma = ri >= northRoadStart ? 0xffcb8a : coast ? 0xffc679 : ri === 15 || ri === 18 ? 0xb4ffc3 : steelworks ? 0xff973f : 0xb5dbff
   const y = coast ? 5.72 : steelworks ? 8.8 : 8.34
   const x = coast ? 0 : -side * 2.67
   a.box(0, y / 2, 0, 0.152, y, 0.152, coast ? night : steel)
@@ -140,6 +140,14 @@ export function shoulder(b: Batch, halo: Batch, light: GroundLight, ri: number, 
   )
     return
   const a = new Front(b, p)
+  if (ri >= northRoadStart) {
+    // Leave unlit stretches between the amber pools. Reflectors on the
+    // guardrails and the chevrons carry the line through the hairpins.
+    const spacing = road.speedLimit >= 80 ? 96 : 144
+    if (s % spacing === (side > 0 ? 0 : spacing / 2) && clearance(p) > 2.5)
+      lamp(a, halo, light, side, ri)
+    return
+  }
   if (runway) {
     if (s % 12) return
     const ink = side > 0 ? 0x9462ff : 0xffac38

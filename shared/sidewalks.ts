@@ -3,7 +3,7 @@ import { forecourtLift } from './forecourts'
 import { onGardenParking } from './gardenParking'
 import { curbs, edge } from './curbs'
 import { isLumenRoad, lumenBendArcs, lumenWalk, lumenWalkY } from './lumen'
-import { areaOf, cityLink, clamp, mix, offset, roadLayer, roads, type Pose } from './roads'
+import { areaOf, cityLink, clamp, mix, northRoadStart, offset, roadLayer, roads, type Pose } from './roads'
 import { tunnelEnd, tunnelStart } from './shelter'
 
 // The original lay-bys have their own paint, posts and lot reservations.
@@ -46,7 +46,7 @@ export function pavingWidth(ri: number, s: number, side: number) {
 // signal arms, sheltered stops and shop fronts in their authored positions.
 export const walkLane = 3.6
 export function furnitureLine(ri: number, s: number, side: number) {
-  return ri >= 15 && ri <= 21 ? 0 : Math.min(walkLane, sidewalkOffset(ri, s, side))
+  return (ri >= 15 && ri <= 21) || ri >= northRoadStart ? 0 : Math.min(walkLane, sidewalkOffset(ri, s, side))
 }
 
 // Width measured from the actual kerb. A service yard already contains the

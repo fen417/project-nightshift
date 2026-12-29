@@ -1,4 +1,4 @@
-import { cityLink } from '../../shared/roads'
+import { cityLink, northRoadStart, roads } from '../../shared/roads'
 import { isLumenRoad } from '../../shared/lumen'
 
 // Render-only. Encoding rides in the existing 8-bit blue vertex channel.
@@ -11,6 +11,7 @@ export const enum PavementFamily {
   Airfield,
   Quarry,
   Service,
+  ForestLane,
 }
 
 // Ordering follows shared/roads.ts; many districts share streets, but each road has its own
@@ -19,6 +20,8 @@ const familyByRoad: readonly PavementFamily[] = [
   0, 0, 0, 3, 2, 0, 0, 3, 2, 0, 1, 2, 2, 3, 1, 3, 4, 2, 3, 3, 2, 5,
 ]
 export function roadSurfaceTag(road: number, drainEligible: boolean) {
+  if (road >= northRoadStart)
+    return roads[road].halfWidth < 6.4 ? PavementFamily.ForestLane : PavementFamily.Upland
   const newStreet = cityLink(road)
   const family = newStreet ? (newStreet.role === 'industry' ? PavementFamily.Industrial : PavementFamily.Municipal)
     : isLumenRoad(road) ? PavementFamily.Municipal : familyByRoad[road]
@@ -164,6 +167,7 @@ vec3 aggregateColor(float family, float age){
   if(family<3.5) return mix(vec3(.065,.078,.075),vec3(.107,.107,.089),age);
   if(family<4.5) return vec3(.059,.071,.083);
   if(family<5.5) return vec3(.109,.087,.070);
+  if(family>6.5) return mix(vec3(.098,.101,.092),vec3(.159,.128,.092),age);
   return mix(vec3(.061,.061,.066),vec3(.092,.080,.071),age);
 }
 // Directional value-noise derivative: no derivative-of-a-derivative, no extra samples

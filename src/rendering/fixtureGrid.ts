@@ -4,7 +4,7 @@ import { lampColour } from './nightPhotometry'
 // The fixed grid is shared by every receiver and every camera. One texel
 // selects up to four real strips. Three subsequent texels per source give
 // centre/extent, axis/radius and colour. No texture updates while driving.
-export const fixtureCells = 832 // four metres across the city field
+export const fixtureCells = 832
 const size = fixtureCells
 const table = size * size * 4
 

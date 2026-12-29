@@ -1,5 +1,5 @@
 import { fixtureCells } from './fixtureGrid'
-import { roofSize, roofLeft, roofBottom } from '../../shared/shelter'
+import { lightSpan, roofLeft, roofBottom } from '../../shared/shelter'
 
 export const directLighting = `
 #ifdef FIXTURE_GRID
@@ -8,7 +8,7 @@ uniform float fixtureGridReady;
 // All four coefficients come from the surface point, never the car or
 // camera. Smooth weights ensure a vanishing slope at each cell boundary.
 vec4 fixtureIds(vec3 p, out vec4 weight){
- vec2 uv=(p.xz-vec2(${roofLeft}.,${roofBottom}.))*(${fixtureCells}./${roofSize}.);
+ vec2 uv=(p.xz-vec2(${roofLeft}.,${roofBottom}.))*(${fixtureCells}./${lightSpan}.);
  vec2 f=fract(uv);
  f=f*f*(3.-2.*f);
  weight=vec4(1.-f.x,f.x,1.-f.x,f.x)*vec4(1.-f.y,1.-f.y,f.y,f.y);
@@ -42,7 +42,7 @@ uniform float directFieldReady;
 // moments, not screen-space lights, so mirrors, opposite wall faces, cameras
 // and distant verges agree. Height is applied to irradiance at the receiver.
 vec3 worldLamp(vec3 p,out vec3 L,out float spread){
- vec2 uv=(p.xz-vec2(${roofLeft}.,${roofBottom}.))/${roofSize}.;
+ vec2 uv=(p.xz-vec2(${roofLeft}.,${roofBottom}.))/${lightSpan}.;
  L=vec3(0.,1.,0.);spread=0.;
  if(directFieldReady<.5)return vec3(0.);
  if(any(lessThan(uv,vec2(.002)))||any(greaterThan(uv,vec2(.998))))return vec3(0.);
@@ -50,7 +50,7 @@ vec3 worldLamp(vec3 p,out vec3 L,out float spread){
  if(light.a<.003)return vec3(0.);
  vec4 source=fieldTap(directLightField,vec2(uv.x,.5*uv.y));
  vec2 dxz=(source.xy-.5)*64.;
- float h=source.z*144.-16.-p.y;
+ float h=source.z*224.-16.-p.y;
  vec3 toLamp=vec3(dxz.x,h,dxz.y);
  float r=max(1.,source.w*32.);
  spread=clamp(1.-length(dxz)/r,0.,1.);

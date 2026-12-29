@@ -1,13 +1,18 @@
 import { events, type Kind } from '../../shared/race'
 import type { Roam } from '../world/roam'
-import { yards, contracts, places, starts, type Place } from '../world/venues'
-import type { Pose } from '../../shared/roads'
+import { yards, contracts, forestStops, lumenSquare, places, starts, type Place } from '../world/venues'
+import { northRoadStart, type Pose } from '../../shared/roads'
 import type { Game } from '../game'
 import { type Career, repair } from '../career'
 import { icon, money } from './icons'
-import { drawTerritories, overview } from './territoryMap'
+import { drawTerritories, forestView, overview } from './territoryMap'
 import { rounds } from './career'
 import { mapPanel } from './cityMap'
+
+function nearestStop({ x, z }: { x: number; z: number }) {
+  const dist = (p: Place) => (p.point.x - x) ** 2 + (p.point.z - z) ** 2
+  return forestStops.reduce((a, b) => (dist(a) < dist(b) ? a : b))
+}
 
 export class StreetUI {
   private view = overview()
@@ -32,7 +37,6 @@ export class StreetUI {
   show(g: Game, at?: Place) {
     const fresh = !this.release
     this.close()
-    if (fresh) this.view = overview()
     this.toast('')
     const roam = g.roam!,
       car = g.session!.player
@@ -48,10 +52,12 @@ export class StreetUI {
       const dist = (q: Place) => (q.point.x - car.x) ** 2 + (q.point.z - car.z) ** 2
       at = [...yards].sort((a, b) => dist(a) - dist(b))[0]
     }
+    const fallback = roam.road >= northRoadStart ? nearestStop(car) : starts[roam.career.next]
     const chosen = (this.chosen =
       roam.destination && roam.delivery
         ? roam.destination
-        : (at ?? roam.destination ?? roam.phone?.target ?? roam.pending ?? starts[roam.career.next]))
+        : (at ?? roam.destination ?? roam.phone?.target ?? roam.pending ?? fallback))
+    if (fresh) this.view = overview(roam.road >= northRoadStart || chosen.ri >= northRoadStart)
     if (chosen.kind === 'race' && roam.available(chosen)) roam.career.p.selected = chosen.id
     if (fresh || chosen.kind !== 'race' || events[chosen.id].kind !== this.mode) this.mode = undefined
     this.screen(mapPanel(roam, chosen, car, this.mode), true)
@@ -80,7 +86,8 @@ export class StreetUI {
     )
     this.claims.delete(roam.career.p)
     const focus = document.querySelector<HTMLElement>('.street-scroll .chosen')
-    if (focus && !fresh) focus.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (focus && !fresh && chosen.ri < northRoadStart)
+      focus.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   visit(r: Roam, g: Game) {
     if (r.pursuit?.active) {
@@ -149,13 +156,13 @@ export class StreetUI {
       }
       return true
     }
-    const selection = code === 'event' ? starts[+arg] : code === 'spot' ? places[+arg] : undefined
-    if (selection && !r.delivery) {
-      const p = selection
-      if (this.view.zoom > 1) {
+    let p = code === 'event' ? starts[+arg] : code === 'spot' ? places[+arg] : undefined
+    if (code === 'landmarks') p = forestView(this.view) ? nearestStop(this.view) : lumenSquare
+    if (p && !r.delivery) {
+      if (this.view.zoom > overview(true).zoom) {
         this.view.x = p.point.x
         this.view.z = p.point.z
-      }
+      } else if (this.view.zoom >= 1) this.view = overview(p.ri >= northRoadStart)
       this.show(g, p)
       return true
     }

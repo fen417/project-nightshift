@@ -62,7 +62,7 @@ export function bakeDirectLight({ cells, lamps, axes, span, left, bottom }: Dire
     if (w <= 0) continue
     tex[j] = byte(.5 + acc[q + 1] / (w * 64))
     tex[j + 1] = byte(.5 + acc[q + 2] / (w * 64))
-    tex[j + 2] = byte((acc[q + 3] / w + 16) / 144)
+    tex[j + 2] = byte((acc[q + 3] / w + 16) / 224)
     tex[j + 3] = byte(acc[q + 4] / (w * 32))
     tex[u] = encode(acc[q + 5])
     tex[u + 1] = encode(acc[q + 6])

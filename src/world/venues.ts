@@ -2,6 +2,7 @@ import { events, kinds } from '../../shared/race'
 import { structures, structureNames } from '../../shared/police/sites'
 import { entrance, facilities, hideouts } from '../../shared/curbs'
 import { roads, type Pose } from '../../shared/roads'
+import { northLandmarks } from '../../shared/northLandmarks'
 import { closest, type Address } from '../../shared/roadGraph'
 
 export type Category = 'race' | 'shop' | 'station' | 'job' | 'pin' | 'landmark' | 'hideout' | 'breaker'
@@ -177,7 +178,10 @@ export const cityLandmarks: Place[] = [
   ri: Number(ri), s: Number(s), label: String(label), detail: String(detail),
   point: roads[Number(ri)].at(Number(s)), kind: 'landmark', id: i + 1
 }))
-export const places = [...starts.slice(0, 32), ...depots, ...jobs, ...yards, ...breakers, lumenSquare, ...starts.slice(32), ...cityLandmarks]
+export const forestStops: Place[] = northLandmarks.map(({ ri, s, label, detail }, i) => ({
+  ri, s, label, detail, point: roads[ri].at(s), kind: 'landmark', id: cityLandmarks.length + 1 + i,
+}))
+export const places = [...starts.slice(0, 32), ...depots, ...jobs, ...yards, ...breakers, lumenSquare, ...starts.slice(32), ...cityLandmarks, ...forestStops]
 export const pin = (p: Pose): Place => {
   const a = closest(p)
   return {

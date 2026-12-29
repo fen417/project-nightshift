@@ -5,7 +5,7 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
 import { Constants } from '@babylonjs/core/Engines/constants'
 import type { Pose } from '../../shared/roads'
 
-import { roofSize as span, roofLeft as left, roofBottom as bottom } from '../../shared/shelter'
+import { lightSpan as span, roofLeft as left, roofBottom as bottom } from '../../shared/shelter'
 
 export const lightSize = 2304
 export const atlasSize = (tier: number, max: number) => Math.min(max, [1152, 1664, lightSize, 3328][tier])

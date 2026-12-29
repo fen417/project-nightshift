@@ -3,11 +3,11 @@
 // terrain-relative probe layers. Geometry and colours come from the same
 // city build as the skyline maps.
 import { ground } from '../shared/roads'
-import { roofLeft, roofBottom, roofSize } from '../shared/shelter'
+import { roofLeft, roofBottom, lightSpan } from '../shared/shelter'
 import { FootprintGrid } from '../src/rendering/spatialVisibility'
 import { lampColour } from '../src/rendering/nightPhotometry'
 
-const side=512, step=roofSize/side
+const side=512, step=lightSpan/side
 const layers=[.8,5,12]
 type Segment={x:number;z:number;dx:number;dz:number;h:number;base:number;rgb:number}
 type Lamp={x:number;y:number;z:number;power:number;r:number;g:number;b:number;reach:number}
@@ -83,8 +83,8 @@ export function bakeBounce(walls:Float32Array, sources:Float32Array) {
   }
   // A regular grid of dark diffuse asphalt patches also covers mountain
   // roads and the port where there are few large vertical building shells.
-  for(let z=roofBottom+2;z<roofBottom+roofSize;z+=4)
-    for(let x=roofLeft+2;x<roofLeft+roofSize;x+=4)
+  for(let z=roofBottom+2;z<roofBottom+lightSpan;z+=4)
+    for(let x=roofLeft+2;x<roofLeft+lightSpan;x+=4)
       if(fixtures.at(x,z).length)scatter(x,ground(x,z)+.055,z,0,1,0,16,.102,.108,.12)
   for(const s of surfaces){
     const len=Math.hypot(s.dx,s.dz),count=Math.ceil(len/3.5)
