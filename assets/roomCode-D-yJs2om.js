@@ -1,1 +1,0 @@
-var e=/^[A-HJ-NP-Z2-9]{8}$/;function t(t){let n=t.trim().replace(/^.*#join=/i,``).replace(/[\s-]/g,``).toUpperCase();return e.test(n)?n:``}export{e as n,t};
