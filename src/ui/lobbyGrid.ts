@@ -1,6 +1,7 @@
 // Keep interactive controls mounted while the host broadcasts readiness changes.
 // Links/selection markers are server-authoritative; comparing stock cars never touches a career save.
 import { models, tune } from '../../shared/catalog'
+import { serverPattern } from '../multiplayer/roomCode'
 import { freeBuild } from '../profiles/freeGarage'
 import { colors, venues, maxRaceEntrants, raceCapacity, type Lobby } from '../../shared/network'
 import { kinds } from '../../shared/race'
@@ -53,7 +54,7 @@ export function lobbyShell(id: string, visibility?: string, codeOnly = false) {
     </div>
     <div class="pit-banner">
       <div class="rooms-title"><h2>Стартовая решётка</h2></div>
-      <div class="pit-invite"><span>Комната</span><code>${safe(id)}</code>
+      <div class="pit-invite"><span>${serverPattern.test(id) ? 'Сервер WSS' : 'WebRTC'}</span><code>${safe(id)}</code>
         <button data-act="copy">${codeOnly ? 'Скопировать код' : 'Скопировать ссылку'}</button>
       </div>
     </div>

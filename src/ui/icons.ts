@@ -14,6 +14,7 @@ const paths = {
   map: 'M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15',
   car: 'M3 11l2-6h14l2 6M2 17v-5l2-2h16l2 2v5zM4 17v3h2v-3m12 0v3h2v-3M5 13l3 1m8 0 3-1',
   net: 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18',
+  server: 'M3 3h18v7H3zM3 14h18v7H3zM6 6.5h.5M6 17.5h.5M13 6.5h5M13 17.5h5',
   cfg: 'M3 6h4m4 0h10M3 12h12m4 0h2M3 18h4m4 0h10M7 4h4v4H7zM15 10h4v4h-4zM7 16h4v4H7z',
   full: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
   sound: 'M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14',

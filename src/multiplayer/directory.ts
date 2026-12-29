@@ -1,8 +1,7 @@
 import * as peerjs from 'peerjs'
 import type { Peer, DataConnection } from 'peerjs'
-import { raceCapacity, networkVersion, venues, type Lobby } from '../../shared/network'
-import { models } from '../../shared/catalog'
-import { validCircuitLaps } from '../../shared/onlineCourses'
+import { networkVersion, type Lobby } from '../../shared/network'
+import { validListing as validRow, type Discovery, type Listing } from './listing'
 import { endpoints, rtcAvailable } from './endpoints'
 import { roomPattern } from './roomCode'
 
@@ -15,8 +14,7 @@ const indexId =
   (import.meta.env?.DEV && location.search === '?qa' ? '-qa' : '')
 const label = 'liora-list-2'
 export const options = endpoints.peerOptions
-export type Listing = { code: string; event: number; model: number; players: number; ready: number; laps?: number }
-export type Discovery = 'search' | 'online' | 'empty' | 'retry'
+export type { Discovery, Listing } from './listing'
 export function listing(code: string, grid: Lobby): Listing {
   return {
     code,
@@ -28,22 +26,7 @@ export function listing(code: string, grid: Lobby): Listing {
   }
 }
 export function validListing(raw: unknown): raw is Listing {
-  const r = raw as Listing
-  return (
-    r != null &&
-    typeof r.code === 'string' &&
-    roomPattern.test(r.code) &&
-    venues.includes(r.event) &&
-    validCircuitLaps(r.event, r.laps) &&
-    Number.isInteger(r.model) &&
-    !!models[r.model] &&
-    Number.isInteger(r.players) &&
-    r.players >= 1 &&
-    r.players <= raceCapacity(r.event) &&
-    Number.isInteger(r.ready) &&
-    r.ready >= 0 &&
-    r.ready <= r.players
-  )
+  return validRow(raw, roomPattern)
 }
 const channelOptions = { label, serialization: 'json' as const, reliable: true }
 const ttl = 16000

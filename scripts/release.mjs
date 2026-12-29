@@ -85,8 +85,8 @@ async function isolatedRendezvous(p) {
     }
   })
 }
-// The production menu is WebRTC-only. Exercise the optional loopback
-// transport from this fixture without shipping a URL switch or endpoint UI.
+// Keep the dedicated fixture local even when production uses a public WSS
+// endpoint. Never expose an arbitrary server URL switch in the game.
 async function localTransport(page, room = '') {
   const asset = readdirSync('dist/assets').find(name => /^client-[\w-]+\.js$/.test(name))
   assert.ok(dedicatedBots && !live && asset)
