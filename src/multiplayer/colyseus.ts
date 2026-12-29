@@ -1,5 +1,6 @@
 import { LatestSend } from '../../shared/freshWire'
-import { splitDrive } from '../../shared/inputsWire'
+import { mergeDirectSamples, splitDrive } from '../../shared/inputsWire'
+import { unpackFrame } from '../../shared/raceWire'
 import { networkVersion, readyIntent, type ReadyIntent, type Command } from '../../shared/network'
 import { Client, ErrorCode, MatchMakeError } from '@colyseus/sdk'
 import { dedicatedEndpoint, endpoints } from './endpoints'
@@ -47,7 +48,7 @@ export const open: Open = async ({ server, code, model, build, garage, plate, na
   const client = new Client(dedicatedEndpoint(server), {
     fetchFn: (url, init) => fetch(url, { ...init, credentials: 'omit', referrerPolicy: 'no-referrer', signal }),
   })
-  const driver = { model, build, garage, plate, name, physicsVersion: networkVersion }
+  const driver = { model, build, garage, plate, name, physicsVersion: networkVersion, compact: true }
   const reservation = code ? client.joinById(code, driver) : client.create('street', { ...driver, event, listed })
   const room = await reservation.catch(error => {
     if (error instanceof MatchMakeError && error.code === 503)
@@ -71,15 +72,24 @@ export const open: Open = async ({ server, code, model, build, garage, plate, na
     maxEnqueuedMessages: 0,
   })
   const sock = () => (room.connection.transport as { ws?: { bufferedAmount?: number } }).ws
-  const queue = new LatestSend<Command>(
-    () => sock()?.bufferedAmount ?? 0,
-    (d) => {
-      if (room.connection.isOpen && !room.reconnection.isReconnecting) room.send('drive', d)
-    },
-  )
+  let written: Command | undefined
+  // WebSocket is ordered. Only trim history after coalescing, against the
+  // last command actually written, so a tap in a replaced packet survives.
+  const write = (d: Command) => {
+    if (!room.connection.isOpen || room.reconnection.isReconnecting) return
+    if (d.samples) {
+      const tail: number[] = []
+      mergeDirectSamples(tail, d, written?.leg === d.leg ? written : undefined)
+      const { samples, ...axes } = d
+      room.send('drive', tail.length ? { ...axes, samples: tail } : axes)
+    } else room.send('drive', d)
+    written = d
+  }
+  const queue = new LatestSend<Command>(() => sock()?.bufferedAmount ?? 0, write)
   let wasNeutral = true
   room.onDrop(() => {
     queue.clear()
+    written = undefined
     wasNeutral = true
     if (room.reconnection.enabled) receiver.recovering()
   })
@@ -87,6 +97,7 @@ export const open: Open = async ({ server, code, model, build, garage, plate, na
     receiver.receive(room.roomId, room.sessionId, notice)
   let readyCommand: ReadyIntent | undefined
   let race: number | undefined
+  let roster: string[] = []
   let podium = false
   room.onMessage('grid', (body: Lobby) => {
     if (podium) { podium=false; room.reconnection.enabled=false; queue.clear(); wasNeutral=true }
@@ -96,11 +107,20 @@ export const open: Open = async ({ server, code, model, build, garage, plate, na
   room.onMessage('start', (body: Lobby) => {
     room.reconnection.enabled = true
     race = body.race
+    roster = body.racers.map((r) => r.id)
+    written = undefined
     queue.clear(); wasNeutral=true
     readyCommand = undefined
     deliver({ type: 'start', body })
   })
-  room.onMessage('frame', (body: Snapshot) => deliver({ type: 'frame', body }))
+  room.onMessage('frame', (data: Snapshot | ArrayBuffer | ArrayBufferView) => {
+    // SDK byte messages are subarrays of a larger Colyseus envelope.
+    const payload = ArrayBuffer.isView(data)
+      ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice().buffer
+      : data
+    const body = payload instanceof ArrayBuffer ? unpackFrame(payload, roster) : payload
+    if (body) deliver({ type: 'frame', body })
+  })
   room.onMessage('cancel', (body: 'load-timeout' | 'not-enough-drivers') => deliver({ type: 'cancel', body }))
   room.onMessage('end', (body: {race:number;rows:Result[]}) => {
     if (body?.race !== race) return
@@ -138,7 +158,7 @@ export const open: Open = async ({ server, code, model, build, garage, plate, na
           const neutral = !axes.gas && !axes.brake && !axes.steer && !axes.hand && !axes.nitro
           if (neutral && !wasNeutral) {
             queue.clear()
-            room.send('drive', axes)
+            write(axes)
           } else queue.offer(axes)
           wasNeutral = neutral
         },

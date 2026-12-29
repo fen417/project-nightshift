@@ -110,6 +110,11 @@ export class Link {
   private travelZ: number[] = []
   private applied = new Map<string, State>()
   private rttReady = false
+  // WSS is reliable and ordered. Avoid adding a whole RTT spike back to
+  // our position when the jitter buffer already accounts for late packets.
+  private get serverLead() {
+    return Math.min(0.05, this.ping * 0.00045)
+  }
   private steerAt = -Infinity
   private steerSign = 0
   private contactAt = -Infinity
@@ -249,6 +254,7 @@ export class Link {
       if (l.race !== undefined) this.lastRace = l.race
       this.loading = true
       this.localAuthority = this.direct && l.owner === self
+      this.timeline.setOrderedDelivery(!this.direct)
       this.order = l.racers.map((d) => d.id)
       const i = this.order.indexOf(self)
       const s = (this.s = Session.grid(l.event, l.racers, false, l.police ? true : undefined, false, !!l.commonCar, duelFirstLeader(l.race), l.laps, !!l.dry, !!l.stockOnly))
@@ -424,13 +430,13 @@ export class Link {
     const c = this.s!.player,
       v = c.body.linvel(),
       w = c.body.angvel()
-    const projection = this.direct ? this.timeline.predictionAge(this.received + age * 1000, age) : age
+    const projection = this.timeline.predictionAge(this.received + age * 1000, age)
     // A slow render frame replays several 10 ms samples. The newest
     // snapshot can be in the *future* of the first few. Match those steps
     // to their own recorded poses instead of correcting towards the tail
     // repeatedly. Never rewind across an impact or a tow.
-    const horizon = projection + (this.localAuthority ? 0 : this.ping * 0.00045)
-    const lead = clamp(horizon, 0, 0.13)
+    const horizon = projection + (this.localAuthority ? 0 : this.direct ? this.ping * 0.00045 : this.serverLead)
+    const lead = clamp(horizon, 0, this.direct ? 0.13 : 0.18)
     const prior = horizon < 0
       ? this.timeline.sample(d.id, 0, stamp(this.latest!) + horizon)
       : undefined
@@ -440,7 +446,7 @@ export class Link {
     // A frame whose echo predates turn-in cannot know about this correction.
     // Keep local lateral/yaw response until that command has reached the host
     // and had time to move the tyres. Position still converges every tick.
-    const live = age <= 0.2 ? 1 : 0
+    const live = this.direct ? +(age <= 0.2) : clamp((0.2 - Math.max(age, projection)) / 0.09)
     const window = clamp(40 + this.ping * 1.6, 65, 320)
     const trust = live * (now - this.contactAt < 240 ? 1 : clamp((now - this.steerAt - window) / 90))
     const k = live * Math.min(0.075, 0.15 / Math.max(0.001, Math.hypot(dx, dz)))
@@ -524,10 +530,10 @@ export class Link {
     // noisy analogue stick below the peer's message budget. Repeat held axes
     // periodically to cover loss without flooding the reliable fallback.
     const axes = this.samples.at(-1) ?? -1
-    const interval = this.direct ? (axes !== this.sentAxes ? 16 : 24) : 30
+    const interval = this.direct ? (axes !== this.sentAxes ? 16 : 24) : (axes !== this.sentAxes ? 20 : 30)
     // A turn or release just after a periodic refresh should not wait one
     // more render frame. Limit extra sends to leave headroom for pulses.
-    const early = this.direct && axes !== this.sentAxes && (this.localAuthority || now - this.earlyAt >= 65)
+    const early = axes !== this.sentAxes && (this.localAuthority || now - this.earlyAt >= 65)
     if (racing && ((frameTail && (now - this.last >= interval || early)) || this.pending || shift)) {
       const data: Command = {
         ...input,
@@ -563,14 +569,15 @@ export class Link {
     const f = this.latest,
       player = s.player
     const sign = Math.abs(input.steer) > 0.02 ? Math.sign(input.steer) : 0
-    if (sign && sign !== this.steerSign) this.steerAt = now
+    if ((sign || !this.direct) && sign !== this.steerSign) this.steerAt = now
     this.steerSign = sign
     for (let i = 1; i < this.order.length; i++) {
       const c = s.cars[i],
         id = this.order[i],
         latest = f.states.find((p) => p.id === id)!
-      const near = this.timeline.proximity(latest, player)
-      const sample = this.timeline.sample(id, near)
+      const sample = this.direct
+        ? this.timeline.sample(id, this.timeline.proximity(latest, player))
+        : this.timeline.sampleOrdered(latest, this.serverLead)
       const cut = latest.done || (latest.tow !== undefined && latest.tow !== sample.source.tow)
       const b = cut ? latest : sample, v = cut ? latest : sample.source, old = this.applied.get(id)
       const towed = old && v !== old && discontinuity(old, v)
