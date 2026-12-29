@@ -28,7 +28,7 @@ import { Batch, pt, type Point } from './geometry'
 import { furnitureLine } from '../../shared/sidewalks'
 import { curbs, edge, facilityAt, yardAt } from '../../shared/curbs'
 import { alleyMouth } from '../../shared/serviceAlleys'
-import { cityLink, crossing, areaOf, ground, offset, roads, type Pose } from '../../shared/roads'
+import { cityLink, crossing, areaOf, ground, northRoadStart, offset, roads, type Pose } from '../../shared/roads'
 
 import { walkRoadRibbon } from './roadRibbon'
 import { roadSurfaceTag } from './roadSurface'
@@ -46,6 +46,7 @@ import { registerServiceAlleys } from './scenery/serviceAlleys'
 import { registerLumen } from './scenery/lumenQuarter'
 import { registerOuterFacadeProfiles } from './scenery/facadeDistricts'
 import { forestLine } from './scenery/treeLine'
+import { registerNorthForest } from './scenery/northForest'
 import { StaticVisibility } from './spatialVisibility'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import { Facades, StreetVisibility } from './occlusion'
@@ -59,6 +60,7 @@ import { takeCanopies, type CanopySite } from './scenery/canopySites'
 import { TreeVolume } from './scenery/treeVolume'
 import { terrainGround } from './scenery/terrainFinish'
 import { TerrainBackdrop } from './scenery/terrainBackdrop'
+import { northRoads, terrainNorth } from '../../shared/north'
 const base = (p: Pose) => ground(p.x, p.z)
 export function buildCity(
   scene: Scene,
@@ -106,7 +108,7 @@ export function buildCity(
   // Adjacent terrain cells use exactly the same sample. Compute each
   // lattice point only once (Float64 retains the original arithmetic);
   // preserve every vertex, triangle, UV, material and tile seam.
-  const terrainWest = -1536, terrainSouth = -1920, terrainEast = 1920, terrainNorth = 1920
+  const terrainWest = -1536, terrainSouth = -1920, terrainEast = 1920
   const latticeDepth = 1 + (terrainNorth - terrainSouth) / 16
   const sampled = new Float64Array((1 + (terrainEast - terrainWest) / 16) * latticeDepth)
   const latticeIndex = (x: number, z: number) => ((x - terrainWest) / 16) * latticeDepth + (z - terrainSouth) / 16
@@ -114,8 +116,8 @@ export function buildCity(
     for (let z = terrainSouth; z <= terrainNorth; z += 16)
       sampled[latticeIndex(x, z)] = terrainPoint(x, z)
   const f = (a: number, b: number): Point => [a, sampled[latticeIndex(a, b)], b]
-  for (let x0 = -1536; x0 < 1888; x0 += 384)
-    for (let z0 = -1920; z0 < 1728; z0 += 384) {
+  for (let x0 = terrainWest; x0 < terrainEast; x0 += 384)
+    for (let z0 = terrainSouth; z0 < terrainNorth; z0 += 384) {
       const tile = new Batch()
       for (let x = x0; x < x0 + 384; x += 16)
         for (let z = z0; z < z0 + 384; z += 16) {
@@ -228,7 +230,8 @@ export function buildCity(
     // balance between smooth, cool bitumen and older, warmer patchwork.
     const surface =
       (Math.round(width * 10) << 16) |
-      ((isLumenRoad(ri) ? lumenRoads[ri - lumenFirstRoad].wear : cityLink(ri)?.wear ?? [
+      ((ri >= northRoadStart ? northRoads[ri - northRoadStart].wear :
+        isLumenRoad(ri) ? lumenRoads[ri - lumenFirstRoad].wear : cityLink(ri)?.wear ?? [
         32, 24, 106, 119, 206, 153, 174, 118, 220, 164, 89, 184, 224, 77, 48, 113, 18, 224, 146, 91, 192, 210,
       ][ri]) <<
         8)
@@ -302,7 +305,7 @@ export function buildCity(
           const tunnel = ri === 0 && i >= tunnelStart && i <= tunnelEnd
           if (((ri < 14 && i % 32 === 0) || ((isLumenRoad(ri) || cityLink(ri)) && (i + (side > 0 ? 24 : 0)) % 64 === 0)) && !tunnel && !yardAt(ri, i, side))
             streetLamp(geo, bloom, light, ri, i, side)
-          if (i % 24 === 0) {
+          if (ri < northRoadStart && i % 24 === 0) {
             const start = geo.pos.length
             const kind = lot(geo, ri, i, side, urbanLot)
             if (kind && kind !== 'forest') shells.collect(geo, start)
@@ -431,6 +434,10 @@ export function buildCity(
   forestLine(scene, city, (m) => {
     near.push(m)
     distant.set(m, 565)
+  })
+  registerNorthForest(landscape, (m) => {
+    near.push(m)
+    distant.set(m, 540)
   })
   const visibility = new StaticVisibility(worldBudgets[3].range)
   const pvs = new StreetVisibility(walls)

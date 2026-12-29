@@ -7,7 +7,7 @@ import type { StreetLights } from './streetLights'
 import { directLightCells } from './directLightBake'
 import { fixtureCells } from './fixtureGrid'
 import { withGantryLights } from './gantryLights'
-import { roofSize as span, roofLeft as left, roofBottom as bottom } from '../../shared/shelter'
+import { lightSpan as span, roofLeft as left, roofBottom as bottom } from '../../shared/shelter'
 
 /** Optional asynchronous field. No material becomes dependent on it before
  * resident; quality changes cancel stale work and release the old atlas.

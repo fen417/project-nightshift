@@ -60,11 +60,18 @@ export const boundaries: XY[][] = [
   [
     hub,
     ...east,
-    [791, 1558],
-    [315, 1565],
-    [-21, 1580],
-    [-525, 1468],
-    [-841, 1358],
+    [1190, 1640],
+    [1394, 1928],
+    [1460, 2440],
+    [1410, 2890],
+    [1316, 3280],
+    [730, 3400],
+    [245, 3350],
+    [-225, 3420],
+    [-887, 3320],
+    [-1250, 3150],
+    [-1320, 2450],
+    [-1210, 1670],
     [-1104, 1290],
     ...back(north),
   ],
@@ -107,5 +114,5 @@ export function districtFor({ x, z }: { x: number; z: number }) {
     if (inside) return area
   }
   // Background buildings, water and the hills past the driveable city.
-  return z < -120 ? 3 : x > 452 ? 2 : z > 353 ? 1 : 0
+  return z > 1575 ? 1 : z < -120 ? 3 : x > 452 ? 2 : z > 353 ? 1 : 0
 }

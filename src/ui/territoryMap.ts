@@ -1,6 +1,7 @@
 import { isLumenRoad, lumenBlocks } from '../../shared/lumen'
 import { lumenParcels } from '../../shared/lumenParcels'
-import { clamp, offset, random, roads, ring, type Pose, type Road } from '../../shared/roads'
+import { clamp, ground, northRoadStart, offset, random, roads, ring, type Pose, type Road } from '../../shared/roads'
+import { roadCouldBeCloser } from '../../shared/roadBounds'
 import { boundaries, districtFor } from '../../shared/territories'
 import { events } from '../../shared/race'
 import { closest, directions } from '../../shared/roadGraph'
@@ -12,11 +13,14 @@ import { capturedColor, crewColors, ownerColor, seals } from './career'
 
 const midX = 100,
   midZ = -126,
+  south = -1920,
+  north = 3480,
   tilt = 0.91
-export function overview() {
-  return { x: midX, z: midZ, zoom: 1 }
+export function overview(forest = false) {
+  return forest ? { x: 60, z: 2240, zoom: 1.2 } : { x: midX, z: midZ, zoom: 1 }
 }
 export type MapView = ReturnType<typeof overview>
+export const forestView = (view: MapView) => view.z > 1200
 const labels = [
   [-850, 170],
   [190, 810],
@@ -26,6 +30,10 @@ const labels = [
 // Real world-space anchors. Show labels only when there is room between
 // pins and district controls. A click here still drops a normal GPS pin.
 const landmarks: [number, number, string][] = [
+  [60, 3245, 'Северный бор'],
+  ...places
+    .filter((p) => p.kind === 'landmark' && p.ri >= northRoadStart)
+    .map((p): [number, number, string] => [p.point.x, p.point.z, p.label]),
   [-1210, 137, 'Пирс «Мираж»'],
   [-1109, 1080, 'Маяк'],
   [155, 1272, 'Радиогора'],
@@ -38,6 +46,41 @@ const landmarks: [number, number, string][] = [
   [-927, -1613, 'Театральная площадь'],
   [-1381, -1716, 'Южные сады'],
 ]
+// Contours at 10 m intervals, sampled from the same heights as the road.
+// Intersect each triangle with a level, keeping only crossings of that level.
+function forestRelief() {
+  const path = new Path2D()
+  const point = (x: number, z: number) => ({ x, z, h: ground(x, z) })
+  type Vertex = ReturnType<typeof point>
+  function triangle(a: Vertex, b: Vertex, c: Vertex) {
+    const first = Math.ceil(Math.min(a.h, b.h, c.h) / 10) * 10
+    for (let h = first; h < Math.max(a.h, b.h, c.h); h += 10) {
+      let start = true
+      const edge = (p: Vertex, q: Vertex) => {
+        if ((p.h > h) === (q.h > h)) return
+        const t = (h - p.h) / (q.h - p.h)
+        const x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t
+        if (start) path.moveTo(x, z)
+        else path.lineTo(x, z)
+        start = false
+      }
+      edge(a, b)
+      edge(b, c)
+      edge(c, a)
+    }
+  }
+  for (let x = -1344; x < 1472; x += 32) {
+    let a = point(x, 1472), b = point(x + 32, 1472)
+    for (let z = 1504; z <= north; z += 32) {
+      const c = point(x + 32, z), d = point(x, z)
+      triangle(a, b, c)
+      triangle(a, c, d)
+      a = d
+      b = c
+    }
+  }
+  return path
+}
 const poly = (points: number[][]) => {
   const p = new Path2D()
   for (const [x, z] of points) p.lineTo(x, z)
@@ -79,11 +122,11 @@ function geometry() {
     if(b.row===6 && b.col===0) plots.rect(cx+(b.x1-b.x0)*0.09-3.55,cz-(b.z1-b.z0)*0.29-2.8,7.1,5.6)
   }
   for (const [ri,road] of roads.entries()) {
-    if (isLumenRoad(ri)) continue
+    if (isLumenRoad(ri) || ri >= northRoadStart) continue
     for (const side of [-1, 1])
       for (let i = 12; i < road.length; i += 16) {
         const p = road.at(i, (road.halfWidth + 13) * side)
-        if (roads.some((r) => r !== road && r.nearest(p).d < 18)) continue
+        if (roads.some((r, i) => r !== road && roadCouldBeCloser(i, p, 18) && r.nearest(p).d < 18)) continue
         for (let k = 0; k < 2; k++) {
           if (pick() < 0.16) continue
           const w = 3 + pick() * 3.8,
@@ -105,7 +148,7 @@ function geometry() {
   }
   water.rect(-2600, -542, 1450, 1280)
   water.rect(112, -418, 97, 208)
-  return { plots, water, contours: boundaries.map(poly), seals: seals.map((d) => new Path2D(d)) }
+  return { plots, water, relief: forestRelief(), contours: boundaries.map(poly), seals: seals.map((d) => new Path2D(d)) }
 }
 let art: ReturnType<typeof geometry> | undefined
 type Point = { x: number; y: number }
@@ -128,6 +171,7 @@ export function drawTerritories(
     p: places[Number(el.dataset.place)] ?? dest,
   }))
   const crewLabels = Array.from(chart.querySelectorAll<HTMLButtonElement>('.district-name'))
+  const compass = chart.querySelector<HTMLButtonElement>('.compass')!
   // Street labels are alternate shortcuts. Never cover a junction marker
   // or a map control just to make room for one.
   const chrome = Array.from(
@@ -169,7 +213,8 @@ export function drawTerritories(
   const color = current ? ownerColor(r.career, current.area) : tint[dest.kind]
   let w = 0,
     h = 0,
-    scale = 0
+    scale = 0,
+    minZoom = 1
   const toScreen = (p: { x: number; z: number }) => ({
     x: (p.x - view.x) * scale + w / 2,
     y: (view.z - p.z) * scale * tilt + h / 2,
@@ -182,11 +227,21 @@ export function drawTerritories(
   const render = () => {
     if (!w || !h) return
     const dpr = canvas.width / w
-    scale = Math.min(w / 3410, h / (3600 * tilt)) * view.zoom
+    // Keep the original city at 100%. The new minimum fits the whole region.
+    const base = Math.min(w / 3410, h / (3600 * tilt))
+    minZoom = Math.min(1, h / ((north - south) * tilt) / base)
+    view.zoom = Math.max(minZoom, view.zoom)
+    scale = base * view.zoom
     const limitX = Math.max(0, 1740 - (w / scale) * 0.45),
-      limitZ = Math.max(0, 1865 - (h / (scale * tilt)) * 0.45)
+      centerZ = (south + north) / 2,
+      limitZ = Math.max(0, (north - south) / 2 - (h / (scale * tilt)) * 0.45)
     view.x = clamp(view.x, midX - limitX, midX + limitX)
-    view.z = clamp(view.z, midZ - limitZ, midZ + limitZ)
+    view.z = clamp(view.z, centerZ - limitZ, centerZ + limitZ)
+    const inForest = forestView(view)
+    if (compass.classList.contains('to-city') !== inForest) {
+      compass.classList.toggle('to-city', inForest)
+      compass.querySelector('span')!.textContent = inForest ? 'В город' : 'Северный бор'
+    }
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, w, h)
     g.lineJoin = 'round'
@@ -201,9 +256,9 @@ export function drawTerritories(
       g.stroke(p)
     }
     const grid = new Path2D()
-    for (let n = -30; n <= 30; n++) {
+    for (let n = -30; n <= 44; n++) {
       grid.moveTo(n * 80, -2000)
-      grid.lineTo(n * 80, 2000)
+      grid.lineTo(n * 80, 3520)
       grid.moveTo(-2400, n * 80)
       grid.lineTo(2400, n * 80)
     }
@@ -233,6 +288,15 @@ export function drawTerritories(
       g.fill(p)
       g.save()
       g.clip(p)
+      if (i === 1) {
+        const forest = g.createLinearGradient(0, 1400, 0, 3100)
+        forest.addColorStop(0, '#123e3700')
+        forest.addColorStop(0.4, '#163b35c9')
+        forest.addColorStop(1, '#0e2a36cf')
+        g.fillStyle = forest
+        g.fill(p)
+        stroke(data.relief, '#73d6b745', 0.9 / scale)
+      }
       g.fillStyle = ink + '45'
       g.fill(data.plots)
       g.fillStyle = '#070e18a9'
@@ -240,9 +304,9 @@ export function drawTerritories(
       g.fill(data.plots)
       if (!r.career.areaOpen(i)) {
         const hatch = new Path2D()
-        for (let k = -150; k <= 150; k++) {
+        for (let k = -210; k <= 150; k++) {
           hatch.moveTo(k * 24 - 1920, -1920)
-          hatch.lineTo(k * 24 + 1920, 1920)
+          hatch.lineTo(k * 24 + north, north)
         }
         stroke(hatch, '#05091736', 6)
       }
@@ -406,12 +470,13 @@ export function drawTerritories(
         taken.push({ ...at, w: edge, h: 13 })
       }
     }
-    if (view.zoom >= 1.55) {
+    if (view.zoom >= 1.55 || inForest) {
       g.save()
       g.font = '600 11px "Exo 2 Variable", sans-serif'
       g.textBaseline = 'middle'
       g.textAlign = 'center'
       for (const [x, z, name] of landmarks) {
+        if (view.zoom < 1.55 && z < 1530) continue
         const q = toScreen({ x, z }),
           width = g.measureText(name.toUpperCase()).width * 0.5 + 8
         if (
@@ -471,14 +536,19 @@ export function drawTerritories(
   const observer = new ResizeObserver(resize)
   resize()
   observer.observe(canvas)
+  observer.observe(compass)
   crewLabels.forEach((el) => observer.observe(el))
   const zoom = (amount: number, p: Point = { x: w / 2, y: h / 2 }) => {
     if (!scale) return
     const pos = toWorld(p)
-    const next = clamp(view.zoom * amount, 1, 8)
+    const next = clamp(view.zoom * amount, minZoom, 8)
     view.x = pos.x + ((view.x - pos.x) * view.zoom) / next
     view.z = pos.z + ((view.z - pos.z) * view.zoom) / next
     view.zoom = next
+    if (next === minZoom) {
+      view.x = midX
+      view.z = (south + north) / 2
+    }
     render()
   }
   const local = (e: MouseEvent) => {
@@ -527,6 +597,7 @@ export function drawTerritories(
   for (const b of controls)
     b.onclick = () => {
       if (b.dataset.scale === 'start') Object.assign(view, { zoom: 4.2, x: dest.point.x, z: dest.point.z })
+      else if (b.dataset.scale === 'forest') Object.assign(view, overview(!forestView(view)))
       else if (b.dataset.scale === 'reset') Object.assign(view, overview())
       else return zoom(Number(b.dataset.scale))
       render()

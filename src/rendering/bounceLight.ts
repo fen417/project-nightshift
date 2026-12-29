@@ -3,7 +3,7 @@ import { Constants } from '@babylonjs/core/Engines/constants'
 import type { Scene } from '@babylonjs/core/scene'
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture'
-import { roofLeft, roofBottom, roofSize } from '../../shared/shelter'
+import { roofLeft, roofBottom, lightSpan } from '../../shared/shelter'
 
 // Three terrain-relative slices. The second column holds the first angular
 // moment (including its length), so two opposing walls give diffuse fill.
@@ -17,7 +17,7 @@ vec4 districtTap(vec2 uv,float bin){
 }
 vec3 districtReflection(vec3 point,vec3 ray,float rough){
  if(districtReady<.5 || ray.y<-.27)return vec3(0.);
- vec2 uv=(point.xz-vec2(${roofLeft}.,${roofBottom}.))/${roofSize}.;
+ vec2 uv=(point.xz-vec2(${roofLeft}.,${roofBottom}.))/${lightSpan}.;
  if(any(lessThan(uv,vec2(.002))) || any(greaterThan(uv,vec2(.998))))return vec3(0.);
  float a=atan(ray.z,ray.x+.00001)*(24./6.2831853)+24.;
  float b=floor(a);
@@ -35,7 +35,7 @@ vec3 districtReflection(vec3 point,vec3 ray,float rough){
 uniform sampler2D bounceAtlas;
 uniform float bounceReady;
 vec3 bounceIrradiance(vec3 p,vec3 normal){
- vec2 uv=(p.xz-vec2(${roofLeft}.,${roofBottom}.))/${roofSize}.;
+ vec2 uv=(p.xz-vec2(${roofLeft}.,${roofBottom}.))/${lightSpan}.;
  if(bounceReady<=0. || any(lessThan(uv,vec2(.002))) || any(greaterThan(uv,vec2(.998))))return vec3(0.);
  vec2 st=uv*vec2(.5,1./3.);
  vec4 base=fieldTap(bounceAtlas,st);

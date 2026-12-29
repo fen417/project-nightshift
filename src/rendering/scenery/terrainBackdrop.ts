@@ -6,6 +6,7 @@ import { clearance, terrainPoint } from '../streetscape'
 import { harbours } from '../harbourWater'
 import { terrainRidge } from './terrainFinish'
 import { terrainBed } from './taigaTerrain'
+import { terrainNorth } from '../../../shared/north'
 
 type Mesh=ReturnType<Batch['mesh']>
 type Band={side:0|1|2|3;lo:number;hi:number;height:number;seed:number}
@@ -13,16 +14,16 @@ const bands:Band[]=[
   // Outer visual land only; two separate western sections preserve the
   // original open bay, exactly the same shoreline gap as horizon.ts.
   {side:2,lo:-1830,hi:-590,height:104,seed:41},
-  {side:2,lo:805,hi:1900,height:118,seed:73},
+  {side:2,lo:805,hi:terrainNorth,height:118,seed:73},
   {side:0,lo:-1536,hi:1920,height:89,seed:123},
   {side:1,lo:-1536,hi:1920,height:138,seed:298},
-  {side:3,lo:-1840,hi:1880,height:98,seed:437},
+  {side:3,lo:-1840,hi:terrainNorth,height:98,seed:437},
 ]
 const clamp=(x:number)=>Math.max(0,Math.min(1,x))
 const smooth=(x:number)=>{x=clamp(x);return x*x*(3-2*x)}
 const point=(side:number,u:number,depth:number):Point=>{
   const x=side===2?-1536-depth:side===3?1920+depth:u
-  const z=side===0?-1920-depth:side===1?1920+depth:u
+  const z=side===0?-1920-depth:side===1?terrainNorth+depth:u
   return [x,terrainPoint(x,z)-3,z]
 }
 /** Thin low-detail geographic ridge layers beyond the existing playable

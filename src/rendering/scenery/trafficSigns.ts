@@ -4,7 +4,7 @@ import type { SignFace } from '../../../shared/roadside'
 import { random, roadNames, roadRoles } from '../../../shared/roads'
 import { Batch, type Point } from '../geometry'
 
-// A 5 by 4 icon sheet above 14 rows of street labels, with mip gutters. The round and triangular faces are cut
+// A 5 by 4 icon sheet above the street labels, with mip gutters. The round and triangular faces are cut
 // from the actual sheet metal, so they also work in the opaque mirror pass.
 const limits = [40, 50, 60, 70, 80, 90, 100, 110, 130]
 const icons: SignFace[] = [
@@ -246,6 +246,8 @@ function destination(g: Pen, id: number) {
   }
   g.stroke()
 }
+const labelHeight = Math.min(72, Math.floor(1024 / Math.ceil(roadNames.length / 4)))
+const labelY = (index: number) => 1024 + ((index >> 2) + 0.5) * labelHeight
 export function signAtlas(scene: Scene) {
   const t = new DynamicTexture('Traffic signs', { width: 1024, height: 2048 }, scene, true)
   t.anisotropicFilteringLevel = 4
@@ -259,7 +261,8 @@ export function signAtlas(scene: Scene) {
   }
   for (let i = 0; i < roadNames.length; i++) {
     g.save()
-    g.translate(128 + 256 * (i % 4), 1060 + 72 * (i >> 2))
+    g.translate(128 + 256 * (i % 4), labelY(i))
+    g.scale(1, labelHeight / 72)
     destination(g, i)
     g.restore()
   }
@@ -352,7 +355,7 @@ export function trafficSign(
         const u = guide
           ? (exit % 4) * 256 + 128 + arrow * 20 + x * 104
           : 0.8 * ((id % 5) * 256 + 128 + flip * x * 116)
-        const v = guide ? 1060 + (exit >> 2) * 72 - y * 32 : Math.floor(id / 5) * 256 + 128 - y * 116
+        const v = guide ? labelY(exit) - y * 32 * labelHeight / 72 : Math.floor(id / 5) * 256 + 128 - y * 116
         b.uv[j++] = u / 1024
         b.uv[j++] = 1 - v / 2048
       }

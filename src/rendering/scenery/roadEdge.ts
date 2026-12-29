@@ -1,6 +1,6 @@
 import { zebraCentre, zebraHalf } from '../../../shared/roadGraph'
 import { isLumenRoad, lumenFirstRoad, lumenBlocks, lumenRoads, lumenWalk } from '../../../shared/lumen'
-import { cityLink, areaOf, ground, roadLayer, type Pose } from '../../../shared/roads'
+import { cityLink, areaOf, ground, roadLayer, northRoadStart, type Pose } from '../../../shared/roads'
 import {
   atLayBy,
   furnitureLine,
@@ -59,7 +59,8 @@ export function roadEdge(
   const left = sidewalkOffset(ri, start, side)
   const right = sidewalkOffset(ri, end, side)
   const walk = Math.min(left, right)
-  const shoulder = (landscape || ri === 21 || ri === 18) && ri !== 19 && !onBridge(ri, start)
+  const forest = ri >= northRoadStart
+  const shoulder = (forest || landscape || ri === 21 || ri === 18) && ri !== 19 && !onBridge(ri, start)
   const mid = (start + end) * 0.5
   // Grid sidewalks inside the blocks are coherent islands (single material at each corner).
   // Once both orthogonal street strips are drawn there, they z-fight over a 6x6m patch.
@@ -139,7 +140,7 @@ export function roadEdge(
     // shader on Low, including all collision/sidewalk data.
     const station = Math.round(mid / 24) * 24
     const lodgeApron =
-      shoulder &&
+      shoulder && !forest &&
       blockUse(ri, station, side, areaOf(ri, station)) === 'chalet' &&
       hasFrontageLot(ri, station, side)
     const industrial =
@@ -150,7 +151,7 @@ export function roadEdge(
       A(left, deck),
       B(right, deck),
       B(0.19, deck),
-      urban ? lumenRoads[ri - lumenFirstRoad].finish : (link?.finish ?? stoneFinish[ri]),
+      forest ? 0x82735a : urban ? lumenRoads[ri - lumenFirstRoad].finish : (link?.finish ?? stoneFinish[ri]),
       shoulder ? (lodgeApron ? 10.4375 : 10.375) : stone,
       (left + right) * 0.5 - 0.19,
       -ds,

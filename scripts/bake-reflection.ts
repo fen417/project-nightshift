@@ -1,12 +1,12 @@
 import { ground } from '../shared/roads'
-import { roofLeft, roofBottom, roofSize } from '../shared/shelter'
+import { roofLeft, roofBottom, lightSpan } from '../shared/shelter'
 import { lampColour } from '../src/rendering/nightPhotometry'
 import { FootprintGrid } from '../src/rendering/spatialVisibility'
 
 // Horizon strip for near-field specular. Unlike the diffuse bounce map this
 // retains the azimuth, elevation and extent of individual luminous panels.
 export function bakeReflections(walls: Float32Array, lamps: Float32Array, axes: number[]) {
-  const side=256, step=roofSize/side, bins=24, range=63
+  const side=256, step=lightSpan/side, bins=24, range=63
   const pages=side*side*bins, field=new Float32Array(pages*5)
   const height=new Float32Array(side*side)
   const occluders=new FootprintGrid<number>(32)

@@ -18,7 +18,8 @@ export const courseVersion = 3
 // Protocol 28 carries editable, bounded body and window graphics in each build.
 // Protocol 29 adds Volf Kaddy Maxi at catalogue index 10.
 // Protocol 30 aligns slipstream forces and route progress on the host and predicting clients.
-export const networkVersion = 30
+// Protocol 31 changes the collision boundary and breakaway post IDs at the northern junctions.
+export const networkVersion = 31
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6

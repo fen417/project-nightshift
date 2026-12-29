@@ -2,6 +2,7 @@ import { RoadProjection } from './roadProjection'
 import { cityLinkPlan, cityLinkStart, roadRole } from './cityLinks'
 import { lumenNodes, lumenRoads } from './lumen'
 import { districtFor } from './territories'
+import { forestHeight, northNodes, northRoads } from './north'
 
 export const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -36,10 +37,11 @@ export const ground = (x: number, z: number) => {
   const apron = rise((x - 835) / 530)
   const quay = rise((-x - 705) / 292)
   const foundry = rise((-z - 582) / 489)
-  return mix(mix(mix(city + rim, 1.65, quay), 3.4, foundry), 24.8, apron)
+  const h = mix(mix(mix(city + rim, 1.65, quay), 3.4, foundry), 24.8, apron)
+  return z <= 1255 ? h : forestHeight(x, z, h)
 }
 // Small real offsets also used by asphalt meshes and road paint at junctions.
-export const roadLayer = (ri: number) => ri * 0.0025
+export const roadLayer = (ri: number) => (ri >= northRoadStart ? 20 + ri - northRoadStart : ri) * 0.0025
 export const surface = (x: number, z: number) =>
   ground(x, z) + 0.009 * Math.sin(z * 1.7 + x) * Math.sin(x * 0.15) + 0.006 * Math.cos(z * 0.5 + x * 0.8)
 type XY = [number, number]
@@ -537,9 +539,14 @@ const established = [
   ...lumenRoads.map(({ points, width, speed }) => new Road(points, false, 14, width, speed)),
 ]
 const { links: cityLinks, nodes: cityLinkNodes } = cityLinkPlan(established)
-export const roads = [...established, ...cityLinks.map(r => new Road(r.points, false, 20, r.width, r.speed))]
+export const northRoadStart = established.length + cityLinks.length
+export const roads = [
+  ...established,
+  ...cityLinks.map(r => new Road(r.points, false, 20, r.width, r.speed)),
+  ...northRoads.map(r => new Road(r.points, false, 32, r.width, r.speed)),
+]
 export const cityLink = (ri: number) => cityLinks[ri - cityLinkStart]
-export const roadRoles = roads.map((_, ri) => roadRole(ri, cityLinks))
+export const roadRoles = roads.map((_, ri) => ri >= northRoadStart ? 'country' : roadRole(ri, cityLinks))
 export const roadNames = [
   'Кольцо Лиоры',
   'Северный проспект',
@@ -565,6 +572,7 @@ export const roadNames = [
   'Старый карьер',
   ...lumenRoads.map(r => r.name),
   ...cityLinks.map(r => r.name),
+  ...northRoads.map(r => r.name),
 ]
 export function areaOf(road: number, s: number) {
   return districtFor(roads[road].at(s))
@@ -619,6 +627,7 @@ export const junctionDefs = [
   [14, 3, 21],
   ...lumenNodes,
   ...cityLinkNodes,
+  ...northNodes(northRoadStart),
 ]
 export const junctions = junctionDefs.map(([r, k, second]) => {
   const road = roads[r]

@@ -56,7 +56,7 @@ function districtsWon(c: Career, area: number, captured: boolean) {
     const points = vertices.map(([x, z]) => x + ',' + -z).join(' ')
     return `<polygon points="${points}" fill="${color}" fill-opacity="${focus ? 1 : c.controls(id) ? 0.76 : 0.24}" class="${focus && captured ? 'transfer' : ''}" style="--from:${crewColors[id]}" stroke="${focus ? '#fff' : '#071122'}" stroke-width="24"/>`
   })
-  return `<svg class="result-map" viewBox="-1360 -1630 3140 3150" stroke-linejoin="round" aria-hidden="true">${tiles.join('')}</svg>`
+  return `<svg class="result-map" viewBox="-1560 -3480 3340 5390" stroke-linejoin="round" aria-hidden="true">${tiles.join('')}</svg>`
 }
 export function finishScreen(
   s: Session,

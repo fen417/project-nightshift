@@ -22,7 +22,7 @@ import { escapePlace, places, starts, tint } from '../world/venues'
 import { metres, pointColor } from './cityMap'
 import { ownerColor } from './career'
 import { boundaries, districtFor } from '../../shared/territories'
-import { ring, clamp, angle, roadNames, distance, type Pose } from '../../shared/roads'
+import { ring, clamp, angle, northRoadStart, roadNames, distance, type Pose } from '../../shared/roads'
 import { hideouts } from '../../shared/curbs'
 import { keyText } from '../input'
 import { settings } from '../settings'
@@ -309,11 +309,11 @@ export class HUD {
       ri = r.road,
       active = r.delivery
     const area = districtFor(car),
-      inLumen = isLumenRoad(ri),
-      where = inLumen ? 'Люмен' : districts[area].name
+      freeZone = ri >= northRoadStart ? 'Северный бор' : isLumenRoad(ri) ? 'Люмен' : undefined,
+      where = freeZone ?? districts[area].name
     const captured = r.career.controls(area)
     const open = r.career.areaOpen(area)
-    const status = inLumen ? 'Свободная поездка' : captured
+    const status = freeZone ? 'Свободная поездка' : captured
       ? 'Захвачен'
       : open
         ? r.career.needsRival(area)
@@ -324,7 +324,7 @@ export class HUD {
     if (this.district !== district) {
       this.district = district
       const info = this.el('position')
-      const color = inLumen ? tint.landmark : ownerColor(r.career, area)
+      const color = freeZone ? tint.landmark : ownerColor(r.career, area)
       info.style.borderColor = color
       info.innerHTML = `<span style="color:${color}">${where} · ${status}</span><b class="district">${roadNames[ri]}</b>`
     }

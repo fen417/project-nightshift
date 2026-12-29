@@ -505,7 +505,8 @@ void main(){
  vec2 dx=dFdx(P.xz),dy=dFdy(P.xz);
  float pixel=max(length(dx),length(dy));
  float code=floor(C.b*255.+.5), family=mod(code,128.), plumbed=step(128.,code);
- float rural=familyIs(family,3.)+familyIs(family,5.), works=familyIs(family,2.)+familyIs(family,5.);
+ float forestLane=familyIs(family,7.);
+ float rural=familyIs(family,3.)+familyIs(family,5.)+forestLane, works=familyIs(family,2.)+familyIs(family,5.);
  float apron=familyIs(family,4.)*step(1525.,P.x)*(1.-step(834.,abs(P.z)));
  float signedSide=step(0.,U.x);
  vec2 toAx=vec2(.8192,.5736), toAz=vec2(-.5736,.8192);
@@ -615,7 +616,7 @@ void main(){
  float course=smoothstep(.48,.60,patches+.18*mid)*grade*.115*openRoad;
  // Unbound stone near rural edges, pale expansion seams only on the airport
  // apron, and an older strip of ballast at quarry shoulders.
- float shoulder=smoothstep(edge-.04,edge+1.05,x)*rural;
+ float shoulder=smoothstep(edge-.04-forestLane*(.35+1.21*patches),edge+1.05,x)*rural;
  float weave=chip*.63+mid*.2;
  float fissure=0.,leak=0., expansion=0.;
  if(roadTier>.5 && d<155.){
@@ -702,6 +703,13 @@ void main(){
   float dashed=repeatStroke(s-1.9,9.,1.9,footprint.y);
   white=max(multi*line*dashed,stripe(x-edge,.112,footprint.x));
   yellow=stripe(x-.14,.063,footprint.x);
+  // Single faded centre dashes on the mill road and stream road. Narrower
+  // tracks retain edge guidance, with bare aggregate between the wheel ruts.
+  if(forestLane>.5){
+    float faded=.32+.35*patches;
+    white=max(white*.46,step(4.86,edge)*stripe(x,.093,footprint.x)*dashed)*faded;
+    yellow=0.;
+  }
   // The long apron and the promenade use the same four stripes as
   // the staging lights. The runway has threshold bars and a white axis.
   if((P.x>1525. && abs(P.z)<834.) || (P.x< -1103. && P.z> -353. && P.z<580.) ||

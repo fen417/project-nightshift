@@ -3,20 +3,20 @@ import { Batch, type Point } from '../geometry'
 import { terrainPoint } from '../streetscape'
 import type { Landscape } from './kit'
 import { terrainRidge } from './terrainFinish'
+import { terrainNorth } from '../../../shared/north'
 
-// The outer edge of the 10 north/south rows of 9 terrain tiles. No drivable surface or
-// collision mesh is extended. The first row reuses every terrain seam vertex.
+// Reuse every terrain seam vertex along the rectangular playable area.
 const left = -1536,
   south = -1920,
-  high = 1920,
-  edgeSteps = (side: number) => (high - (side < 2 ? left : south)) / 16
+  east = 1920,
+  edgeSteps = (side: number) => (side < 2 ? east - left : terrainNorth - south) / 16
 const rings = [0, 45, 110, 248, 462, 690, 920]
 export function rimPoint(side: number, i: number, d: number): Point {
   const count = edgeSteps(side),
     low = side < 2 ? left : south
-  const u = low - d + ((high - low + 2 * d) * i) / count
-  const x = side < 2 ? u : side === 2 ? left - d : high + d
-  const z = side >= 2 ? u : side === 0 ? south - d : high + d
+  const u = low - d + ((count * 16 + 2 * d) * i) / count
+  const x = side < 2 ? u : side === 2 ? left - d : east + d
+  const z = side >= 2 ? u : side === 0 ? south - d : terrainNorth + d
   const bed = terrainPoint(x, z)
   if (!d) return [x, bed, z]
   const edge = clamp(d / 154)

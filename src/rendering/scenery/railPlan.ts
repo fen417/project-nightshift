@@ -1,7 +1,7 @@
 import { cityBoundary, type Wall } from '../../../shared/cityBoundary'
 import { pier } from '../../../shared/miragePier'
 import { facilityAt, yardAt } from '../../../shared/curbs'
-import { ground, roads, type Pose, crossing } from '../../../shared/roads'
+import { ground, roads, northRoadStart, type Pose, crossing } from '../../../shared/roads'
 import { alleyMouth } from '../../../shared/serviceAlleys'
 import { sidewalkRim } from '../../../shared/sidewalks'
 
@@ -30,7 +30,8 @@ const cache = new Map<number, Rail[]>()
 // sidewalk. At T and X junctions its endpoints cannot locate a guardrail.
 function plan() {
   const bins = new Map<number, Source[]>()
-  for (const ri of [0, 1, 2, 3, 4, 14, 15, 16, 17, 18, 19, 20, 21]) {
+  const forest = roads.slice(northRoadStart).map((_, i) => northRoadStart + i)
+  for (const ri of [0, 1, 2, 3, 4, 14, 15, 16, 17, 18, 19, 20, 21, ...forest]) {
     const road = roads[ri]
     for (const side of [-1, 1]) {
       const line = sidewalkRim(ri, side)

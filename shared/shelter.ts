@@ -11,6 +11,9 @@ export const roofSize = 3328,
   roofLeft = -1456,
   roofBottom = -1808
 export const roofs = new Uint8Array(roofSize * roofSize * 2)
+// No roofed roads beyond the old pass. Keep the drainage texture at its
+// original resolution and expand only the projection of the lighting atlases.
+export const lightSpan = 5120
 function stamp(p: Pose, w: number, d: number, drainage: number) {
   const co = Math.cos(p.yaw),
     si = Math.sin(p.yaw)
