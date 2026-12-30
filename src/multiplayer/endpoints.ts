@@ -2,7 +2,7 @@
 // network client. Deployment owners configure the exact approved addresses.
 // Use the hosted game server only for the normal production build. Yandex
 // requires an explicit endpoint, and local development should stay local.
-const productionServer = 'wss://nightshift-wss.enzonic.dev'
+const productionServer = 'wss://project-nightshift-production-256c0446.up.railway.app'
 type Env = {
   MODE?: string
   VITE_YANDEX_GAMES?: string

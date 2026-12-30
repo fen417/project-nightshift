@@ -7,6 +7,13 @@ export interface PatchNote {
 
 export const patchNotes: PatchNote[] = [
   {
+    version: '0.73.1',
+    title: 'Сервер WSS в Амстердаме',
+    changes: [
+      'Комнаты WSS теперь работают через сервер в Амстердаме. После простоя первое подключение может занять немного дольше. По умолчанию выбран WebRTC.',
+    ],
+  },
+  {
     version: '0.73.0',
     title: 'Быстрее по городу',
     changes: [
