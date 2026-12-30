@@ -28,6 +28,27 @@ export const liveries = [
   { name: 'Феникс', layout: 'crest', template: 19, badge: 5, body: '#191d24', ink: '#e67837', accent: '#f7d364', neon: 36 },
   { name: 'Нефритовый змей', layout: 'garden', template: 22, badge: 16, body: '#192f35', ink: '#9bd5bc', accent: '#74def5', neon: 37 },
   { name: 'Стартовая решётка', layout: 'number', template: 23, badge: 33, body: '#263959', ink: '#f0f4eb', accent: '#e3b83f', neon: 8 },
+  { name: 'Северный ветер', layout: 'sweep', template: 5, badge: 26, body: '#283f51', ink: '#d1e6eb', accent: '#78b6d6', neon: 21 },
+  { name: 'Два берега', layout: 'garden', template: 14, badge: 29, body: '#dcd5bf', ink: '#287f84', accent: '#364963', neon: 23 },
+  { name: 'Сектор 03', layout: 'number', template: 20, badge: 22, body: '#292c31', ink: '#cee83c', accent: '#f5f6e9', neon: 24 },
+  { name: 'Встречный поток', layout: 'crest', template: 21, badge: 5, body: '#751925', ink: '#f0e9dc', accent: '#9ca7bd', neon: 11 },
+  { name: 'Кицунэ', layout: 'club', template: 18, badge: 17, body: '#36283b', ink: '#e4a263', accent: '#f0c6b4', neon: 25 },
+  { name: 'Медная миля', layout: 'crest', template: 2, badge: 25, body: '#342f2b', ink: '#dfc39b', accent: '#b86c48', neon: 26 },
+  { name: 'Графитовый шеврон', layout: 'sweep', template: 6, badge: 31, body: '#d6d7d3', ink: '#313844', accent: '#d86c3b', neon: 6 },
+  { name: 'Ледяное кольцо', layout: 'grid', template: 13, badge: 8, body: '#394563', ink: '#d8efff', accent: '#6fa1ce', neon: 21 },
+  { name: 'Дельта 86', layout: 'rally', template: 10, badge: 21, body: '#344940', ink: '#e6e3b3', accent: '#97b95f', neon: 22 },
+  { name: 'Ночной порт', layout: 'garden', template: 0, badge: 10, body: '#1a3b39', ink: '#e2d6ac', accent: '#6dc2cc', neon: 9 },
+  { name: 'Лиора Дрифт', layout: 'rally', template: 3, badge: 6, body: '#e2d7c0', ink: '#9c2834', accent: '#583f54', neon: 27 },
+  { name: 'Чёрная полоса', layout: 'number', template: 1, badge: 35, body: '#262a2e', ink: '#f1ecdf', accent: '#8f989d', neon: 32 },
+  { name: 'Караван', layout: 'club', template: 12, badge: 12, body: '#6b6253', ink: '#fff2da', accent: '#3c564e', neon: 31 },
+  { name: 'Клубное ралли', layout: 'crest', template: 7, badge: 33, body: '#e0e0d5', ink: '#1d2935', accent: '#b77d35', neon: 7 },
+  { name: 'Призма', layout: 'garden', template: 8, badge: 7, body: '#41345e', ink: '#b9edcf', accent: '#79b9ea', neon: 42 },
+  { name: 'Красная линия', layout: 'grid', template: 9, badge: 5, body: '#e7dbd4', ink: '#6d262f', accent: '#242f3f', neon: 11 },
+  { name: 'Городская петля', layout: 'rally', template: 17, badge: 30, body: '#354635', ink: '#e7efdf', accent: '#a1bc6d', neon: 22 },
+  { name: 'Электросеть', layout: 'crest', template: 11, badge: 31, body: '#171f30', ink: '#57a9e8', accent: '#dbed79', neon: 18 },
+  { name: 'Ультрамарин', layout: 'sweep', template: 22, badge: 19, body: '#24365f', ink: '#dbd6f3', accent: '#9fa5f0', neon: 29 },
+  { name: 'Карбоновая дуга', layout: 'grid', template: 19, badge: 27, body: '#25252a', ink: '#f28d78', accent: '#f2dfba', neon: 27 },
+  { name: 'BRAKERZZ', layout: 'wordmark', body: '#101012', ink: '#f7f7f7', accent: '#ffcf28', neon: 7 },
 ] as const
 
 const upgrades = Object.keys(parts) as Upgrade[]
@@ -55,6 +76,28 @@ export function rollFreeBuild(car: Build, previous = -1, rng = Math.random) {
   car.aero = 1 + rand(aeroKits.length - 1)
   car.vinyl = car.sticker = 0
   delete car.layers
+  if (kit.layout === 'wordmark') {
+    // Two independent, editable inks on each side, rather than pairing the
+    // individual halves (which would reverse their order on the far side).
+    // Keep the background dark and the lettering away from wheel arches.
+    car.hood = car.roof = 0
+    car.finish = car.rims = 2
+    car.graphics = (['left', 'right', 'hood'] as const).flatMap(panel => {
+      const chart = printSpaces[car.id][panel]
+      const width = chart.w * (panel === 'hood' ? 0.85 : 0.35)
+      const height = Math.min(width / 5.7, chart.h * (panel === 'hood' ? 0.30 : 0.40))
+      return [
+        { text: 'BRAKER', center: -0.14, fraction: 0.72, color: kit.ink },
+        { text: 'ZZ', center: 0.35, fraction: 0.38, color: kit.accent },
+      ].map(({ text, center, fraction, color }) => graphicRecord({
+        ...baseGraphic(panel, 'w0'), data: text, color,
+        x: Math.round(1000 * (center * width / chart.w + (panel === 'left' ? 0.023 : panel === 'right' ? -0.023 : 0))),
+        y: panel === 'hood' ? 0 : 60,
+        w: Math.round(1000 * fraction * width), h: Math.round(1000 * height),
+      }))
+    })
+    return index
+  }
   const luma = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map(i => {
       const v = parseInt(hex.slice(i, i + 2), 16) / 255
@@ -94,7 +137,7 @@ export function rollFreeBuild(car: Build, previous = -1, rng = Math.random) {
       car.graphics = [print('left', main, 0, 0.07, 0.49, 4), print('hood', badge, -0.17, -0.03, 0.3, 4), print('backglass', main, 0, 0.30, 0.45, 4)]
       break
     case 'number':
-      car.graphics = [print('left', main, 0, 0.08, 0.46, 4), print('left', badge, 0, -0.28, 0.14, 4), print('roof', main, 0, 0.02, 0.7, 4)]
+      car.graphics = [print('left', main, 0, 0.19, 0.46, 4), print('left', badge, 0, -0.25, 0.14, 4), print('roof', main, 0, 0.02, 0.7, 4)]
       break
     case 'garden':
       car.graphics = [print('left', main, -0.01, 0.02, 0.60, 4), print('hood', main, 0, 0.01, 0.88, 4), print('backglass', badge, 0, 0.28, 0.48, 4)]

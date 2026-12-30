@@ -14,9 +14,9 @@ const technical = (b: Build) => structuredClone({
   id: b.id, plate: b.plate, mods: b.mods, ratio: b.ratio, gearing: b.gearing,
   height: b.height, compound: b.compound, wear: b.wear, service: b.service, calculated: tune(b),
 })
-assert.equal(liveries.length, 20)
+assert.equal(liveries.length, 41)
 assert.equal(new Set(liveries.map(recipe => recipe.name)).size, liveries.length)
-assert.equal(new Set(liveries.map(recipe => recipe.template)).size, liveries.length)
+assert.equal(new Set(liveries.map(({ name: _name, ...recipe }) => JSON.stringify(recipe))).size, liveries.length)
 for (const id of models.keys()) {
   const styles = new Set<string>()
   for (let i = 0; i < liveries.length; i++) {
@@ -38,7 +38,14 @@ for (const id of models.keys()) {
     const index = rollFreeBuild(car, -1, () => first ? (first = false, (i + 0.5) / liveries.length) : rng())
     assert.equal(index, i)
     assert.deepEqual(technical(car), beforeRoll, 'Randomization must never touch technical settings')
-    assert.ok(car.graphics!.some(g => g[1][0] === 's') && car.graphics!.some(g => g[1][0] === 't'))
+    if (liveries[i].layout === 'wordmark') {
+      for (const panel of ['left', 'right', 'hood']) {
+        const labels = car.graphics!.filter(g => g[0] === panel).sort((a, b) => a[2] - b[2])
+        assert.equal(labels.map(g => g[11]).join(''), 'BRAKERZZ')
+        assert.deepEqual(labels.map(g => g[7]), ['#f7f7f7', '#ffcf28'])
+        assert.ok(labels.every(g => g[1] === 'w0' && g[10] === 0))
+      }
+    } else assert.ok(car.graphics!.some(g => g[1][0] === 's') && car.graphics!.some(g => g[1][0] === 't'))
     assert.ok(car.graphics!.every(g => g[1] !== 'v0'))
     styles.add(JSON.stringify(car.graphics))
     // Free workshop builds enter the network in pristine condition as before.
