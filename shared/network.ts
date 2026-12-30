@@ -24,7 +24,8 @@ export const courseVersion = 3
 // Protocol 33 aligns breakaway streetlight IDs and the revised barriers.
 // Protocol 34 aligns service braking, slipstream, finish gates, drift deadlines and police cordons.
 // Protocol 35 aligns drift-only handling on the authority and predicting clients.
-export const networkVersion = 35
+// Protocol 36 aligns high-speed steering and wall-contact energy losses.
+export const networkVersion = 36
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
