@@ -1,6 +1,7 @@
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import type { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import { FootprintGrid } from './spatialVisibility'
+import type { RidgeVisibility } from './ridgeVisibility'
 
 type Wall = { x: number; z: number; tx: number; tz: number; w: number; lo: number; hi: number }
 type Cone = Wall & { nx: number; nz: number; l: number; r: number; top: number; bottom: number }
@@ -47,6 +48,8 @@ export class Facades extends FootprintGrid<Wall> {
 export class StreetVisibility {
   private cones: Cone[] = []
   private memo = new WeakMap<AbstractMesh, boolean>()
+  private ridgeMemo = new WeakMap<object, boolean>()
+  private useRidges = false
   private x = Infinity
   private y = Infinity
   private z = Infinity
@@ -54,10 +57,12 @@ export class StreetVisibility {
   range = 0
   rejected = 0
   hidden = 0
-  constructor(private walls: Facades) {}
-  prepare(eye: Vector3) {
-    this.rejected = this.hidden = 0
+  terrainHidden = 0
+  constructor(private walls: Facades, private ridges?: RidgeVisibility) {}
+  prepare(eye: Vector3, nearRadius = Infinity) {
+    this.rejected = this.hidden = this.terrainHidden = 0
     if (!this.enabled) return
+    this.useRidges = !!this.ridges && nearRadius <= 4 && eye.z >= 950
     const x = Math.floor(eye.x / 4) * 4 + 2,
       y = Math.floor(eye.y / 2) * 2 + 1,
       z = Math.floor(eye.z / 4) * 4 + 2
@@ -66,6 +71,7 @@ export class StreetVisibility {
     this.y = y
     this.z = z
     this.memo = new WeakMap()
+    this.ridgeMemo = new WeakMap()
     this.cones.length = 0
     for (const wall of this.walls.at(x, z)) {
       const { tx, tz, w, hi, lo } = wall
@@ -90,6 +96,16 @@ export class StreetVisibility {
         bottom: slope(y - 1 - lo),
       })
     }
+  }
+  behindRidge(id: object, min: Vector3, max: Vector3) {
+    if (!this.useRidges) return false
+    let blocked = this.ridgeMemo.get(id)
+    if (blocked === undefined) {
+      blocked = this.ridges!.blocked(this.x, this.y, this.z, min, max)
+      this.ridgeMemo.set(id,blocked)
+    }
+    if (blocked) this.terrainHidden++
+    return blocked
   }
   private blocked(m: AbstractMesh) {
     const prior = this.memo.get(m)
@@ -126,7 +142,7 @@ export class StreetVisibility {
     const reach = m.metadata?.detailReach
     const proxy = m.name === 'Liora · distant block'
     if (!reach && !proxy && m.name !== 'block' && m.name !== 'tarmac') return false
-    const { centerWorld: p, extendSizeWorld: s } = m.getBoundingInfo().boundingBox
+    const { centerWorld: p, extendSizeWorld: s, minimumWorld, maximumWorld } = m.getBoundingInfo().boundingBox
     if (clip) {
       // Use the currently bound plane (the harbour shares the road list).
       const { x, y, z, w } = clip
@@ -137,7 +153,9 @@ export class StreetVisibility {
       dz = Math.abs(p.z - eye.z)
     if (reach && Math.max(0, dx - s.x) ** 2 + Math.max(0, dz - s.z) ** 2 > (reach + 1) ** 2) return true
     if (proxy && (dx + s.x) ** 2 + (dz + s.z) ** 2 < (0.76 * this.range - 1) ** 2) return true
-    if (secondary || clip || !this.blocked(m)) return false
+    if (secondary || clip) return false
+    if (this.behindRidge(m, minimumWorld, maximumWorld)) return true
+    if (!this.blocked(m)) return false
     this.hidden++
     return true
   }

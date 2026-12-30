@@ -15,7 +15,8 @@ export interface Landscape {
   city: ShaderMaterial
   lights: ShaderMaterial
   light: GroundLight
-  far: (batch: Batch, name: string, glow?: boolean, reach?: number) => void
+  /** Landscape cells require unshared, permanent ground, granite or conifer quads. */
+  far: (batch: Batch, name: string, glow?: boolean, reach?: number, landscape?: boolean) => void
 }
 export const circle = Math.PI * 2
 export const steel = 0x2e3846,

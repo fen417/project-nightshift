@@ -64,6 +64,9 @@ class IndexRange {
       indices.fill(0, this.start, this.end)
     }
     mesh.updateIndices(indices)
+    // A cached subset can outlive both a hit and a subsequent reset.
+    // Invalidate it even on backends that update the same index buffer.
+    if (mesh.metadata?.shadowFootprint) mesh.metadata.shadowRevision = (mesh.metadata.shadowRevision ?? 0) + 1
   }
 }
 

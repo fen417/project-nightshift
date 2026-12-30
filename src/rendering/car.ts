@@ -15,7 +15,8 @@ import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { WheelSet, tireWidth } from './wheels'
 import { aftermarketFace, aftermarketRim, rimEdge, brakeRadius } from './rimDesign'
 import { steeringPose } from './cabinLayout'
-import { allowRoadCabin, cabin, roadCabin } from './interior'
+import { cabin } from './interior'
+import { chaseCabin } from './chaseCabin'
 import { KaddyDoors } from './kaddyDoors'
 import { Instruments } from './cluster'
 import { Batch, type Point } from './geometry'
@@ -295,7 +296,7 @@ export class CarView {
       }
     }
     if (room && driving) {
-      this.roadInterior = roadCabin(b).mesh('dash', scene, mat)
+      this.roadInterior = chaseCabin(models[b.id].shape).mesh('dash', scene, mat)
       this.roadInterior.parent = this.detail
       this.roadInterior.setEnabled(false)
     }
@@ -377,15 +378,13 @@ export class CarView {
     this.low.parent = this.frame
     if (onDetail) this.requestDetail(b, onDetail)
   }
-  /** Only a normal, sufficiently distant chase camera can use the compact
-   * rounded trim. Full geometry is already resident before camera switches. */
-  setRoadCabin(chase: boolean, distance: number, height: number, fov: number) {
+  setRoadCabin(next: boolean) {
     if (!this.roadInterior) return
-    const next = allowRoadCabin(chase, distance, height, fov, this.roadCabinActive)
     if (next === this.roadCabinActive) return
     this.roadCabinActive = next
     this.inside?.setEnabled(!next)
     this.steer.setEnabled(!next)
+    this.instruments?.panels.setEnabled(!next)
     this.roadInterior.setEnabled(next)
   }
   requestDetail(b: Build, onDetail: (body: Mesh, glass: Mesh) => void) {

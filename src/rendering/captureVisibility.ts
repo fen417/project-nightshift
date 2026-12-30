@@ -47,6 +47,15 @@ export class CaptureVisibility {
   box(lo: Point, hi: Point) {
     return !this.planes || intersectsCapture(this.planes, lo, hi)
   }
+  vehicle(p: Point) {
+    // A full chassis, suspension, aero kit, police equipment and the
+    // rearmost spray quad fit inside this sphere even at maximum scale.
+    if (this.planes) for (const plane of this.planes) {
+      const n = plane.normal
+      if (p.x*n.x + p.y*n.y + p.z*n.z + plane.d < -8) return false
+    }
+    return true
+  }
   road(scene: Scene, material: Material, eye: Point) {
     const candidates = scene.getActiveMeshCandidates()
     for (let i = 0; i < candidates.length; i++) {

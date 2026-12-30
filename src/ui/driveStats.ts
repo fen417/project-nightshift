@@ -71,7 +71,7 @@ export class DriveStats {
       if (stream && view.stream?.pvs) {
         const pvs = view.stream.pvs
         text += '\nCPU рендер ' + ms(view.renderCpuMs,1) + ' · GPU ' + ms(view.renderGpuMs,1) +
-          ' · Отсечено ' + pvs.rejected + ' (стены ' + pvs.hidden + ') · Отраж. ' + view.captureRejects +
+          ' · Отсечено ' + pvs.rejected + ' · Стены ' + pvs.hidden + ' · Рельеф ' + pvs.terrainHidden + ' · Отраж. ' + view.captureRejects +
           ' · Загрузка ' + ms(stream.lastUploadMs,1)
       }
     } else if (link) text = link.localAuthority ? 'ХОСТ' : 'RTT ' + ms(link.rttMs)
