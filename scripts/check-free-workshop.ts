@@ -14,7 +14,7 @@ const technical = (b: Build) => structuredClone({
   id: b.id, plate: b.plate, mods: b.mods, ratio: b.ratio, gearing: b.gearing,
   height: b.height, compound: b.compound, wear: b.wear, service: b.service, calculated: tune(b),
 })
-assert.equal(liveries.length, 41)
+assert.equal(liveries.length, 42)
 assert.equal(new Set(liveries.map(recipe => recipe.name)).size, liveries.length)
 assert.equal(new Set(liveries.map(({ name: _name, ...recipe }) => JSON.stringify(recipe))).size, liveries.length)
 for (const id of models.keys()) {
@@ -45,6 +45,16 @@ for (const id of models.keys()) {
         assert.deepEqual(labels.map(g => g[7]), ['#f7f7f7', '#ffcf28'])
         assert.ok(labels.every(g => g[1] === 'w0' && g[10] === 0))
       }
+    } else if (liveries[i].layout === 'fitness') {
+      assert.equal(car.paint, '#f3f5f9')
+      assert.equal(car.accent, '#3caae1')
+      for (const panel of ['left', 'right', 'hood']) {
+        assert.ok(car.graphics!.some(g => g[0] === panel && g[1] === 'w1' && g[11] === '1С:Фитнес клуб'))
+      }
+      assert.ok(car.graphics!.some(g => g[0] === 'roof' && g[11] === '42'))
+      assert.ok(car.graphics!.some(g => g[0] === 'rear' && g[11] === 'CRM · УЧЁТ'))
+      assert.ok(car.graphics!.some(g => g[7] === '#f17e00'))
+      assert.ok(car.graphics!.every(g => g[1] !== 'img'))
     } else assert.ok(car.graphics!.some(g => g[1][0] === 's') && car.graphics!.some(g => g[1][0] === 't'))
     assert.ok(car.graphics!.every(g => g[1] !== 'v0'))
     styles.add(JSON.stringify(car.graphics))

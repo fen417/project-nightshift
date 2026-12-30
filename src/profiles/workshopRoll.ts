@@ -2,7 +2,7 @@
 import { parts, type Build, type Upgrade } from '../../shared/catalog'
 import { variants, type Feature } from '../../shared/customization'
 import { aeroKits } from '../../shared/garageStudio'
-import { baseGraphic, graphicRecord, monochrome, paired, type Panel } from '../../shared/graphics'
+import { baseGraphic, graphicRecord, monochrome, paired, type Panel, type GraphicRecord } from '../../shared/graphics'
 import { printSpaces } from '../../shared/printSpace'
 
 // Body paint, primary and secondary inks, and a matching underglow. Template and sticker
@@ -49,6 +49,7 @@ export const liveries = [
   { name: 'Ультрамарин', layout: 'sweep', template: 22, badge: 19, body: '#24365f', ink: '#dbd6f3', accent: '#9fa5f0', neon: 29 },
   { name: 'Карбоновая дуга', layout: 'grid', template: 19, badge: 27, body: '#25252a', ink: '#f28d78', accent: '#f2dfba', neon: 27 },
   { name: 'BRAKERZZ', layout: 'wordmark', body: '#101012', ink: '#f7f7f7', accent: '#ffcf28', neon: 7 },
+  { name: '1С:Фитнес клуб', layout: 'fitness', body: '#f3f5f9', ink: '#003459', accent: '#3caae1', neon: 21 },
 ] as const
 
 const upgrades = Object.keys(parts) as Upgrade[]
@@ -96,6 +97,55 @@ export function rollFreeBuild(car: Build, previous = -1, rng = Math.random) {
         w: Math.round(1000 * fraction * width), h: Math.round(1000 * height),
       }))
     })
+    return index
+  }
+  if (kit.layout === 'fitness') {
+    // Original motorsport interpretation: the site's white, navy and sky-blue
+    // palette, data/pulse stripes and tiny orange highlights, not a logo import.
+    car.finish = 1
+    car.tint = 1
+    car.hood = 0
+    car.roof = 1
+    car.rims = 2
+    car.wing = car.front = car.rear = car.skirts = 1
+    car.body = 0
+    car.aero = 1
+    const sky = '#66bcf7', blue = '#1ea0de', orange = '#f17e00', muted = '#474766'
+    // Positions and sizes are proportions of the panel chart, so the lettering
+    // stays on the central doors across all 11 body styles.
+    const print = (
+      panel: Panel, art: string, color: string, x: number, y: number, width: number, height: number,
+      accent = kit.accent as string, data = '',
+    ): GraphicRecord => {
+      const chart = printSpaces[car.id][panel]
+      return graphicRecord({
+        ...baseGraphic(panel, art), color, accent, data,
+        x: Math.round(x * 1000), y: Math.round(y * 1000),
+        w: Math.round(width * chart.w * 1000), h: Math.round(height * chart.h * 1000),
+      })
+    }
+    car.graphics = (['left', 'right'] as const).flatMap(panel => {
+      const rear = panel === 'left' ? 1 : -1
+      const center = rear * 0.023
+      return [
+        // A continuous two-ink rocker graphic remains intentional at wheel cut-outs.
+        print(panel, 't14', blue, 0, -0.355, 0.98, 0.28, sky),
+        print(panel, 'v2', orange, rear * 0.37, -0.13, 0.11, 0.16),
+        // Offset the identity itself away from the front quarter vents.
+        print(panel, 'w1', kit.ink, center, 0.125, 0.35, 0.28, kit.accent, '1С:Фитнес клуб'),
+        print(panel, 'v16', blue, center - 0.115, -0.12, 0.105, 0.13),
+        print(panel, 'w1', muted, center + 0.055, -0.12, 0.19, 0.12, sky, 'CRM · УЧЁТ'),
+      ]
+    })
+    car.graphics.push(
+      print('hood', 't14', blue, 0, -0.29, 0.90, 0.40, sky),
+      print('hood', 'w1', kit.ink, 0, 0.135, 0.77, 0.23, kit.accent, '1С:Фитнес клуб'),
+      print('hood', 'v16', blue, 0, -0.045, 0.44, 0.10),
+      print('roof', 'w0', kit.ink, 0, 0.015, 0.45, 0.40, sky, '42'),
+      print('roof', 'v2', orange, 0, -0.30, 0.25, 0.12),
+      print('rear', 'w1', kit.ink, 0, 0.11, 0.47, 0.24, sky, 'CRM · УЧЁТ'),
+      print('rear', 'v4', blue, 0, -0.24, 0.88, 0.21),
+    )
     return index
   }
   const luma = (hex: string) => {
