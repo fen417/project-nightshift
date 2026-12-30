@@ -526,7 +526,7 @@ export class Garage {
         <div class="bench-balance">${this.free ? mode : money(p.credits) + ' · ' + p.rep + ' RP'}</div>${camera}</div>
       ${this.free && nav ? `<div class="bench-free-nav">${nav}<div class="bench-free-actions" aria-label="Быстрая сборка">
         ${this.tab === 'parts' ? `<button data-act="freemax" title="Все 10 технических улучшений до уровня 3. Настройка передач сохранится." ${maxed(b) ? 'disabled' : ''}>Всё на максимум</button>` : ''}
-        <button data-act="freeroll" title="Новые детали, настройки и комплект наклеек. Можно сравнить и сбросить до сохранения.">Случайная сборка</button></div></div>` : nav}`
+        <button data-act="freeroll" title="20 готовых стилей: кузов, диски, неон и наклейки. Технические параметры не меняются.">Случайная внешность</button></div></div>` : nav}`
     if (this.printing) return header + this.editor.markup(b) + `<div class="shop garage-shell">${this.bar()}</div></div>`
     return `${header}
       <div class="bench-view">

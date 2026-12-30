@@ -973,7 +973,7 @@ function action(act: string, manual = false) {
       if (!garage.free && ['apply', 'repair', 'upgrade', 'savedesign', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
       if (code === 'freeroll') {
         if (!garage.printing) game!.view.inspectAngle('overview')
-        toast('Случайная сборка: «' + garage.rollName + '». Сохраните, если нравится.')
+        toast('Внешность: «' + garage.rollName + '». Техника сохранена.')
       }
       if (code === 'freemax') toast('Все технические улучшения в проекте: уровень 3 из 3')
       if (code === 'savedesign' && (garage.free || !vault.problem)) toast('Проект внешности записан')
