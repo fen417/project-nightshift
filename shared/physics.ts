@@ -7,6 +7,7 @@ import { nitroRules, stepNitro } from './vehicle/nitro'
 import { stepSlipstream } from './vehicle/slipstream'
 import { advanceRack, driftRecovery, rackLimit, rackYawDamping, streetCorner, sweepingCorner } from './vehicle/steeringRack'
 import { Tire, ackermann } from './vehicle/tire'
+import { driftHandling } from './vehicle/drift'
 import { Transmission } from './vehicle/transmission'
 import { character } from './vehicle/character'
 import { chassis, splitTorque, suspensionLoad } from './vehicle/chassis'
@@ -145,6 +146,7 @@ export class Car implements Pose {
     public build: Build,
     p: Pose,
     public mode: Assist = 'Balanced',
+    public discipline: 'road' | 'drift' = 'road',
   ) {
     this.spec = tune(build)
     for (const tire of this.tires) tire.radius = wheelRadius(this.spec.shape)
@@ -244,9 +246,12 @@ export class Car implements Pose {
     const precision = clamp(axleResponse, 0.94, 1.19) *
       (1 + motorway * clamp(1.05 * (aeroLoad - 0.075) + 0.42 * (car.grip - 1.17), -0.09, 0.17))
     const trim = stepSlipstream(this, field, input, step)
-    this.steering = advanceRack(this.steering, input.steer + (laneKeeping ? 0 : trim), this.speed, cfg.steering, step, assist, precision)
-    const corner = streetCorner(this.speed, input.steer, this.lateral, assist, input.hand)
-    const catchSlide = driftRecovery(this.speed,this.lateral,input.steer,assist,input.hand)
+    const drift = this.discipline === 'drift' && !laneKeeping ? driftHandling(this.speed, this.lateral, input, car.drive) : undefined
+    const slideMode = drift?.active ?? 0
+    const rack = drift && slideMode > 0 ? cfg.steering * drift.rackGeometry : cfg.steering
+    this.steering = advanceRack(this.steering, (drift?.rackDemand ?? input.steer) + (laneKeeping ? 0 : trim), this.speed, rack, step, assist, precision)
+    const corner = streetCorner(this.speed, input.steer, this.lateral, assist, input.hand) * (1 - slideMode)
+    const catchSlide = driftRecovery(this.speed,this.lateral,input.steer,assist,input.hand) * (1 - slideMode)
     const sweep =
       this.speed > 22 && assist && !input.hand
         ? sweepingCorner(
@@ -256,7 +261,7 @@ export class Car implements Pose {
             this.lateral,
             assist,
             input.hand,
-          )
+          ) * (1 - slideMode)
         : 0
     // In a committed assisted sweeper, give the rear axle enough lateral
     // capacity to follow the nose. Extra front grip alone rotates the body
@@ -403,10 +408,10 @@ export class Car implements Pose {
         stopping,
         rearLock,
         front ? 11.4 * setup.tires.front : 12.8 * setup.tires.rear,
-        assist,
+        assist * (1 - 0.55 * slideMode),
         cfg.inertia,
         setup.tires.slideLoss,
-        1 + corner * (front ? 0.65 : 0.56) + (sweep * (front ? sweepFront : sweepRear) + (front ? 0 : .48 * catchSlide)) * surfaceGrip,
+        (1 + corner * (front ? 0.65 : 0.56) + (sweep * (front ? sweepFront : sweepRear) + (front ? 0 : .48 * catchSlide)) * surfaceGrip) * (drift ? (front ? drift.frontScale : drift.rearScale) : 1),
         assist ? load * lateralCap * surfaceGrip : Infinity,
         // Spend the extra longitudinal reserve only under the service pedal,
         // not on launch, an unloaded/flat wheel or a handbrake slide.
@@ -467,7 +472,7 @@ export class Car implements Pose {
     // It never subtracts their force, nor reserves a guaranteed floor for
     // an assist in a fully loaded corner.
     const availableSide = Math.max(0, weight * (2.24 + 0.29 * arcade) + direction * totalX)
-    const stabilize = input.hand ? 0 : direction * Math.min(correction, availableSide)
+    const stabilize = input.hand ? 0 : direction * Math.min(correction, availableSide) * (1 - slideMode)
     const arrestYaw = w * this.lateral < 0
       ? 2.5 * Math.sqrt(assist) * highway * clamp((sideSpeed - 0.55) / 2) + 6 * catchSlide
       : 0
@@ -479,11 +484,21 @@ export class Car implements Pose {
       },
       true,
     )
+    if (drift && slideMode > 0 && contact > 0.05) {
+      // A bounded yaw moment assists the attitude WITHOUT moving the car or
+      // replacing its velocity. Derive the path's turn from tyre force so the
+      // nose can lead the velocity through a curve rather than spin past it.
+      const pathRate = ((totalX - stabilize) * this.speed - (totalZ - resist) * this.lateral) /
+        (kg * Math.max(25, this.speed ** 2 + this.lateral ** 2))
+      const target = pathRate + 5.6 * (drift.slip - drift.wanted)
+      const adjustment = clamp((target - b.angvel().y) * 10, -6.6, 6.6)
+      b.applyTorqueImpulse({ x: 0, y: adjustment * b.principalInertia().y * contact * slideMode * step, z: 0 }, true)
+    }
     b.setAngularDamping(
       contact *
         (rackYawDamping(speed, input.steer, this.lateral, assist, input.hand) + arrestYaw) *
         (1 - 0.42 * corner) *
-        (1 - (0.39 - 0.0585 * arcade) * sweep),
+        (1 - (0.39 - 0.0585 * arcade) * sweep) * (drift?.damping ?? 1),
     )
     this.slip += (clamp(slip) - this.slip) * 0.12
     this.beginContacts(input, inclineX, inclineZ)

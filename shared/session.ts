@@ -7,7 +7,7 @@ import { attachRouteClosures } from './routeClosurePhysics'
 import { HumanTurnSignal } from './vehicle/turnSignal'
 import { gridLane, strip, dragRpm } from './drag'
 import { Car, idle, step, worldForCity, type Assist, type Input } from './physics'
-import { ring, locate, random, type Pose } from './roads'
+import { angle, clamp, ring, locate, random, type Pose } from './roads'
 import { beginnerCompactSlot, Rival, skills } from './rivals'
 import { stock, plateText, type Build } from './catalog'
 import { eliminationSeconds, Run, districts, rivalCount, standings, type Event } from './race'
@@ -107,6 +107,7 @@ export class Session {
         build,
         spawn ?? (event?.route ?? ring).at(start, drag ? strip[gridLane[0]] : 0),
         mode,
+        event?.kind === 'drift' ? 'drift' : 'road',
       ),
     )
     this.player.turnSignal = new HumanTurnSignal()
@@ -152,6 +153,8 @@ export class Session {
             drag ? start : start + (this.mountain?.leadStart ?? (row + stagger)),
             drag ? strip[gridLane[i + 1]] : [-4.8, 4.6, -2.2][i],
           ),
+          'Balanced',
+          event.kind === 'drift' ? 'drift' : 'road',
         ),
       )
       const run = new Run(event, i === event.fork?.driver)
@@ -194,20 +197,43 @@ export class Session {
     const bot=this.networkBots.get(i)
     if(!bot)return
     const input=bot.drive(this.cars,this.weather.wet)
-    // Controlled handbrake initiation on corners, not artificial score.
-    if(run.drift) {
-      const slip=Math.atan2(Math.abs(c.lateral),Math.abs(c.speed))*180/Math.PI
-      const pull=this.driftPulls.get(i) ?? {end:0,sign:0}
-      this.driftPulls.set(i,pull)
-      if(run.time>pull.end+1.1 && Math.abs(input.steer)>.09 && c.speed>13 && c.speed<32 && slip<6 && input.brake<.24) {
-        pull.sign=Math.sign(input.steer);pull.end=run.time+.43
+    // Drift bots use the same throttle/handbrake and countersteering as a
+    // human. Ask for a slide into a real bend, then follow the direction of
+    // travel rather than steering the already angled nose into the wall.
+    if (run.drift) {
+      const path = run.route.nearest(c)
+      const bend = angle(run.route.at(path.s + 24).yaw - run.route.at(path.s - 5).yaw)
+      const heading = angle(c.yaw - run.route.at(path.s).yaw)
+      const beta = Math.atan2(c.lateral, Math.max(0.01, c.speed))
+      const slip = Math.abs(beta) * 180 / Math.PI
+      const direction = Math.sign(bend)
+      const safe = c.gear > 0 && !c.impact && path.d < 3.3 &&
+        Math.abs(angle(heading + beta)) < 0.38 && bot.state !== 'recover'
+      const pull = this.driftPulls.get(i) ?? { end: 0, sign: 0 }
+      this.driftPulls.set(i, pull)
+      if (safe && run.time > pull.end + 1.3 && Math.abs(bend) > 0.16 &&
+          direction * input.steer > 0.09 && c.speed > 12 && c.speed < 29 && slip < 5 && input.brake < 0.24) {
+        pull.sign = direction
+        pull.end = run.time + 0.23
       }
-      if(run.time<pull.end) {
-        if(slip>=11||c.speed<10||pull.sign*input.steer<-.05)pull.end=run.time
-        else {input.hand=true;input.steer=Math.max(-1,Math.min(1,input.steer*1.55));input.gas=0}
+      if (run.time < pull.end) {
+        if (!safe || slip >= 14 || c.speed < 10 || pull.sign * input.steer < -0.12) pull.end = run.time
+        else {
+          input.hand = true
+          input.steer = pull.sign * clamp(Math.abs(input.steer) * 1.35, 0.67, 1)
+          input.gas = Math.max(0.42, input.gas)
+          input.brake = 0
+        }
       }
-      if(slip>7)input.gas*=.2
-      input.nitro=false
+      if (slip > 6 && !input.hand) {
+        if (safe && Math.abs(bend) > 0.08 && direction * beta < 0 && c.speed < 30 && input.brake < 0.3) {
+          input.steer = clamp(input.steer - beta * 0.78, -1, 1)
+          input.gas = Math.max(input.gas, clamp((30 - c.speed) / 8, 0.28, 0.72))
+        } else {
+          input.gas = 0
+        }
+      }
+      input.nitro = false
     }
     return input
   }
@@ -226,6 +252,7 @@ export class Session {
     }
     const s = new Session(entrantBuild(drivers[0], 0), 'Balanced', dry ? 0 : 2)
     s.event = event
+    s.player.discipline = event.kind === 'drift' ? 'drift' : 'road'
     s.countdown = 4
     drivers.forEach((d, i) => {
       const route = event.route ?? ring
@@ -237,7 +264,7 @@ export class Session {
         s.player.build.paint = b.paint
         s.player.build.plate = b.plate
       } else {
-        const car = new Car(s.world, b, p)
+        const car = new Car(s.world, b, p, 'Balanced', s.player.discipline)
         if (!d.bot) car.turnSignal = new HumanTurnSignal()
         s.cars.push(car)
       }
