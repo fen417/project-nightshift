@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { events, firstNorthEvent, Run, type Event } from '../shared/race'
 import { raceBearing } from '../src/ui/raceBearing'
 import { ring, offset, angle } from '../shared/roads'
+import { measureGate } from '../shared/raceGates'
 import { onlineEvent } from '../shared/onlineCourses'
 import { crownEvents } from '../shared/streetKings'
 import { duelLeg } from '../shared/duel'
@@ -26,7 +27,7 @@ function trace(e: Event, online: boolean, lane: number, bypass: boolean) {
   assert(r.done && r.gate === r.gates.length, tag + ' did not cross the finish, progress ' + r.progress)
   assert.equal(r.splits.length, r.gates.length, tag)
   assert.equal(r.alternate, bypass, tag)
-  assert.equal(r.failed, e.kind === 'drift', tag) // Straight wheels earn no drift score.
+  assert.equal(r.failed, e.kind === 'drift' && !online, tag) // Solo target only; online classifies all drift scores.
   if (e.kind === 'circuit' || e.kind === 'duel') assert.equal(r.laps.length, e.laps ?? 1, tag)
   if (e.kind === 'trap') assert.equal(r.traps.length, r.gates.length, tag)
   if (e.kind === 'checkpoint')
@@ -43,6 +44,38 @@ for (const lane of [0, -3, 3]) {
   }
   for (const event of crownEvents) trace(event, false, lane, false)
 }
+// Crossing probes just before the final line complement the full-route
+// traces above. They approach the same plane that the visible gantry uses.
+let sidewalks = 0
+for (const [id, raw] of events.entries()) for (const online of [false, true]) {
+  const net = onlineEvent(id)
+  const e = online ? (net.kind === 'duel' ? duelLeg(net) : net) : raw
+  const probe = new Run(e, !online, online)
+  const g = probe.checkpoint(e.length), narrow = measureGate(probe.route, e.start, e.length)
+  // Asking for the normal line AFTER the finish also exercises the cache key.
+  for (const direction of [-1, 1]) {
+    const outer = direction < 0 ? g.left : g.right, kerb = direction < 0 ? narrow.left : narrow.right
+    if (direction * (outer - kerb) < 0.2) continue
+    for (const pass of ['inside', 'outside', 'reverse']) {
+      const side = pass === 'outside' ? outer + direction * 0.3 : outer - direction * 0.08
+      const r = new Run(e.kind === 'drag' ? { ...e, closures: [] } : e, !online, online)
+      r.gate = r.gates.length - 1
+      r.last = r.gates[r.gate - 1] ?? 0
+      r.progress = e.length - 4
+      const path = [-1.2, -0.2, 0.8, 1.8]
+      if (pass === 'reverse') path.reverse()
+      for (const along of path) {
+        const car = { ...offset(g, side, along), yaw: g.yaw + (pass === 'reverse' ? Math.PI : 0),
+          speed: 35, lateral: 0, impact: 0 } as Car
+        r.tick(car, 1/35)
+      }
+      assert.equal(r.gate === r.gates.length, pass === 'inside', [e.title, online, direction, side, pass].join(' '))
+    }
+    sidewalks++
+  }
+}
+assert(sidewalks > 150, 'missing comparisons between asphalt and sidewalk edges')
+console.log(sidewalks, 'road/sidewalk sides tested at local and online finishes')
 const drive = (run: Run, at: number, side: number, reverse = false) => {
   const p = offset(run.route.at(run.event.start + at), side)
   const car = { ...p, yaw: angle(p.yaw + (reverse ? Math.PI : 0)), speed: 35, lateral: 0, impact: 0 } as Car

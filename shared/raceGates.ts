@@ -9,7 +9,7 @@ import { closest } from './roadGraph'
 export interface CourseGate extends Pose {
   at: number
   ri: number
-  /** Signed curb locations relative to the ORIGINAL course axis; often asymmetric. */
+  /** Signed opening limits relative to the original course axis; often asymmetric. */
   left: number
   right: number
   halfWidth: number
@@ -56,9 +56,11 @@ function carrier(route: Road, station: number, p: Pose) {
   }
   return found
 }
-const physicalRow = (ri: number, road: Road, s: number) =>
-  [road.at(s, edge(ri, s, -1)), road.at(s, edge(ri, s, 1))] as const
-function ribbonCut(p: Pose, ri: number, at: number) {
+function physicalRow(ri: number, road: Road, s: number, finish: boolean) {
+  const walk = (side: number) => finish ? side * sidewalkOffset(ri, s, side) : 0
+  return [road.at(s, edge(ri, s, -1) + walk(-1)), road.at(s, edge(ri, s, 1) + walk(1))] as const
+}
+function ribbonCut(p: Pose, ri: number, at: number, finish: boolean) {
   const road = roads[ri],
     n = Math.ceil(road.length / (ri >= 22 && ri <= 30 ? 4 : 2)),
     pitch = road.length / n
@@ -68,9 +70,9 @@ function ribbonCut(p: Pose, ri: number, at: number) {
     (q.x - p.x) * cs - (q.z - p.z) * sn,
     (q.x - p.x) * sn + (q.z - p.z) * cs,
   ]
-  const rows = (k: number) => physicalRow(ri, road, k * pitch).map(section)
-  // Clip the actual 2m-tessellated asphalt, including its tapered facilities
-  // and pull-offs. Only the contiguous interval containing the course is used.
+  const rows = (k: number) => physicalRow(ri, road, k * pitch, finish).map(section)
+  // Intersect the cross-section with the road ribbon (outer walkway on a
+  // finish line). Never merge the whole crossroads into the timing line.
   const first = Math.floor(at / pitch) - Math.ceil(42 / pitch),
     last = Math.ceil(at / pitch) + Math.ceil(42 / pitch)
   const intervals: [number, number][] = []
@@ -108,14 +110,22 @@ function ribbonCut(p: Pose, ri: number, at: number) {
   if (lo <= 1e-6 && hi >= -1e-6 && hi - lo >= 1) return [lo, hi] as const
   // Endpoint of an open ribbon: use the exact terminal cross section rather
   // than extending a road through an intersection.
-  const pts = physicalRow(ri, road, at).map((q) => section(q)[0])
+  const pts = physicalRow(ri, road, at, finish).map((q) => section(q)[0])
   return [Math.min(...pts), Math.max(...pts)] as const
 }
 const sections = new WeakMap<Road, Map<number, Omit<CourseGate, 'at'>>>()
-export function measureGate(route: Road, start: number, at: number): CourseGate {
-  const station = start + at
-  let cache = sections.get(route)
-  if (!cache) sections.set(route, (cache = new Map()))
+// The start/finish gantry spans the same physical street on every lap.
+// Store it separately: an intermediate checkpoint in another event can
+// legitimately share the very same road station and have a narrower opening.
+const finishes = new WeakMap<Road, Map<number, Omit<CourseGate, 'at'>>>()
+export function finishStation(at: number, length: number, laps = 1) {
+  const lap = length / laps
+  return at > 0 && Math.abs(at - Math.round(at / lap) * lap) < 1e-6
+}
+export function measureGate(route: Road, start: number, at: number, finish = false): CourseGate {
+  const station = start + at, store = finish ? finishes : sections
+  let cache = store.get(route)
+  if (!cache) store.set(route, (cache = new Map()))
   let gate = cache.get(station)
   if (!gate) {
     const p = route.at(station),
@@ -123,7 +133,7 @@ export function measureGate(route: Road, start: number, at: number): CourseGate 
     // Standalone custom routes specify their own half-width. Shipped courses
     // and alternate branches all carry authored world road identities.
     const ri = owner?.ri ?? closest(p).ri
-    const [left, right] = owner ? ribbonCut(p, ri, owner.s) : [-route.halfWidth, route.halfWidth]
+    const [left, right] = owner ? ribbonCut(p, ri, owner.s, finish) : [-route.halfWidth, route.halfWidth]
     gate = { ...p, ri, left, right, halfWidth: (right - left) / 2 }
     cache.set(station, gate)
   }
@@ -135,8 +145,8 @@ export function onCoursePavement(route: Road, s: number, p: Pose, distance: numb
     owner = carrier(route, s, center)
   if (!owner) return distance <= route.halfWidth + 0.04
   // A driver can ride the verge for longer than the projection window. Use
-  // the same outer rim as cityBoundary for continuous progress, while a real
-  // checkpoint or finish still requires crossing its painted opening.
+  // the same outer rim as cityBoundary for continuous progress. A real
+  // timing line still requires a swept crossing inside its rendered opening.
   const within = (ri: number) => {
     const q = roads[ri].nearest(p)
     const side = q.lane < 0 ? -1 : 1

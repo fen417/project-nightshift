@@ -2,7 +2,7 @@
 // centre-lines, not from the next checkpoint (which may be on another street).
 import { exits, lanePose, type Lane } from './roadGraph'
 import { crossedWall } from './cityBoundary'
-import { measureGate, timingStations } from './raceGates'
+import { finishStation, measureGate, timingStations } from './raceGates'
 import { sidewalkOffset } from './sidewalks'
 import { edge, facilityAt, yardAt } from './curbs'
 import { angle, clamp, distance, ground, junctions, mix, mod, offset, ring, roads, type Pose } from './roads'
@@ -209,7 +209,7 @@ export function raceClosures(e: Event, includeFork = true): readonly RouteClosur
   if (includeFork && e.fork) paths.push(e.fork.bypass)
   const gates = paths.flatMap((route) =>
     stations.map((s) => {
-      const g = measureGate(route, e.start, s)
+      const g = measureGate(route, e.start, s, finishStation(s, e.length, laps))
       return { ...g, sin: Math.sin(g.yaw), cos: Math.cos(g.yaw) }
     }),
   )

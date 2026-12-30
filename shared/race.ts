@@ -1,6 +1,7 @@
 import {
   bindCourse,
   measureGate,
+  finishStation,
   onCoursePavement,
   gateInside,
   timingStations,
@@ -757,6 +758,7 @@ export function goal(e: Event) {
         'Красным отмечено ближайшее препятствие, жёлтым — следующее.'
       )
     case 'drift':
+      if (e.networkEdition) return 'Побеждает пилот с наибольшим числом очков. После первого финиша у остальных есть 20 секунд: в конце засчитаются набранные очки.'
       return (
         'Набери ' +
         e.target +
@@ -927,7 +929,8 @@ export class Run {
   // Narrow cut-throughs and full-width boulevards share one gate model.
   // The renderer and the timing line both use the clear width at this gate.
   checkpoint(at = this.next) {
-    if (this.marker?.at !== at) this.marker = measureGate(this.route, this.event.start, at)
+    if (this.marker?.at !== at)
+      this.marker = measureGate(this.route, this.event.start, at, finishStation(at, this.event.length, this.event.laps))
     return this.marker
   }
   // Splits are measurements, not mandatory pass points. Keep a small run-up
@@ -1003,7 +1006,7 @@ export class Run {
     this.contact = car.impact > 0.015
     if (this.fork) this.enterFork(car)
     const nearest = this.route.nearest(car)
-    const local = !this.route.loop
+    let local = !this.route.loop
       ? nearest.s - e.start
       : this.last +
         mod(nearest.s - e.start - this.last + this.route.length / 2, this.route.length) -
@@ -1022,6 +1025,17 @@ export class Run {
     const window = Math.max(32, Math.min(75, dt * 145 + 2))
     const lineIndex = this.lineIndex
     const line = this.next
+    // At the outer edge of a wide finish, nearest() can snap to another
+    // visit to the same intersection (e.g. the online Copper Arc). Keep
+    // timing on this plane only if the driver's prior progress has already
+    // reached its approach and the vehicle is physically in the opening.
+    if (Math.abs(this.progress - line) < window && Math.abs(local - line) >= window &&
+        finishStation(line, e.length, e.laps)) {
+      const g = this.checkpoint(), dx = car.x - g.x, dz = car.z - g.z
+      const sin = Math.sin(g.yaw), cos = Math.cos(g.yaw), longitudinal = dx * sin + dz * cos
+      if (Math.abs(longitudinal) < 20 && gateInside(g, dx * cos - dz * sin))
+        local = line + longitudinal
+    }
     // A crossing street can project several kilometres further along the
     // same loop. Never promote a driver there. Allow rounded junctions,
     // short cuts across an apex and the stretched scales of legal detours.
@@ -1060,7 +1074,7 @@ export class Run {
       }
     } else this.drift?.end()
     if (this.done && e.kind === 'highway' && (e.length / this.time) * 3.6 < e.target) this.failed = true
-    if (this.done && ['trap', 'drift'].includes(e.kind) && this.score < e.target) this.failed = true
+    if (this.done && (e.kind === 'trap' || (e.kind === 'drift' && !this.online)) && this.score < e.target) this.failed = true
     this.previousX = car.x
     this.previousZ = car.z
     this.stall = !reachable || forward < 2 || local > this.next + 6 ? this.stall + dt : 0

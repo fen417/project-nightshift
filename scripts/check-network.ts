@@ -3,6 +3,9 @@ import R from '#rapier'
 import { RaceHost, validInput } from '../shared/host'
 import { Link } from '../src/client'
 import { Controls } from '../src/input'
+import { events, type Run } from '../shared/race'
+import type { Result } from '../shared/network'
+import type { Car } from '../shared/physics'
 import { models, stock } from '../shared/catalog'
 import { baseGraphic, graphicLimit, graphicRecord, panelKeys } from '../shared/graphics'
 import { raceGarage, validRaceBuild } from '../shared/buildCodec'
@@ -102,6 +105,71 @@ assert.deepEqual(queue, [0.25, 1, 0.75, 0].map(steer))
 }
 
 await R.init()
+// Real fixed-tick authority plus a late client that missed the first finish.
+// No rendering or special deadline packet is needed to reconstruct the clock.
+for (const early of [false, true]) {
+  let lastDrift: Snapshot | undefined, result: Result[] | undefined
+  const authority = new RaceHost(events.findIndex(e => e.kind === 'drift'), notice => {
+    if (notice.type === 'frame') lastDrift = notice.body
+    if (notice.type === 'end') result = notice.body
+  }, 17)
+  const ids = ['first', 'second', 'dropout']
+  for (const id of ids) assert(authority.join(id, 0))
+  for (const id of ids) authority.toggle(id)
+  for (const id of ids) authority.loaded(id)
+  const race = authority.game!
+  race.countdown = 0
+  // Cross just before the absolute race cap: the full 20 s must still be available.
+  const t = Math.floor(Math.max(210, race.event!.length / 7)) - 2
+  race.time = t
+  race.runs.forEach(r => r.time = t)
+  authority.leave('dropout')
+  assert.equal(race.driftDeadline, undefined, 'a disconnect is not a first finish')
+  const cross = (r: Run) => {
+    r.gate = r.gates.length - 1; r.last = r.gates[r.gate - 1] ?? 0; r.progress = r.event.length - 3
+    const gate = r.checkpoint()
+    for (const d of [-0.1, 0.25]) r.tick({ ...offset(gate, 0, d), speed: 35, lateral: 0, impact: 0 } as Car, .01)
+    assert(r.done && !r.failed)
+  }
+  race.runs[0].score = 100
+  race.runs[1].score = 250
+  race.runs[2].score = 300  // Real dropout still ranks last, preserves score.
+  cross(race.runs[0])
+  race.time = race.runs[1].time = race.runs[0].time
+  const deadline = race.runs[0].time + 20
+  assert.equal(race.driftDeadline, deadline)
+  for (let i = 0; i < 50; i++) authority.advance(.2, 5)
+  assert(!authority.ended && lastDrift)
+  const link = new Link({grid(){}, start(){}, finish(){}, disconnected(){}})
+  try {
+    link.receive('test', 'second', { type: 'start', body: authority.lobby })
+    const packed = packFrame(lastDrift, ids)!
+    const late = unpackFrame(packed, ids)!
+    link.receive('test', 'second', { type: 'frame', body: late })
+    assert(link.s && !link.s.run!.done)
+    assert.equal(link.s.driftDeadline, deadline)
+    assert(Math.abs(deadline - link.s.time - 10) < 1e-7)
+    if (early) cross(race.runs[1])
+    else {
+      for (let i = 0; i < 49; i++) authority.advance(.2, 5)
+      authority.advance(.19, 5)
+      assert(!authority.ended && !race.runs[1].done, 'still driving one tick before deadline')
+    }
+    authority.advance(.07, 5)
+    assert(authority.podiumOpen && result)
+    assert.deepEqual(result.map(row => [row.id, row.score, row.failed]),
+      [['second', 250, false], ['first', 100, false], ['dropout', 300, true]])
+    if (early) assert(race.time < deadline && race.runs[1].gate === race.runs[1].gates.length)
+    else {
+      assert(Math.abs(race.time - deadline) < 1e-7 && Math.abs(result[0].time - deadline) < 1e-7)
+      assert(race.runs[1].gate < race.runs[1].gates.length, 'no fabricated finish crossing')
+      authority.advance(.2)
+      assert.equal(race.runs[1].score, 250)
+    }
+  } finally { link.leave(); authority.dispose() }
+}
+console.log('Drift: 20 s on the fixed race clock, late snapshot, podium and early completion passed')
+
 // Multi-byte artwork can force lobby fragmentation even when the number
 // of active seats and every individual build are within their limits.
 {

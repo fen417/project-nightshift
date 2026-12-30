@@ -19,6 +19,7 @@ import { Weather } from './weather'
 import { Pursuit } from './police/pursuit'
 import { HotRun } from './police/hotRun'
 import { RacePolice, racePolicePlan, racePoliceEligible } from './police/racePolice'
+export const driftFinishSeconds = 20
 export interface RaceOptions {
   seed?: number
   difficulty?: number
@@ -38,6 +39,16 @@ export class Session {
   racePolice?: RacePolice
   get complete() {
     return this.mountain ? !!this.mountain.finishReason : this.hotRun ? this.hotRun.resolved : !!this.run?.done
+  }
+  // Stateless so a reconnect, a dropped first-finish packet and WSS/WebRTC
+  // use the same race clock. A disconnect/DNF does not cross the finish.
+  get driftDeadline(): number | undefined {
+    if (this.event?.kind !== 'drift' || this.runs.length < 2) return
+    let first = Infinity
+    for (const r of this.runs) {
+      if (r.done && r.gate === r.gates.length) first = Math.min(first, r.time)
+    }
+    return Number.isFinite(first) ? first + driftFinishSeconds : undefined
   }
   world = worldForCity()
   private courseBarrier?: ReturnType<typeof attachRouteClosures>
@@ -380,6 +391,14 @@ export class Session {
       c.after()
       this.runs[i]?.tick(c, step)
       if ((network || i) && this.runs[i]?.drag?.failure) c.body.setEnabled(false)
+    }
+    if (network && this.event?.kind === 'drift') {
+      const until = this.driftDeadline
+      if (until !== undefined && this.time + 1e-9 >= until) {
+        // Run.tick has just counted the last eligible fixed tick. Classify
+        // live competitors on points, without fabricating a finish crossing.
+        for (const r of this.runs) if (!r.done) r.done = true
+      }
     }
     police?.after(this.time)
     this.racePolice?.after(this.time, this.cars, drivers)

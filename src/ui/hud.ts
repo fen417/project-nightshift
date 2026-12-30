@@ -392,7 +392,10 @@ export class HUD {
       if (position.innerHTML !== markup) position.innerHTML = markup
     }
     if (!this.roam?.delivery && !session.duel && !session.hotRun?.postFinish) {
-      if (r?.event.kind === 'checkpoint' || e?.kind === 'time')
+      const driftEnd = r?.done ? undefined : session.driftDeadline
+      if (driftEnd !== undefined)
+        this.timer('ДО КОНЦА ДРИФТА', Math.max(0, Math.ceil(driftEnd - now - 1e-9)) + ' С')
+      else if (r?.event.kind === 'checkpoint' || e?.kind === 'time')
         this.timer('ОСТАЛОСЬ', clock(Math.max(0, r!.limit - now)))
       else this.timer('ВРЕМЯ', clock(now))
     }
@@ -496,7 +499,8 @@ export class HUD {
           : e.kind === 'circuit' || (e.laps??1)>1
             ? 'КРУГ　' + Math.min(e.laps??1,1+Math.floor(r.gate/(r.gates.length/(e.laps??1)))) + ' / ' + (e.laps??1)
             : ['drift', 'trap'].includes(e.kind)
-              ? `${Math.floor(r.score)} / ${e.target} ${e.kind === 'trap' ? 'КМ/Ч' : 'ОЧК.'}`
+              ? e.kind === 'drift' && r.online ? `${Math.floor(r.score)} ОЧК.`
+                : `${Math.floor(r.score)} / ${e.target} ${e.kind === 'trap' ? 'КМ/Ч' : 'ОЧК.'}`
               : e.kind === 'knockout' && session.eliminated < 3
                 ? `ВЫБЫВАНИЕ · ${Math.max(0, Math.ceil(eliminationSeconds - (now - session.lastElimination)))} С`
                 : e.kind === 'checkpoint'

@@ -548,6 +548,7 @@ export class RaceHost {
         this.controls.clear();this.axes.clear();this.shifts.clear();this.lastInput.clear();this.lastReset.clear();this.actionSeq.clear()
       }
       this.acc -= step
+      if (s.event?.kind === 'drift' && s.runs.every(r => r.done)) break
     }
     const kind=s.event!.kind
     const scoreRace=kind==='drift'||kind==='trap'
@@ -555,7 +556,8 @@ export class RaceHost {
     if (!s.duel && !this.firstFinish && s.runs.some(r=>r.done&&!r.failed)) this.firstFinish=s.time
     const timedOut=!s.duel && !this.loading && (
       (!scoreRace && !deadlineRace && this.firstFinish>0 && s.time-this.firstFinish>30) ||
-      s.time>Math.max(210,s.event!.length/(scoreRace?7:15),deadlineRace?s.event!.target+s.runs[0].gates.length*3.35+1:0)
+      (s.driftDeadline === undefined &&
+        s.time>Math.max(210,s.event!.length/(scoreRace?7:15),deadlineRace?s.event!.target+s.runs[0].gates.length*3.35+1:0))
     )
     if(timedOut) {
       for(const r of s.runs) if(!r.done)r.done=r.failed=true
