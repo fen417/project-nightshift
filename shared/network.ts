@@ -23,7 +23,8 @@ export const courseVersion = 3
 // Protocol 32 adds the northern courses, rounded race barriers and new street object IDs.
 // Protocol 33 aligns breakaway streetlight IDs and the revised barriers.
 // Protocol 34 aligns service braking, slipstream, finish gates, drift deadlines and police cordons.
-export const networkVersion = 34
+// Protocol 35 aligns drift-only handling on the authority and predicting clients.
+export const networkVersion = 35
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
 export const maxRaceEntrants = 6
