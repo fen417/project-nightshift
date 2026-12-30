@@ -1,3 +1,4 @@
+import { orbitMotionBase } from './scenery/orbitMotion'
 import { cloudBank } from './photographicAir'
 import { bounceLighting } from './bounceLight'
 import { directLighting } from './directLighting'
@@ -100,12 +101,14 @@ void main(){
    C.a=32.;
  }
  // Rotate each cabin about its suspension point to keep the floor horizontal.
- if(color.a>17.5 && color.a<21.5){
+ // Static facade tags 18–21 are lighting materials, not moving geometry.
+ float orbitTag=color.a-${orbitMotionBase}.;
+ if(orbitTag>=0. && orbitTag<=3.){
    float theta=time*.071;
    mat2 turn=mat2(cos(theta),sin(theta),-sin(theta),cos(theta));
-   vec2 pivot=color.a<19.5?uv:p.xy;
+   vec2 pivot=orbitTag<2.?uv:p.xy;
    p.xy+=turn*pivot-pivot;
-   C.a=32.+2.*mod(color.a,2.);
+   C.a=32.+2.*mod(orbitTag,2.);
  }
 #endif
 #ifdef VEHICLE

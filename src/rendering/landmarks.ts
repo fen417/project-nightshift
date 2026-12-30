@@ -1,3 +1,4 @@
+import { orbitMotionBase } from './scenery/orbitMotion'
 import { walkLane } from '../../shared/sidewalks'
 import { addressVista } from './scenery/addressVistas'
 import { angle, ground, roads } from '../../shared/roads'
@@ -67,10 +68,10 @@ function wheel(b: Batch) {
       const [x, y] = rim(i, radius, 0)
       a.beam([x, y, -2.2], [x, y, 2.2], 0.18, bright)
       const first = a.uv.length
-      a.box([x, y - 1.44, 0], 3.92, 2.66, 3.8, trim, 18)
-      a.box([x, y - 0.26, 0], 4.18, 0.29, 4.12, i % 2 ? ice : cherry, 19)
-      a.box([x, y - 2.66, 0], 3.89, 0.225, 4, i % 2 ? 0xfca363 : 0x38c3eb, 19)
-      for (const side of [-1, 1]) a.box([x + side * 0.91, y - 1.32, 0], 1.56, 1.45, 3.87, 0xf3b476, 19)
+      a.box([x, y - 1.44, 0], 3.92, 2.66, 3.8, trim, orbitMotionBase)
+      a.box([x, y - 0.26, 0], 4.18, 0.29, 4.12, i % 2 ? ice : cherry, orbitMotionBase + 1)
+      a.box([x, y - 2.66, 0], 3.89, 0.225, 4, i % 2 ? 0xfca363 : 0x38c3eb, orbitMotionBase + 1)
+      for (const side of [-1, 1]) a.box([x + side * 0.91, y - 1.32, 0], 1.56, 1.45, 3.87, 0xf3b476, orbitMotionBase + 1)
       for (let j = first; j < a.uv.length; j += 2) {
         a.uv[j] = x
         a.uv[j + 1] = y
@@ -78,8 +79,8 @@ function wheel(b: Batch) {
     }
   }
   for (let i = 3; i < a.col.length; i += 4) {
-    if (a.col[i] === 0) a.col[i] = 20
-    else if (a.col[i] === 2) a.col[i] = 21
+    if (a.col[i] === 0) a.col[i] = orbitMotionBase + 2
+    else if (a.col[i] === 2) a.col[i] = orbitMotionBase + 3
   }
   return a
 }

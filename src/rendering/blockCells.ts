@@ -69,7 +69,7 @@ export class BlockCells {
       // Mirror the exceptions before the streetRange test in streetLight.
       // Leave rotating props, lifts and special encoded surfaces untouched.
       const permanent = tag >= 24.5 || (tag > 6 && tag < 7.5)
-      const moving = (tag > 17.5 && tag < 21.5) || (tag >= 55.5 && tag < 56.5) || tag >= 101.5
+      const moving = (tag >= 55.5 && tag < 56.5) || tag >= 101.5
       const x = Math.floor((x0 + x1) / (2 * cellSize)),
         z = Math.floor((z0 + z1) / (2 * cellSize))
       const key = moving ? Infinity : (x * 4096 + z) * 2 + Number(permanent)

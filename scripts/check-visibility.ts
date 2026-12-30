@@ -9,6 +9,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { Batch, packedMesh, packedNormals, packedPalette } from '../src/rendering/geometry'
 import { BlockCells } from '../src/rendering/blockCells'
+import { landmarks } from '../src/rendering/landmarks'
+import { orbitMotionBase } from '../src/rendering/scenery/orbitMotion'
 import { dryAsphalt, namedGraphics } from '../src/graphicsProfile'
 import { Weather } from '../shared/weather'
 import { RidgeVisibility } from '../src/rendering/ridgeVisibility'
@@ -113,10 +115,17 @@ try {
   const left = [new Plane(-1, 0, 0, 90)],
     right = [new Plane(1, 0, 0, -90)]
   // Interleave a wall, the fade band, a hidden house, a distant shell,
-  // a moving cabin, a leaf, a fractional lamp tag and sub-metre trim.
+  // moving wheel geometry, a leaf, a fractional lamp, sub-metre trim,
+  // and a static glass facade outside the selection.
+  const rotor = landmarks(new Batch())
+  assert.deepEqual(
+    new Set(rotor.col.filter((_, i) => i % 4 === 3)),
+    new Set([0, 1, 2, 3].map(i => orbitMotionBase + i)),
+    'only dedicated motion tags may appear on Orbit cabins and rim',
+  )
   const block = new Batch()
   for (let i = 0; i < 16; i++) {
-    for (const [x, tag, w = 3] of [[25,0], [117,0], [180,1], [200,32], [250,20], [26,9], [28,2.0625], [29,2,.4]])
+    for (const [x, tag, w = 3] of [[25,0], [117,0], [180,1], [200,32], [250,orbitMotionBase+2], [26,9], [28,2.0625], [29,2,.4], [251,20]])
       block.quad([x, 0, i], [x+w, 0, i], [x+w, w, i], [x, w, i], 0xffffff, tag)
   }
   const district = packedMesh({
@@ -129,7 +138,7 @@ try {
   let sent: number[] = [], uploads = 0
   engine.updateDynamicIndexBuffer = (_, indices) => { sent = Array.from(indices); uploads++ }
   try {
-    const select = (...types: number[]) => block.idx.filter((_, i) => types.includes(Math.floor(i / 6) % 8))
+    const select = (...types: number[]) => block.idx.filter((_, i) => types.includes(Math.floor(i / 6) % 9))
     const check = (planes: Plane[], colour: number[], depth: number[]) => {
       assert.equal(groups.update(district, planes, Vector3.Zero(), 142, staging), depth.length)
       assert.equal(district.subMeshes[0].indexCount, colour.length)
