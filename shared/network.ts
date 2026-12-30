@@ -21,6 +21,7 @@ export const courseVersion = 3
 // Protocol 31 changes the collision boundary and breakaway post IDs at the northern junctions.
 // Protocol 32 adds the northern courses, rounded race barriers and new street object IDs.
 // Protocol 33 aligns breakaway streetlight IDs and the revised barriers.
+// Protocol 34 aligns service braking, slipstream, finish gates, drift deadlines and police cordons.
 export const networkVersion = 34
 export const rematchSeconds = 20
 export const compatiblePhysics = (version: unknown) => version === networkVersion
