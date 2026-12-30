@@ -215,8 +215,8 @@ export function updateLobby(root: HTMLElement, grid: Lobby, self: string, base: 
   setText(el('#lobby-police-note'), !eligible
     ? 'Недоступно в этом режиме.'
     : grid.owner !== self
-      ? (grid.police ? 'Включено хостом · экипажи обязательно появятся.' : 'Выключено хостом.')
-      : grid.police ? 'Экипажи обязательно появятся после старта.' : 'Чистый заезд без полиции.')
+      ? (grid.police ? 'Включено хостом · преследование лидеров и заслоны без шипов.' : 'Выключено хостом.')
+      : grid.police ? 'Полиция преследует двух лидеров. На маршруте возможны заслоны без шипов.' : 'Чистый заезд без полиции.')
   const picks = el<HTMLSelectElement>('#lobby-bots')
   for (const option of picks.options) option.disabled = Number(option.value) > available
   align(picks, bots)

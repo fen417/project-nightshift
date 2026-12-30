@@ -159,6 +159,7 @@ export class Unit {
     }
     this.drift += clamp(this.avoid - this.drift, -step * 7, step * 7)
     let target = searching ? 19 + this.tier * 1.7 : chasing ? this.spec.pace : 14
+    if (raceIntercept && chasing && !searching) target = Math.min(76, Math.max(target, speed + 9))
     let aim: Pose
     const right = clamp(lane + this.drift, -4.7, 4.7)
     const crawl = chasing && !searching && Math.abs(speed) < 3

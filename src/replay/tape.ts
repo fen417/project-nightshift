@@ -1,5 +1,6 @@
 import { angle, clamp, mix } from '../../shared/roads'
 import { step, type Input, type Car } from '../../shared/physics'
+import type { CordonState } from '../../shared/police/raceCordon'
 import type { DebrisState } from '../../shared/network'
 import type { Session } from '../../shared/session'
 
@@ -35,6 +36,7 @@ export class Tape {
   private count = 0
   private tick = 0
   private scenery?: DebrisState[]
+  private readonly cordons = new Map<number,CordonState>()
   private max: number
   readonly vehicles: number
   constructor(s: Session, limit = capacity(s)) {
@@ -68,6 +70,8 @@ export class Tape {
     const n = this.count++ % this.max
     this.times[n] = s.time
     this.scenery = s.raceScenery?.debris()
+    const cordon = s.racePolice?.cordonFrame()
+    if(cordon) this.cordons.set(n,cordon); else this.cordons.delete(n)
     let j = n * this.row
     const a = this.frames
     for (const k of weatherFields) a[j++] = s.weather[k]
@@ -142,7 +146,7 @@ export class Tape {
     run.progress = this.frames[i + resetIndex] === this.frames[j + resetIndex] ? val(7) : this.frames[i + 7]
     for (let k = 0; k < s.cars.length; k++)
       this.restore(s.cars[k], s.runs[k], i + base + k * stride, j + base + k * stride, f)
-    s.racePolice?.sync(t)
+    s.racePolice?.sync(t,this.cordons.get(a))
     s.raceScenery?.sync(t,this.scenery,true)
     return { gas: val(4), brake: val(5), hand: this.frames[i + 6] === 1 }
   }

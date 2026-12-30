@@ -1,6 +1,7 @@
 import { validRaceBuild } from '../../shared/buildCodec'
 import { validTurnSide } from '../../shared/vehicle/turnSignal'
 import { divisions } from '../../shared/police/fleet'
+import { validCordon } from '../../shared/police/raceCordon'
 import { racePoliceEligible } from '../../shared/police/racePolice'
 import { events } from '../../shared/race'
 import { validCircuitLaps } from '../../shared/onlineCourses'
@@ -98,6 +99,7 @@ export function validFrame(f: Snapshot, order: string[], gates: number, trafficM
 
   return (
     !!f && civil && cruiser &&
+    (f.cordon === undefined || (!!police?.[2]?.enabled && !!police?.[3]?.enabled && validCordon(f.cordon))) &&
     (f.duel===undefined||(order.length===2&&validDuel(f.duel)&&Array.isArray(f.states)&&f.states.every(d=>d&&!d.mode))) &&
     (f.debris === undefined || (Array.isArray(f.debris) &&
       f.debris.length <= debrisSlots && f.debris.every(d => validDebris(d) && d.id < debrisSlots) &&

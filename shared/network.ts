@@ -1,3 +1,4 @@
+import type { CordonState } from './police/raceCordon'
 import type { Build } from './catalog'
 import type { TurnSide } from './vehicle/turnSignal'
 import type { Input } from './physics'
@@ -174,6 +175,7 @@ export interface Snapshot {
   states: State[]
   traffic?: CivilianState[]
   police?: CivilianState[] // Fixed cruiser slots, never race entrants.
+  cordon?: CordonState // Stationary race barricades and their authoritative break mask.
   debris?: DebrisState[]
   loading?: boolean
   loaded?: number

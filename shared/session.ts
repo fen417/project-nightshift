@@ -382,7 +382,7 @@ export class Session {
       if ((network || i) && this.runs[i]?.drag?.failure) c.body.setEnabled(false)
     }
     police?.after(this.time)
-    this.racePolice?.after(this.time)
+    this.racePolice?.after(this.time, this.cars, drivers)
     this.raceScenery?.after(this.time, this.cars)
     if ((!network && !this.options.finishField && this.run?.done) || this.runs.every((r) => r.done))
       this.racePolice?.stop(this.time)

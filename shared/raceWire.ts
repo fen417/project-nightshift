@@ -4,6 +4,7 @@
 // binary32, quantized at the authority; integer packing refuses overflow.
 import { maxStreetSlots, debrisSeconds, maxRaceEntrants, maxCivilianCars, racePoliceSlots, modeFields, blankMode, validAttitude, validDamage, validDebris, type CivilianState, type Snapshot, type State, type DebrisState } from './network'
 
+import { validCordon, type CordonState } from './police/raceCordon'
 import { duelFields, validDuel, type DuelFrame } from './duel'
 
 const duelMagic=0x4e42, duelBytes=duelFields.length*8
@@ -26,6 +27,7 @@ const fields = [
   'nitroDelay',
   'impact',
 ] as const
+const cordonBytes = 9 // road u16, station f32, heading/side flags, broken panel bits u16
 const header = 28,
   baseStride = fields.length * 8 + 8 + 18, modeStride = modeFields.length * 8
 // Civilian slots don't carry race gates, RTT echo, nitro or prize. 58 bytes
@@ -37,6 +39,8 @@ const uint = (n: number | undefined, max: number) => Number.isInteger(n) && n! >
 export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | undefined {
   const traffic = f.traffic ?? [], police = f.police ?? []
   const debris = f.debris ?? []
+  const cordon = f.cordon
+  if (cordon !== undefined && (!validCordon(cordon) || !police[2]?.enabled || !police[3]?.enabled)) return
   if (!Array.isArray(debris) || debris.length > maxStreetSlots || !debris.every(validDebris)) return
   if (!Array.isArray(traffic) || traffic.length > maxCivilianCars ||
       !Array.isArray(police) || (police.length !== 0 && police.length !== racePoliceSlots)) return
@@ -55,7 +59,8 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
   if(special && (!f.states.every(d=>!!d.mode)||duel))return
   if(duel && (ids.length!==2||!validDuel(duel)))return
   const stride=baseStride+(special?modeStride:0)
-  const tail = header + ids.length * stride + (traffic.length + police.length) * civilStride
+  const endCars = header + ids.length * stride + (traffic.length + police.length) * civilStride
+  const tail = endCars + (cordon ? cordonBytes : 0)
   // A self-contained packet survives loss and late spectating. Once an
   // object has settled, send just its slot. No per-frame cost for intact
   // objects. No extra bytes in an uneventful race.
@@ -65,7 +70,7 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
   const view = new DataView(new ArrayBuffer(size + (duel?duelBytes:0)))
   view.setUint16(0, duel?duelMagic:special?modeMagic:magic)
   view.setUint8(2, ids.length)
-  view.setUint8(3, traffic.length | police.length << 3 | (debris.length ? 64 : 0))
+  view.setUint8(3, traffic.length | police.length << 3 | (debris.length ? 64 : 0) | (cordon ? 128 : 0))
   view.setUint32(4, f.seq!, true)
   view.setFloat64(8, f.clock, true)
   view.setFloat64(16, f.countdown, true)
@@ -117,6 +122,12 @@ export function packFrame(f: Snapshot, ids: readonly string[]): ArrayBuffer | un
     view.setUint8(p,c.model)
     view.setUint8(p+1,(c.brake?1:0)|(c.enabled?2:0))
   }
+  if (cordon) {
+    view.setUint16(endCars, cordon.ri, true)
+    view.setFloat32(endCars+2, cordon.s, true)
+    view.setUint8(endCars+6, (cordon.dir>0 ? 1 : 0) | (cordon.side>0 ? 2 : 0))
+    view.setUint16(endCars+7, cordon.broken, true)
+  }
   let pos = tail
   for (const d of debris) {
     const p = pos
@@ -145,12 +156,13 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
   const v = new DataView(data)
   const tag=v.getUint16(0),special=tag===modeMagic,isDuel=tag===duelMagic
   const stride=baseStride+(special?modeStride:0)
-  const count = v.getUint8(3) & 7, policeCount = (v.getUint8(3) >> 3) & 7, hasDebris = v.getUint8(3) >> 6
-  const tail = header + ids.length * stride + (count + policeCount) * civilStride
+  const count = v.getUint8(3) & 7, policeCount = (v.getUint8(3) >> 3) & 7, hasDebris = !!(v.getUint8(3) & 64), hasCordon = !!(v.getUint8(3) & 128)
+  const endCars = header + ids.length * stride + (count + policeCount) * civilStride
+  const tail = endCars + (hasCordon ? cordonBytes : 0)
   const end = data.byteLength - (isDuel?duelBytes:0)
   if ((tag !== magic && !special && !isDuel) || (isDuel&&ids.length!==2) || v.getUint8(2) !== ids.length ||
       count > maxCivilianCars || (policeCount !== 0 && policeCount !== racePoliceSlots) ||
-      hasDebris > 1 || (hasDebris ? end <= tail || end-tail > maxStreetSlots * debrisStride : end !== tail)) return
+      (hasCordon && !policeCount) || (hasDebris ? end <= tail || end-tail > maxStreetSlots * debrisStride : end !== tail)) return
   const states: State[] = []
   for (let i = 0; i < ids.length; i++) {
     let p = header + i * stride
@@ -194,6 +206,13 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
     c.enabled=!!(bits&2)
     ;(i < count ? traffic : police).push(c)
   }
+  let cordon: CordonState | undefined
+  if (hasCordon) {
+    const flags = v.getUint8(endCars+6)
+    cordon = {ri: v.getUint16(endCars,true), s: v.getFloat32(endCars+2,true),
+      dir: flags&1 ? 1 : -1, side: flags&2 ? 1 : -1, broken: v.getUint16(endCars+7,true)}
+    if (flags>3 || !validCordon(cordon) || !police[2]?.enabled || !police[3]?.enabled) return
+  }
   const debris: DebrisState[] = []
   const clock = v.getFloat64(8, true)
   for (let p = tail; p < end;) {
@@ -224,6 +243,7 @@ export function unpackFrame(data: unknown, ids: readonly string[]): Snapshot | u
   }
   return {
     ...(duel?{duel}:{}),
+    ...(cordon?{cordon}:{}),
     ...(debris.length ? {debris}:{}),
     ...(traffic.length ? {traffic}:{}),
     ...(police.length ? {police}:{}),

@@ -696,7 +696,7 @@ export class Link {
       c.braking = d.brake
       if (d.enabled) c.freeRoll(c.speed * step, clamp(angle(c.yaw - previousYaw) * 2.68 / Math.max(0.01, Math.abs(c.speed) * step), -0.55, 0.55))
     }
-    s.racePolice?.sync(f.clock)
+    s.racePolice?.sync(f.clock, f.cordon)
     s.raceScenery?.sync(f.clock, f.debris)
     if (racing) {
       const startX = player.x,

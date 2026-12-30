@@ -569,6 +569,7 @@ export class RaceHost {
         !timedOut && !s.runs.every(r => r.done)) return
     this.ticksSinceFrame = snapshotTicks ? this.ticksSinceFrame % snapshotTicks : 0
     const debris = s.raceScenery?.debris()
+    const cordon = s.racePolice?.cordonFrame()
     const frame: Snapshot = {
       seq: ++this.frameSeq,
       race: this.raceNumber,
@@ -580,6 +581,7 @@ export class RaceHost {
       ...(s.street ? { traffic: s.street.snapshot() } : {}),
       ...(s.racePolice ? { police: s.racePolice.snapshot() } : {}),
       ...(debris?.length ? {debris} : {}),
+      ...(cordon ? {cordon} : {}),
       states: s.cars.slice(0, s.runs.length).map((c, i) => {
         const id = this.lobby.racers[i].id,
           r = s.runs[i],
