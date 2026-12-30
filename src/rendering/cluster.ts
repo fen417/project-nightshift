@@ -15,6 +15,7 @@ import { drawMap } from '../ui/hud'
 import { RadarZoom, dashRadarRange } from '../ui/radarZoom'
 import { clock } from '../ui/icons'
 export class Instruments {
+  readonly panels
   private texture
   private map = document.createElement('canvas')
   private mat
@@ -55,7 +56,7 @@ export class Instruments {
     if (climate) glass(climate, 571, plus ? 194 : 154, 451, plus ? 60 : 100)
     if (shape === 'sport') this.ion = new IonMonitor()
     this.keys = keycaps(panels, legends, shape === 'sedan', !!this.ion)
-    const mesh = panels.mesh('dash', scene, mat)
+    const mesh = this.panels = panels.mesh('dash', scene, mat)
     mesh.parent = frame
     mesh.position.y = raised
   }

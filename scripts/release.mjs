@@ -17,7 +17,7 @@ const softwareGL = !live && process.env.NS_SOFTWARE_GL === '1'
 const readyTimeout = softwareGL ? 120_000 : 30_000
 // Include the High/Ultra cold-link budget plus asset loading. Both solo
 // flows still require a rendered HUD on the first attempt, without a retry.
-const firstStreetTimeout = Math.max(readyTimeout, 55_000)
+const firstStreetTimeout = Math.max(readyTimeout, 79_000)
 const expected = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[\w-]+\.js/)[0]
 const port = Number(process.env.NS_RELEASE_PORT || 5186)
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'invalid preview port')

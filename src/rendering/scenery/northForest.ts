@@ -5,6 +5,7 @@ import { sign } from '../cityAtlas'
 import { Front } from '../frontage'
 import { Batch, type Point } from '../geometry'
 import { FootprintGrid } from '../spatialVisibility'
+import { pineInstances } from '../landscapeCells'
 import { publicRoadClearance } from '../streetscape'
 import { bulb, circle, duct, steel, towerLight, type Landscape } from './kit'
 import { terrainBed } from './taigaTerrain'
@@ -251,8 +252,7 @@ function treeLine(ctx: Landscape, bind: Bind, available: (p: Pose, radius: numbe
     const b = new Batch()
     for (const yaw of [0, Math.PI / 2]) sign(b, { x: 0, z: 0, yaw }, 0.5, 0.57, 52 + Math.abs(key % 2), 1, 41)
     const mesh = b.mesh('Северный бор · дальний лес', ctx.scene, ctx.city)
-    mesh.thinInstanceSetBuffer('matrix', new Float32Array(values), 16, true)
-    mesh.thinInstanceRefreshBoundingInfo()
+    pineInstances(mesh,new Float32Array(values))
     bind(mesh)
   }
 }
@@ -346,6 +346,6 @@ export function registerNorthForest(ctx: Landscape, bind: Bind) {
         }
       }
   }
-  for (const b of terrain.values()) ctx.far(b, 'Северный бор · хвоя и гранит', false, 397)
+  for (const b of terrain.values()) ctx.far(b, 'Северный бор · хвоя и гранит', false, 397, true)
   treeLine(ctx, bind, available)
 }

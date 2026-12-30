@@ -154,8 +154,49 @@ vec3 shopWindow(vec3 n,float d){
  #endif
 }
 
+vec3 leafColour(vec3 colour,float upper,float lamp){
+ return colour*(fillLight*.84+vec3(.15,.18,.067)+.24*upper+lamp*.21);
+}
+vec3 plumeColour(float k,vec2 f,float r){
+ if(k<5.5){
+   float a=exp(-10.*r)+.32*exp(-4.*abs(f.x)-69.*abs(f.y));
+   return C.rgb*a*(.36+spray.x*.84);
+ }
+ float mist=noise(U*6.+vec2(0.,time*-5.))*.4+noise(U*3.+vec2(time*.9,time*-3.))*.6;
+ return C.rgb*mist*(1.-smoothstep(.1,.54,r))*spray.y;
+}
+#if defined(LOW_LANDSCAPE) && defined(LITE_STREET)
+// Only three permanent tags live in these batches (ground, granite and
+// crossed leaf cards). Test coverage before doing any lighting. This is the
+// same Low equation without the city, traffic and building material paths.
 void main(){
+ vec3 base=C.rgb,c;
+ float k=mod(C.a+.125,32.)-.125;
+ float lamp=pow(max(0.,sin(P.z*.19+P.x*.14)),8.);
+ if(k>8.5&&k<9.5){
+   vec4 leaf=texture2D(atlas,U);
+   if(leaf.a<.41)discard;
+   float upper=fract(U.y*16./3.);
+   c=leafColour(leaf.rgb,upper,lamp);
+ }else{
+   vec3 n=N*inversesqrt(max(.000001,dot(N,N)));
+   vec3 light=fillLight+vec3(.29,.15,.07)*lamp;
+   c=base*light*(.62+.42*abs(n.y)+.17*abs(n.z));
+   if(k>13.5)c*=.43+.76*noise(P.xz*.21+P.y*.28)+.32*noise(P.xz*2.1+P.y*1.3);
+ }
+ vec4 incident=irradiance(P);
+ float fadeHeight=1.-smoothstep(2.,13.,abs(P.y-eye.y));
+ c+=strobes()*(base*.31+.12)*(1.-smoothstep(4.,12.,P.y));
+ c+=incident.rgb*(.082+base*.32)*fadeHeight;
+ c*=1.-incident.a*.69*fadeHeight;
+ c+=head(local(driver,P))*vec3(.81,.87,.95)*clamp(1.-abs(P.y-eye.y)*.16,0.,1.);
+ gl_FragColor=vec4(mist(c,distance(P,eye)),1.);
+}
+#else
+void main(){
+ #ifndef LITE_STREET
  if(dot(vec4(P,1.),mirrorCut)<-.025)discard;
+ #endif
  float k=mod(C.a+.125,32.)-.125;
  #ifdef NIGHTSHIFT_PALMS
  // Keep the original palm visible until all currently needed replacement
@@ -184,6 +225,11 @@ void main(){
    gl_FragColor=vec4(mix(C.rgb,vec3(.79,.96,1.),exp(-7.*U.y))*jet*2.7,1.);
    return;
  }
+ #ifdef VEHICLE_PLUME
+ // The plume batch contains only tail lights, spray and the ribbons above.
+ vec2 f=U-.5;
+ gl_FragColor=vec4(plumeColour(k,f,length(f)),1.);
+ #else
  if(k>6.5&&k<7.5){gl_FragColor=texture2D(atlas,U);return;}
  float d=distance(P,eye);
  vec3 n=N*inversesqrt(max(.000001,dot(N,N))),base=C.rgb;
@@ -286,12 +332,7 @@ void main(){
  }else if(k>3.5&&k<6.5){
   vec2 f=U-.5;float r=length(f);
   if(k>4.5){
-    float a=exp(-10.*r)+.32*exp(-4.*abs(f.x)-69.*abs(f.y));
-    if(k<5.5)gl_FragColor=vec4(base*a*(.36+spray.x*.84),1.);
-    else{
-      float mist=noise(U*6.+vec2(0.,time*-5.))*.4+noise(U*3.+vec2(time*.9,time*-3.))*.6;
-      gl_FragColor=vec4(base*mist*(1.-smoothstep(.1,.54,r))*spray.y,1.);
-    }
+    gl_FragColor=vec4(plumeColour(k,f,r),1.);
     return;
   }
   #ifdef NIGHTSHIFT_REMASTER
@@ -334,7 +375,7 @@ void main(){
    }
    #endif
    float upper=fract(U.y*16./3.);
-   c=leaf.rgb*(fillLight*.84+vec3(.15,.18,.067)+.24*upper+lamp*.21);
+   c=leafColour(leaf.rgb,upper,lamp);
    #if defined(NIGHTSHIFT_REMASTER) || defined(NIGHTSHIFT_ULTRA)
    if(environmentTier>.5){
      // Photographic alpha crowns retain light/shadow within the canopy.
@@ -688,5 +729,7 @@ void main(){
  #else
  gl_FragColor=vec4(mist(c,d)+shaftLight(viewRay,d)+airBeams(viewRay,d),1.);
  #endif
+ #endif
 }
+#endif
 `

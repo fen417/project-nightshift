@@ -1,4 +1,5 @@
 import type { StreetVisibility } from './occlusion'
+import { landscapeCells } from './landscapeCells'
 import type { Scene } from '@babylonjs/core/scene'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 
@@ -61,14 +62,19 @@ export class CityMeshCandidates {
     const main = { data: [] as AbstractMesh[], length: 0 }
     let evaluating = false
     scene.onBeforeActiveMeshesEvaluationObservable.add(() => {
-      const eye = scene.activeCamera?.globalPosition
-      if (!eye || !pvs.enabled) {
+      const camera = scene.activeCamera
+      if (!camera || !pvs.enabled) {
+        for (const m of this.current.data) landscapeCells.get(m)?.restore()
         main.length = main.data.length = 0
         return
       }
-      pvs.prepare(eye)
+      const eye = camera.globalPosition, p = camera.getProjectionMatrix().m
+      const nearRadius = camera.minZ * Math.hypot(1, (1+Math.abs(p[8]))/p[0], (1+Math.abs(p[9]))/p[5])
+      pvs.prepare(eye,nearRadius)
       let n = 0
       for (const m of this.current.data) {
+        const cells = landscapeCells.get(m)
+        if (cells && !cells.visible(scene.frustumPlanes,pvs)) continue
         if (!pvs.reject(m, eye)) main.data[n++] = m
       }
       main.length = main.data.length = n

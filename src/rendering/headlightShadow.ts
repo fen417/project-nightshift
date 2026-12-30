@@ -7,6 +7,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import type { Scene } from '@babylonjs/core/scene'
 import type { CarView } from './car'
 import { HeightCaptureSignature } from './shadowCapture'
+import type { LocalCarShadow } from './localCarShadow'
 
 // Single central visibility projection for the pair of dipped beams.
 // Use explicit light coordinates for both passes, independent of camera jitter.
@@ -60,7 +61,7 @@ export class HeadlightShadow {
     t.clearColor = new Color4(1,1,1,1)
     t.renderParticles = t.renderSprites = false
     t.refreshRate = 0
-    t.customIsReadyFunction = m => (m.name === 'block' ? this.street : this.traffic).isReady(m)
+    t.customIsReadyFunction = m => (m.name === 'block' || m.name === 'height caster' ? this.street : this.traffic).isReady(m)
     for (const m of receivers) m.setTexture('beamDepth',t)
     scene.customRenderTargets.unshift(t)
   }
@@ -88,7 +89,7 @@ export class HeadlightShadow {
     }
     this.list.push(m)
   }
-  update(cars: CarView[],anchor: number) {
+  update(cars: CarView[],anchor: number, local?: LocalCarShadow) {
     this.list.length = this.blocks.length = 0
     const candidates = this.scene.getActiveMeshCandidates()
     for (let i=0;i<candidates.length;i++) {
@@ -102,7 +103,10 @@ export class HeadlightShadow {
       this.blocks.sort(this.compare)
       this.blocks.length = budget
     }
-    for (const m of this.blocks) this.add(m,this.street)
+    for (const m of this.blocks) {
+      const caster = local ? local.streetCaster(m) : m
+      if (caster) this.add(caster,this.street)
+    }
     for (let i=0;i<cars.length;i++) {
       if (i===anchor || !cars[i].root.isEnabled()) continue
       const p = cars[i].root.position
@@ -113,7 +117,9 @@ export class HeadlightShadow {
     const submitted = this.target.renderList!
     if (submitted.length!==this.list.length || this.list.some((m,i)=>submitted[i]!==m))
       submitted.splice(0,submitted.length,...this.list)
-    if (this.signature.changed(this.pose,this.list,this.mount)) this.target.resetRefreshCounter()
+    // beamReady=0 bypasses the sampler entirely. No need to clear an
+    // empty map each time the car moves out on to an open road.
+    if (this.list.length && this.signature.changed(this.pose,this.list,this.mount)) this.target.resetRefreshCounter()
     for (const m of this.receivers) m.setFloat('beamReady',this.list.length ? 1/this.width : 0)
   }
   dispose() {

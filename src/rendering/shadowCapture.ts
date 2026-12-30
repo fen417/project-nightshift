@@ -112,6 +112,7 @@ export class HeightCaptureSignature {
       if (!position || position.isUpdatable() || color?.isUpdatable()) volatile = true
       s.ref(mesh.geometry); s.ref(position); s.ref(color); s.ref(mesh.geometry?.getIndexBuffer())
       s.value(mesh.getTotalIndices())
+      s.value(mesh.metadata?.shadowRevision ?? 0)
       // The height shader uses the true world matrix, not only the source car
       // pose: suspension and render interpolation matter.
       const matrix = mesh.computeWorldMatrix(!mesh.isWorldMatrixFrozen).m

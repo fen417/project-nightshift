@@ -42,6 +42,7 @@ import { Atmosphere } from './atmosphere'
 import { SurfaceResources } from './surfaceResources'
 import { HarbourWater } from './harbourWater'
 import { OpaqueOrder } from './opaqueOrder'
+import { streetDepth } from './streetDepth'
 import { ReflectionSet } from './reflectionSet'
 import { CaptureVisibility, scheduleCapture } from './captureVisibility'
 import { GroundLight, atlasSize } from './groundLight'
@@ -100,6 +101,7 @@ export class View {
   private racers = 1
   private motion: VehicleMotion[] = []
   city
+  private lowLandscape?: ShaderMaterial
   road
   glow
   dome
@@ -258,6 +260,7 @@ export class View {
     const light = (this.bakedLight = new GroundLight(atlasSize(this.gfx.environment, limit), this.gfx.base >= 1))
     this.water = new HarbourWater(scene, atlas, (target) => this.bindMirror(target))
     this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome, light, this.water.material)
+    streetDepth(scene, this.camera, this.stream.pvs)
     this.bounce = new StreetField(scene, atlas, bounceField, this.city, this.road)
     this.districtField = new StreetField(scene, atlas, reflectionField, this.road, this.city)
     this.surfaceMaps = new SurfaceResources(scene, this.road, this.city, light.lamps, atlas)
@@ -313,9 +316,9 @@ export class View {
     this.rear = new RearView(scene)
     this.rear.texture.setRenderingOrder(0, this.order.compare)
     this.frontSet = new ReflectionSet(
-      scene, this.mirror, this.stream.pvs, this.renderEye, this.clipMirror,
+      scene, this.mirror, this.stream.pvs, this.renderEye, this.vehicleMaterials, this.clipMirror,
     )
-    this.rearSet = new ReflectionSet(scene, this.rear.texture, this.stream.pvs, this.renderEye)
+    this.rearSet = new ReflectionSet(scene, this.rear.texture, this.stream.pvs, this.renderEye, this.vehicleMaterials)
     this.rear.texture.onBeforeRenderObservable.add(() => this.water.material.setFloat('rearPass', 1))
     this.rear.texture.onAfterRenderObservable.add(() => this.water.material.setFloat('rearPass', 0))
     this.stream.onReflectionChange((mesh, add) => {
@@ -352,6 +355,7 @@ export class View {
   }
   private flare() {
     const m = this.material(city, true)
+    m.setDefine('VEHICLE_PLUME', true)
     addLights(m)
     m.setTexture('atlas', this.atlas).setTexture('probeTex', this.atlas).setTexture('carShadow',this.atlas)
     m.setTexture('groundLight', this.groundLight)
@@ -598,6 +602,11 @@ export class View {
     // register pressure on an entry-level iGPU. Any custom override uses the full shader.
     const street = liteStreet(g), cars = liteVehicle(g)
     const photographic = g.base >= 1, high = g.base >= 2, ultra = g.base === 3
+    if (street && !photographic && !this.lowLandscape) {
+      this.lowLandscape = this.material(city).setDefine('LOW_LANDSCAPE',true)
+        .setTexture('atlas',this.atlas).setTexture('groundLight',this.groundLight)
+    }
+    this.stream.setLandscapeMaterial(street && !photographic && this.lowLandscape ? this.lowLandscape : this.city)
     const remaster = (m: ShaderMaterial) =>
       m.setDefine('NIGHTSHIFT_REMASTER', photographic).setDefine('NIGHTSHIFT_HIGH', high).setDefine('NIGHTSHIFT_ULTRA', ultra)
     for (const material of this.streetMaterials) remaster(material.setDefine('LITE_STREET',street))
@@ -914,7 +923,7 @@ export class View {
     // First use of High/Ultra can be a cold link even from a running
     // Low session. Apply the same progress-gated grace as street entry.
     const started = performance.now()
-    const warmup = new StreetProgramWarmup(started, 0)
+    const warmup = new StreetProgramWarmup(started, 0, this.gfx.base >= 2)
     let consecutive = 0
     try {
       do {
@@ -1185,14 +1194,17 @@ export class View {
     pvs.range = worldBudgets[grade].range
     pvs.enabled = !garage && !cut && !replay && !staging && !photo &&
       (cam.position.x-c.x)**2+(cam.position.z-c.z)**2 < 20**2
-    pvs.hidden = pvs.rejected = this.frontSet.rejected = this.rearSet.rejected = 0
+    pvs.hidden = pvs.rejected = pvs.terrainHidden = this.frontSet.rejected = this.rearSet.rejected = 0
     // Never reuse a reflection with a different projection. Omit its entire
     // draw only when there cannot be a visible receiving surface this frame.
     // The loading overlay and workshop keep their existing unconditional pass.
     this.moisture.update(w, photo ? 0 : dt, !!replay)
     const captureVisibility = !garage && dt > 0 && this.gfx.mirrors > 0
       ? this.captureVisibility : undefined
-    captureVisibility?.refresh(cam)
+    const singlePass = !this.gfx.mirrors && !this.gfx.shadow && !this.gfx.headShadows ? cam : undefined
+    const cullVehicles = singlePass && pvs.enabled && dt > 0 && cars.length > 1 &&
+      !this.gfx.mechanicalFx && !this.gfx.coachworkFilm
+    if (captureVisibility || cullVehicles) this.captureVisibility.refresh(cam)
     scheduleCapture(this.scene, this.mirror, this.gfx.mirrors > 0 && (garage || w.wet > 0 || (this.gfx.base>=2 && this.gfx.wetFinish && this.moisture.levels.y>.04)) &&
       (!captureVisibility || captureVisibility.road(this.scene, this.road, cam.position)))
     this.water.update(cam.position.x, cam.position.z, garage ? 0 : this.gfx.mirrors, this.mirror, captureVisibility, dt === 0 && !photo && !replay)
@@ -1240,8 +1252,10 @@ export class View {
       const d = distance(c, other)
       const racer = i < this.racers
       const coverage = vehicleCoverage(d, this.gfx.traffic, racer, w.fog)
-      v.root.setEnabled(coverage > 0)
-      if (!coverage) return
+      if (!coverage) {
+        v.root.setEnabled(false)
+        return
+      }
       const history = !garage && racer && d < 84
       const pose = i === anchor ? focus : this.motion[i].sample(other, alpha)
       if (!garage && (this.gfx.fixtureLight || practical) && i!==anchor && d<secondLight){
@@ -1256,6 +1270,15 @@ export class View {
         this.peerPose[slot].set(pose.x,pose.z,Math.sin(pose.yaw),Math.cos(pose.yaw))
         this.peerMount[slot].set(pose.y+.61-other.build.height*.027,-pose.pitch,1.91*length,.69*width)
       }
+      // Keep the road lighting, contact shadows, interpolation and tyre
+      // history of off-camera cars. Skip the entire visual hierarchy only
+      // when there are no secondary eyes, casters or finish history to feed.
+      if (history && !photo) this.trails.wheel(other, t, w.wet, this.gfx.particles, this.gfx.tyreSpray)
+      if (d < 75 && shadows.length < 32)
+        shadows.push(pose.x, pose.z, Math.sin(pose.yaw), Math.cos(pose.yaw))
+      const draw = !cullVehicles || !i || i === anchor || this.captureVisibility.vehicle(pose)
+      v.root.setEnabled(draw)
+      if (!draw) return
       v.update(
         other,
         !i && idx === 1 && !this.look,
@@ -1268,21 +1291,15 @@ export class View {
         this.gfx.tyreSpray,
         this.gfx, !garage, (photo || replay ? 0 : dt), w.rain,
       )
-      if (history && !photo) this.trails.wheel(other, t, w.wet, this.gfx.particles, this.gfx.tyreSpray)
       if (!i) {
         const inCabin = idx === 1 && !this.look
         v.slidingDoors?.update(this.doorsOpen, dt)
-        v.setRoadCabin(
-          idx === 0 && !garage && !photo && !replay && !staging && !cut && spectator === undefined && !this.look,
-          Math.hypot(cam.position.x - pose.x, cam.position.y - pose.y, cam.position.z - pose.z),
-          this.engine.getRenderHeight(), cam.fov,
-        )
+        const chase = idx === 0 && !garage && !photo && !replay && !staging && !cut && spectator === undefined
+        v.setRoadCabin(chase)
         v.driver?.update(inCabin && !garage, v.steer.rotation.z, c.gear, t)
-        v.cabinMirror?.setEnabled(!inCabin || this.inspection?.key === 'cabin' || this.inspection?.key === 'driver')
+        v.cabinMirror?.setEnabled(!chase && (!inCabin || this.inspection?.key === 'cabin' || this.inspection?.key === 'driver'))
       }
       if (!i && idx === 1 && !this.look) v.instruments?.update(c, t, run, this.radio, garage, roam)
-      if (d < 75 && shadows.length < 32)
-        shadows.push(pose.x, pose.z, Math.sin(pose.yaw), Math.cos(pose.yaw))
     })
     while (shadows.length < 32) shadows.push(-5000, 0, 0, 1)
     if (!garage && this.gfx.shadow > 0 && this.engine.getCaps().maxRenderTextureSize >= 512) {
@@ -1291,11 +1308,10 @@ export class View {
     } else if (this.localShadow) this.clearLocalShadow()
     if (!garage && this.beamWidth) {
       this.beamShadow ??= new HeadlightShadow(this.scene, this.beamWidth, this.driverPose, this.beamMount, [this.city,this.road])
-      this.beamShadow.update(this.vehicles,anchor)
+      this.beamShadow.update(this.vehicles,anchor,this.localShadow)
     } else if (this.beamShadow) this.clearBeamShadow()
     // Replays retain the course even after the street reopens.
     this.courseMesh?.update(!garage && (!!replay || !!this.course?.routeClosuresActive), cam.position, worldBudgets[grade].range)
-    const singlePass = !this.gfx.mirrors && !this.gfx.shadow && !this.gfx.headShadows ? cam : undefined
     this.raceFurniture?.update(cam.position, singlePass)
     const lamps = this.response?.update(cam.position, this.gfx.particles, singlePass)
     const off = this.unlit
@@ -1323,6 +1339,7 @@ export class View {
     }
     illuminate(this.dome)
     illuminate(this.city)
+    if (this.lowLandscape && this.gfx.base === 0) illuminate(this.lowLandscape)
     illuminate(this.road)
     illuminate(this.glow)
     illuminate(this.water.material)

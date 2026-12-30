@@ -293,9 +293,12 @@ export class StreetBatches {
       }
       if (!m.isEnabled()) m.setEnabled(true)
       if (!g.changed && !g.grow && m.thinInstanceCount === g.count) continue
-      if (g.grow) m.thinInstanceSetBuffer('matrix', g.data, 16, false)
+      // Replacing this small matrix buffer lets the GPU finish reading the
+      // previous frame. Updating a live buffer in place stalls ANGLE/D3D11
+      // for several frames on UHD 610 when turning past dense intersections.
+      // Keep the capacity so count-only changes can reuse an uploaded suffix.
+      if (g.grow || g.changed) m.thinInstanceSetBuffer('matrix', g.data, 16, true)
       m.thinInstanceCount = g.count
-      if (!g.grow && g.changed) m.thinInstanceBufferUpdated('matrix')
       m.thinInstanceRefreshBoundingInfo()
       g.changed = g.grow = false
     }

@@ -57,6 +57,7 @@ export class LocalCarShadow {
   private ids: number[] = []
   private signature = new HeightCaptureSignature()
   private compact = new Map<AbstractMesh, Mesh | null>()
+  private revisions = new WeakMap<AbstractMesh, number>()
   private compactBytes = 0
   constructor(
     private scene: Scene,
@@ -162,6 +163,13 @@ export class LocalCarShadow {
     m.freezeWorldMatrix()
     this.compact.set(source,m)
   }
+  /** Both lights use exactly the same solid tags. Fall back to the live
+   * source immediately after a lamp is knocked down or restored. */
+  streetCaster(source: AbstractMesh) {
+    if (this.revisions.get(source) !== (source.metadata?.shadowRevision ?? 0)) return source
+    const subset = this.compact.get(source)
+    return subset === undefined ? source : subset
+  }
   private streetCasters(span: number, allowBuild: boolean) {
     const x = this.origin.x - shadowSlopeX * this.origin.z
     const z = this.origin.y - shadowSlopeZ * this.origin.z
@@ -197,10 +205,11 @@ export class LocalCarShadow {
       // introduce a geometry upload hitch while a player is driving.
       if (allowBuild && !built && !this.compact.has(m) && this.compact.size < 8) {
         this.compactCaster(m)
+        this.revisions.set(m,m.metadata?.shadowRevision ?? 0)
         if (!this.compact.has(m)) this.compact.set(m,m as Mesh)
         built = true
       }
-      const subset = this.compact.get(m)
+      const subset = this.streetCaster(m)
       if (subset === null) continue
       this.list.push(subset && subset !== m && this.streetInk.isReady(subset) ? subset : m)
     }

@@ -46,6 +46,8 @@ import { registerLumen } from './scenery/lumenQuarter'
 import { registerOuterFacadeProfiles } from './scenery/facadeDistricts'
 import { forestLine } from './scenery/treeLine'
 import { registerNorthForest } from './scenery/northForest'
+import { RidgeVisibility } from './ridgeVisibility'
+import { splitLandscape } from './landscapeCells'
 import { StaticVisibility } from './spatialVisibility'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import { Facades, StreetVisibility } from './occlusion'
@@ -77,6 +79,7 @@ export function buildCity(
   const dome = horizon.mesh('sky', scene, sky)
   dome.infiniteDistance = true
   const near: ReturnType<Batch['mesh']>[] = []
+  const landscapeBatches: ReturnType<Batch['mesh']>[] = []
   const canopies: CanopySite[] = []
   const collectCanopies = (b: Batch) => {
     for (const site of takeCanopies(b)) {
@@ -96,9 +99,13 @@ export function buildCity(
   const plants = new Map<Mesh, { high: Mesh; visible: boolean }>()
   let plantHigh = false
   const distant = new Map<ReturnType<Batch['mesh']>, number>()
-  const farMesh = (b: Batch, name: string, glow = false, reach = 660) => {
+  const farMesh = (b: Batch, name: string, glow = false, reach = 660, landscape = false) => {
     collectCanopies(b)
     const m = visible(b).mesh(name, scene, glow ? lights : city, 'static')
+    if (landscape) {
+      splitLandscape(m,b)
+      landscapeBatches.push(m)
+    }
     distant.set(m, reach)
     near.push(m)
   }
@@ -124,7 +131,7 @@ export function buildCity(
             z > 732 ? 0x233a35 : z < -660 ? 0x4b3830 : x > 860 ? 0x333647 : x < -849 ? 0x36253c : 0x152339
           tile.quad(f(x, z), f(x + 16, z), f(x + 16, z + 16), f(x, z + 16), color, terrainGround)
         }
-      farMesh(tile, 'Рельеф', false, 900)
+      farMesh(tile, 'Рельеф', false, 900, true)
     }
   backdrop(far)
   coast(far)
@@ -178,6 +185,7 @@ export function buildCity(
             raw!.idx.length * (raw!.pos.length / 3 < 65536 ? 2 : 4)
           triangles += raw!.idx.length / 3
         }
+        if (!mesh.metadata?.moving) mesh.cullingStrategy = Constants.MESHES_CULLINGSTRATEGY_STANDARD
         mesh.freezeWorldMatrix()
         meshes.push(mesh)
         // Reflect solid city-scale forms, not decorative halo cards or Ultra microdetail.
@@ -422,13 +430,19 @@ export function buildCity(
     distant.set(m, 565)
   })
   registerNorthForest(landscape, (m) => {
+    landscapeBatches.push(m)
     near.push(m)
     distant.set(m, 540)
   })
   const visibility = new StaticVisibility(worldBudgets[3].range)
-  const pvs = new StreetVisibility(walls)
+  const pvs = new StreetVisibility(walls,new RidgeVisibility(sampled,terrainWest,terrainSouth,latticeDepth))
   const candidates = new CityMeshCandidates(scene, pvs)
   for (const m of near) {
+    // Sphere broad phase followed by the actual box. Do not tighten the
+    // bounds of the skyline's GPU-animated turbines or observation wheel.
+    if (m.name === 'tarmac' || m.name === 'block' || m.name === 'halos' || m.name === 'Рельеф' ||
+        m.name === 'terrain' || m.name === 'Liora · distant block')
+      m.cullingStrategy = Constants.MESHES_CULLINGSTRATEGY_STANDARD
     m.freezeWorldMatrix()
     const box = m.getBoundingInfo().boundingBox
     candidates.register(m)
@@ -506,6 +520,9 @@ export function buildCity(
   }
   return Object.assign(stream, {
     pvs,
+    setLandscapeMaterial: (material: ShaderMaterial) => {
+      for (const mesh of landscapeBatches) if (mesh.material !== material) mesh.material = material
+    },
     // Begin fetching/uploading the starting cell while optional cars and baked
     // samplers are already being awaited. Same planner, budget and cache as
     // driving; never wait for decoration to admit a client to the race.

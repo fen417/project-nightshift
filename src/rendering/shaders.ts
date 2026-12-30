@@ -23,7 +23,15 @@ attribute vec4 normal;
 attribute vec4 color;
 attribute vec2 uv;
 uniform mat4 world,worldViewProjection,viewProjection,projection;
-uniform float time,weatherTier;
+uniform float time;
+#ifdef LITE_STREET
+const float weatherTier=0.;
+#else
+uniform float weatherTier;
+#endif
+#ifdef VEHICLE_PLUME
+uniform vec4 spray;
+#endif
 #ifdef DISTRICT
 uniform vec3 eye;
 #endif
@@ -41,6 +49,14 @@ varying vec2 U;
 varying float detailRadius;
 void main(){
  vec3 p=position;
+ #ifdef VEHICLE_PLUME
+ // Collapsed additive quads never reach the pixel shader. Keep tail
+ // lights, visible tire mist and either form of live exhaust unchanged.
+ if((color.a==6. && spray.y==0.) || (color.a==6.25 && spray.z<.008 && spray.w<.004)){
+   gl_Position=vec4(2.,2.,2.,1.);
+   return;
+ }
+ #endif
  C=color;U=uv;
  detailRadius=0.;
  #ifdef DISTRICT
@@ -151,7 +167,12 @@ uniform vec3 eye;
 uniform vec4 mirrorCut;
 uniform vec4 climate,driver,moisture;
 uniform vec3 airGlow,fillLight;
-uniform float airTier, covered;
+uniform float covered;
+#ifdef LITE_STREET
+const float airTier=0.;
+#else
+uniform float airTier;
+#endif
 uniform vec4 beaconA,beaconB;
 vec3 emergencyLight(vec4 lamp){
  vec2 v=P.xz-lamp.xy;
