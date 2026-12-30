@@ -498,8 +498,17 @@ export class Link {
     }
     c.body.setTranslation({ x, y, z }, true)
     c.body.setRotation(rotation(yaw), true)
-    const vx = mix(v.x, d.vx, 0.065 * trust),
+    let vx = mix(v.x, d.vx, 0.065 * trust),
       vz = mix(v.z, d.vz, 0.065 * trust)
+    if (c.wallRubbing) {
+      // A stale, pre-impact snapshot may be faster than the locally resolved
+      // contact. Keep direction reconciliation but never replenish speed
+      // dissipated by the current wall tick. Normal host correction resumes
+      // as soon as the hull is clear (and a slower host can still correct us).
+      const scale = Math.min(1, Math.hypot(v.x, v.z) / Math.max(0.001, Math.hypot(vx, vz)))
+      vx *= scale
+      vz *= scale
+    }
     c.body.setLinvel({ x: vx, y: d.vy === undefined ? v.y : mix(v.y, d.vy, 0.07 * live), z: vz }, true)
     if (d.yawRate !== undefined) c.body.setAngvel({ x: w.x, y: mix(w.y, d.yawRate, 0.12 * trust), z: w.z }, true)
     c.acceptSupport()

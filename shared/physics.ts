@@ -162,6 +162,8 @@ export class Car implements Pose {
   reset(p: Pose) {
     this.resetSerial++
     this.observing=false
+    this.wallTouched = false
+    this.wallApproach = this.wallIncoming = 0
     this.pairs.clear()
     this.pending.clear()
     this.lastHit=undefined
@@ -248,8 +250,20 @@ export class Car implements Pose {
     const trim = stepSlipstream(this, field, input, step)
     const drift = this.discipline === 'drift' && !laneKeeping ? driftHandling(this.speed, this.lateral, input, car.drive) : undefined
     const slideMode = drift?.active ?? 0
-    const rack = drift && slideMode > 0 ? cfg.steering * drift.rackGeometry : cfg.steering
-    this.steering = advanceRack(this.steering, (drift?.rackDemand ?? input.steer) + (laneKeeping ? 0 : trim), this.speed, rack, step, assist, precision)
+    // At 160+ km/h a narrow rack and an aggressively damped chassis could
+    // aim the nose into the bend without enough lateral tyre authority to
+    // follow it. Fade in the extra motorway range above 130 km/h. Parking,
+    // drag lane keeping, deliberate slides and the drift discipline keep
+    // their own calibration.
+    const motorwayBand = this.discipline === 'road' && !laneKeeping && !input.hand
+      ? clamp((this.speed - 36) / 14) : 0
+    const fast = motorwayBand * motorwayBand * (3 - 2 * motorwayBand)
+    const committed = clamp((Math.abs(input.steer) - 0.075) / 0.65)
+    const fastTurn = fast * committed * clamp((0.23 - Math.abs(this.lateral) / Math.max(10, speed)) / 0.15)
+    const rack = drift && slideMode > 0
+      ? cfg.steering * drift.rackGeometry
+      : cfg.steering * (1 + fast * (assist ? 0.58 : 0.34))
+    this.steering = advanceRack(this.steering, (drift?.rackDemand ?? input.steer) + (laneKeeping ? 0 : trim), this.speed, rack, step, assist, precision * (1 - 0.22 * fast))
     const corner = streetCorner(this.speed, input.steer, this.lateral, assist, input.hand) * (1 - slideMode)
     const catchSlide = driftRecovery(this.speed,this.lateral,input.steer,assist,input.hand) * (1 - slideMode)
     const sweep =
@@ -267,8 +281,8 @@ export class Car implements Pose {
     // capacity to follow the nose. Extra front grip alone rotates the body
     // into excessive slip while the trajectory continues almost straight.
     const arcade = clamp((assist - 0.55) / 0.45)
-    const sweepFront = 1.25 - 0.2025 * arcade
-    const sweepRear = cfg.sweeperRear + 0.32 * (1 - arcade) + (car.drive === 'FWD' ? 0.7425 : 0.5175) * arcade
+    const sweepFront = 1.25 - 0.2025 * arcade + 0.45 * fast
+    const sweepRear = cfg.sweeperRear + 0.32 * (1 - arcade) + (car.drive === 'FWD' ? 0.7425 : 0.5175) * arcade + 0.52 * fast
     this.prevX = v.x
     this.prevZ = v.z
     const spring = car.spring * 1000
@@ -369,7 +383,7 @@ export class Car implements Pose {
     const supported = heave + downforce
     // Do not multiply arcade grip again when a bump compresses all springs.
     // Leave margin for the longitudinal force at steering lock and yaw assist.
-    const lateralCap = assist ? (2.02 + .28*arcade) * weight / Math.max(weight,supported) : Infinity
+    const lateralCap = assist ? (2.02 + .28*arcade + .38*fastTurn) * weight / Math.max(weight,supported) : Infinity
     for (let i=0;i<4;i++) {
       const [wx,wz]=wheelSites[i], x=wx*sx,z=wz*sz,arm=z-offsetZ
       const front = i<2
@@ -474,7 +488,7 @@ export class Car implements Pose {
     const availableSide = Math.max(0, weight * (2.24 + 0.29 * arcade) + direction * totalX)
     const stabilize = input.hand ? 0 : direction * Math.min(correction, availableSide) * (1 - slideMode)
     const arrestYaw = w * this.lateral < 0
-      ? 2.5 * Math.sqrt(assist) * highway * clamp((sideSpeed - 0.55) / 2) + 6 * catchSlide
+      ? 2.5 * Math.sqrt(assist) * highway * clamp((sideSpeed - 0.55) / 2) * (1 - 0.62 * fastTurn) + 6 * catchSlide
       : 0
     b.applyImpulse(
       {
@@ -498,7 +512,7 @@ export class Car implements Pose {
       contact *
         (rackYawDamping(speed, input.steer, this.lateral, assist, input.hand) + arrestYaw) *
         (1 - 0.42 * corner) *
-        (1 - (0.39 - 0.0585 * arcade) * sweep) * (drift?.damping ?? 1),
+        (1 - (0.39 - 0.0585 * arcade) * sweep) * (1 - 0.27 * fastTurn) * (drift?.damping ?? 1),
     )
     this.slip += (clamp(slip) - this.slip) * 0.12
     this.beginContacts(input, inclineX, inclineZ)
@@ -542,6 +556,11 @@ export class Car implements Pose {
   private contactVZ = 0
   private contactYawRate = 0
   private contactVY = 0
+  // Aggregate the wall contact over the whole controller tick, even when a
+  // car-to-car CCD subdivision exposes the same fixed boundary repeatedly.
+  private wallTouched = false
+  private wallApproach = 0
+  private wallIncoming = 0
   private supportDX = 0
   private supportDZ = 0
   private roadNearby = false
@@ -562,6 +581,11 @@ export class Car implements Pose {
     }
     return total > 0 ? loose / total : 0
   }
+  // Client reconciliation consumes this exact resolved tick, not the
+  // audiovisual hit episode (which may outlive contact by several frames).
+  get wallRubbing() {
+    return this.wallTouched && Math.hypot(this.prevX, this.prevZ) > 2
+  }
   get scraping() {
     const h = this.lastHit
     return !!h?.scrape && h.serial === this.hitSerial && this.clock - (this.pairs.get(h.pair)?.at ?? -Infinity) <= 4
@@ -573,7 +597,10 @@ export class Car implements Pose {
     this.clock++
     for (const [key, episode] of this.pairs) if (this.clock - episode.at > 12) this.pairs.delete(key)
     this.pending.clear()
+    this.wallTouched = false
+    this.wallApproach = 0
     const v = this.body.linvel()
+    this.wallIncoming = Math.hypot(v.x, v.z)
     this.contactVX = v.x
     this.contactVZ = v.z
     this.contactYawRate = this.body.angvel().y
@@ -601,8 +628,10 @@ export class Car implements Pose {
     if (!this.observing) return
     const body = this.body,
       v = body.linvel(),
-      dx = v.x - this.contactVX,
-      dz = v.z - this.contactVZ
+      incomingX = this.contactVX,
+      incomingZ = this.contactVZ,
+      dx = v.x - incomingX,
+      dz = v.z - incomingZ
     const previousYaw = this.contactYawRate,
       dy = v.y - this.contactVY
     this.contactVY = v.y
@@ -610,7 +639,11 @@ export class Car implements Pose {
     this.contactVX = v.x
     this.contactVZ = v.z
     const dv = Math.hypot(dx, dz)
-    if (dv < 0.15 && Math.abs(dy) < 1.65 && !this.exitSteer && !this.pairs.size) return
+    // A persistent scrape often changes linear speed by less than the hit
+    // reporting threshold. Inspect real manifolds while moving; the damage
+    // episode logic below retains its old thresholds.
+    if (dv < 0.15 && Math.abs(dy) < 1.65 && !this.exitSteer && !this.pairs.size &&
+        Math.hypot(v.x, v.z) < 2) return
     const own = body.collider(0)
     let wall = false,
       central = 1,
@@ -630,6 +663,21 @@ export class Car implements Pose {
         // Springs/landing control the road support and cannot emit a hit.
         // An actual second vehicle under/over this one is a different case.
         if (vertical && (!otherBody || !carBodies.has(otherBody))) return
+        // City walls and race barriers are body-less fixed meshes.
+        // Sidewalk fixtures (columns/posts), curb support and other cars are
+        // not a continuous friction surface. Ignore speculative neighbours.
+        if (!otherBody && this.world instanceof CityContactWorld &&
+            !this.world.sidewalkFixtures.has(other.handle) && Math.abs(n.y) < 0.5) {
+          const approach = Math.max(0, -nx * incomingX - nz * incomingZ)
+          const normalDelta = nx * dx + nz * dz
+          for (let i = 0; i < m.numContacts(); i++) {
+            const gap = m.contactDist(i)
+            if (gap > 0.006 && (gap >= 0.025 || (normalDelta <= 0.002 && m.contactImpulse(i) <= 0))) continue
+            this.wallTouched = true
+            this.wallApproach = Math.max(this.wallApproach, approach)
+            break
+          }
+        }
         const episode = this.pairs.get(id)
         // Continued physical contact keeps its original episode even when its
         // weak scrape impulses fall below the damage threshold for many ticks.
@@ -807,6 +855,30 @@ export class Car implements Pose {
         const t = (v.x * dx + v.z * dz) / (dx * dx + dz * dz)
         this.body.setTranslation({ x: this.x, y: p.y, z: this.z }, true)
         this.body.setLinvel({ x: dx * t, y: v.y, z: dz * t }, true)
+        this.wallTouched = true
+        this.wallApproach = Math.max(this.wallApproach, Math.abs(v.x * dz - v.z * dx) / Math.hypot(dx, dz))
+      }
+    }
+    if (this.observing && this.wallTouched) {
+      // The solver resolves the normal impulse/restitution first. A
+      // stationary wall cannot donate horizontal energy, and scraping a
+      // wall under throttle must cost speed instead of acting as a guide
+      // rail. Limit the remaining planar kinetic speed once per 100 Hz
+      // tick, preserving the resolved direction and vertical response.
+      const v = this.body.linvel()
+      const speed = Math.hypot(v.x, v.z)
+      const entry = Math.hypot(this.prevX, this.prevZ)
+      // Fade scraping drag at crawling speed to leave the existing
+      // reverse/pivot-out recovery available after a head-on stop.
+      const rubbing = clamp((entry - 2) / 5)
+      if (rubbing > 0 && speed > 0.001) {
+        const drag = rubbing * (3.0 + 0.08 * entry) * step
+        const blow = rubbing * 0.25 * Math.max(0, this.wallApproach - 0.8)
+        const limit = Math.max(0, Math.min(entry, this.wallIncoming) - drag - blow)
+        if (speed > limit) {
+          const f = limit / speed
+          this.body.setLinvel({ x: v.x * f, y: v.y, z: v.z * f }, true)
+        }
       }
     }
     this.observing=false
