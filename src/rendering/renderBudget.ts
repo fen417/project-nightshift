@@ -17,15 +17,17 @@ export const pixelBudgets = [1280 * 720, 1920 * 1080, 2560 * 1440, 6300000]
 // Cold driver compilation of the remastered street can outlast the old
 // four-second deadline even on Medium. All non-Low street profiles must wait
 // for the actual road, city, vehicle and lens; the loader returns as soon as
-// these are ready. Keep garage and base-Low/custom override budgets unchanged.
+// these are ready. Switching between dry and general asphalt on Low can
+// also require a cold link. Keep the shorter budget for ordinary Low loads.
 const advancedStreetWarmupMs = 24_000
 const coldStreetWarmupMs = 48_000
 const coldLinkGraceMs = 8_000
 export function surfaceWarmupMs(
   gfx: { base: number; asphalt: number; environment: number; lightHaze: boolean },
   garage: boolean,
+  changingRoad = false,
 ) {
-  return !garage && (gfx.base >= 1 || gfx.asphalt >= 2 || gfx.environment >= 2 || gfx.lightHaze)
+  return !garage && (changingRoad || gfx.base >= 1 || gfx.asphalt >= 2 || gfx.environment >= 2 || gfx.lightHaze)
     ? advancedStreetWarmupMs
     : 4000
 }

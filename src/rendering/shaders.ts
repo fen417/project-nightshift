@@ -521,7 +521,13 @@ void main(){
  float d=distance(P,eye);
  float x=abs(U.x),s=U.y;
  vec2 roof=cover(P.xz);
+ #ifdef DRY_ASPHALT
+ // Keep a single source of truth for the paint, aggregate and light.
+ // A constant lets the compiler drop the basin and wet receiver math.
+ const float wet=0.;
+ #else
  float wet=climate.x*(1.-roof.y);
+ #endif
  vec2 footprint=fwidth(U);
  vec2 dx=dFdx(P.xz),dy=dFdy(P.xz);
  float pixel=max(length(dx),length(dy));
@@ -662,12 +668,23 @@ void main(){
  float lid=0.,rim=0.,castRibs=0.,drain=0.;
  if(plumbed>0. && openRoad>0.){
   float distanceToCurb=edge+1.14-x;
+  #ifdef DRY_ASPHALT
+  // The slot and channel occupy [.095, .543] m from the curb. Include
+  // the entire filtered pixel, even for grazing views of distant drains.
+  if(abs(distanceToCurb-.32)<.24+.5*footprint.x){
+  #endif
   float channel=stripe(distanceToCurb-.51,.033,footprint.x);
   float slotSpan=24.+grade*9., slotCell=floor((s+signedSide*8.)/slotSpan);
   float outletPhase=mod(mod(slotCell,17.)*11.+floor(grade*255.+.5)*7.+signedSide*13.,37.)/37.;
   float slotZ=mod(s+signedSide*8.,slotSpan)-slotSpan*(.22+.56*outletPhase);
   float grate=stripe(distanceToCurb-.31,.215,footprint.x)*stripe(slotZ,.51,footprint.y);
   float slat=repeatStroke(slotZ,.108,.030,footprint.y);
+  drain=clamp(grate*(.34+.59*slat)+.19*channel,0.,1.)*plumbed*openRoad;
+  #ifdef DRY_ASPHALT
+  }
+  // Every manhole centre is between .30 and .43 of the lane edge.
+  if(abs(U.x+edge*.365)<.066*abs(edge)+.39+aa){
+  #endif
   float coverSpan=59.+grade*17., coverCell=floor(s/coverSpan);
   float coverZ=mod(s,coverSpan)-coverSpan*(.25+.5*hash(vec2(coverCell+7.,grade)));
   vec2 plate=vec2(U.x+edge*(.3+.13*hash(vec2(coverCell,grade))),coverZ);
@@ -680,7 +697,9 @@ void main(){
    float ridges=repeatStroke(dot(plate,vec2(.707,.707)),.082,.009,aa);
    castRibs=flange+(.22+.31*(1.-smoothstep(.26,.30,coverDist)))*ridges;
   }
-  drain=clamp(grate*(.34+.59*slat)+.19*channel,0.,1.)*plumbed*openRoad;
+  #ifdef DRY_ASPHALT
+  }
+  #endif
  }
  float dark=1.-.19*rubber-.18*repair-.29*bitumen-.24*fissure-.23*leak-.29*expansion;
  dark*=1.-drain*.78-lid*(.20+.25*rim);

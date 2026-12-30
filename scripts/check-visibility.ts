@@ -7,16 +7,32 @@ import { Scene } from '@babylonjs/core/scene'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
-import { Batch } from '../src/rendering/geometry'
+import { Batch, packedMesh, packedNormals, packedPalette } from '../src/rendering/geometry'
+import { BlockCells } from '../src/rendering/blockCells'
+import { dryAsphalt, namedGraphics } from '../src/graphicsProfile'
+import { Weather } from '../shared/weather'
 import { RidgeVisibility } from '../src/rendering/ridgeVisibility'
 import { Facades, StreetVisibility } from '../src/rendering/occlusion'
 import { landscapeCells, pineInstances, splitLandscape } from '../src/rendering/landscapeCells'
 import { chaseCabin } from '../src/rendering/chaseCabin'
 import { models } from '../shared/catalog'
-import { StreetProgramWarmup } from '../src/rendering/renderBudget'
+import { StreetProgramWarmup, surfaceWarmupMs } from '../src/rendering/renderBudget'
 import { StreetBatches } from '../src/rendering/scenery/streetBatches'
 import { StreetPropIndex } from '../shared/police/contact'
 import type { Breakable } from '../shared/police/sites'
+
+const low = namedGraphics(0), clear = new Weather(0)
+assert(dryAsphalt(low, clear))
+assert(dryAsphalt({ ...low, fxaa: false, speedFov: false, tyreSpray: false }, clear))
+for (const mode of [1, 2, 3, 4, 5]) assert(!dryAsphalt(low, new Weather(mode)))
+assert(!dryAsphalt(low, { ...clear, mode: 5 }), 'a dry interval must not relink dynamic weather')
+assert(!dryAsphalt(low, { ...clear, wet: .01 }))
+assert(!dryAsphalt(low, { ...clear, rain: .01 }))
+assert(!dryAsphalt({ ...low, base: 1 }, clear))
+assert(!dryAsphalt({ ...low, asphalt: 1 }, clear))
+assert(!dryAsphalt({ ...low, mirrors: 1 }, clear))
+assert(surfaceWarmupMs(low, false, true) > surfaceWarmupMs(low, false))
+assert.equal(surfaceWarmupMs(low, true, true), 4000)
 
 const warm = new StreetProgramWarmup(0, 0)
 warm.observe(1500, 8)
@@ -96,6 +112,43 @@ try {
   const mat = new ShaderMaterial('test', scene, 'test')
   const left = [new Plane(-1, 0, 0, 90)],
     right = [new Plane(1, 0, 0, -90)]
+  // Interleave a wall, the fade band, a hidden house, a distant shell,
+  // a moving cabin, a leaf, a fractional lamp tag and sub-metre trim.
+  const block = new Batch()
+  for (let i = 0; i < 16; i++) {
+    for (const [x, tag, w = 3] of [[25,0], [117,0], [180,1], [200,32], [250,20], [26,9], [28,2.0625], [29,2,.4]])
+      block.quad([x, 0, i], [x+w, 0, i], [x+w, w, i], [x, w, i], 0xffffff, tag)
+  }
+  const district = packedMesh({
+    pos: new Float32Array(block.pos), uv: new Float32Array(block.uv),
+    norm: packedNormals(block.norm), col: packedPalette(block.col), idx: new Uint16Array(block.idx),
+  }, 'block', scene, mat)
+  const groups = BlockCells.build(district)!, staging = BlockCells.stagingBuffer()
+  assert(groups)
+  const upload = engine.updateDynamicIndexBuffer
+  let sent: number[] = [], uploads = 0
+  engine.updateDynamicIndexBuffer = (_, indices) => { sent = Array.from(indices); uploads++ }
+  try {
+    const select = (...types: number[]) => block.idx.filter((_, i) => types.includes(Math.floor(i / 6) % 8))
+    const check = (planes: Plane[], colour: number[], depth: number[]) => {
+      assert.equal(groups.update(district, planes, Vector3.Zero(), 142, staging), depth.length)
+      assert.equal(district.subMeshes[0].indexCount, colour.length)
+      assert.deepEqual(sent, colour.concat(depth))
+      assert.deepEqual(Array.from(district.getIndices()!), block.idx, 'retain authoritative lamp indices')
+    }
+    check(left, select(0,4,5,6,7), select(0))
+    check(left, select(0,4,5,6,7), select(0))
+    assert.equal(uploads, 1, 'reuse the selection when visibility is unchanged')
+    check(right, select(1,3,4), select(3))
+    check([], select(0,1,3,4,5,6,7), select(0,3))
+    groups.restore(district)
+    assert.deepEqual(sent, block.idx)
+    assert.equal(district.subMeshes[0].indexCount, block.idx.length)
+    check(right, select(1,3,4), select(3))
+  } finally {
+    engine.updateDynamicIndexBuffer = upload
+    district.dispose()
+  }
   const b = new Batch()
   for (let i = 0; i < 24; i++) {
     const x = i % 2 ? 154 : 25

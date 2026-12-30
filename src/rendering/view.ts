@@ -28,7 +28,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { velocityShutter } from './streetOptics'
 import { Lens } from './lens'
 import type { PhotoCamera } from './photoCamera'
-import { liteStreet, liteVehicle, effectiveGraphics } from '../graphicsProfile'
+import { dryAsphalt, liteStreet, liteVehicle, effectiveGraphics } from '../graphicsProfile'
 import { displayScale, entryIntel, firstRunTier, AdaptiveScaleClock, surfaceWarmupMs, StreetWarmupTimeout, StreetProgramWarmup } from './renderBudget'
 import { LocalCarShadow } from './localCarShadow'
 import { worldBudgets } from './detailStream'
@@ -102,7 +102,12 @@ export class View {
   private motion: VehicleMotion[] = []
   city
   private lowLandscape?: ShaderMaterial
+  private compactBlocks: (enable: boolean) => void
   road
+  private dryRoad = false
+  roadMatchesWeather(weather: Weather) {
+    return this.dryRoad === dryAsphalt(this.gfx, weather)
+  }
   glow
   dome
   stream
@@ -260,7 +265,7 @@ export class View {
     const light = (this.bakedLight = new GroundLight(atlasSize(this.gfx.environment, limit), this.gfx.base >= 1))
     this.water = new HarbourWater(scene, atlas, (target) => this.bindMirror(target))
     this.stream = buildCity(scene, this.city, this.road, this.glow, this.dome, light, this.water.material)
-    streetDepth(scene, this.camera, this.stream.pvs)
+    this.compactBlocks = streetDepth(scene, this.camera, this.stream.pvs)
     this.bounce = new StreetField(scene, atlas, bounceField, this.city, this.road)
     this.districtField = new StreetField(scene, atlas, reflectionField, this.road, this.city)
     this.surfaceMaps = new SurfaceResources(scene, this.road, this.city, light.lamps, atlas)
@@ -867,8 +872,7 @@ export class View {
       const mesh = active.data[i]
       if (mesh.material !== this.road || !mesh.isEnabled() || !mesh.isVisible || !mesh.getTotalVertices()) continue
       for (const sub of mesh.subMeshes ?? []) {
-        if (!sub.effect) continue
-        if (!sub.effect.isReady()) return false
+        if (!sub.effect?.isReady()) return false
         drew = true
       }
     }
@@ -881,7 +885,7 @@ export class View {
       (Number(this.lens.ready) << 3)
   }
   async prepare(cars: Car[], weather: Weather, run: Run | undefined, garage: boolean, current = () => true) {
-    const budget = surfaceWarmupMs(this.gfx, garage)
+    const budget = surfaceWarmupMs(this.gfx, garage, !this.roadMatchesWeather(weather))
     const advanced = budget > 4000
     const started = performance.now(), until = started + budget
     const surface = garage ? this.workshop!.floor : this.road
@@ -1095,6 +1099,11 @@ export class View {
     spectator?: number,
   ) {
     const startCpu = settings.stats ? performance.now() : 0
+    const dry = dryAsphalt(this.gfx, w)
+    if (!garage && dry !== this.dryRoad) {
+      this.dryRoad = dry
+      this.road.setDefine('DRY_ASPHALT', dry)
+    }
     // Poll one asynchronous GPU sample at a time. Always close it in the
     // issuing frame. Drivers without timer support retain the HUD dash.
     if (startCpu && !this.gpuToken && startCpu >= this.nextQuery) {
@@ -1194,6 +1203,7 @@ export class View {
     pvs.range = worldBudgets[grade].range
     pvs.enabled = !garage && !cut && !replay && !staging && !photo &&
       (cam.position.x-c.x)**2+(cam.position.z-c.z)**2 < 20**2
+    this.compactBlocks(pvs.enabled && this.gfx.base === 0 && liteStreet(this.gfx) && this.engine.webGLVersion === 2)
     pvs.hidden = pvs.rejected = pvs.terrainHidden = this.frontSet.rejected = this.rearSet.rejected = 0
     // Never reuse a reflection with a different projection. Omit its entire
     // draw only when there cannot be a visible receiving surface this frame.
