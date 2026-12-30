@@ -19,8 +19,8 @@ export const pixelBudgets = [1280 * 720, 1920 * 1080, 2560 * 1440, 6300000]
 // for the actual road, city, vehicle and lens; the loader returns as soon as
 // these are ready. Keep garage and base-Low/custom override budgets unchanged.
 const advancedStreetWarmupMs = 24_000
-const coldStreetWarmupMs = 32_000
-const coldLinkGraceMs = 16_000
+const coldStreetWarmupMs = 48_000
+const coldLinkGraceMs = 8_000
 export function surfaceWarmupMs(
   gfx: { base: number; asphalt: number; environment: number; lightHaze: boolean },
   garage: boolean,
@@ -31,7 +31,7 @@ export function surfaceWarmupMs(
 }
 
 // Drivers link the lens, car and street programs in different orders. On
-// a cold UHD 610 the first program took up to 25 s, the second up to 40 s
+// a cold UHD 610 the first program took up to 38 s, the second up to 40 s
 // and the last up to 53 s. Grant the final window on the second ready bit.
 // Repeated polls of an unchanged set never move either deadline.
 export class StreetProgramWarmup {

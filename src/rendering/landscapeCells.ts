@@ -104,8 +104,11 @@ export function splitLandscape(mesh: Mesh, b: Batch) {
 export function pineInstances(mesh: Mesh, matrices: Float32Array) {
   const live = matrices.slice()
   const group = new LandscapeCells((spans, mask) => {
-    mesh.thinInstanceCount = compact(matrices, live, spans, mask) / 16
-    mesh.thinInstanceBufferUpdated('matrix')
+    const count = compact(matrices, live, spans, mask) / 16
+    // The mirror can still be drawing the old list. A new matrix buffer
+    // avoids waiting for that draw before submitting the next camera.
+    mesh.thinInstanceSetBuffer('matrix', live, 16, true)
+    mesh.thinInstanceCount = count
   })
   for (let i = 0; i < matrices.length; i += 16) {
     const x = matrices[i + 12],
@@ -119,6 +122,9 @@ export function pineInstances(mesh: Mesh, matrices: Float32Array) {
     min.minimizeInPlaceFromFloats(x - r, y, z - r)
     max.maximizeInPlaceFromFloats(x + r, y + h, z + r)
   }
-  mesh.thinInstanceSetBuffer('matrix', live, 16, !group.attach(mesh))
+  mesh.thinInstanceSetBuffer('matrix', live, 16, true)
   mesh.thinInstanceRefreshBoundingInfo()
+  // Keep bounds for the full immutable grove even when an eye uses just
+  // one cell. A reduced box could wrongly reject the other camera.
+  if (group.attach(mesh)) mesh.doNotSyncBoundingInfo = true
 }
