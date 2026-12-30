@@ -43,7 +43,7 @@ export class Game {
   private preparedQualityRevision = -1
   get needsQualityResume() {
     return this.state === 'pause' && !!this.session && !this.link &&
-      this.preparedQualityRevision !== this.view.qualityRevision
+      (this.preparedQualityRevision !== this.view.qualityRevision || !this.view.roadMatchesWeather(this.session.weather))
   }
   async warmQualityResume(current = () => true) {
     const s = this.session, revision = this.view.qualityRevision

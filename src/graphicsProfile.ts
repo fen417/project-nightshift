@@ -49,6 +49,11 @@ export function liteStreet(g: GraphicsRecipe) {
 export function liteVehicle(g: GraphicsRecipe) {
   return liteStreet(g) && !g.traffic && !g.coachworkFilm && !g.mechanicalFx
 }
+// The game can keep a wet road under cloud cover with no rain. Never switch
+// programs mid-cycle as variable weather dries out or a replay seeks.
+export function dryAsphalt(g: GraphicsRecipe, weather: { mode: number; wet: number; rain: number }) {
+  return g.base === 0 && weather.mode === 0 && weather.wet === 0 && weather.rain === 0 && liteStreet(g)
+}
 export type GraphicControl = Exclude<keyof GraphicsRecipe, 'base'>
 const keys = Object.keys(namedGraphics(2)) as (keyof GraphicsRecipe)[]
 export function validRecipe(raw: unknown, fallback = 2): GraphicsRecipe {
