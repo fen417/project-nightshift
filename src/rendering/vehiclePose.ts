@@ -60,7 +60,7 @@ export class VehicleMotion {
       p.tires[i].rotation = c.tires[i].rotation
     }
   }
-  sample(c: Car, alpha?: number): VehiclePose {
+  sample(c: Car, alpha?: number, localSteering = false): VehiclePose {
     const prior = this.prior, out = this.output
     const reset = alpha === undefined || this.serial !== c.resetSerial ||
       (prior.x - c.x) ** 2 + (prior.z - c.z) ** 2 > 16
@@ -71,10 +71,13 @@ export class VehicleMotion {
     const p = reset ? c : prior
     const t = reset ? 1 : clamp(alpha)
     for (const field of fields) out[field] = mix(p[field], c[field], t)
-    out.yaw = p.yaw + angle(c.yaw - p.yaw) * t
+    // The WSS driver sees the latest predicted steering angle. Keep the
+    // position and suspension interpolated, including through an impact.
+    if (localSteering) out.steering = c.steering
+    out.yaw = localSteering ? c.yaw : p.yaw + angle(c.yaw - p.yaw) * t
     for (let i = 0; i < 4; i++) {
       out.wheels[i] = mix(p.wheels[i], c.wheels[i], t)
-      out.tires[i].steer = mix(p.tires[i].steer, c.tires[i].steer, t)
+      out.tires[i].steer = localSteering ? c.tires[i].steer : mix(p.tires[i].steer, c.tires[i].steer, t)
       // Tyre rotation accumulates full revolutions, unlike body yaw.
       out.tires[i].rotation = mix(p.tires[i].rotation, c.tires[i].rotation, t)
     }

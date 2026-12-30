@@ -168,6 +168,39 @@ export function displayScale(
   )
 }
 
+// A saturated iGPU can accept a burst of stale frames and then stall the
+// browser. Poll completion without blocking. Never wait on a broken fence.
+export class DriveFrameQueue {
+  private pending: WebGLSync[] = []
+  private last = -Infinity
+  constructor(private gl: WebGL2RenderingContext) {}
+  ready(now: number) {
+    const gl = this.gl
+    if (gl.isContextLost()) {
+      this.pending.length = 0
+      return true
+    }
+    while (this.pending.length) {
+      const status = gl.clientWaitSync(this.pending[0], 0, 0)
+      if (status === gl.TIMEOUT_EXPIRED) break
+      gl.deleteSync(this.pending.shift()!)
+    }
+    if (this.pending.length < 2) return true
+    if (now - this.last < 55) return false
+    this.clear()
+    return true
+  }
+  submitted(now: number) {
+    const fence = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    if (fence) this.pending.push(fence)
+    this.last = now
+  }
+  clear() {
+    for (const fence of this.pending) this.gl.deleteSync(fence)
+    this.pending.length = 0
+  }
+}
+
 type ScaleSample = {
   quality: number; base: number; current: number
   clock: number; dt: number; wall: number

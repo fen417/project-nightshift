@@ -24,6 +24,8 @@ export interface Callbacks {
   disconnected: (reason?: string) => void
 }
 const rotateSeat = <T>(a: T[], seat: number) => a.unshift(a.splice(seat, 1)[0])
+const serverChangeMs = 20
+const extraSendMs = 65
 // speed is signed along the snapshot car, not along its interpolated pose.
 // Recover the matching lateral component without changing the wire format.
 const lateralSpeed = (d: State) => d.vx * Math.cos(d.yaw) - d.vz * Math.sin(d.yaw)
@@ -57,6 +59,7 @@ export class Link {
   private sampleTick = 0
   private sentAxes = -1
   private earlyAt = -Infinity
+  private edgeAt = -Infinity
   private samples: number[] = []
   private finished = false
   private race?: number
@@ -192,7 +195,7 @@ export class Link {
     this.seq = this.last = this.ping = this.received = 0
     this.sampleTick = this.samples.length = 0
     this.sentAxes = -1
-    this.earlyAt = -Infinity
+    this.earlyAt = this.edgeAt = -Infinity
     this.intent = new IntentClock()
     this.race = undefined
   }
@@ -217,6 +220,8 @@ export class Link {
     this.pending = false
     this.previous = this.latest = undefined
     this.samples.length = 0
+    this.edgeAt = -Infinity
+    this.sentAxes = -1
     this.timeline.clear()
     this.applied.clear()
     this.rttReady = false
@@ -501,7 +506,36 @@ export class Link {
     c.speed = vx * Math.sin(c.yaw) + vz * Math.cos(c.yaw)
     c.lateral = vx * Math.cos(c.yaw) - vz * Math.sin(c.yaw)
   }
+  private recordAxes(axes: number) {
+    this.sampleTick++
+    this.samples.push(axes)
+    if (this.samples.length > historyTicks) this.samples.shift()
+  }
+  // A keyboard or touch change can arrive while the next frame is waiting
+  // on the GPU. WSS delivers these commands in order. Keep very short taps
+  // and rapid reversals on the ordinary fixed-step history path.
+  driveEdge(input: Input) {
+    const s = this.s
+    if (!s || this.direct || this.closed || this.finished || this.loading || this.reconnecting ||
+        this.pending || !this.connection || !s.run || s.run.done || s.run.failed || s.run.drag) return
+    const now = this.now(), axes = packAxes(input)
+    if (axes === this.sentAxes || now - this.edgeAt < serverChangeMs ||
+        (now - this.last < serverChangeMs && now - this.earlyAt < extraSendMs)) return
+    this.intent.observe(input)
+    // Keep any as-yet unwritten tap in the same bounded history. The WSS
+    // transport trims it against the last command actually put on the wire.
+    this.recordAxes(axes)
+    if (now - this.last < serverChangeMs) this.earlyAt = now
+    this.last = this.edgeAt = now
+    this.sentAxes = axes
+    this.connection.drive({
+      ...input, race: this.race, ...(s.duel ? { leg: s.duel.phase } : {}),
+      sampleTick: this.sampleTick, samples: this.samples.slice(),
+      turnEpoch: this.intent.epoch, seq: ++this.seq, sent: now,
+    })
+  }
   neutral() {
+    this.edgeAt = -Infinity
     this.sentAxes = -1
     this.pending = false
     this.samples.length = 0
@@ -517,24 +551,22 @@ export class Link {
       now = this.now()
     const racing = !s.run!.done && !s.run!.failed
     if (!racing) this.pending = false
-    const shift = racing ? this.intent.observe(input) : 0
-    if (racing) {
-      this.sampleTick++
-      this.samples.push(packAxes(input))
-      if (this.samples.length > historyTicks) this.samples.shift()
-    }
-    // All catch-up ticks share a rendering frame. Send its final state and
-    // sample history, not the first tick while input is still being replayed.
+    // A catch-up tick can predate the command just sent, or straddle the
+    // event and contain a partial axis. Simulate it locally exactly once.
+    const publish = racing && (tickTime ?? now) - step * 1000 >= this.edgeAt
+    const shift = publish ? this.intent.observe(input) : 0
+    if (publish) this.recordAxes(packAxes(input))
+    // Publish the last tick of a catch-up batch together with its history.
     // Reliable shift/reset edges are sent immediately in either case.
     // Send changes on the next rendered tick, including releases. Bound a
     // noisy analogue stick below the peer's message budget. Repeat held axes
     // periodically to cover loss without flooding the reliable fallback.
     const axes = this.samples.at(-1) ?? -1
-    const interval = this.direct ? (axes !== this.sentAxes ? 16 : 24) : (axes !== this.sentAxes ? 20 : 30)
+    const interval = this.direct ? (axes !== this.sentAxes ? 16 : 24) : (axes !== this.sentAxes ? serverChangeMs : 30)
     // A turn or release just after a periodic refresh should not wait one
     // more render frame. Limit extra sends to leave headroom for pulses.
-    const early = axes !== this.sentAxes && (this.localAuthority || now - this.earlyAt >= 65)
-    if (racing && ((frameTail && (now - this.last >= interval || early)) || this.pending || shift)) {
+    const early = axes !== this.sentAxes && (this.localAuthority || now - this.earlyAt >= extraSendMs)
+    if (publish && ((frameTail && (now - this.last >= interval || early)) || this.pending || shift)) {
       const data: Command = {
         ...input,
         sampleTick:this.sampleTick,
