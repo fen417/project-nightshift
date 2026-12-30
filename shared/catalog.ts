@@ -335,6 +335,8 @@ export function stock(id = 0): Build {
     wear: [0, 0, 0, 0],
   }
 }
+// Matched service-brake pressure and longitudinal tyre reserve; handbrake is independent.
+export const serviceBrakeGain = 1.4
 export function tune(b: Build): Model {
   const m = models[b.id],
     u = b.mods,
@@ -347,7 +349,7 @@ export function tune(b: Build): Model {
     max: (m.max * (1 + 0.34 * (power - 1) + 0.025 * u.gearbox)) / b.ratio / (b.gearing.at(-1) ?? 1),
     gears: m.gears.map((g, i) => g * b.ratio * (b.gearing[i] ?? 1)),
     grip: m.grip + 0.065 * u.tires + [0, 0.035, -0.025][b.compound],
-    brake: m.brake + 1.8 * u.brakes,
+    brake: (m.brake + 1.8 * u.brakes) * serviceBrakeGain,
     spring: m.spring + 3 * u.springs,
   }
 }

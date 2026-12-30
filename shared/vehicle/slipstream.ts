@@ -5,6 +5,8 @@ import { angle, clamp, ground } from '../roads'
 import { hullSize } from './coachworkEnvelope'
 
 const sizes = models.map((m) => hullSize(m.shape))
+const wakeReach = 42 // bumper-to-bumper metres; full strength in the first 9 m
+const wakeBounds = wakeReach + Math.max(...sizes.map(s => s.front)) + Math.max(...sizes.map(s => s.rear)) + 2
 
 // Measured bumper to bumper. A brief brush past a car or a parallel lane
 // should never give a boost. Select one wake, even in a six-car train.
@@ -29,8 +31,8 @@ export function stepSlipstream(c: Car, field: readonly Car[] | undefined, input:
         lead === c ||
         lead.speed <= 12 ||
         Math.abs(lead.lateral) >= 3 ||
-        Math.abs(lead.x - c.x) > 23 ||
-        Math.abs(lead.z - c.z) > 23 ||
+        Math.abs(lead.x - c.x) > wakeBounds ||
+        Math.abs(lead.z - c.z) > wakeBounds ||
         !lead.body.isEnabled()
       )
         continue
@@ -38,7 +40,7 @@ export function stepSlipstream(c: Car, field: readonly Car[] | undefined, input:
         dz = lead.z - c.z
       const forward = dx * sin + dz * cos
       const gap = forward - sizes[c.build.id].front - sizes[lead.build.id].rear
-      if (gap < 0.25 || gap >= 17) continue
+      if (gap < 0.25 || gap >= wakeReach) continue
       const yaw = angle(lead.yaw - c.yaw)
       if (Math.abs(yaw) >= 0.26) continue
       // On a bend the chord between the cars bisects their headings.
@@ -47,7 +49,7 @@ export function stepSlipstream(c: Car, field: readonly Car[] | undefined, input:
       if (Math.abs(lateral) >= 1.65 || closing > gap * 0.8 || Math.abs(closing) > 10) continue
       const strength =
         clamp((Math.min(c.speed, lead.speed) - 12) / 10) *
-        clamp((17 - gap) / 11) *
+        clamp((wakeReach - gap) / (wakeReach - 9)) *
         clamp((gap - 0.25) / 1.5) *
         clamp((1.65 - Math.abs(lateral)) / 1.15) *
         clamp((0.26 - Math.abs(yaw)) / 0.16) *

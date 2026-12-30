@@ -16,7 +16,7 @@ import { pavementLift } from './vehicle/roadSkin'
 import { sidewalkPosts } from './sidewalkPosts'
 import { cityBoundary, crossedWall } from './cityBoundary'
 import { angle, clamp, ground, offset, type Pose } from './roads'
-import { dimensions, tune, wheelRadius, wheelSites, type Build, type Model } from './catalog'
+import { dimensions, serviceBrakeGain, tune, wheelRadius, wheelSites, type Build, type Model } from './catalog'
 export const step = 1 / 100
 export interface Input {
   shift?: -1 | 0 | 1
@@ -408,6 +408,11 @@ export class Car implements Pose {
         setup.tires.slideLoss,
         1 + corner * (front ? 0.65 : 0.56) + (sweep * (front ? sweepFront : sweepRear) + (front ? 0 : .48 * catchSlide)) * surfaceGrip,
         assist ? load * lateralCap * surfaceGrip : Infinity,
+        // Spend the extra longitudinal reserve only under the service pedal,
+        // not on launch, an unloaded/flat wheel or a handbrake slide.
+        !input.hand && !flat && stopping > Math.abs(powered)
+          ? 1 + (serviceBrakeGain - 1) * brake * (1 - Math.abs(powered) / stopping)
+          : 1,
       )
       slip = Math.max(slip, tire.slip)
       const tx = tire.fy * c + tire.fx * s,

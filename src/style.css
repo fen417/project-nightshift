@@ -492,14 +492,30 @@ p {
   pointer-events: none;
   opacity: 0;
   transition: opacity 160ms linear;
-  background: radial-gradient(ellipse 68% 78% at 50% 52%, transparent 58%, #5dcdff14 77%, #bff7ff42 100%);
+  background: radial-gradient(ellipse 68% 78% at 50% 52%, transparent 58%, #41bdeb35 76%, #b4f2ff85 100%);
 }
 #slipstream::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: repeating-conic-gradient(from 2deg at 50% 52%, #ddfbff30 0deg, transparent 0.22deg 4deg, #acf0ff23 4.15deg, transparent 4.4deg 11deg);
-  mask-image: radial-gradient(ellipse 65% 80%, transparent 65%, #000 92%);
+  background: repeating-conic-gradient(from 2deg at 50% 52%, #e0fbff8c 0deg, transparent 0.38deg 4deg, #9ee9ff68 4.2deg, transparent 4.57deg 11deg);
+  mask-image: radial-gradient(ellipse 65% 80%, transparent 59%, #000 91%);
+}
+#slipstream span {
+  position: absolute;
+  right: var(--edge);
+  top: 52%;
+  padding: .35em .65em;
+  border-right: 3px solid #80e8ff;
+  background: linear-gradient(90deg, #061a27c9, #144655ed);
+  color: #e2faff;
+  font: 750 clamp(.64rem, 1.3vw, 1rem)/1.2 var(--cond);
+  letter-spacing: .095em;
+  z-index: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  #slipstream { transition: none; }
+  #slipstream::after { display: none; }
 }
 .hud aside,
 #nav,

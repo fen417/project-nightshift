@@ -47,30 +47,32 @@ export class Tire {
     slideLoss = 0.19,
     lateralScale = 1,
     lateralBudget = Infinity,
+    brakeBite = 1,
   ) {
     const contact = load > 1
     const v = Math.max(4, Math.abs(along))
     const limit = contact ? load * mu : 0
     const axis = Math.min(limit * lateralScale, lateralBudget)
-    this.limit = Math.max(axis, limit)
+    const longitudinalLimit = limit * brakeBite
+    this.limit = Math.max(axis, longitudinalLimit)
     this.slipAngle = Math.atan2(side, v)
     // Estimate each demand independently. A locked tread loses lateral
     // authority progressively as the brake winds down wheel speed.
     const magnitude = Math.abs(this.slipAngle)
     const slide = 1 - slideLoss * clamp((magnitude - 0.19) / 0.52)
     const lateral = limit > 0 ? -limit * Math.tanh((this.slipAngle * cornering) / mu) * slide : 0
-    // Project the combined force onto the friction circle. ABS and TCS
+    // Apply service-brake bite to the longitudinal axis only. ABS and TCS
     // estimate the same projection at their respective target slip ratios.
-    const scale = (fx: number) => limit / Math.max(1, limit, Math.hypot(fx, lateral))
+    const scale = (fx: number) => limit / Math.max(1, limit, Math.hypot(fx / brakeBite, lateral))
     // Solve longitudinal slip implicitly. The speed difference is evaluated
     // at the end of the step, avoiding sign oscillation at walking speeds.
     const mass = inertia / (this.radius * this.radius)
     const k = dt / mass
-    const stiffness = (load * 13) / v
+    const stiffness = (load * 13 * brakeBite) / v
     const available = 1 + stiffness * k
     const corner = limit > 0 ? (lateral / limit) ** 2 : 0
     const brakeSlip = 0.135 * (1 - 0.62 * corner)
-    const brakeGrip = load * 13 * brakeSlip
+    const brakeGrip = load * 13 * brakeBite * brakeSlip
     const absLimit = Math.max(
       0,
       brakeGrip * scale(brakeGrip) + (Math.sign(along) * this.speed - Math.abs(along) * (1 - brakeSlip)) / k,
@@ -101,7 +103,7 @@ export class Tire {
     // The assisted reserve changes stiffness, but the ellipse's lateral
     // intercept is bounded by this wheel's share of the chassis budget.
     const room =
-      axis < limit * lateralScale ? axis * Math.sqrt(Math.max(0, 1 - (this.fx / limit) ** 2)) : Infinity
+      axis < limit * lateralScale ? axis * Math.sqrt(Math.max(0, 1 - (this.fx / longitudinalLimit) ** 2)) : Infinity
     // In deep longitudinal slip only the longitudinal coefficient falls here.
     // Lateral demand already has its own slip-angle falloff. Project it
     // against the reduced longitudinal demand rather than penalising it

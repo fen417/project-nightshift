@@ -251,7 +251,7 @@ export class HUD {
       : ['left', 'right', 'camera', 'reset', 'nitro', 'hand', 'brake', 'gas']
     const symbols = drag ? ['◀', '▶', 'C', '↓', '↑', '−', '+'] : ['◀', '▶', 'C', 'R', 'NOS', '▥', '−', '+']
     root.innerHTML = `<div class="hud${drag ? ' drag' : ''}">
- <div id="slipstream" aria-hidden="true"></div>
+ <div id="slipstream" aria-hidden="true"><span>Воздушный поток</span></div>
  ${online ? spectatorPanel : ''}
  ${drag ? dragPanel() : ''}
  ${session.pursuit ? chaseMarkup() : ''}
@@ -371,6 +371,7 @@ export class HUD {
     if (this.gridSkip) this.gridSkip.hidden = !v?.cityStage.gridShot
     this.standings?.update(session, wall, link)
     if (watcher?.active && this.watch) {
+      this.el('slipstream').style.opacity = '0'
       updateSpectator(this.watch, watcher, session, !!link?.reconnecting)
       if (v) this.stats.update(wall, settings.stats, v, link)
       return
@@ -560,7 +561,9 @@ export class HUD {
     if (signal.textContent !== note) signal.textContent = note
     signal.classList.toggle('wrong', note === 'РАЗВОРОТ')
     this.text('speed', String(Math.round(c.groundSpeed * 3.6)).padStart(3, '0'))
-    const air = this.el('slipstream'), wind = String(Math.round(c.slipstream * 32) / 32)
+    // The outer wake is deliberately weak in the physics, but should be discoverable.
+    const wake = !count && !r?.done && !r?.failed ? c.slipstream : 0
+    const air = this.el('slipstream'), wind = String(Math.round(Math.sqrt(wake) * 32) / 32)
     if (air.style.opacity !== wind) air.style.opacity = wind
     if (!r?.drag) updateGauges(c, session.pursuit?.heat ?? this.garageHeat)
     this.text('gear', c.gear < 0 ? 'R' : String(c.gear))

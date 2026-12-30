@@ -7,6 +7,7 @@ import { events } from '../shared/race'
 import { Traffic } from '../shared/traffic'
 import { followRoad } from '../shared/traffic/attitude'
 import { stepSlipstream } from '../shared/vehicle/slipstream'
+import { hullSize } from '../shared/vehicle/coachworkEnvelope'
 import { Pursuit } from '../shared/police/pursuit'
 import { blockInterval, danger, withSpikes } from '../shared/police/heat'
 import { coolPoliceBook, policeRecord, recordPursuit, type PolicePilot } from '../src/policeCareer'
@@ -65,11 +66,21 @@ assert(drafting > clear + 0.5 && drafting < clear + 5)
 assert.equal(car.nitroLevel, 0)
 assert.equal(car.slipstream, 1)
 console.log('Full throttle over 3.2 s, km/h', { clear, drafting })
+const bumperOffset = hullSize(car.spec.shape).front + hullSize(leader.spec.shape).rear
+function wakeAt(gap: number) {
+  Object.assign(leader, offset(car, 0, gap + bumperOffset), { speed: car.speed, yaw: car.yaw, y: car.y })
+  stepSlipstream(car, [leader], gas, 1)
+  return car.slipstream
+}
+assert.equal(wakeAt(8), 1)
+const middle = wakeAt(26), edge = wakeAt(40)
+assert(middle > edge && edge > 0)
+assert.equal(wakeAt(42.1), 0)
 for (const [x, z, yaw, dy] of [
   [3, 10, 0, 0],
   [0, -9, 0, 0],
   [0, 10, Math.PI, 0],
-  [0, 24, 0, 0],
+  [3, 36, 0, 0],
   [0, 10, 0, 3],
 ]) {
   Object.assign(leader, offset(car, x, z), { yaw: car.yaw + yaw, y: car.y + dy })
