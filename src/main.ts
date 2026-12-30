@@ -971,6 +971,11 @@ function action(act: string, manual = false) {
     }
     if (garage.act(code, arg)) {
       if (!garage.free && ['apply', 'repair', 'upgrade', 'savedesign', 'buy', 'up', 'down', 'ratio', 'factory'].includes(code)) save()
+      if (code === 'freeroll') {
+        if (!garage.printing) game!.view.inspectAngle('overview')
+        toast('Случайная сборка: «' + garage.rollName + '». Сохраните, если нравится.')
+      }
+      if (code === 'freemax') toast('Все технические улучшения в проекте: уровень 3 из 3')
       if (code === 'savedesign' && (garage.free || !vault.problem)) toast('Проект внешности записан')
       if (code === 'aero') game!.view.inspectAngle(+arg === 5 ? 'rear' : +arg === 3 || +arg === 4 ? 'side' : 'front')
       if (code === 'style' || code === 'pick') {

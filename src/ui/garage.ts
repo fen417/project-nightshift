@@ -23,6 +23,7 @@ import {
 import { hasCrewReward } from '../careerKings'
 import { type Career, cost, repair } from '../career'
 import type { FreeGarage } from '../profiles/freeGarage'
+import { liveries, maxed, maxFreeParts, rollFreeBuild } from '../profiles/workshopRoll'
 import { PrintEditor } from './printEditor'
 import { aftermarketRim } from '../rendering/rimDesign'
 import { icon, money, pad } from './icons'
@@ -201,6 +202,8 @@ export class Garage {
   comparing = false
   readonly editor = new PrintEditor()
   get printing() { return this.tab === 'style' && this.styleGroup === 'graphics' && !this.inspect }
+  private lastLivery = -1
+  get rollName() { return liveries[this.lastLivery]?.name }
   designSlot = 0
   private allowed(aero = 0) {
     const kit = aeroKits[aero]
@@ -521,7 +524,9 @@ export class Garage {
       <div class="bench-head"><button class="bench-logo" data-act="${returning ? 'street' : 'home'}" aria-label="${exit}" title="${exit}">${icon('back')}<i></i><span>NIGHTSHIFT</span></button>
         <nav class="bench-tabs" aria-label="Разделы гаража">${this.lobby ? '' : mainTab('shop', this.free ? 'Машины' : 'Автосалон')}${mainTab('style', 'Внешность')}${mainTab('parts', 'Техника')}</nav>
         <div class="bench-balance">${this.free ? mode : money(p.credits) + ' · ' + p.rep + ' RP'}</div>${camera}</div>
-      ${nav}`
+      ${this.free && nav ? `<div class="bench-free-nav">${nav}<div class="bench-free-actions" aria-label="Быстрая сборка">
+        ${this.tab === 'parts' ? `<button data-act="freemax" title="Все 10 технических улучшений до уровня 3. Настройка передач сохранится." ${maxed(b) ? 'disabled' : ''}>Всё на максимум</button>` : ''}
+        <button data-act="freeroll" title="Новые детали, настройки и комплект наклеек. Можно сравнить и сбросить до сохранения.">Случайная сборка</button></div></div>` : nav}`
     if (this.printing) return header + this.editor.markup(b) + `<div class="shop garage-shell">${this.bar()}</div></div>`
     return `${header}
       <div class="bench-view">
@@ -572,6 +577,15 @@ export class Garage {
         this.draft = structuredClone(c.build)
         return true
       }
+      if (act === 'freemax' && this.tab === 'parts' && b.id === c.build.id) {
+        maxFreeParts(b)
+        return true
+      }
+      if (act === 'freeroll' && (this.tab === 'parts' || this.tab === 'style') && b.id === c.build.id) {
+        this.lastLivery = rollFreeBuild(b, this.lastLivery)
+        this.editor.reset()
+        return true
+      }
       if (act === 'freelevel') {
         const [raw, val] = arg.split(':')
         const k = raw as Upgrade,
@@ -603,6 +617,9 @@ export class Garage {
       if (act === 'buy' || act === 'repair' || act === 'upgrade') return false
     }
     switch (act) {
+      case 'freemax':
+      case 'freeroll':
+        return false
       case 'designslot':
       case 'savedesign':
       case 'loaddesign':

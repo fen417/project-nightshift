@@ -1484,3 +1484,29 @@
     margin-top: 0.3rem;
   }
 }
+
+/* Free-workshop shortcuts stay outside category cycling and the scrollable parts area. */
+.bench-free-nav {
+  display: flex;
+  align-self: center;
+  max-width: 100%;
+  flex: none;
+  background: #090e1de6;
+  border-bottom: var(--rule);
+  border-radius: 0 0 10px 10px;
+  overflow: hidden;
+}
+.bench-free-nav .garage-style-nav {
+  min-width: 0;
+  flex: 1 1 auto;
+  border: 0;
+  background: none;
+}
+.bench-free-actions { display: flex; align-items: stretch; flex: none }
+.bench-free-actions button {
+  border-left: var(--rule);
+  color: var(--a);
+  padding: 0 clamp(6px, 1.2vw, 18px);
+  font-size: clamp(0.72rem, 1.2vw, 0.92rem);
+}
+.bench-free-actions button:disabled { color: #98a3b1 }
