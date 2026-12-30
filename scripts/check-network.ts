@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import R from '#rapier'
-import { RaceHost } from '../shared/host'
+import { RaceHost, validInput } from '../shared/host'
+import { Link } from '../src/client'
+import { Controls } from '../src/input'
 import { models, stock } from '../shared/catalog'
 import { baseGraphic, graphicLimit, graphicRecord, panelKeys } from '../shared/graphics'
 import { raceGarage, validRaceBuild } from '../shared/buildCodec'
 import { LobbyParts, lobbyPackets } from '../src/multiplayer/lobbyParts'
 import { packFrame, unpackFrame } from '../shared/raceWire'
 import { debrisSeconds, maxStreetSlots, type Snapshot } from '../shared/network'
-import type { State } from '../shared/network'
+import type { Command, State } from '../shared/network'
 import { RaceFurniture } from '../shared/raceFurniture'
 import { offset } from '../shared/roads'
 import { hullSize } from '../shared/vehicle/hull'
@@ -45,6 +47,59 @@ mergeDirectSamples(queue, {
   ...held, sampleTick: 5, samples: [0.25, 1, 0.75, 0].map(steer),
 }, held)
 assert.deepEqual(queue, [0.25, 1, 0.75, 0].map(steer))
+
+// A WSS key event can arrive before the renderer catches up. Send it once,
+// preserve the local fractional step, and never send older axes over it.
+{
+  let now = 100
+  const packets: Command[] = []
+  const link = new Link({ grid() {}, start() {}, finish() {}, disconnected() {} }, () => now)
+  const run = { done: false, failed: false, drag: false }
+  // Stop at the wire boundary. Without a snapshot predict() never steps Rapier.
+  Object.assign(link, { s: { run }, connection: { drive: (d: Command) => packets.push(d), close() {} } })
+  const controls = new Controls()
+  controls.onDriveChange = input => link.driveEdge(input)
+  controls.press('KeyD', false, now)
+  controls.press('KeyD', false, now)
+  assert.equal(packets.length, 1)
+  assert(packets[0].steer > 0 && packets[0].sent === now)
+  now = 130
+  link.predict(idle, false, 95)
+  const part = controls.steeringTick(controls.sample(), 95, 105)
+  assert.equal(part.steer, packets[0].steer / 2)
+  link.predict(part, true, 105)
+  assert.equal(packets.length, 1, 'late frame overwrote newer steering')
+  controls.release('KeyD', false, now)
+  assert.equal(packets.at(-1)!.steer, 0)
+  now += 85
+  controls.press('gas', true, now)
+  assert.equal(packets.at(-1)!.gas, 1)
+  now += 2
+  controls.release('gas', true, now)
+  now += 25
+  link.predict(idle, true, now)
+  assert.equal(packets.at(-1)!.gas, 0, 'short tap left the throttle held')
+  const busy = packets.length
+  for (let i = 0; i < 1000; ++i) {
+    now++
+    const input = { ...idle, steer: i % 2 ? 1 : -1 }
+    link.driveEdge(input)
+    if (i % 10 === 0) link.predict(input, true, now)
+  }
+  assert(packets.length - busy < 80, 'leave room for reliable pulses')
+  assert(packets.every((d, i) => validInput(d) && (!i || d.seq > packets[i-1].seq && d.sampleTick! > packets[i-1].sampleTick!)))
+  link.neutral()
+  const stopped = packets.length
+  for (const state of ['done', 'failed', 'drag'] as const) {
+    run[state] = true
+    link.driveEdge({ ...idle, gas: 1 })
+    run[state] = false
+  }
+  link.recovering()
+  link.driveEdge(idle)
+  assert.equal(packets.length, stopped)
+  link.leave()
+}
 
 await R.init()
 // Multi-byte artwork can force lobby fragmentation even when the number

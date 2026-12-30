@@ -5,11 +5,12 @@ import { Tape } from './replay/tape'
 import { Replay } from './replay/replay'
 import type { Link } from './client'
 import { View, cameraNames } from './rendering/view'
+import { DriveFrameQueue } from './rendering/renderBudget'
 import { Pursuit } from '../shared/police/pursuit'
 import { Session } from '../shared/session'
 import type { Lobby } from '../shared/network'
 import { Spectator, outOfRace } from './multiplayer/spectator'
-import { idle, step } from '../shared/physics'
+import { idle, step, type Input } from '../shared/physics'
 import { settings } from './settings'
 import { Controls } from './input'
 import { Sound } from './audio'
@@ -36,6 +37,7 @@ export class Game {
   set state(next: typeof this._state) {
     if (this._state === next) return
     this._state = next
+    this.syncDriveClock()
     this.gameplayChanged?.(next === 'driving')
   }
   private platformPaused = false
@@ -61,6 +63,7 @@ export class Game {
     this.platformPaused = paused
     this.previous = performance.now()
     this.acc = 0
+    this.syncDriveClock()
     this.controls.clear()
     this.photo?.clear()
     if (paused) {
@@ -98,6 +101,58 @@ export class Game {
   }
   previous = 0
   acc = 0
+  private driveClock?: number
+  private driveQueue?: DriveFrameQueue
+  private simulatedAt = 0
+  // WSS has a separate authority. Keep local input, prediction and outgoing
+  // packets current while the GPU is busy with the previous frame. The draw
+  // loop also drains any due steps, always from this same timestamp.
+  private syncDriveClock() {
+    window.clearInterval(this.driveClock)
+    this.driveClock = undefined
+    this.driveQueue?.clear()
+    this.driveQueue = undefined
+    this.controls.onDriveChange = undefined
+    if (this.state !== 'driving' || this.platformPaused || !this.link || this.link.direct) return
+    if (this.view.paceOnlineFrames) {
+      const gl = this.canvas.getContext('webgl2')
+      if (gl) this.driveQueue = new DriveFrameQueue(gl)
+    }
+    this.controls.onDriveChange = (input) => this.link?.driveEdge(input)
+    this.simulatedAt = performance.now()
+    this.driveClock = window.setInterval(() => {
+      const s = this.session
+      if (!s || this.driveClock === undefined || this.watching || this.watcher?.active) return
+      const now = performance.now()
+      if (this.acc + (now - this.simulatedAt) * 0.001 < step) return
+      this.advance(s, this.controls.sample(!!s.run?.drag), now, 0)
+    }, step * 1000)
+  }
+  private advance(s: Session, tickInput: Input, now: number, dt: number) {
+    if (this.driveClock !== undefined) {
+      dt = Math.min(0.25, Math.max(0, (now - this.simulatedAt) * 0.001))
+      this.simulatedAt = now
+    }
+    const clockScale = s.pursuit?.cut ? 0.435 : 1
+    this.acc += dt * clockScale
+    while (this.acc >= step) {
+      const tail = this.acc < 2 * step
+      if (tail) this.view.capture(s.cars)
+      const end = now - (this.acc - step) * 1000 / clockScale
+      const fixedInput = this.watcher?.active
+        ? tickInput
+        : this.controls.steeringTick(tickInput, now - this.acc * 1000 / clockScale, end)
+      if (this.link) this.link.predict(fixedInput, tail, end)
+      else {
+        s.tick(fixedInput)
+        this.tape?.record(s, fixedInput)
+      }
+      this.acc -= step
+      // Consume a released tap once, even on a multi-step frame.
+      if (!this.watcher?.active && this.controls.consumed() && this.acc >= step)
+        tickInput = this.controls.sample(!!s.run?.drag)
+    }
+  }
   private tape?: Tape
   film?: Replay
   photo?: PhotoMode
@@ -436,6 +491,9 @@ export class Game {
     const now = performance.now(),
       // Keep a bounded 25-tick catch-up window for low FPS and short stalls.
       dt = Math.min(0.25, Math.max(0, (now - this.previous) * 0.001))
+    // The fixed-step clock continues to process input between GPU frames.
+    // Keep the elapsed time for the next frame we actually submit.
+    if (this.driveQueue && !this.driveQueue.ready(now)) return
     this.previous = now
     const garage = this.state === 'garage'
     if (!garage) {
@@ -473,31 +531,7 @@ export class Game {
       // Steering stays live. The rig is restored immediately on skip.
       if (input.hand) this.view.cityStage.skip()
       if (s.pursuit?.cut && input.hand) s.pursuit.skip()
-      const clockScale = s.pursuit?.cut ? 0.435 : 1
-      this.acc += dt * clockScale
-      let tickInput = input
-      while (this.acc >= step) {
-        // Network playback now advances on these same fixed ticks too.
-        if (this.acc < 2 * step) this.view.capture(s.cars)
-        const fixedInput =
-          watcher?.active
-            ? tickInput
-            : this.controls.steeringTick(
-                tickInput,
-                now - (this.acc * 1000) / clockScale,
-                now - ((this.acc - step) * 1000) / clockScale,
-              )
-        if (this.link) this.link.predict(fixedInput, this.acc < 2 * step, now - (this.acc - step) * 1000 / clockScale)
-        else {
-          s.tick(fixedInput)
-          this.tape?.record(s, fixedInput)
-        }
-        this.acc -= step
-        // A released tap belongs to the first step only. Remaining catch-up
-        // steps still see held keys, touch controls and analogue inputs.
-        if (!watcher?.active && this.controls.consumed() && this.acc >= step)
-          tickInput = this.controls.sample(!!s.run?.drag)
-      }
+      this.advance(s, input, now, dt)
       if (this.profile && !this.link) {
         this.profile.distance = this.initialDistance + s.distance
         this.profile.topSpeed = Math.max(this.profile.topSpeed, Math.round(s.peak))
@@ -556,7 +590,9 @@ export class Game {
       this.roam,
       garage ? undefined : this.acc / step,
       this.watcher?.active ? Math.max(0, this.watcher.target) : undefined,
+      this.driveClock !== undefined && !this.watcher?.active,
     )
+    this.driveQueue?.submitted(now)
     if (!garage && (this.roam || s.hotRun)) this.hud?.locate(s, this.view)
   }
   dispose() {

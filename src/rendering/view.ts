@@ -214,6 +214,7 @@ export class View {
   private order = new OpaqueOrder()
   private baseScale = 1
   private readonly entryGpu: boolean
+  get paceOnlineFrames() { return this.entryGpu && this.gfx.base === 0 }
   constructor(canvas: HTMLCanvasElement) {
     // All 3D geometry goes into the Lens camera target (its samples/FXAA are
     // selected separately). Default-framebuffer MSAA only multisampled the final
@@ -1097,6 +1098,7 @@ export class View {
     roam?: Roam,
     alpha?: number,
     spectator?: number,
+    localSteering = false,
   ) {
     const startCpu = settings.stats ? performance.now() : 0
     const dry = dryAsphalt(this.gfx, w)
@@ -1128,7 +1130,7 @@ export class View {
     // Keep mesh and motion arrays in their permanent network seat order. Use
     // the same interpolated pose for the televised car and its chase camera.
     const anchor = spectator ?? 0, c = cars[anchor],
-      focus = this.motion[anchor].sample(c, alpha),
+      focus = this.motion[anchor].sample(c, alpha, localSteering),
       cam = this.camera,
       photo = this.photo,
       cut = this.response?.pursuit.cut,

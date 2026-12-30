@@ -29,6 +29,7 @@ export function axisValue(v: number, zone: number) {
   return Math.sign(v) * x * (0.78 + 0.22 * x)
 }
 export class Controls {
+  onDriveChange?: (input: Input) => void
   keys = new Set<string>()
   padActions = [false, false, false, false, false, false]
   touch = new Set<string>()
@@ -58,6 +59,19 @@ export class Controls {
     this.timed = true
     this.edges.push({ at: Math.max(this.edges.at(-1)?.at ?? at, at), value })
     if (this.edges.length > 128) this.heldAtTick = this.edges.shift()!.value
+    // Sample held switches immediately without consuming taps or the timed
+    // edges used by local physics. Preserve simultaneous gamepad input.
+    if (this.onDriveChange && ((was ^ value) & 63)) {
+      const raw = this.digitalTurn() + this.analogue
+      this.onDriveChange({
+        steer: clamp(raw * settings.sensitivity, -1, 1),
+        turnIntent: deliberateTurn(raw),
+        gas: value & 4 ? 1 : this.padGas,
+        brake: value & 8 ? 1 : this.padBrake,
+        hand: !!((value | this.padButtons) & 16),
+        nitro: !!((value | this.padButtons) & 32),
+      })
+    }
   }
   steeringTick(input: Input, from: number, to: number): Input {
     if (!this.timed || to <= from) return input
